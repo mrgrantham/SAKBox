@@ -426,8 +426,8 @@ TEST(BottomScreenTest, TheButtonsWorkTheChoosingScreens) {
   if (taken.play) {
     EXPECT_EQ(taken.play->a, static_cast<int>(Resource::Fuel));
   }
-  // On the board the buttons are the app's
-  EXPECT_FALSE(screen.press(Key::Down).used);
+  // On the board the D-pad moves the board's pointer (TheDPadMovesAShip)
+  EXPECT_TRUE(screen.press(Key::Down).used);
   const State main = TestTables::playedUntil([](const State &s) { return s.phase == Phase::Main; });
   screen.update(main, Game::legalActions(main), true);
   screen.tap(240, 10, std::nullopt);
@@ -705,6 +705,300 @@ TEST(BottomScreenTest, BDeclinesAnOffer) {
   screen.update(state, Game::legalActions(state), true);
   ASSERT_EQ(screen.mode(), Mode::Trade);
   const BottomScreen::Outcome declined = screen.press(BottomScreen::Key::Back);
+  ASSERT_TRUE(declined.play.has_value());
+  EXPECT_EQ(declined.play->kind, Kind::DeclineTrade);
+}
+
+// ------------------------------------------------------------ The D-pad on the board
+
+namespace {
+using Key = BottomScreen::Key;
+using Target = BoardFocus::Target;
+
+// The map the D-pad's pointer steps over (where each place is drawn)
+const BoardPicture &mapOfTheBoard() {
+  static const BoardPicture kMap(kWidth, kHeight, ScratchPadd::TextureRecipe::Smoothing::Coarse);
+  return kMap;
+}
+Key keyOf(BoardFocus::Direction direction) {
+  using Direction = BoardFocus::Direction;
+  return direction == Direction::Up     ? Key::Up
+         : direction == Direction::Down ? Key::Down
+         : direction == Direction::Left ? Key::Left
+                                        : Key::Right;
+}
+// The D-pad pressed until the pointer's on `goal` (BoardFocus::towards's
+// way): whether it got there
+bool pointTo(BottomScreen &screen, const Target &goal) {
+  for (int presses = 0; presses < 40; ++presses) {
+    if (screen.boardFocus() && screen.boardFocus()->same(goal))
+      return true;
+    const auto targets = screen.boardTargets();
+    const auto at =
+        std::find_if(targets.begin(), targets.end(), [&](const Target &t) { return t.same(goal); });
+    if (at == targets.end())
+      return false;
+    const auto way = BoardFocus::towards(targets, screen.focusOrigin(),
+                                         static_cast<std::size_t>(at - targets.begin()));
+    if (!way)
+      return false;
+    screen.press(keyOf(*way));
+  }
+  return false;
+}
+Target placeTarget(const Corner &corner) { return {.kind = Target::Kind::Place, .place = corner}; }
+Target buttonTarget(BoardButtons::Button button) {
+  return {.kind = Target::Kind::Button, .button = button};
+}
+} // namespace
+
+// The board by the buttons alone (the user's: every board action needed
+// the stylus): the D-pad takes the pointer to one of your ships, A takes
+// it up (its moves marked, as touching it does); the D-pad then chooses
+// each marked corner it lands on, and A moves the ship there
+TEST(BottomScreenTest, TheDPadMovesAShip) {
+  const State state =
+      TestTables::playedUntil([](const State &s) { return s.phase == Phase::Main; });
+  const auto legal = Game::legalActions(state);
+  const auto move = std::find_if(legal.begin(), legal.end(),
+                                 [](const Action &a) { return a.kind == Kind::Move; });
+  ASSERT_NE(move, legal.end());
+  const Corner from = state.ships[static_cast<std::size_t>(move->a)].corner;
+  const Corner to = boardCorners()[static_cast<std::size_t>(move->b)];
+  BottomScreen screen(kWidth, kHeight);
+  screen.setMap(&mapOfTheBoard());
+  screen.update(state, legal, true);
+  EXPECT_FALSE(screen.boardFocus().has_value()); // (none until pressed)
+  ASSERT_TRUE(pointTo(screen, placeTarget(from)));
+  EXPECT_EQ(screen.focusedPlace(), from);
+  EXPECT_FALSE(screen.press(Key::Confirm).play.has_value());
+  ASSERT_EQ(screen.mode(), Mode::Placing);
+  EXPECT_EQ(screen.selectedShip(), move->a);
+  ASSERT_TRUE(pointTo(screen, placeTarget(to)));
+  EXPECT_EQ(screen.chosenPlacement(), *move); // (chosen as the pointer landed)
+  const auto moved = screen.press(Key::Confirm);
+  ASSERT_TRUE(moved.play.has_value());
+  EXPECT_EQ(*moved.play, *move);
+  EXPECT_EQ(screen.mode(), Mode::Board);
+}
+
+// The start's placing by the D-pad: each marked corner the pointer lands on
+// chosen (the piece shown there), B puts it down (and the pointer away;
+// the start's piece must still be placed), A places it
+TEST(BottomScreenTest, TheDPadPlacesAtTheStart) {
+  State state = newGame(4, agreedRules(boardR3(), 4));
+  SeededRandom::Generator dealer(3);
+  while (state.phase == Phase::StartCardsDraw)
+    Game::apply(state, Game::dealerAction(state, dealer));
+  ASSERT_EQ(state.phase, Phase::PlaceColony);
+  const std::vector<Action> legal = Game::legalActions(state);
+  BottomScreen screen(kWidth, kHeight);
+  screen.setMap(&mapOfTheBoard());
+  screen.update(state, legal, true);
+  for (const Key key : {Key::Right, Key::Down, Key::Left, Key::Up}) {
+    screen.press(key);
+    ASSERT_TRUE(screen.focusedPlace().has_value());
+    ASSERT_TRUE(screen.chosenPlacement().has_value());
+    EXPECT_EQ(boardCorners()[static_cast<std::size_t>(screen.chosenPlacement()->a)],
+              *screen.focusedPlace());
+  }
+  EXPECT_TRUE(screen.press(Key::Back).used);
+  EXPECT_FALSE(screen.chosenPlacement().has_value());
+  EXPECT_FALSE(screen.boardFocus().has_value());
+  screen.press(Key::Back);
+  EXPECT_EQ(screen.mode(), Mode::Placing); // (it must be placed)
+  screen.press(Key::Left);
+  const auto chosen = screen.chosenPlacement();
+  ASSERT_TRUE(chosen.has_value());
+  const auto placed = screen.press(Key::Confirm);
+  ASSERT_TRUE(placed.play.has_value());
+  EXPECT_EQ(*placed.play, *chosen);
+}
+
+// The board's buttons are on the pointer's way too: A on one presses it,
+// as a touch does (Build opens the build screen, End Turn ends the turn),
+// and the button in focus is outlined in the focus colour
+TEST(BottomScreenTest, TheDPadPressesTheBoardsButtons) {
+  const State state =
+      TestTables::playedUntil([](const State &s) { return s.phase == Phase::Main; });
+  const auto legal = Game::legalActions(state);
+  BottomScreen screen(kWidth, kHeight);
+  screen.setMap(&mapOfTheBoard());
+  screen.update(state, legal, true);
+  ASSERT_TRUE(pointTo(screen, buttonTarget(BoardButtons::Button::Build)));
+  EXPECT_EQ(screen.focusedButton(), BoardButtons::Button::Build);
+  // (outlined: the focus colour on the button)
+  {
+    std::vector<Canvas::Colour> pixels(static_cast<std::size_t>(kWidth * kHeight));
+    Canvas canvas = Canvas::over(pixels, kWidth, kHeight);
+    screen.drawOverBoard(canvas);
+    const auto build = screen.buttonAt(BoardButtons::Button::Build);
+    ASSERT_TRUE(build.has_value());
+    int focusPixels = 0;
+    for (int y = (*build)[1] - 11; y <= (*build)[1] + 11; ++y)
+      for (int x = (*build)[0] - 11; x <= (*build)[0] + 11; ++x)
+        focusPixels += canvas.at(x, y) == ScratchPadd::Buttons::Style{}.focus ? 1 : 0;
+    EXPECT_GT(focusPixels, 20);
+  }
+  screen.press(Key::Confirm);
+  EXPECT_EQ(screen.mode(), Mode::Build);
+  screen.press(Key::Back);
+  EXPECT_EQ(screen.mode(), Mode::Board);
+  ASSERT_TRUE(pointTo(screen, buttonTarget(BoardButtons::Button::EndTurn)));
+  const auto ended = screen.press(Key::Confirm);
+  ASSERT_TRUE(ended.play.has_value());
+  EXPECT_EQ(ended.play->kind, Kind::EndTurn);
+}
+
+// The blockade by the D-pad: the pointer steps between the planets it can
+// go to (each one's middle), choosing each; A moves it there (or asks whom
+// to steal from)
+TEST(BottomScreenTest, TheDPadPlacesTheBlockade) {
+  // (a game whose blockade has planets to go to: some turned over)
+  const auto somewhere = [](const State &s) {
+    return s.phase == Phase::Blockade &&
+           std::ranges::any_of(Game::legalActions(s), [](const Action &a) { return a.a >= 0; });
+  };
+  // (the bots' ships turn planets over; first moves alone never do)
+  TableGame game(TestTables::yourTable(5));
+  ASSERT_TRUE(TestTables::playedOnUntil(
+      game, [&](const TableGame &g) { return somewhere(g.state()); }, 4000));
+  const State state = game.state();
+  const auto legal = Game::legalActions(state);
+  BottomScreen screen(kWidth, kHeight);
+  screen.setMap(&mapOfTheBoard());
+  screen.update(state, legal, true);
+  ASSERT_EQ(screen.mode(), Mode::Placing);
+  const auto hexes = screen.placingHexes();
+  ASSERT_FALSE(hexes.empty());
+  ASSERT_TRUE(pointTo(screen, placeTarget(Corner{hexes.back(), -1})));
+  ASSERT_TRUE(screen.chosenPlacement().has_value());
+  EXPECT_EQ(state.planets[static_cast<std::size_t>(screen.chosenPlacement()->a)].hex, hexes.back());
+  const auto confirmed = screen.press(Key::Confirm);
+  if (confirmed.play)
+    EXPECT_EQ(confirmed.play->kind, Kind::MoveBlockade);
+  else
+    EXPECT_EQ(screen.mode(), Mode::Players); // (whom to steal from)
+}
+
+// A touch takes the pointer's place (the next press steps from what it
+// chose); on the board, B puts the pointer away, then is the app's
+TEST(BottomScreenTest, ATouchOrBPutsThePointerAway) {
+  const State state =
+      TestTables::playedUntil([](const State &s) { return s.phase == Phase::Main; });
+  BottomScreen screen(kWidth, kHeight);
+  screen.setMap(&mapOfTheBoard());
+  screen.update(state, Game::legalActions(state), true);
+  screen.press(Key::Up);
+  ASSERT_TRUE(screen.boardFocus().has_value());
+  screen.tap(128, 96, std::nullopt);
+  EXPECT_FALSE(screen.boardFocus().has_value());
+  screen.press(Key::Up);
+  ASSERT_TRUE(screen.boardFocus().has_value());
+  EXPECT_TRUE(screen.press(Key::Back).used);
+  EXPECT_FALSE(screen.boardFocus().has_value());
+  EXPECT_FALSE(screen.press(Key::Back).used);
+}
+
+// While your roll waits, A throws the dice (as the banner says), unless the
+// pointer's on another button: A presses that one
+TEST(BottomScreenTest, AThrowsTheDiceUnlessThePointerIsOnAnotherButton) {
+  const State state =
+      TestTables::playedUntil([](const State &s) { return s.phase == Phase::Main; });
+  BottomScreen screen(kWidth, kHeight);
+  screen.setMap(&mapOfTheBoard());
+  screen.update(state, Game::legalActions(state), false, true);
+  EXPECT_TRUE(screen.confirmRolls());
+  ASSERT_TRUE(pointTo(screen, buttonTarget(BoardButtons::Button::ShowResources)));
+  EXPECT_FALSE(screen.confirmRolls());
+  screen.press(Key::Confirm);
+  EXPECT_EQ(screen.info(), BottomScreen::Info::Resources);
+  ASSERT_TRUE(pointTo(screen, buttonTarget(BoardButtons::Button::Roll)));
+  EXPECT_TRUE(screen.confirmRolls());
+  EXPECT_TRUE(screen.press(Key::Confirm).roll);
+}
+
+// The trade room by the buttons: down to the row to get, A adds the card
+// in focus; down to the row to give, B takes one back and A adds it again;
+// down to the buttons (the go button in focus once the deal can be made),
+// and A trades
+TEST(BottomScreenTest, TheDPadMakesABankTrade) {
+  State state = newGame(4, agreedRules(boardR3(), 4), 0);
+  SeededRandom::Generator random(41);
+  for (int guard = 0; guard < 4000; ++guard) {
+    if (state.phase == Phase::Trading && state.turn == 0 && state.round > 2)
+      break;
+    Game::apply(state, Game::currentPlayer(state) == GameBots::kDealer
+                           ? Game::dealerAction(state, random)
+                           : Game::legalActions(state).front());
+  }
+  ASSERT_EQ(state.phase, Phase::Trading);
+  state.player[0].resources = {6, 0, 0, 0, 0};
+  BottomScreen screen(kWidth, kHeight);
+  screen.setMap(&mapOfTheBoard());
+  screen.update(state, Game::legalActions(state), true);
+  ASSERT_TRUE(pointTo(screen, buttonTarget(BoardButtons::Button::Trade)));
+  screen.press(Key::Confirm);
+  ASSERT_EQ(screen.mode(), Mode::Trade);
+  using Row = ChoiceScreens::TradeFocus::Row;
+  EXPECT_EQ(screen.tradeFocus().row, Row::Tabs);
+  screen.press(Key::Down);
+  EXPECT_EQ(screen.tradeFocus().row, Row::Get);
+  screen.press(Key::Right); // (Food)
+  screen.press(Key::Confirm);
+  EXPECT_EQ(screen.trade().get()[1], 1);
+  screen.press(Key::Down);
+  EXPECT_EQ(screen.tradeFocus().row, Row::Give);
+  screen.press(Key::Left); // (Minerals)
+  screen.press(Key::Confirm);
+  EXPECT_GT(screen.trade().give()[0], 0);
+  screen.press(Key::Back); // (taken back, the room still open)
+  EXPECT_EQ(screen.trade().give()[0], 0);
+  EXPECT_EQ(screen.mode(), Mode::Trade);
+  screen.press(Key::Confirm);
+  screen.press(Key::Down);
+  EXPECT_EQ(screen.tradeFocus().row, Row::Buttons);
+  EXPECT_EQ(screen.tradeFocus().button, ChoiceScreens::ActionButton::Confirm);
+  const auto first = screen.press(Key::Confirm);
+  ASSERT_TRUE(first.play.has_value());
+  EXPECT_EQ(first.play->kind, Kind::EndTrading);
+  ASSERT_TRUE(Game::apply(state, *first.play));
+  screen.update(state, Game::legalActions(state), true);
+  const auto next = screen.nextQueued();
+  ASSERT_TRUE(next.has_value());
+  EXPECT_EQ(next->kind, Kind::Trade);
+}
+
+// An offer to you by the buttons: A accepts (the focus starts on Accept);
+// left to Decline, A declines; further left, Counter, A counters (its rows
+// to pick on, B back to the offer)
+TEST(BottomScreenTest, TheDPadAnswersAnOffer) {
+  const State state = TestTables::offeredToYou();
+  ASSERT_EQ(state.phase, Phase::TradeReply);
+  BottomScreen screen(kWidth, kHeight);
+  screen.update(state, Game::legalActions(state), true);
+  ASSERT_EQ(screen.mode(), Mode::Trade);
+  using ActionButton = ChoiceScreens::ActionButton;
+  EXPECT_EQ(screen.tradeFocus().button, ActionButton::Confirm);
+  screen.press(Key::Left);
+  EXPECT_EQ(screen.tradeFocus().button, ActionButton::Decline);
+  if (screen.trade().canCounter()) {
+    screen.press(Key::Left);
+    EXPECT_EQ(screen.tradeFocus().button, ActionButton::Back);
+    screen.press(Key::Confirm);
+    EXPECT_TRUE(screen.trade().countering());
+    EXPECT_EQ(screen.tradeFocus().row, ChoiceScreens::TradeFocus::Row::Get);
+    screen.press(Key::Up); // (no tabs while countering)
+    EXPECT_EQ(screen.tradeFocus().row, ChoiceScreens::TradeFocus::Row::Get);
+    screen.press(Key::Down); // (to the row to give: nothing to take back there yet...)
+    while (screen.trade().give()[static_cast<std::size_t>(screen.tradeFocus().card)] > 0)
+      screen.press(Key::Right);
+    screen.press(Key::Back); // (...so B goes back to the offer)
+    EXPECT_FALSE(screen.trade().countering());
+    EXPECT_EQ(screen.tradeFocus().button, ActionButton::Confirm);
+    screen.press(Key::Left);
+  }
+  const auto declined = screen.press(Key::Confirm);
   ASSERT_TRUE(declined.play.has_value());
   EXPECT_EQ(declined.play->kind, Kind::DeclineTrade);
 }

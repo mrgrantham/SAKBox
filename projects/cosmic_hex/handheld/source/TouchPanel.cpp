@@ -115,12 +115,15 @@ void ScreenPadd::pressInGame(const Input::Edges &pressed, bool zooming, Input::B
       shows_.togglePaused();
     return;
   }
-  // A throws your dice when your roll waits (as Roll does)
-  if (shows_.yourRollWaits() && pressed.pressed(confirm)) {
+  // A throws your dice when your roll waits (as Roll does), unless the
+  // D-pad's pointer is on another button
+  if (shows_.yourRollWaits() && pressed.pressed(confirm) &&
+      (!bottomScreen_ || bottomScreen_->confirmRolls())) {
     shows_.askRoll();
     return;
   }
-  if (!shows_.latest() || !shows_.latest()->yourMove)
+  // (the board's buttons work while your roll waits too, as touched)
+  if (!shows_.latest() || (!shows_.latest()->yourMove && !shows_.yourRollWaits()))
     return;
   // (the trade screen still coming in: in place at once, as a tap does)
   if (key && tradeArriving()) {
@@ -129,6 +132,9 @@ void ScreenPadd::pressInGame(const Input::Edges &pressed, bool zooming, Input::B
     return;
   }
   if (bottomScreen_ && key) {
+    // (A on a place the pointer's on: it taps it, as a touch's does)
+    if (*key == Key::Confirm && bottomScreen_->focusedPlace())
+      tapPointer_ = true;
     const BottomScreen::Outcome outcome = bottomScreen_->press(*key);
     if (shows_.use(outcome))
       selected_.reset();

@@ -37,6 +37,7 @@ void ScreenPadd::starting() {
   picture_.emplace(kTouchWidth, kTouchHeight, kThisPlatform.recipeSmoothing);
   picture_->setZoomBudget(kThisPlatform.boardZoomBytes);
   bottomScreen_.emplace(kTouchWidth, kTouchHeight);
+  bottomScreen_->setMap(&*picture_); // (where the D-pad's pointer steps)
   shows_.setBottomScreen(&*bottomScreen_);
 #if !defined(NDEBUG)
   // (debug builds: the list of moves, behind a button, off at first)

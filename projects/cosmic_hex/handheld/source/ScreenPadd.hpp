@@ -223,7 +223,7 @@ private:
   // The self-playing build's player (kScriptedPlay): its next input's
   // time, and a tap held down for a few frames
   ScriptedPlayer scriptedPlayer_{
-      static_cast<std::uint64_t>(Clock::now().time_since_epoch().count())};
+      static_cast<std::uint64_t>(Clock::now().time_since_epoch().count()), kScriptedButtons};
   double nextScripted_ = 0;
   int scriptedTouchFrames_ = 0;
   Input::Touch scriptedTouch_{};

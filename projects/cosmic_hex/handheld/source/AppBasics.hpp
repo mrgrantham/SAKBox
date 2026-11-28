@@ -29,6 +29,13 @@ constexpr bool kScriptedPlay = true;
 #else
 constexpr bool kScriptedPlay = false;
 #endif
+// ...with the buttons alone, no taps (COSMIC_HEX_SCRIPTED_BUTTONS: the
+// -scripted-buttons app): the D-pad's pointer seen stepping over the board
+#if defined(COSMIC_HEX_SCRIPTED_BUTTONS)
+constexpr bool kScriptedButtons = true;
+#else
+constexpr bool kScriptedButtons = false;
+#endif
 
 // The title screen: the 3D scene, or the plain text title (false). Which
 // one a player sees, and how it's chosen, is an open question on the

@@ -44,6 +44,9 @@ struct ScriptedGameSettings {
   // How often (percent of the player's chances) B is pressed while
   // something animates, as an impatient player does: 0, never
   int impatience = 0;
+  // The player's moves by the buttons alone, never a tap (ScriptedPlayer's
+  // buttons only)
+  bool buttonsOnly = false;
   double mostSeconds = 3 * 3600; // (a game stopped there if it hasn't ended)
   // The points to win and where a home is exhausted, if not the agreed
   // rules' (TableSettings': the short games)
@@ -66,6 +69,9 @@ public:
   bool over() const { return over_; }
   double seconds() const { return now_; }
   int inputs() const { return inputs_; }
+  int taps() const { return taps_; } // (of the inputs, the taps: none, buttons only)
+  // The player's stalls (ScriptedPlayer::stalls): none in a good run
+  int stalls() const { return player_.stalls(); }
   const ShowLog &log() const { return log_; }
   const TableGame &table() const { return table_; }
   const GameShows &shows() const { return shows_; }
@@ -113,7 +119,7 @@ private:
   };
   std::deque<OnItsWay> snapshots_;
   double nextInput_ = 0;
-  int inputs_ = 0;
+  int inputs_ = 0, taps_ = 0;
   bool over_ = false;
   std::function<void(ScriptedGame &)> onFrame_;
 };

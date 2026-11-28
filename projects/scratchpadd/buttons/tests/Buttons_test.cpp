@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <vector>
+
 using namespace ScratchPadd;
 using Buttons::Area;
 using Buttons::Direction;
@@ -52,6 +54,21 @@ TEST(ButtonsTest, TheDpadMovesToTheNearestUsableButton) {
   EXPECT_EQ(panel.focus(), 1);
   panel.set({{.id = 9, .area = {0, 0, 5, 5}}});
   EXPECT_FALSE(panel.focus().has_value());
+}
+
+// The D-pad's step on its own, between any places (an app's board and its
+// buttons): the nearest within 45 degrees of the way pressed, else the
+// nearest along it; none when nothing is that way (the place it's from
+// left out, being no way from itself)
+TEST(ButtonsTest, TheStepBetweenAnyPlaces) {
+  const std::vector<Buttons::Point> points{{10, 10}, {50, 14}, {30, 60}, {90, 10}};
+  EXPECT_EQ(Buttons::nearestToward({10, 10}, Direction::Right, points), 1u);
+  EXPECT_EQ(Buttons::nearestToward({50, 14}, Direction::Down, points), 2u);
+  EXPECT_EQ(Buttons::nearestToward({30, 60}, Direction::Up, points), 1u); // (nearer than 10, 10)
+  // (nothing within 45 degrees below 90, 10: the nearest below, along)
+  EXPECT_EQ(Buttons::nearestToward({90, 10}, Direction::Down, points), 1u);
+  EXPECT_FALSE(Buttons::nearestToward({10, 10}, Direction::Left, points).has_value());
+  EXPECT_FALSE(Buttons::nearestToward({10, 10}, Direction::Up, points).has_value());
 }
 
 // Feedback: a press glows a moment (in, then out), and a message stays

@@ -90,6 +90,21 @@ devkitpro_nds_app(
     icon_letters = "CS",
 )
 
+# The app playing itself by the buttons alone (COSMIC_HEX_SCRIPTED_BUTTONS:
+# the scripted player's buttons only), to watch the D-pad's pointer step
+# over the board in melonDS
+devkitpro_nds_app(
+    name = "cosmic-hex-ds-scripted-buttons",
+    tags = ["blender"],  # (the title screen's rocket: tools/assets)
+    srcs = ["Makefile"],
+    defines = [
+        "COSMIC_HEX_SCRIPTED_PLAY",
+        "COSMIC_HEX_SCRIPTED_BUTTONS",
+    ],
+    extra_srcs = SOURCES,
+    icon_letters = "CB",
+)
+
 # The watching build with scripted taps (COSMIC_HEX_SCRIPTED_TAPS): the app
 # taps its own bottom screen at set times (Show resources, open and closed),
 # so screens reached by touch can be seen in melonDS

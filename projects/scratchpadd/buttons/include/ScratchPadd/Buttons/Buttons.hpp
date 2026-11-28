@@ -19,7 +19,9 @@
 
 #include <ScratchPadd/Canvas/Canvas.hpp>
 
+#include <cstddef>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -87,6 +89,19 @@ struct Style {
 };
 
 enum class Direction { Up, Down, Left, Right };
+
+// A place on the screen, in pixels (a button's middle, say)
+struct Point {
+  float x = 0, y = 0;
+};
+// Where the D-pad goes from `from` when `direction` is pressed, of
+// `points` (its index): the nearest within 45 degrees of that way, if there
+// is one (a keyboard's staggered rows: right from Q is W, not A below it);
+// else the nearest along that way, then across; none when nothing is that
+// way. Panel::move steps between buttons with it, and an app between any
+// places it draws (a board's corners and its buttons together, say)
+std::optional<std::size_t> nearestToward(Point from, Direction direction,
+                                         std::span<const Point> points);
 
 class Panel {
 public:

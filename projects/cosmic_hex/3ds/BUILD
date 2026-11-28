@@ -67,3 +67,19 @@ devkitpro_3ds_app(
     extra_srcs = SOURCES,
     icon_letters = "CW",
 )
+
+# The app playing itself by the buttons alone (COSMIC_HEX_SCRIPTED_PLAY and
+# COSMIC_HEX_SCRIPTED_BUTTONS: the scripted player's buttons only), as the
+# DS's cosmic-hex-ds-scripted-buttons, to watch the D-pad's pointer on the
+# 3DS's larger touch panel in Azahar
+devkitpro_3ds_app(
+    name = "cosmic-hex-3ds-scripted-buttons",
+    tags = ["blender"],  # (the title screen's rocket: tools/assets)
+    srcs = ["Makefile"],
+    defines = [
+        "COSMIC_HEX_SCRIPTED_PLAY",
+        "COSMIC_HEX_SCRIPTED_BUTTONS",
+    ],
+    extra_srcs = SOURCES,
+    icon_letters = "CB",
+)

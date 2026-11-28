@@ -175,6 +175,7 @@ One app runs on the 3DS and the DS: `handheld/source/` (`main` in `cosmic_hex_on
 | `bazel run //projects/cosmic_hex/ds:cosmic-hex-ds` | Builds the DS app and opens it in melonDS |
 | `cosmic-hex-3ds-watch`, `cosmic-hex-ds-watch` | Start watching four bots by themselves, for unattended runs, with what each frame costs and the memory on the top screen |
 | `cosmic-hex-ds-scripted` | The DS app playing itself: player 0's taps and buttons from the scripted player ([Scripted play](#scripted-play)), game after game, to watch the shows |
+| `cosmic-hex-ds-scripted-buttons`, `cosmic-hex-3ds-scripted-buttons` | The same, by the buttons alone (the scripted player's buttons only): the D-pad's pointer seen stepping over the board |
 
 The console apps need Blender to build (tagged `blender`: [Models](#models)).
 
@@ -244,7 +245,7 @@ The bottom screen (`BottomScreen`) is the board with its buttons (`BoardButtons`
 On the board:
 
 - **Touch a corner** to select it: the pointer goes there (the hex, outlined, when moving the blockade); touching the same place again puts the pointer away. A touch picks the corner nearest it. The game's camera follows it, sliding the board to centre the corner without zooming (`CameraFollow`), and back when nothing's chosen.
-- **The board's pointer** (`CornerPointer`): a white chevron, turning and bobbing over the corner in focus on the top screen. It fades in gently when the game wants you to choose on the board (placing at the start, where a build goes, a ship's moves) and fades away while pieces move, banners and shows play and turns end; it glides from corner to corner as the focus moves. It points at the ship touched, else what you've touched, else the place nearest the board's middle.
+- **The board's pointer** (`CornerPointer`): a white chevron, turning and bobbing over the corner in focus on the top screen. It fades in gently when the game wants you to choose on the board (placing at the start, where a build goes, a ship's moves) and fades away while pieces move, banners and shows play and turns end; it glides from corner to corner as the focus moves. It points at where the D-pad has taken it, else the ship touched, else what you've touched, else the place nearest the board's middle.
   - **It taps what you choose:** a small lift first, a quick drop onto whatever stands on the corner (a ship, a station, or the board itself), the dust a new building raises where it touches, and a settle back up (`CornerPointer::tap`).
   - **On the flat map** it's a still, flat chevron over the same corner (`BoardPicture::Marks::pointer`).
 - **Build:** choose a row on the build screen and press Build, and you're back on the board with where it can go marked (a station's: the ships that could settle; a ship's: your colonies); the only place, when there's one, is chosen already with the pointer on it. Touch a marked place to choose it (again to put it down), then Confirm or A builds it there. A card has nowhere on the board, so it's bought at once.
@@ -255,6 +256,12 @@ On the board:
 - **Banners:** a banner's words sweep in, hold for 2.6 s to be read, and sweep off (ScratchPadd's `Banner`).
 - **Your roll:** when the dice wait for you, the banner says ROLL THE DICE (on the turn's band if it's still up) and stays until you roll, then goes the usual way; B skips the turn's banner straight to it.
 - **A new ship moves off its colony the turn it's built** (the agreed rules): until it has, End Turn shows dimmed, and touching it says to move the ship first.
+- **The D-pad plays the board too** (`BoardFocus`; the review's "the board can't be played with the buttons"): every board action can be made with the buttons alone, as by touch, on both consoles through the same layout.
+  - The D-pad moves the pointer between what you can choose on the board now: your ships that can move; while placing, the marked places (the blockade's planets); and the board's usable buttons. Each press goes to the nearest one the way pressed (within 45 degrees of it if there is one, else the nearest along it: `ScratchPadd::Buttons::nearestToward`, the same step the choosing screens' buttons take). The first press steps from what's chosen, else the ship taken up, else the screen's middle.
+  - On a place or a ship the pointer is drawn as for a touch (the chevron on the top screen, the flat one on the map, the camera following); on a button, the button is outlined as the choosing screens' focused buttons are.
+  - While placing, each marked place the pointer lands on is chosen (the piece shown there), so A places it; A on a ship takes it up (its moves marked); A on a button presses it, as a touch does.
+  - B puts down what's chosen and the pointer with it, then (a build or a ship's move) goes back to the board, then puts the pointer away; a touch takes the pointer's place, the next press stepping from what it chose.
+  - While your roll waits, A throws the dice unless the pointer's on another button (A presses that one); the board's buttons work then, as touched.
 - **Drag** to move the board when zoomed in; **X held with R and L** zooms in and out (L and R alone are left and right on a choosing screen).
 - **B** takes whatever is animating straight to its end ([Animation](#animation)).
 
@@ -291,10 +298,11 @@ The trade room (`TradeRoom`):
 - laid out from the screen (`tradeLayout`): the tabs at the top, the deal on a line over the buttons, and two rows of five cards between, under their labels, as big as fit (a DS's 48 wide at most; 36 on a DS, 44 on a 3DS); the same code on both consoles, no console's own numbers;
 - the deal in words, and why not;
 - Trade with the bank (ending the turn's offers to players first), or Offer to a player;
-- an offer to you, or a counter to yours, opens it by itself, with Accept and Decline, a counter's changes in amber; A accepts and B declines, as the buttons do;
+- an offer to you, or a counter to yours, opens it by itself, with Accept and Decline, a counter's changes in amber; A accepts and B declines, as the buttons do; left and right move the focus between Counter, Decline and Accept, A pressing the one in focus;
+- **by the buttons alone** (`ChoiceScreens::TradeFocus`): on the tabs, left and right choose the partner and A makes the deal, as ever; down goes to the row to get, then the row to give (left and right along it, the card in focus underlined; A adds one, B takes one back, or with none of it picked goes back), then the buttons at the foot (the go button in focus once the deal can be made, left for Back);
 - its arrival is announced: a banner on the top screen in the offering player's colour ("VEGA OFFERS A TRADE", or "VEGA COUNTERS", with the deal: "2 Fuel for your 1 Water"), as the turn banners look; the banner waits its turn as every banner does, and the trade screen slides down over the board once its words have settled, and is in place before they leave (`TradeArrival`);
 - B skips the banner and puts the screen in place at once; Quick runs both twice as fast; with Animations Off there's no banner and the screen is there at once; a touch or key while the screen is still coming puts it in place and does nothing else (nothing on it is pressed unseen);
-- an offer to you can be countered (Counter, in Back's place; touch only): the trade room's own cards, headed "Your counter to Vega", start from the offer turned round, Counter sends it and Back returns to the offer; the offerer then accepts or declines (the rules allow one counter an offer, and a counter to yours can only be accepted or declined);
+- an offer to you can be countered (Counter, in Back's place; touched, or left to it and A): the trade room's own cards, headed "Your counter to Vega", start from the offer turned round, Counter sends it and Back returns to the offer; the offerer then accepts or declines (the rules allow one counter an offer, and a counter to yours can only be accepted or declined);
 - a bot may counter your offer when it won't take it as it is (one of what it's short of for one of what it can spare: `counterOffer`); bots never counter each other, so the simulations play as measured.
 
 Choices are marked in the palette's highlight colour.
@@ -413,6 +421,7 @@ Measured with the `-watch` builds' frame profile (`FrameProfile`: the bottom scr
 Whole games played through the app's own code with no screens, player 0 by a script, to find the shows cut short or skipped without the player asking:
 
 - **The app's own shows and touch panel:** `ScriptedGame` runs `GameShows` (what ScreenPadd runs), `BottomScreen` and a table paced as `TablePadd` paces it (a move each 0.6 s, a bot's search taking 0.8 s on its thread, its messages answered between moves, held while the shows hold it), a frame at a time on a clock of its own.
+- **By the buttons alone:** `--buttons` (`ScriptedGameSettings::buttonsOnly`) has the player never tap: the D-pad takes the board's pointer to a ship, a marked place or a button by the fewest presses (`BoardFocus::towards`) and A chooses it, and it trades with the bank now and then through the trade room's D-pad. Each game prints its taps and the player's stalls (backing out after the same screen for many inputs, or the pointer unable to get somewhere), both none in a good run; `ScriptedGameButtons_test` plays 12 short games so every run, and checks that between them the player makes every kind of move a game asks of a person (the start's colony and ship, the home's pay, a ship, a colony, a card bought and kept, a ship moved, the blockade moved, a bank trade, the turn ended).
 - **Played as a person plays:** `ScriptedPlayer` reads the touch panel (its mode, its buttons' places, the marked corners and planets, the map's corners) and taps or presses, one input every half second, once what's over the board has played: Roll when the dice wait; Build and down to a buildable row, then a marked place and Confirm; a movable ship touched, a marked corner and Confirm; else End Turn. On a choosing screen it picks, keeps, steals, accepts or declines. Its random choices come from the game's seed, so a run repeats.
 - **Every show logged** (`ShowLog`): each show's start, how long it moved and how much of that was drawn, and why it was cut short: B pressed or the Animations setting (the player's), B skipping one still to come, a new one replacing it, another drawn in its place, first seen part way, or never seen.
 - **Many seeds:** `bazel run //projects/cosmic_hex/handheld:scripted_play -- GAMES [FIRST_SEED]` prints each show cut short unasked, with the moves it came with, and a table of every show by how it ended; `--quick` and `--off` (the Animations setting), `--quick-bots` (Bots' turns Quick), `--ds` (20 frames a second), `--impatient` (B pressed now and then), `--watch` (four bots), `--short` (the short games below), `--shows` (every show, not only those cut short: `-- 1 SEED --shows` to study one seed), `--trace` (each input as the screen stood).
@@ -427,7 +436,7 @@ Whole games played through the app's own code with no screens, player 0 by a scr
 - **Seeds once cut short:** the seeds whose shows sweeps of short games once found cut short unasked (the star's choice with a tile turned over before it, salvage's last pick, the roll's prompt over a tile) are played every run by `ScriptedGame_test`'s `ShowsOnceCutShortArePlayedWhole`.
 - **Sweeps before merging a change to the shows:** seeds 1 to 200 of short games at each pace (`-- 200 1 --short`, with `--quick`, `--ds`, `--watch`, `--impatient`) and 50 full-length games, every game finished and no show cut short unasked.
 - **The log names each cut by what the player did:** a show B ended is "skip pressed"; the next of its kind starting from its beginning in the frame after is a show of its own (only a show moved on in place, part way, as a banner to its waiting prompt, is the skipped one).
-- **On a DS:** `cosmic-hex-ds-scripted` plays itself with the same player, its taps and presses given to the app as the stylus and pad would.
+- **On a DS:** `cosmic-hex-ds-scripted` plays itself with the same player, its taps and presses given to the app as the stylus and pad would; `cosmic-hex-ds-scripted-buttons` by the buttons alone.
 
 ### The code
 
@@ -440,7 +449,7 @@ What the app plays and draws is in `handheld/`, tested on the Mac:
 | `BoardMotion` | What moved between two moves, part way |
 | `BoardView` | The top screen's cameras |
 | `BoardPicture` | The bottom map |
-| `BottomScreen`, `BoardButtons`, `ChoiceScreens`, `BuildMenu`, `Pickers`, `CardChoices`, `TradeRoom` | The bottom screen and its choosing screens |
+| `BottomScreen`, `BoardButtons`, `BoardFocus`, `ChoiceScreens`, `BuildMenu`, `Pickers`, `CardChoices`, `TradeRoom` | The bottom screen and its choosing screens; `BoardFocus`, the D-pad's pointer on the board |
 | `Hud`, `RollDice`, `TopShows`, `TopViews` | What's over the board on the top screen |
 | `GameShows` | The shows a game brings, as its states arrive: started, moved on each frame, taking turns over the board, holding the table, skipped; and what's drawn over the board |
 | `TableSnapshot`, `ShowTimes` | The game as the screens get it; how long things take on the stage |

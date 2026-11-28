@@ -309,9 +309,9 @@ void ScreenPadd::closeUpTileInto(ScratchPadd::PictureSlot &slot, CosmicHex::Art:
 // Each frame: what the pointer points at. While the game wants you to
 // choose on the board (your move: placing at the start, where a build
 // goes, a ship's moves) and nothing on the stage is moving (pieces,
-// a banner, a show, a view over the board): the ship touched, else what's
-// been touched, else the place nearest the middle; otherwise nothing, and
-// it fades away (the user's)
+// a banner, a show, a view over the board): where the D-pad's stepped to,
+// else the ship touched, else what's been touched, else the place nearest
+// the middle; otherwise nothing, and it fades away (the user's)
 void ScreenPadd::updatePointer() {
   pointer_.aim(pointerCorner(), showsNow());
   // (the map draws the pointer too: again when it's moved)
@@ -340,6 +340,8 @@ std::optional<CosmicHex::Corner> ScreenPadd::followedCorner() const {
   if (const auto chosen = bottomScreen_->chosenPlacement())
     if (const MoveSpot spot = spotOf(shows_.latest()->state, *chosen); !spot.corners.empty())
       return spot.corners.back();
+  if (const auto pointed = bottomScreen_->focusedPlace()) // (the D-pad's: a ship of yours)
+    return pointed;
   const auto &ships = shows_.latest()->state.ships;
   if (const auto ship = bottomScreen_->selectedShip();
       ship && *ship >= 0 && *ship < static_cast<int>(ships.size()))
@@ -355,7 +357,8 @@ std::optional<CosmicHex::Corner> ScreenPadd::pointerCorner() const {
     return std::nullopt;
   const std::vector<CosmicHex::Corner> places = bottomScreen_->placingCorners();
   const std::optional<int> ship = bottomScreen_->selectedShip();
-  if (places.empty() && !ship && !selected_ && !bottomScreen_->placingBlockade())
+  const std::optional<CosmicHex::Corner> pointed = bottomScreen_->focusedPlace();
+  if (places.empty() && !ship && !selected_ && !bottomScreen_->placingBlockade() && !pointed)
     return std::nullopt; // (nothing to choose on the board, nothing touched)
   const double t = showsNow();
   const bool busy = shows_.showsPlaying() || shows_.banner().moving(gameNow()) ||
@@ -363,6 +366,9 @@ std::optional<CosmicHex::Corner> ScreenPadd::pointerCorner() const {
                     shows_.hand().moving(t) || shows_.pick().at(t);
   if (busy)
     return std::nullopt;
+  // (the D-pad's: where it's stepped to)
+  if (pointed)
+    return pointed;
   // (the blockade: centred on the planet chosen, else on the first it can
   // go to; a tile's middle is corner -1)
   if (bottomScreen_->placingBlockade()) {

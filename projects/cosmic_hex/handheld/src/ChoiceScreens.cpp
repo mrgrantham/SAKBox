@@ -72,12 +72,15 @@ Buttons::Button declineButton(int width) {
 }
 
 // A screen's action buttons drawn: the go button, when ready, in focus (A
-// presses it), and the one just pressed glowing and sunk
-void drawActions(Canvas &canvas, std::vector<Buttons::Button> buttons, const Press &press) {
+// presses it; the trade room's D-pad can have another, or none), and the
+// one just pressed glowing and sunk
+void drawActions(Canvas &canvas, std::vector<Buttons::Button> buttons, const Press &press,
+                 std::optional<ActionButton> focus = ActionButton::Confirm) {
   Buttons::Panel panel;
   panel.set(std::move(buttons));
-  if (const Buttons::Button *go = panel.find(idOf(ActionButton::Confirm)); go && go->usable)
-    panel.setFocus(go->id);
+  if (const Buttons::Button *focused = focus ? panel.find(idOf(*focus)) : nullptr;
+      focused && focused->usable)
+    panel.setFocus(focused->id);
   if (press.button)
     panel.press(idOf(*press.button), press.at);
   panel.setTime(press.now);
@@ -704,7 +707,9 @@ TradeLayout tradeLayout(int width, int height, TextMeasure measure) {
   return l;
 }
 
-void drawTrade(Canvas &canvas, const TradeRoom &room, CardSprites &cards, const Press &press) {
+void drawTrade(Canvas &canvas, const TradeRoom &room, CardSprites &cards, const Press &press,
+               const TradeFocus &focus) {
+  using Row = TradeFocus::Row;
   const float k = scaleOf(canvas);
   canvas.clear(kBackground);
   const int width = canvas.width();
@@ -728,7 +733,7 @@ void drawTrade(Canvas &canvas, const TradeRoom &room, CardSprites &cards, const 
   // drawn and drawn together after them)
   std::vector<Buttons::Button> minuses;
   const auto row = [&](float top, const Scene::LineBox &labelLine, const Resources &counts,
-                       std::string_view label, bool minus, bool showHeld) {
+                       std::string_view label, bool minus, bool showHeld, Row which) {
     canvas.text(layout.left, labelLine.top, label, kDim);
     for (int r = 0; r < kResources; ++r) {
       const Box box = layout.card(top, r);
@@ -749,6 +754,8 @@ void drawTrade(Canvas &canvas, const TradeRoom &room, CardSprites &cards, const 
         minuses.push_back({.id = static_cast<int>(minuses.size()),
                            .area = areaOf(layout.minus(top, r)),
                            .label = "-"});
+      if (which == focus.row && r == focus.card) // (the D-pad's: underlined, as the picker's)
+        canvas.fillRect(box.x + 4 * k, box.y + box.h + 2 * k, box.w - 8 * k, 2 * k, kChosen);
       if (showHeld) {
         // (at its foot's left, clear of the minus at its right: "of 4", or
         // just the number where that won't fit)
@@ -761,8 +768,10 @@ void drawTrade(Canvas &canvas, const TradeRoom &room, CardSprites &cards, const 
     }
   };
   if (answering) {
-    row(layout.giveTop, layout.giveLabel, room.theyGive(), "THEY GIVE YOU", false, false);
-    row(layout.getTop, layout.getLabel, room.theyWant(), "THEY WANT FROM YOU", false, false);
+    row(layout.giveTop, layout.giveLabel, room.theyGive(), "THEY GIVE YOU", false, false,
+        Row::Give);
+    row(layout.getTop, layout.getLabel, room.theyWant(), "THEY WANT FROM YOU", false, false,
+        Row::Get);
     std::vector<Buttons::Button> actions{declineButton(width)};
     if (room.canCounter())
       actions.push_back(counterButton(width));
@@ -770,13 +779,14 @@ void drawTrade(Canvas &canvas, const TradeRoom &room, CardSprites &cards, const 
       actions.push_back(goButton(width, "Accept"));
     else
       canvas.textCentred(224 * k, 178 * k, "can't afford", kCannot);
-    drawActions(canvas, std::move(actions), press);
+    drawActions(canvas, std::move(actions), press, focus.button);
     return;
   }
   const bool bank = room.partner() == TradeRoom::kBank;
   row(layout.giveTop, layout.giveLabel, room.give(),
-      bank ? "YOU GIVE (touch a kind)" : "YOU GIVE (touch to add)", !bank, true);
-  row(layout.getTop, layout.getLabel, room.get(), bank ? "YOU GET" : "YOU ASK FOR", !bank, false);
+      bank ? "YOU GIVE (touch a kind)" : "YOU GIVE (touch to add)", !bank, true, Row::Give);
+  row(layout.getTop, layout.getLabel, room.get(), bank ? "YOU GET" : "YOU ASK FOR", !bank, false,
+      Row::Get);
   Buttons::Panel minusButtons;
   minusButtons.set(std::move(minuses));
   minusButtons.draw(canvas, kActionStyle);
@@ -788,7 +798,12 @@ void drawTrade(Canvas &canvas, const TradeRoom &room, CardSprites &cards, const 
     canvas.textCentred(static_cast<float>(width) / 2, 180 * k, why, kCannot);
   else
     actions.push_back(goButton(width, bank ? "Trade" : room.countering() ? "Counter" : "Offer"));
-  drawActions(canvas, std::move(actions), press);
+  // (the go button in focus on the tabs, as ever; on a card, none)
+  const std::optional<ActionButton> buttonFocus =
+      focus.row == Row::Buttons ? std::optional(focus.button)
+      : focus.row == Row::Tabs  ? std::optional(ActionButton::Confirm)
+                                : std::nullopt;
+  drawActions(canvas, std::move(actions), press, buttonFocus);
 }
 
 std::optional<TradeTouch> tradeTouch(int width, int height, const TradeRoom &room, int x, int y) {

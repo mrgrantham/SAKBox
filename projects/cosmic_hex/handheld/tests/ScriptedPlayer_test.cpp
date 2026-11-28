@@ -27,6 +27,9 @@ constexpr int kWidth = 256, kHeight = 192;
 // A touch panel and its map, as ScriptedGame has them (the map not drawn:
 // only where things are)
 struct Panel {
+  Panel() { screen.setMap(&map); } // (where the D-pad's pointer steps)
+  Panel(const Panel &) = delete;
+  Panel &operator=(const Panel &) = delete;
   BottomScreen screen{kWidth, kHeight};
   BoardPicture map{kWidth, kHeight, ScratchPadd::TextureRecipe::Smoothing::Coarse};
 };
@@ -252,4 +255,70 @@ TEST(ScriptedPlayerTest, TheSameSeedMakesTheSameInputs) {
   };
   EXPECT_EQ(inputsOf(10), inputsOf(10));
   EXPECT_NE(inputsOf(10), inputsOf(11));
+}
+
+// Buttons only: the player's inputs, pressed on the screen until one makes
+// a move, all of them presses (never a tap): the move made
+std::optional<Action> pressedUntilAMove(ScriptedPlayer &player, const TableSnapshot &snapshot,
+                                        Panel &panel, bool yourRollWaits = false) {
+  for (int i = 0; i < 80; ++i) {
+    const ScriptedInput input = player.next(snapshot, panel.screen, panel.map, yourRollWaits);
+    EXPECT_NE(input.kind, ScriptedInput::Kind::Tap) << said(input);
+    if (input.kind != ScriptedInput::Kind::Press)
+      return std::nullopt;
+    const BottomScreen::Outcome outcome = panel.screen.press(input.key);
+    if (outcome.play)
+      return outcome.play;
+  }
+  return std::nullopt;
+}
+
+// Buttons only, the start's placing: the D-pad to a marked corner, then A
+// (never a tap), and the colony placed there is one of the rules'
+TEST(ScriptedPlayerTest, ButtonsOnlyPlacesByTheDPad) {
+  TableGame game(TestTables::yourTable(4));
+  ASSERT_TRUE(TestTables::playedOnUntil(game, [](const TableGame &g) {
+    return g.waitingForPerson() && g.state().phase == Phase::PlaceColony;
+  }));
+  const TableSnapshot snapshot = snapshotOf(game, 0, false, 4);
+  Panel panel;
+  panel.screen.update(snapshot.state, snapshot.moves, true);
+  ScriptedPlayer player(4, true);
+  const auto placed = pressedUntilAMove(player, snapshot, panel);
+  ASSERT_TRUE(placed.has_value());
+  EXPECT_EQ(placed->kind, Action::Kind::PlaceColony);
+  EXPECT_NE(std::find(snapshot.moves.begin(), snapshot.moves.end(), *placed), snapshot.moves.end());
+  EXPECT_EQ(player.stalls(), 0);
+}
+
+// Buttons only, the main part of a turn: something built, a ship moved or
+// the turn ended, the pointer taken to the button or the ship by the
+// D-pad; every seed makes a move the rules allow, with no tap and no stall
+TEST(ScriptedPlayerTest, ButtonsOnlyMakesAMoveOnTheBoard) {
+  State state = TestTables::atFirstMain();
+  state.player[static_cast<std::size_t>(state.turn)].resources = {5, 5, 5, 5, 5};
+  for (std::uint64_t seed = 1; seed <= 8; ++seed) {
+    Panel panel;
+    const TableSnapshot snapshot = yourMoveIn(state, panel);
+    ScriptedPlayer player(seed, true);
+    const auto made = pressedUntilAMove(player, snapshot, panel);
+    ASSERT_TRUE(made.has_value()) << "seed " << seed;
+    EXPECT_NE(std::find(snapshot.moves.begin(), snapshot.moves.end(), *made), snapshot.moves.end())
+        << "seed " << seed;
+    EXPECT_EQ(player.stalls(), 0) << "seed " << seed;
+  }
+}
+
+// Buttons only, your roll waiting: A, which throws the dice (the pointer
+// not on another button)
+TEST(ScriptedPlayerTest, ButtonsOnlyRollsWithA) {
+  TableGame game(TestTables::yourTable(3));
+  ASSERT_TRUE(TestTables::playedOnUntil(
+      game, [](const TableGame &g) { return g.waitingForDice() && g.state().turn == 0; }));
+  const TableSnapshot snapshot = snapshotOf(game, 0, false, 3);
+  Panel panel;
+  panel.screen.update(snapshot.state, snapshot.moves, snapshot.yourMove, true);
+  ScriptedPlayer player(3, true);
+  EXPECT_EQ(said(player.next(snapshot, panel.screen, panel.map, true)), pressOf(Key::Confirm));
+  EXPECT_TRUE(panel.screen.confirmRolls());
 }

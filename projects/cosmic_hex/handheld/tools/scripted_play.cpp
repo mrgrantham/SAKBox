@@ -10,6 +10,8 @@
 //     --quick-bots  Bots Quick (the bots' turns quicker)
 //     --ds          a DS's slower frames (20 a second)
 //     --impatient   B pressed now and then while something animates
+//     --buttons     the player's moves by the buttons alone (no taps): each
+//                   game's taps and stalls shown, both none in a good run
 //     --short       short games: a home exhausted at 4 points, the win at 8
 //     --quiet       the table only
 //     --shows       every show of every game, not only those cut short (to
@@ -45,6 +47,8 @@ int main(int argc, char **argv) {
       settings.animations = CosmicHex::Handheld::Animations::Off;
     else if (arg == "--quick-bots")
       settings.bots = CosmicHex::Handheld::Bots::Quick;
+    else if (arg == "--buttons")
+      settings.buttonsOnly = true;
     else if (arg == "--impatient")
       settings.impatience = 10;
     else if (arg == "--ds")
@@ -65,6 +69,7 @@ int main(int argc, char **argv) {
   }
   ShowLog all(false);
   std::size_t shows = 0, cut = 0, finished = 0;
+  int taps = 0, stalls = 0;
   // (each game's own log; the counts summed into one table)
   std::array<std::array<std::size_t, 8>, CosmicHex::Handheld::kShowKinds> counts{};
   for (int g = 0; g < games; ++g) {
@@ -114,12 +119,16 @@ int main(int argc, char **argv) {
             entry.covered ? std::string(CosmicHex::Handheld::nameOf(entry.coveredBy)).c_str() : "-",
             entry.note.c_str());
     }
-    std::fprintf(stderr, "game %d (seed %llu): %s after %.0f s, %d inputs\n", g + 1,
-                 static_cast<unsigned long long>(settings.seed),
-                 game.table().over() ? "over" : "unfinished", game.seconds(), game.inputs());
+    taps += game.taps();
+    stalls += game.stalls();
+    std::fprintf(stderr, "game %d (seed %llu): %s after %.0f s, %d inputs (%d taps), %d stalls\n",
+                 g + 1, static_cast<unsigned long long>(settings.seed),
+                 game.table().over() ? "over" : "unfinished", game.seconds(), game.inputs(),
+                 game.taps(), game.stalls());
   }
   std::printf("\n%d games (%zu finished), %zu shows, %zu cut short or skipped unasked\n", games,
               finished, shows, cut);
+  std::printf("the player: %d taps, %d stalls\n", taps, stalls);
   std::printf("%-14s", "show");
   for (std::size_t c = 0; c < 8; ++c)
     std::printf("%15s", std::string(ShowLog::nameOf(static_cast<ShowLog::Cut>(c))).c_str());

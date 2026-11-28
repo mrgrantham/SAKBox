@@ -8,6 +8,7 @@ cc_library(
     name = "handheld",
     srcs = [
         "src/BoardButtons.cpp",
+        "src/BoardFocus.cpp",
         "src/BoardMotion.cpp",
         "src/BoardPicture.cpp",
         "src/Hud.cpp",
@@ -51,6 +52,7 @@ cc_library(
     ],
     hdrs = [
         "include/CosmicHex/Handheld/BoardButtons.hpp",
+        "include/CosmicHex/Handheld/BoardFocus.hpp",
         "include/CosmicHex/Handheld/BoardMotion.hpp",
         "include/CosmicHex/Handheld/BoardPicture.hpp",
         "include/CosmicHex/Handheld/BoardPieces.hpp",
@@ -376,6 +378,18 @@ cc_test(
 )
 
 cc_test(
+    name = "BoardFocus_test",
+    size = "small",
+    srcs = ["tests/BoardFocus_test.cpp"],
+    deps = [
+        ":handheld",
+        ":test_tables",
+        "//projects/seeded_random",
+        "@gtest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "BottomScreen_test",
     size = "small",
     srcs = ["tests/BottomScreen_test.cpp"],
@@ -663,6 +677,19 @@ cc_test(
     srcs = ["tests/ScriptedGame_test.cpp"],
     deps = [
         ":scripted_runs",
+        "@gtest//:gtest_main",
+    ],
+)
+
+# The short games played by the buttons alone: no taps, no stalls, every
+# kind of move made
+cc_test(
+    name = "ScriptedGameButtons_test",
+    size = "large",
+    srcs = ["tests/ScriptedGameButtons_test.cpp"],
+    deps = [
+        ":scripted_runs",
+        "//projects/cosmic_hex/rules",
         "@gtest//:gtest_main",
     ],
 )

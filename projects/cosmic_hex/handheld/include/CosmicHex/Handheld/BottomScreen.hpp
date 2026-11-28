@@ -15,10 +15,14 @@
 // (or A) moves the ship there. Builds and the start's placing go the same
 // way. Taps it doesn't use (elsewhere on the board) are the app's: the
 // board's pointer goes there, and touching the same place again puts the
-// pointer away.
+// pointer away. The D-pad does the same on the board (BoardFocus): the
+// pointer steps between your ships, the marked places and the buttons,
+// choosing a marked place as it lands on it; A there is a touch there,
+// and B backs out.
 #pragma once
 
 #include <CosmicHex/Handheld/BoardButtons.hpp>
+#include <CosmicHex/Handheld/BoardFocus.hpp>
 #include <CosmicHex/Handheld/BoardPicture.hpp>
 #include <CosmicHex/Handheld/BuildMenu.hpp>
 #include <CosmicHex/Handheld/CardChoices.hpp>
@@ -62,10 +66,38 @@ public:
 
   // The buttons on a choosing screen (the user's question: the
   // D-pad moves between its rows, cards or players, A picks and then
-  // confirms, B goes back). On the board they're the app's (its list of
-  // moves), except B, which puts down what's being placed
+  // confirms, B goes back). On the board, the D-pad moves the pointer
+  // (boardTargets), A does what a touch there does, and B puts down what's
+  // being placed, then puts the pointer away (unused: the app's, its debug
+  // list of moves while that shows)
   enum class Key { Up, Down, Left, Right, Confirm, Back };
   Outcome press(Key key);
+
+  // Where the board's places are on the touch panel (the app's map, the
+  // scripted game's), for the D-pad's pointer; without it, only the
+  // buttons
+  void setMap(const BoardPicture *map) { map_ = map; }
+  // What the D-pad's pointer can be on now, each where it's drawn: your
+  // ships that can move (on your move, on the board); while placing, where
+  // it can go (the blockade's planets); and the board's usable buttons.
+  // Nothing on a choosing screen
+  std::vector<BoardFocus::Target> boardTargets() const;
+  // What it's on: none until the D-pad's pressed, and again after a touch
+  const std::optional<BoardFocus::Target> &boardFocus() const { return focus_; }
+  // ...a place (for the pointer over the board: a planet's middle is its
+  // corner -1), or a button (outlined as the choosing screens' are)
+  std::optional<Corner> focusedPlace() const;
+  std::optional<BoardButtons::Button> focusedButton() const;
+  // Where the next press steps from: the pointer's target, else what's
+  // chosen, else the ship touched, else the screen's middle
+  HexGrid::Point focusOrigin() const;
+  // Whether A throws the dice when they wait for you: unless the pointer's
+  // on another of the board's buttons (A presses that one)
+  bool confirmRolls() const {
+    return !focusedButton() || *focusedButton() == BoardButtons::Button::Roll;
+  }
+  // The trade room's D-pad (ChoiceScreens::TradeFocus)
+  const ChoiceScreens::TradeFocus &tradeFocus() const { return tradeFocus_; }
 
   Mode mode() const { return mode_; }
   // The resource picker's card in focus (the one a single pick takes), for
@@ -191,6 +223,22 @@ private:
   std::vector<bool> placingFuel_;   // (a ship's moves: each one's fuel needed)
   int placingShip_ = -1;            // (a ship's moves: whose)
   bool placingEndsTrading_ = false; // (and building ends the turn's offers first)
+  // A ship's moves (an index into the state's ships), as tap and the D-pad
+  // offer them; with `fuel`, whether each needs one (the boost)
+  std::vector<Action> shipMoves(int index, std::vector<bool> *fuel = nullptr) const;
+  // A touch's work (tap's, and A's on the board: a touch where the
+  // pointer is)
+  Outcome touch(int x, int y, const std::optional<BoardPicture::Spot> &spot);
+  // The D-pad on the board (press's, in Board and Placing)
+  Outcome pressOnBoard(Key key);
+  const BoardPicture *map_ = nullptr;                         // (setMap)
+  std::optional<BoardFocus::Target> focus_;                   // (the D-pad's pointer)
+  void dropStaleFocus();                                      // (gone from boardTargets: none)
+  std::optional<Action> placingAt(const Corner &place) const; // (the place's move)
+  // The trade room's D-pad: rows and cards, the buttons at its foot
+  ChoiceScreens::TradeFocus tradeFocus_;
+  Outcome pressInTrade(Key key);
+  void openTrade(); // (the trade room, its D-pad on the tabs)
   // A build's move: at once, or after ending the turn's offers to players
   Outcome build(const Action &action, bool endsTrading);
   // A row chosen on the build screen: placed on the board (placeOnBoard),

@@ -38,8 +38,10 @@ TableSettings tableFor(const ScriptedGameSettings &settings) {
 ScriptedGame::ScriptedGame(const ScriptedGameSettings &settings)
     : settings_(settings), table_(tableFor(settings)), shows_(static_cast<float>(kWidth), at(0)),
       screen_(kWidth, kHeight),
-      map_(kWidth, kHeight, ScratchPadd::TextureRecipe::Smoothing::Coarse), player_(settings.seed),
+      map_(kWidth, kHeight, ScratchPadd::TextureRecipe::Smoothing::Coarse),
+      player_(settings.seed, settings.buttonsOnly),
       impatient_(SeededRandom::Seed::mixedFrom(settings.seed).stream("impatience")) {
+  screen_.setMap(&map_);
   shows_.setBottomScreen(&screen_);
   shows_.setLog(&log_);
   shows_.setAnimations(settings.animations);
@@ -122,6 +124,7 @@ void ScriptedGame::runTable() {
 void ScriptedGame::apply(const ScriptedInput &input) {
   ++inputs_;
   if (input.kind == ScriptedInput::Kind::Tap) {
+    ++taps_;
     // (as the app's tapBoard: the board's spot under it, when the board shows)
     const bool board = screen_.mode() == BottomScreen::Mode::Board ||
                        screen_.mode() == BottomScreen::Mode::Placing;
@@ -131,16 +134,19 @@ void ScriptedGame::apply(const ScriptedInput &input) {
   }
   if (input.kind != ScriptedInput::Kind::Press)
     return;
-  // (as the app's buttons: B skips what's animating; A throws your dice)
+  // (as the app's buttons: B skips what's animating; A throws your dice,
+  // unless the board's pointer is on another button; the board's buttons
+  // work while your roll waits)
   if (input.key == BottomScreen::Key::Back && shows_.skippable()) {
     shows_.skip(true);
     return;
   }
-  if (input.key == BottomScreen::Key::Confirm && shows_.yourRollWaits()) {
+  if (input.key == BottomScreen::Key::Confirm && shows_.yourRollWaits() && screen_.confirmRolls()) {
     shows_.askRoll();
     return;
   }
-  if (screen_.looking() || (shows_.latest() && shows_.latest()->yourMove))
+  if (screen_.looking() ||
+      (shows_.latest() && (shows_.latest()->yourMove || shows_.yourRollWaits())))
     shows_.use(screen_.press(input.key));
 }
 

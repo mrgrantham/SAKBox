@@ -37,6 +37,43 @@ std::optional<int> Panel::at(int x, int y) const {
 
 void Panel::setFocus(std::optional<int> id) { focus_ = id && find(*id) ? id : std::nullopt; }
 
+std::optional<std::size_t> nearestToward(Point from, Direction direction,
+                                         std::span<const Point> points) {
+  std::optional<std::size_t> best, inCone;
+  float bestAlong = std::numeric_limits<float>::max(), bestAcross = bestAlong;
+  float bestDistance = std::numeric_limits<float>::max();
+  for (std::size_t i = 0; i < points.size(); ++i) {
+    const auto [x, y] = points[i];
+    float along = 0, across = 0;
+    switch (direction) {
+    case Direction::Up:
+      along = from.y - y, across = std::fabs(x - from.x);
+      break;
+    case Direction::Down:
+      along = y - from.y, across = std::fabs(x - from.x);
+      break;
+    case Direction::Left:
+      along = from.x - x, across = std::fabs(y - from.y);
+      break;
+    case Direction::Right:
+      along = x - from.x, across = std::fabs(y - from.y);
+      break;
+    }
+    if (along <= 0.5f)
+      continue; // (not that way)
+    if (across <= along && along * along + across * across < bestDistance) {
+      inCone = i;
+      bestDistance = along * along + across * across;
+    }
+    if (along < bestAlong - 0.5f || (std::fabs(along - bestAlong) <= 0.5f && across < bestAcross)) {
+      best = i;
+      bestAlong = along;
+      bestAcross = across;
+    }
+  }
+  return inCone ? inCone : best;
+}
+
 void Panel::move(Direction direction) {
   const Button *from = focus_ ? find(*focus_) : nullptr;
   if (!from) {
@@ -48,51 +85,17 @@ void Panel::move(Direction direction) {
       }
     return;
   }
-  const auto middle = [](const Area &a) {
-    return std::pair{a.x + a.width / 2, a.y + a.height / 2};
-  };
-  const auto [fx, fy] = middle(from->area);
-  // The nearest button within 45 degrees of the way pressed, if there is
-  // one (a keyboard's staggered rows: right from Q is W, not A below it);
-  // else, as before, the nearest along that way, then across
-  const Button *best = nullptr, *inCone = nullptr;
-  float bestAlong = std::numeric_limits<float>::max(), bestAcross = bestAlong;
-  float bestDistance = std::numeric_limits<float>::max();
-  for (const Button &button : buttons_) {
-    if (!button.usable || &button == from)
-      continue;
-    const auto [x, y] = middle(button.area);
-    float along = 0, across = 0;
-    switch (direction) {
-    case Direction::Up:
-      along = fy - y, across = std::fabs(x - fx);
-      break;
-    case Direction::Down:
-      along = y - fy, across = std::fabs(x - fx);
-      break;
-    case Direction::Left:
-      along = fx - x, across = std::fabs(y - fy);
-      break;
-    case Direction::Right:
-      along = x - fx, across = std::fabs(y - fy);
-      break;
+  const auto middle = [](const Area &a) { return Point{a.x + a.width / 2, a.y + a.height / 2}; };
+  // (the other usable buttons, by their middles)
+  std::vector<Point> points;
+  std::vector<int> ids;
+  for (const Button &button : buttons_)
+    if (button.usable && &button != from) {
+      points.push_back(middle(button.area));
+      ids.push_back(button.id);
     }
-    if (along <= 0.5f)
-      continue; // (not that way)
-    if (across <= along && along * along + across * across < bestDistance) {
-      inCone = &button;
-      bestDistance = along * along + across * across;
-    }
-    if (along < bestAlong - 0.5f || (std::fabs(along - bestAlong) <= 0.5f && across < bestAcross)) {
-      best = &button;
-      bestAlong = along;
-      bestAcross = across;
-    }
-  }
-  if (inCone)
-    best = inCone;
-  if (best)
-    focus_ = best->id;
+  if (const auto next = nearestToward(middle(from->area), direction, points))
+    focus_ = ids[*next];
 }
 
 void Panel::press(int id, double now, std::string message) {

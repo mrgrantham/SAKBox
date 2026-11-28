@@ -224,7 +224,20 @@ std::optional<Touch> othersTouch(int width, const std::vector<PlayerView> &other
 // Counter (in Back's place) for an offer to you. Countering: the same
 // screen as an offer, headed with whose offer, no tabs, its go button
 // Counter
-void drawTrade(Canvas &canvas, const TradeRoom &room, CardSprites &cards, const Press &press = {});
+// The D-pad in the trade room (the user's: a trade made by the buttons
+// alone): on the tabs, left and right choose the partner; down, a card on
+// the row to get, then on the row to give (left and right along it, A adds
+// one, B takes one back), then the buttons at the foot (left and right
+// between them, A presses). Answering an offer: left and right between
+// Counter, Decline and Accept. The card in focus is underlined, the button
+// outlined; on the tabs, the go button is (A trades, as ever)
+struct TradeFocus {
+  enum class Row { Tabs, Get, Give, Buttons } row = Row::Tabs;
+  int card = 0;                                // (Get, Give: the resource)
+  ActionButton button = ActionButton::Confirm; // (Buttons, and answering)
+};
+void drawTrade(Canvas &canvas, const TradeRoom &room, CardSprites &cards, const Press &press = {},
+               const TradeFocus &focus = {});
 struct TradeTouch {
   enum class What { Partner, Add, Remove, Back, Confirm, Decline, Counter } what;
   int partner = 0;                              // (Partner)

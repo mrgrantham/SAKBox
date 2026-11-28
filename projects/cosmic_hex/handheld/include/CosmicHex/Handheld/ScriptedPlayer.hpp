@@ -6,6 +6,11 @@
 // else end the turn; pick, keep, steal and answer when a choosing screen
 // opens. The scripted runs on the Mac (ScriptedGame) and the DS's
 // self-playing build (cosmic-hex-ds-scripted) both ask it what to do next.
+// Buttons only (scripted_play --buttons, cosmic-hex-ds-scripted-buttons), it
+// never taps: the D-pad takes the board's pointer to a ship, a marked place
+// or a button (BoardFocus::towards) and A chooses it, and it now and then
+// trades with the bank by the buttons too, so every move a game needs is
+// made without the stylus.
 //
 //   ScriptedPlayer player(seed);
 //   const ScriptedInput input = player.next(snapshot, bottomScreen, map, yourRollWaits);
@@ -20,6 +25,7 @@
 #include <SeededRandom/Generator.hpp>
 
 #include <cstdint>
+#include <optional>
 
 namespace CosmicHex::Handheld {
 
@@ -32,7 +38,7 @@ struct ScriptedInput {
 
 class ScriptedPlayer {
 public:
-  explicit ScriptedPlayer(std::uint64_t seed);
+  explicit ScriptedPlayer(std::uint64_t seed, bool buttonsOnly = false);
 
   // What to do next, looking at the game (`snapshot`), the touch panel
   // (`screen`) and the map on it (`map`: where each corner is); nothing
@@ -40,14 +46,35 @@ public:
   ScriptedInput next(const TableSnapshot &snapshot, const BottomScreen &screen,
                      const BoardPicture &map, bool yourRollWaits);
 
+  // How often it got nowhere (the same screen for many inputs: it backed
+  // out), or the D-pad couldn't take the pointer where it was going: a
+  // run's stalls, none in a good one
+  int stalls() const { return stalls_; }
+
 private:
   ScriptedInput onTheBoard(const TableSnapshot &snapshot, const BottomScreen &screen,
                            const BoardPicture &map, bool yourRollWaits);
   ScriptedInput placing(const BottomScreen &screen, const BoardPicture &map);
   ScriptedInput building();
+  ScriptedInput trading(const BottomScreen &screen);
   bool chance(int percent);
+  // A board button pressed: touched, or (buttons only) the pointer taken
+  // there and A; none when it isn't there to press
+  std::optional<ScriptedInput> use(const BottomScreen &screen, BoardButtons::Button button);
+  // A place on the board chosen (a ship, a marked corner, a planet):
+  // touched, or the pointer taken there and A
+  std::optional<ScriptedInput> choose(const BottomScreen &screen, const BoardPicture &map,
+                                      const Corner &place);
+  // (buttons only: a press on the way to goal_, A once there; none when
+  // it's gone)
+  std::optional<ScriptedInput> reach(const BottomScreen &screen);
 
   SeededRandom::Generator random_;
+  bool buttonsOnly_;
+  std::optional<BoardFocus::Target> goal_; // (buttons only: where the pointer's going)
+  int tradedRound_ = -1;                   // (buttons only: a bank trade tried, this round)
+  bool tradeMade_ = false;                 // (...and made or given up: out of the room)
+  int stalls_ = 0;
   // This turn (round and whose): what's been tried on the board, and the
   // build screen's row being gone to
   int round_ = -1, turn_ = -1;
