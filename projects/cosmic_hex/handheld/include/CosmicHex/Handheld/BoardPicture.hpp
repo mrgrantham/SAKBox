@@ -51,6 +51,24 @@ public:
   int width() const { return width_; }
   int height() const { return height_; }
 
+  // How the map's pieces look, every flat picture of them (the map, How to
+  // play) the same: in parts of a hex's size (centre to corner), a
+  // station's square, a colony's (bigger, with a dark middle), each edged
+  // dark; a ship's dart, edged dark, and the blockade's, with a red rim
+  static constexpr float kStationHalf = 0.18f, kColonyHalf = 0.26f, kColonyMiddle = 0.08f;
+  static constexpr float kShipReach = 0.3f, kBlockadeReach = 0.4f;
+  static constexpr ScratchPadd::Scene::Colour kPieceEdge{10, 14, 24, 255};
+  static constexpr ScratchPadd::Scene::Colour kBlockadeRim{220, 70, 70, 255};
+  // A ship's dart (or the blockade's) round `centre`: its nose `r` ahead
+  // along heading step `step` (kHeadingSteps to a turn, 0 along the
+  // picture's right, a quarter turn its up), its two back corners `r`
+  // behind and `r` to each side
+  struct Dart {
+    HexGrid::Point nose, left, right;
+  };
+  static constexpr int kHeadingSteps = 64;
+  static Dart dart(HexGrid::Point centre, float r, int step);
+
   // 1: the whole board; 2 and 3 closer (kMostZoom), round the same centre
   static constexpr int kMostZoom = 3;
   int zoom() const { return zoom_; }
@@ -204,15 +222,7 @@ private:
   // `area` drawn from scratch: space, the grid, the pieces over it
   void drawArea(Area area);
   static Area triangleArea(HexGrid::Point a, HexGrid::Point b, HexGrid::Point c);
-  // A ship's dart (or the blockade's) round `centre`: its nose `r` ahead
-  // along heading step `step` (Piece::look's: kHeadingSteps to a turn), its
-  // two back corners `r` behind and `r` to each side
-  struct Dart {
-    HexGrid::Point nose, left, right;
-  };
-  static constexpr int kHeadingSteps = 64;
   static std::int16_t headingStep(float heading);
-  static Dart dart(HexGrid::Point centre, float r, int step);
   static Area dartArea(const Dart &dart) { return triangleArea(dart.nose, dart.left, dart.right); }
   void fillDart(const Dart &dart, ScratchPadd::Scene::Colour colour) {
     fillTriangle(dart.nose, dart.left, dart.right, colour);

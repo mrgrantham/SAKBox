@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <string>
 
 namespace ScratchPadd {
@@ -106,6 +107,31 @@ void Canvas::outline(float x, float y, float w, float h, Colour colour, float th
   fillRect(x, y + h - thickness, w, thickness, colour);
   fillRect(x, y, thickness, h, colour);
   fillRect(x + w - thickness, y, thickness, h, colour);
+}
+
+void Canvas::fillTriangle(float ax, float ay, float bx, float by, float cx, float cy,
+                          Colour colour) {
+  // Each pixel's middle tested against the three sides, in 256ths of a
+  // pixel, whole numbers (no floating point a pixel on a DS)
+  const auto fixed = [](float v) { return static_cast<std::int64_t>(std::lround(v * 256)); };
+  const std::int64_t x0 = fixed(ax), y0 = fixed(ay), x1 = fixed(bx), y1 = fixed(by), x2 = fixed(cx),
+                     y2 = fixed(cy);
+  const auto side = [](std::int64_t px, std::int64_t py, std::int64_t qx, std::int64_t qy,
+                       std::int64_t x,
+                       std::int64_t y) { return (qx - px) * (y - py) - (qy - py) * (x - px); };
+  const int left = std::max(0, static_cast<int>(std::floor(std::min({ax, bx, cx}))));
+  const int top = std::max(0, static_cast<int>(std::floor(std::min({ay, by, cy}))));
+  const int right = std::min(width_, static_cast<int>(std::ceil(std::max({ax, bx, cx}))) + 1);
+  const int bottom = std::min(height_, static_cast<int>(std::ceil(std::max({ay, by, cy}))) + 1);
+  for (int py = top; py < bottom; ++py)
+    for (int px = left; px < right; ++px) {
+      const std::int64_t x = px * 256 + 128, y = py * 256 + 128;
+      const std::int64_t s0 = side(x0, y0, x1, y1, x, y), s1 = side(x1, y1, x2, y2, x, y),
+                         s2 = side(x2, y2, x0, y0, x, y);
+      if ((s0 >= 0 && s1 >= 0 && s2 >= 0) || (s0 <= 0 && s1 <= 0 && s2 <= 0))
+        pixels_[static_cast<std::size_t>(py) * static_cast<std::size_t>(width_) +
+                static_cast<std::size_t>(px)] = colour;
+    }
 }
 
 void Canvas::text(float x, float y, std::string_view words, Colour colour, float scale) {

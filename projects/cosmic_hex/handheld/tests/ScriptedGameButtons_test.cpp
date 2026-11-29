@@ -7,6 +7,7 @@
 // without the stylus)
 #include "ScriptedRuns.hpp"
 
+#include <CosmicHex/Handheld/Tips.hpp>
 #include <CosmicHex/Rules.hpp>
 
 #include <gtest/gtest.h>
@@ -45,6 +46,8 @@ TEST_F(ButtonsOnlyTest, EachGameEndsByTheWinWithNoTapAndNoStall) {
     EXPECT_EQ(endedByTheWin(*run.game), "") << nameOf(run.settings);
     EXPECT_EQ(run.game->taps(), 0) << nameOf(run.settings);
     EXPECT_EQ(run.game->stalls(), 0) << nameOf(run.settings);
+    // (the first-time tips met, and closed by A)
+    EXPECT_TRUE(run.game->shows().tips().seen(Tip::Roll)) << nameOf(run.settings);
     EXPECT_GT(run.game->inputs(), 20) << nameOf(run.settings);
   }
 }

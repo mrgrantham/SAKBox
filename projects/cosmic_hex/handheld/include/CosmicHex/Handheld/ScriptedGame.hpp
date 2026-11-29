@@ -47,6 +47,9 @@ struct ScriptedGameSettings {
   // The player's moves by the buttons alone, never a tap (ScriptedPlayer's
   // buttons only)
   bool buttonsOnly = false;
+  // The first-time tips, as the settings have them (on: each shown, and
+  // closed by the player, at its moment)
+  bool tips = true;
   double mostSeconds = 3 * 3600; // (a game stopped there if it hasn't ended)
   // The points to win and where a home is exhausted, if not the agreed
   // rules' (TableSettings': the short games)

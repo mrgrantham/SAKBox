@@ -17,12 +17,13 @@ using Screen = ScreenFlow::Screen;
 MenuScreens::MenuScreens(const ScreenFlow &flow, Hooks hooks)
     : flow_(flow), hooks_(std::move(hooks)), consoleName_(ScratchPadd::OwnerName::get()),
       yourName_(savedName().value_or(consoleName_)), animations_(savedAnimations()),
-      bots_(savedBots()), preview_(previewOf(setup_)), previewBefore_(preview_) {}
+      bots_(savedBots()), tips_(savedTips()), preview_(previewOf(setup_)),
+      previewBefore_(preview_) {}
 
 bool MenuScreens::showing() const {
   const Screen screen = flow_.screen();
   return screen == Screen::Title || screen == Screen::Paused || screen == Screen::Setup ||
-         screen == Screen::Settings;
+         screen == Screen::Settings || screen == Screen::HowToPlay;
 }
 
 bool MenuScreens::press(const Input::Edges &pressed, Input::Button confirm, Input::Button back,
@@ -78,6 +79,19 @@ bool MenuScreens::press(const Input::Edges &pressed, Input::Button confirm, Inpu
       }
     break;
   }
+  case Screen::HowToPlay: {
+    using Key = HowToPlay::Key;
+    for (const auto &[button, key] :
+         {std::pair{Button::Up, Key::Up}, std::pair{Button::Down, Key::Down},
+          std::pair{Button::Left, Key::Left}, std::pair{Button::Right, Key::Right},
+          std::pair{confirm, Key::Confirm}, std::pair{back, Key::Back}})
+      if (pressed.pressed(button) && flow_.screen() == Screen::HowToPlay) {
+        changed = true;
+        if (howToPlay_.press(key) == HowToPlay::Outcome::Back)
+          hooks_.step(ScreenFlow::Event::Back);
+      }
+    break;
+  }
   case Screen::Game:
   case Screen::Won:
     break;
@@ -93,6 +107,9 @@ void MenuScreens::tap(int x, int y, double now) {
     updatePreview();
   } else if (screen == Screen::Settings) {
     settingsOutcome(settings_.touch(x, y, now));
+  } else if (screen == Screen::HowToPlay) {
+    if (howToPlay_.touch(x, y) == HowToPlay::Outcome::Back)
+      hooks_.step(ScreenFlow::Event::Back);
   } else if (screen == Screen::Title || screen == Screen::Paused) {
     ButtonMenu &menu = screen == Screen::Title ? titleMenu_ : pauseMenu_;
     if (const auto chosen = menu.touch(x, y, kTouchWidth, kTouchHeight))
@@ -109,6 +126,10 @@ std::span<const Scene::Colour> MenuScreens::draw(ScratchPadd::Canvas &canvas, do
   if (screen == Screen::Setup) {
     picture_.draw(setup_);
     return picture_.pixels();
+  }
+  if (screen == Screen::HowToPlay) {
+    howToPlay_.draw(canvas);
+    return canvas.pixels();
   }
   settings_.draw(canvas, now);
   return canvas.pixels();
@@ -131,12 +152,15 @@ float MenuScreens::slideThrough() {
 void MenuScreens::choose(std::size_t button) {
   using Event = ScreenFlow::Event;
   if (flow_.screen() == Screen::Title) {
-    static constexpr std::array<Event, 3> kTitle{Event::Play, Event::Settings, Event::Quit};
+    static constexpr std::array<Event, 4> kTitle{Event::Play, Event::HowToPlay, Event::Settings,
+                                                 Event::Quit};
     if (button < kTitle.size())
       hooks_.step(kTitle[button]);
     if (flow_.screen() == Screen::Settings)
       settings_.open(yourName_, yourName_ == consoleName_ && !consoleName_.empty(), animations_,
-                     bots_);
+                     bots_, tips_.on());
+    if (flow_.screen() == Screen::HowToPlay)
+      howToPlay_.open(preview_.settings); // (the setup's game's numbers)
     updatePreview();
     return;
   }
@@ -158,6 +182,9 @@ void MenuScreens::settingsOutcome(SettingsScreen::Outcome outcome) {
     bots_ = settings_.bots();
     hooks_.pacesChanged();
     hooks_.save(kBotsFile, wordOf(bots_));
+  } else if (outcome == SettingsScreen::Outcome::TipsChanged) {
+    tips_.setOn(settings_.tips()); // (on again: every tip back)
+    hooks_.save(kTipsFile, tips_.word());
   } else if (outcome == SettingsScreen::Outcome::Back) {
     hooks_.step(ScreenFlow::Event::Back);
   }
@@ -206,6 +233,18 @@ std::optional<std::string> MenuScreens::savedWord(const char *file) {
 Animations MenuScreens::savedAnimations() {
   const auto word = savedWord(kAnimationsFile);
   return word ? animationsFrom(*word).value_or(Animations::Full) : Animations::Full;
+}
+
+void MenuScreens::keepTips(const Tips &tips) {
+  if (tips == tips_)
+    return;
+  tips_ = tips;
+  hooks_.save(kTipsFile, tips_.word());
+}
+
+Tips MenuScreens::savedTips() {
+  const auto word = savedWord(kTipsFile);
+  return word ? Tips::from(*word) : Tips{};
 }
 
 Bots MenuScreens::savedBots() {

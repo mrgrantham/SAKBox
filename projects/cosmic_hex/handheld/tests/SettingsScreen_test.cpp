@@ -1,6 +1,7 @@
 // The settings: Change opens the keyboard, Done gives the new name, Back
-// leaves; an empty or unchanged name is kept; Animations and Bots go round
-// their choices, their words kept on the card read back
+// leaves; an empty or unchanged name is kept; Animations, Bots and Tips go
+// round their choices, their words kept on the card read back; every
+// button inside the screen, above the foot's Back, none overlapping
 #include <CosmicHex/Handheld/FootButtons.hpp>
 #include <CosmicHex/Handheld/SettingsScreen.hpp>
 
@@ -77,7 +78,7 @@ TEST(SettingsScreenTest, ItDraws) {
 TEST(SettingsScreenTest, BotsGoRound) {
   SettingsScreen settings(256, 192);
   settings.open("James", true, Animations::Full, Bots::Normal);
-  EXPECT_EQ(settings.touch(60, 146, 0), Outcome::BotsChanged);
+  EXPECT_EQ(settings.touch(190, 116, 0), Outcome::BotsChanged);
   EXPECT_EQ(settings.bots(), Bots::Quick);
   EXPECT_EQ(settings.animations(), Animations::Full); // (the other setting left as it was)
   EXPECT_EQ(settings.press(Key::Confirm, 0), Outcome::BotsChanged); // (still focused)
@@ -94,7 +95,7 @@ TEST(SettingsScreenTest, BotsGoRound) {
 TEST(SettingsScreenTest, AnimationsGoRound) {
   SettingsScreen settings(256, 192);
   settings.open("James", true, Animations::Full, Bots::Normal);
-  EXPECT_EQ(settings.touch(60, 104, 0), Outcome::AnimationsChanged);
+  EXPECT_EQ(settings.touch(190, 86, 0), Outcome::AnimationsChanged);
   EXPECT_EQ(settings.animations(), Animations::Quick);
   EXPECT_EQ(settings.press(Key::Confirm, 0), Outcome::AnimationsChanged); // (still focused)
   EXPECT_EQ(settings.animations(), Animations::Off);
@@ -104,4 +105,43 @@ TEST(SettingsScreenTest, AnimationsGoRound) {
     EXPECT_EQ(animationsFrom(wordOf(a)), a);
   EXPECT_FALSE(animationsFrom("Sometimes").has_value());
   EXPECT_DOUBLE_EQ(rateOf(Animations::Quick), 2);
+}
+
+// Tips: On and Off and round again, by touch or A, from the D-pad's way
+// down the rows; the other settings left as they were
+TEST(SettingsScreenTest, TipsGoRound) {
+  SettingsScreen settings(256, 192);
+  settings.open("James", true, Animations::Quick, Bots::Quick, true);
+  EXPECT_TRUE(settings.tips());
+  EXPECT_EQ(settings.touch(190, 146, 0), Outcome::TipsChanged);
+  EXPECT_FALSE(settings.tips());
+  EXPECT_EQ(settings.press(Key::Confirm, 0), Outcome::TipsChanged); // (still focused)
+  EXPECT_TRUE(settings.tips());
+  EXPECT_EQ(settings.animations(), Animations::Quick);
+  EXPECT_EQ(settings.bots(), Bots::Quick);
+  // (from Change, down: Animations, Bots, then Tips)
+  settings.open("James", true, Animations::Full, Bots::Normal, false);
+  for (int i = 0; i < 3; ++i)
+    settings.press(Key::Down, 0);
+  EXPECT_EQ(settings.press(Key::Confirm, 0), Outcome::TipsChanged);
+  EXPECT_TRUE(settings.tips());
+}
+
+// Each row's button at its row's right, the rows apart and above the foot,
+// on both consoles' screens: what's under each row's button middle is that
+// row's (a touch there changes it)
+TEST(SettingsScreenTest, TheRowsAreApartAboveTheFoot) {
+  for (const auto [w, h] : {std::pair{256, 192}, std::pair{320, 240}}) {
+    const float k = static_cast<float>(w) / 256;
+    const FootButtons::Area back = FootButtons::backArea(w);
+    for (const auto &[y, outcome] :
+         {std::pair{86, Outcome::AnimationsChanged}, std::pair{116, Outcome::BotsChanged},
+          std::pair{146, Outcome::TipsChanged}}) {
+      SettingsScreen settings(w, h);
+      settings.open("James", true, Animations::Full, Bots::Normal, true);
+      EXPECT_LT(static_cast<float>(y) * k + 10 * k, back.y) << w;
+      const int x = static_cast<int>(190 * k), down = static_cast<int>(static_cast<float>(y) * k);
+      EXPECT_EQ(settings.touch(x, down, 0.0), outcome) << w << " " << y;
+    }
+  }
 }

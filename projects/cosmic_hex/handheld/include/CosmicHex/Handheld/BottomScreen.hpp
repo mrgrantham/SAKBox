@@ -29,6 +29,7 @@
 #include <CosmicHex/Handheld/ChoiceScreens.hpp>
 #include <CosmicHex/Handheld/OtherPlayers.hpp>
 #include <CosmicHex/Handheld/Pickers.hpp>
+#include <CosmicHex/Handheld/Tips.hpp>
 #include <CosmicHex/Handheld/TopShows.hpp>
 #include <CosmicHex/Handheld/TradeRoom.hpp>
 #include <CosmicHex/Handheld/TurnLog.hpp>
@@ -55,6 +56,10 @@ public:
   // button usable once one has ended. Before each update
   void setTurns(std::vector<TurnLog::Turn> turns) { turns_ = std::move(turns); }
   const std::vector<TurnLog::Turn> &turns() const { return turns_; }
+  // The first-time tip to show over whatever it shows (GameShows says
+  // which: Tips), or none
+  void setTip(std::optional<Tip> tip) { tip_ = tip; }
+  const std::optional<Tip> &tip() const { return tip_; }
   // A new look at the game: the screen follows it (the resource picker
   // opens by itself when the move is a choice of resources; any other
   // screen closes when it isn't your move)
@@ -204,10 +209,11 @@ public:
            mode_ == Mode::Cards || mode_ == Mode::Keep || mode_ == Mode::Others ||
            mode_ == Mode::Trade || mode_ == Mode::Log;
   }
-  // The choosing screen, onto `canvas`, when one covers the board
+  // The choosing screen, onto `canvas`, when one covers the board (a tip
+  // over it)
   void draw(Canvas &canvas);
-  // The buttons, and a tapped button's message, over the board's own
-  // pixels (Canvas::over: no copy of the map)
+  // The buttons, and a tapped button's message (a tip over them), over the
+  // board's own pixels (Canvas::over: no copy of the map)
   void drawOverBoard(Canvas &board);
   // Whose turn the band at the foot says it is, over the board while it
   // isn't yours (the user's review: the touch screen looked the same whoever's
@@ -225,6 +231,8 @@ public:
 private:
   int width_, height_;
   Mode mode_ = Mode::Board;
+  std::optional<Tip> tip_; // (setTip)
+  void drawChoosing(Canvas &canvas);
   State state_;
   std::vector<Action> legal_;
   bool yourMove_ = false;

@@ -1,19 +1,22 @@
 // MenuScreens.hpp - the app's menus on the touch panel, and what they
-// keep: the title's buttons (Play, Settings, Quit), the pause menu's
-// (Resume, Restart, Title, Quit), the setup (StartMenu, its board shown on
-// the stage), and the settings (your name, how much the game animates, the
-// bots' pace), each kept on the card. ScreenPadd owns one, and takes each step of its
-// ScreenFlow the menus ask for (Hooks), as they ask.
+// keep: the title's buttons (Play, How to play, Settings, Quit), the pause
+// menu's (Resume, Restart, Title, Quit), the setup (StartMenu, its board
+// shown on the stage), How to play's pages (HowToPlay), and the settings
+// (your name, how much the game animates, the bots' pace, the first-time
+// tips and which have been shown), each kept on the card. ScreenPadd owns one, and takes each step
+// of its ScreenFlow the menus ask for (Hooks), as they ask.
 #pragma once
 
 #include "AppBasics.hpp"
 #include "ScreenLayout.hpp"
 
 #include <CosmicHex/Handheld/ButtonMenu.hpp>
+#include <CosmicHex/Handheld/HowToPlay.hpp>
 #include <CosmicHex/Handheld/MenuPicture.hpp>
 #include <CosmicHex/Handheld/ScreenFlow.hpp>
 #include <CosmicHex/Handheld/SettingsScreen.hpp>
 #include <CosmicHex/Handheld/StartMenu.hpp>
+#include <CosmicHex/Handheld/Tips.hpp>
 #include <CosmicHex/Rules.hpp>
 #include <ScratchPadd/Canvas/Canvas.hpp>
 #include <ScratchPadd/Input/Gamepad.hpp>
@@ -39,7 +42,7 @@ public:
   MenuScreens(const ScreenFlow &flow, Hooks hooks);
 
   // Whether a menu shows on the touch panel (the title, the pause menu, the
-  // setup, the settings)
+  // setup, How to play, the settings)
   bool showing() const;
   // The buttons on a menu screen: the title's and the pause menu's (up,
   // down, Confirm), the setup's (up, down, left, right, L and R for the
@@ -69,6 +72,10 @@ public:
   Animations animations() const { return animations_; }
   // The bots' pace (Normal, or Quick: their turns faster)
   Bots bots() const { return bots_; }
+  // The first-time tips: on or off, and which have been shown; a game's
+  // shown tips kept (on the card) as they're shown
+  const Tips &tips() const { return tips_; }
+  void keepTips(const Tips &tips);
 
   // The setup's board as a game would start on it (shown on the stage),
   // and the board sliding out when it changes
@@ -97,10 +104,12 @@ private:
   static std::optional<std::string> savedWord(const char *file); // (a setting's, on the card)
   static Animations savedAnimations();
   static Bots savedBots();
+  static Tips savedTips();
 
   static constexpr const char *kNameFile = "name.txt";
   static constexpr const char *kAnimationsFile = "animations.txt";
   static constexpr const char *kBotsFile = "bots.txt";
+  static constexpr const char *kTipsFile = "tips.txt";
 
   const ScreenFlow &flow_;
   Hooks hooks_;
@@ -110,7 +119,10 @@ private:
   std::string yourName_;
   Animations animations_;
   Bots bots_;
-  ButtonMenu titleMenu_{{"Play", "Settings", "Quit"}};
+  Tips tips_;
+  ButtonMenu titleMenu_{{"Play", "How to play", "Settings", "Quit"}};
+  // How to play (from the title), its numbers the setup's game's
+  HowToPlay howToPlay_{kTouchWidth, kTouchHeight};
   // The settings (from the title): your name, changed on a keyboard
   SettingsScreen settings_{kTouchWidth, kTouchHeight};
   ButtonMenu pauseMenu_{{"Resume", "Restart", "Title", "Quit"}};

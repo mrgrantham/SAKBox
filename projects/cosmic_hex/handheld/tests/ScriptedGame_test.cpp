@@ -8,6 +8,7 @@
 // ScriptedGameLong_test's (run by hand)
 #include "ScriptedRuns.hpp"
 
+#include <CosmicHex/Handheld/Tips.hpp>
 #include <CosmicHex/Rules.hpp>
 
 #include <gtest/gtest.h>
@@ -156,4 +157,21 @@ TEST_F(ShortGamesTest, ASeedPlaysTheSameGameAgain) {
     EXPECT_EQ(a.seenSeconds, b.seenSeconds) << "show " << i;
     EXPECT_EQ(a.cut(), b.cut()) << "show " << i;
   }
+}
+
+// The first-time tips show as a new player meets them (your roll, a build,
+// a find, a card played) and the player closes each, the game going on to
+// its win: they never stall it
+TEST_F(ShortGamesTest, TheTipsShowAndNeverStallTheGame) {
+  int finds = 0, cards = 0;
+  for (const PlayedGame &run : runs_) {
+    const Tips &tips = run.game->shows().tips();
+    EXPECT_TRUE(tips.seen(Tip::Roll)) << nameOf(run.settings);
+    EXPECT_TRUE(tips.seen(Tip::Build)) << nameOf(run.settings);
+    finds += tips.seen(Tip::Find) ? 1 : 0;
+    cards += tips.seen(Tip::Card) ? 1 : 0;
+    EXPECT_EQ(endedByTheWin(*run.game), "") << nameOf(run.settings);
+  }
+  EXPECT_GT(finds, 0);
+  EXPECT_GT(cards, 0);
 }

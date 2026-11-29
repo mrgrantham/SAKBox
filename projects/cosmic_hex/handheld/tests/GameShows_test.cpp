@@ -3,7 +3,9 @@
 // it has shown, one show over the board at a time, the dice after the shows
 // before them, banners queuing on one band, and B ending what animates but
 // not what's still to come (the README's "Every show is seen whole")
+#include <CosmicHex/Handheld/BottomScreen.hpp>
 #include <CosmicHex/Handheld/GameShows.hpp>
+#include <CosmicHex/Handheld/Tips.hpp>
 
 #include "TestTables.hpp"
 
@@ -620,4 +622,51 @@ TEST(GameShowsTest, TheStartsPlacingSaysConfirm) {
   EXPECT_EQ(look->title, "YOUR HOME COLONY");
   EXPECT_NE(look->note.find("Confirm or A"), std::string::npos) << look->note;
   EXPECT_EQ(look->note.find("End Turn"), std::string::npos) << look->note;
+}
+
+// The first-time tips: each at its moment in a game you play, once (the
+// app told, to keep it), on the touch panel; A or a touch closes it and
+// the next waiting shows; none watching, none with tips off, and none
+// again once seen
+TEST(GameShowsTest, EachTipShowsOnceAtItsMoment) {
+  Stage stage(true);
+  BottomScreen screen(256, 192);
+  stage.shows.setBottomScreen(&screen);
+  std::vector<Tips> told;
+  stage.shows.setHooks({.hold = {},
+                        .play = {},
+                        .diceRolled = {},
+                        .closeUpTile = {},
+                        .tipsSeen = [&](const Tips &tips) { told.push_back(tips); }});
+  EXPECT_FALSE(stage.shows.closeTip()); // (none showing: the press is the game's)
+  // (a find and a card in one state: the find's first, the card's waiting)
+  stage.arrive(TestTables::snapshotWith(
+      mainPart(2), {{2, {Kind::RevealFind, static_cast<int>(Find::Salvage)}}, kEnforcerPlayed}));
+  ASSERT_EQ(stage.shows.tip(), Tip::Find);
+  EXPECT_EQ(screen.tip(), Tip::Find);
+  ASSERT_EQ(told.size(), 2u);
+  EXPECT_TRUE(told.back().seen(Tip::Card));
+  EXPECT_TRUE(stage.shows.closeTip());
+  EXPECT_EQ(stage.shows.tip(), Tip::Card);
+  EXPECT_TRUE(stage.shows.closeTip());
+  EXPECT_FALSE(stage.shows.tip().has_value());
+  EXPECT_FALSE(screen.tip().has_value());
+  // (seen: not again)
+  stage.arrive(TestTables::snapshotWith(mainPart(3), {kEnforcerPlayed}));
+  EXPECT_FALSE(stage.shows.tip().has_value());
+  // (the tip doesn't hold the table)
+  EXPECT_FALSE(stage.shows.held(Hold::Stage) && stage.shows.tip().has_value());
+
+  // Watching: none
+  Stage watching(false);
+  watching.arrive(TestTables::snapshotWith(mainPart(2), {kEnforcerPlayed}));
+  EXPECT_FALSE(watching.shows.tip().has_value());
+  // Tips off: none; the card's seen tips kept as they were
+  Stage off(true);
+  Tips tips;
+  tips.setOn(false);
+  off.shows.setTips(tips);
+  off.arrive(TestTables::snapshotWith(mainPart(2), {kEnforcerPlayed}));
+  EXPECT_FALSE(off.shows.tip().has_value());
+  EXPECT_EQ(off.shows.tips(), tips);
 }

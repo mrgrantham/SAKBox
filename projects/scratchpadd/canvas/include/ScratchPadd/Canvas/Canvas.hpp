@@ -54,6 +54,10 @@ public:
   // (0 to 1; a button's press glow)
   void blendRect(float x, float y, float w, float h, Colour colour, float opacity);
   void outline(float x, float y, float w, float h, Colour colour, float thickness = 1);
+  // A triangle, corners (ax, ay), (bx, by) and (cx, cy) either way round:
+  // every pixel whose middle is inside it or on its edge (a ship's dart, as
+  // the flat map draws one)
+  void fillTriangle(float ax, float ay, float bx, float by, float cx, float cy, Colour colour);
   // Words from their top left, or with their letters' pixels centred on
   // (x, y), in the overlay's font (Font::platform: Silkscreen's pixels on
   // the DS, Orbitron's smooth letters elsewhere); `scale` as the overlay's

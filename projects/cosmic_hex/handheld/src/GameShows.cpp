@@ -81,6 +81,10 @@ void GameShows::stopGame() {
   celebration_.reset();
   turnLine_.reset();
   turnsSeen_ = 0;
+  tip_.reset();
+  tipsWaiting_.clear();
+  if (bottomScreen_)
+    bottomScreen_->setTip(std::nullopt);
   holds_ = 0;
   youPaused_ = false;
 }
@@ -153,6 +157,8 @@ void GameShows::arrive(const TableSnapshot &snapshot) {
   touchChanged_ = true;
   followOnTouchPanel(snapshot);
   announceTradeAnswer();
+  for (const Tip tip : tipMoments(snapshot, yourRollWaits(snapshot)))
+    noteTip(tip);
   // (the table held at once for what this brings, before its next move)
   updateHolds();
 }
@@ -295,6 +301,38 @@ void GameShows::followOnTouchPanel(const TableSnapshot &snapshot) {
       play(*next);
 }
 
+// A tip's moment (Tips): in a game you play, shown once (the card told),
+// after any showing
+void GameShows::noteTip(Tip tip) {
+  if (!playing_ || !inGame_ || !tips_.take(tip))
+    return;
+  if (hooks_.tipsSeen)
+    hooks_.tipsSeen(tips_);
+  tipsWaiting_.push_back(tip);
+  showNextTip();
+}
+
+void GameShows::showNextTip() {
+  if (tip_ || tipsWaiting_.empty())
+    return;
+  tip_ = tipsWaiting_.front();
+  tipsWaiting_.erase(tipsWaiting_.begin());
+  if (bottomScreen_)
+    bottomScreen_->setTip(tip_);
+  touchChanged_ = true;
+}
+
+bool GameShows::closeTip() {
+  if (!tip_)
+    return false;
+  tip_.reset();
+  if (bottomScreen_)
+    bottomScreen_->setTip(std::nullopt);
+  touchChanged_ = true;
+  showNextTip();
+  return true;
+}
+
 // An offer to you, or a counter to yours, just arrived (the user's: it
 // used to just appear): a banner says who offers, in their colour, with the
 // deal, waiting its turn as every banner does (showBanner), and the trade
@@ -379,6 +417,9 @@ void GameShows::throwDice() {
 
 void GameShows::frame() {
   followInfo();
+  // (the trade room open: its tip's moment)
+  if (bottomScreen_ && bottomScreen_->mode() == BottomScreen::Mode::Trade)
+    noteTip(Tip::Trade);
   updateStart();
   sendYourMove();
   throwDice();

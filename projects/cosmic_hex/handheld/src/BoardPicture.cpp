@@ -298,7 +298,7 @@ namespace {
 constexpr Colour kGrid{58, 74, 104, 255};
 constexpr Colour kHighlight = Palette::kHighlight;
 constexpr Colour kPointer{245, 245, 250}; // (white, as the top screen's chevron)
-constexpr Colour kDark{10, 14, 24, 255};
+constexpr Colour kDark = BoardPicture::kPieceEdge;
 // A face fading in: in this many steps (each drawn once)
 constexpr int kRevealSteps = 8;
 
@@ -529,7 +529,7 @@ void BoardPicture::listPieces(const State &state, const Marks &marks,
              spriteArea(where(site.hex), facesSize()));
   for (const Station &station : state.stations) {
     const HexGrid::Point c = pixelMiddle(where(station.at));
-    const float half = wholeHalf(station.colony ? 0.26f * s : 0.18f * s);
+    const float half = wholeHalf((station.colony ? kColonyHalf : kStationHalf) * s);
     out.push_back({Piece::Kind::Station,
                    at(station.at),
                    {static_cast<std::int16_t>(station.owner), station.colony},
@@ -544,7 +544,7 @@ void BoardPicture::listPieces(const State &state, const Marks &marks,
     out.push_back({Piece::Kind::Ship,
                    at(ship.corner),
                    {static_cast<std::int16_t>(ship.owner), step},
-                   dartArea(dart(pixelMiddle(where(ship.corner)), 0.3f * s + 1, step))});
+                   dartArea(dart(pixelMiddle(where(ship.corner)), kShipReach * s + 1, step))});
   }
   if (state.blockade >= 0) {
     const Hex hex = state.planets[static_cast<std::size_t>(state.blockade)].hex;
@@ -552,7 +552,7 @@ void BoardPicture::listPieces(const State &state, const Marks &marks,
     out.push_back({Piece::Kind::Blockade,
                    on(hex),
                    {step, 0},
-                   dartArea(dart(where(hex), 0.4f * s + 2, step))});
+                   dartArea(dart(where(hex), kBlockadeReach * s + 2, step))});
   }
   if (marks.hex) {
     // (its outline two pixels thick: a pixel's room round its corners)
@@ -592,9 +592,9 @@ void BoardPicture::listPieces(const State &state, const Marks &marks,
       out.push_back({Piece::Kind::Ship,
                      at(marks.preview->corner),
                      {owner, 0},
-                     dartArea(dart(c, 0.3f * s + 1, 0))});
+                     dartArea(dart(c, kShipReach * s + 1, 0))});
     } else {
-      const float half = wholeHalf(0.26f * s);
+      const float half = wholeHalf(kColonyHalf * s);
       out.push_back({Piece::Kind::Station,
                      at(marks.preview->corner),
                      {owner, 1},
@@ -648,11 +648,11 @@ void BoardPicture::drawPiece(const Piece &piece) {
     // a colony bigger, with a dark middle
     const HexGrid::Point c = pixelMiddle(where(corner));
     const bool colony = piece.look[1] != 0;
-    const float half = wholeHalf(colony ? 0.26f * s : 0.18f * s);
+    const float half = wholeHalf((colony ? kColonyHalf : kStationHalf) * s);
     fillRect(c.x - half - 1, c.y - half - 1, 2 * half + 2, 2 * half + 2, kDark);
     fillRect(c.x - half, c.y - half, 2 * half, 2 * half, BoardColours::ofPlayer(piece.look[0]));
     if (colony) {
-      const float middle = wholeHalf(0.08f * s);
+      const float middle = wholeHalf(kColonyMiddle * s);
       fillRect(c.x - middle, c.y - middle, 2 * middle, 2 * middle, kDark);
     }
     break;
@@ -660,7 +660,7 @@ void BoardPicture::drawPiece(const Piece &piece) {
   case Piece::Kind::Ship: {
     // a dart, nose first the way it faces, outlined dark
     const HexGrid::Point c = pixelMiddle(where(corner));
-    const float r = 0.3f * s;
+    const float r = kShipReach * s;
     fillDart(dart(c, r + 1, piece.look[1]), kDark);
     fillDart(dart(c, r, piece.look[1]), BoardColours::ofPlayer(piece.look[0]));
     break;
@@ -668,8 +668,8 @@ void BoardPicture::drawPiece(const Piece &piece) {
   case Piece::Kind::Blockade: {
     // a dark dart with a light rim, on its planet
     const HexGrid::Point c = where(hex);
-    const float r = 0.4f * s;
-    fillDart(dart(c, r + 2, piece.look[0]), {220, 70, 70, 255});
+    const float r = kBlockadeReach * s;
+    fillDart(dart(c, r + 2, piece.look[0]), kBlockadeRim);
     fillDart(dart(c, r, piece.look[0]), BoardColours::kBlockade);
     break;
   }

@@ -890,6 +890,12 @@ std::vector<Corner> BottomScreen::placingCorners() const {
 }
 
 void BottomScreen::draw(Canvas &canvas) {
+  drawChoosing(canvas);
+  if (tip_)
+    drawTip(canvas, *tip_);
+}
+
+void BottomScreen::drawChoosing(Canvas &canvas) {
   switch (mode_) {
   case Mode::Build:
     ChoiceScreens::drawBuild(canvas, rows_, buildChosen_, costIcons_, actionPress());
@@ -961,6 +967,8 @@ void BottomScreen::drawOverBoard(Canvas &canvas) {
       hint = buttons_.message().c_str(); // (a tapped button's message, in the band's place)
     canvas.textCentred(band.x + band.width / 2, bandMiddle, hint, kHint);
   }
+  if (tip_)
+    drawTip(canvas, *tip_);
 }
 
 ScratchPadd::Buttons::Area BottomScreen::footBand() const {
@@ -995,6 +1003,10 @@ std::vector<BoardPicture::Area> BottomScreen::overBoardAreas() const {
   if (mode_ == Mode::Placing || turnShown()) {
     const ScratchPadd::Buttons::Area band = footBand();
     out.push_back(area(band.x, band.y, band.width, band.height));
+  }
+  if (tip_) {
+    const TipLayout tip = tipLayout(*tip_, width_, height_);
+    out.push_back(area(tip.x, tip.y, tip.w, tip.h));
   }
   return out;
 }

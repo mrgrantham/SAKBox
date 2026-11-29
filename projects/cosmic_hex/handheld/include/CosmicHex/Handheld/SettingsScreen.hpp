@@ -3,14 +3,16 @@
 // type another on a keyboard (ScratchPadd::OnScreenKeyboard); how much the
 // game animates (Animations: Full, Quick or Off, the user's: for playing
 // through quickly); the bots' pace (Bots: Normal or Quick, their turns
-// faster and yours as they are); and Back.
+// faster and yours as they are); the first-time tips (Tips: On or Off, on
+// again bringing every one back); and Back.
 //
 //   SettingsScreen settings(256, 192);
-//   settings.open("James", true, Animations::Full, Bots::Normal); // (the name's the console's)
+//   settings.open("James", true, Animations::Full, Bots::Normal, true); // (the console's)
 //   settings.touch(x, y, now) / settings.press(Key::Confirm, now)
 //   if (outcome == Outcome::NameChanged) save settings.name()
 //   if (outcome == Outcome::AnimationsChanged) save settings.animations()
 //   if (outcome == Outcome::BotsChanged) save settings.bots()
+//   if (outcome == Outcome::TipsChanged) save settings.tips()
 //   settings.draw(canvas, now);
 //
 // Drawing and touches only: the app keeps the settings (on the card).
@@ -51,14 +53,15 @@ public:
   SettingsScreen(int width, int height);
 
   // Shown, with `name`, which is the console's own when `fromConsole`
-  void open(std::string name, bool fromConsole, Animations animations, Bots bots);
+  void open(std::string name, bool fromConsole, Animations animations, Bots bots, bool tips = true);
   const std::string &name() const { return name_; }
   Animations animations() const { return animations_; }
   Bots bots() const { return bots_; }
+  bool tips() const { return tips_; }
   bool typing() const { return keyboard_.has_value(); }
 
   using Key = ScratchPadd::OnScreenKeyboard::Key;
-  enum class Outcome { None, Back, NameChanged, AnimationsChanged, BotsChanged };
+  enum class Outcome { None, Back, NameChanged, AnimationsChanged, BotsChanged, TipsChanged };
   Outcome press(Key key, double now);
   Outcome touch(int x, int y, double now);
 
@@ -69,7 +72,7 @@ public:
   static constexpr std::size_t kLongestName = 10; // (a DS's own allows 10)
 
 private:
-  enum Id : int { IdChange = 1, IdAnimations, IdBots, IdBack };
+  enum Id : int { IdChange = 1, IdAnimations, IdBots, IdTips, IdBack };
   void setButtons();
   Outcome typed(); // (after a key on the keyboard: done typing?)
 
@@ -78,6 +81,7 @@ private:
   bool fromConsole_ = false;
   Animations animations_ = Animations::Full;
   Bots bots_ = Bots::Normal;
+  bool tips_ = true;
   ScratchPadd::Buttons::Panel buttons_;
   std::optional<ScratchPadd::OnScreenKeyboard> keyboard_;
 };

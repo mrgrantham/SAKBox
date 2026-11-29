@@ -15,7 +15,8 @@
 
 namespace CosmicHex::Handheld::App {
 
-// The stage, by the screen: the title scene (the title, the settings, and
+// The stage, by the screen: the title scene (the title, the settings, How
+// to play, and
 // once a game's won); the board chosen (setup); or the game's board, unless
 // nothing on it has changed. (The stage's drawing, its wait for the
 // refresh included, is timed)
@@ -23,8 +24,9 @@ void ScreenPadd::drawStage() {
   auto drawing = std::optional<ScratchPadd::FrameProfile::Timing>();
   drawing.emplace(profile_, kProfileTop);
   const ScreenFlow::Screen screen = flow_.screen();
-  if (kTitleScene && (screen == ScreenFlow::Screen::Title || screen == ScreenFlow::Screen::Won ||
-                      screen == ScreenFlow::Screen::Settings)) {
+  if (kTitleScene &&
+      (screen == ScreenFlow::Screen::Title || screen == ScreenFlow::Screen::Won ||
+       screen == ScreenFlow::Screen::Settings || screen == ScreenFlow::Screen::HowToPlay)) {
     drawTitle();
     return;
   }

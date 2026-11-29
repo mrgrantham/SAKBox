@@ -28,6 +28,7 @@ cc_library(
         "src/Discovery.cpp",
         "src/FootButtons.cpp",
         "src/GameShows.cpp",
+        "src/HowToPlay.cpp",
         "src/MenuPicture.cpp",
         "src/MoveSpots.cpp",
         "src/OtherPlayers.cpp",
@@ -45,6 +46,7 @@ cc_library(
         "src/StartMenu.cpp",
         "src/TableGame.cpp",
         "src/TableSnapshot.cpp",
+        "src/Tips.cpp",
         "src/TopShows.cpp",
         "src/TopViews.cpp",
         "src/TradeArrival.cpp",
@@ -72,6 +74,7 @@ cc_library(
         "include/CosmicHex/Handheld/GameWords.hpp",
         "include/CosmicHex/Handheld/Discovery.hpp",
         "include/CosmicHex/Handheld/GameShows.hpp",
+        "include/CosmicHex/Handheld/HowToPlay.hpp",
         "include/CosmicHex/Handheld/MenuPicture.hpp",
         "include/CosmicHex/Handheld/MoveSpots.hpp",
         "include/CosmicHex/Handheld/Pickers.hpp",
@@ -96,6 +99,7 @@ cc_library(
         "include/CosmicHex/Handheld/StartMenu.hpp",
         "include/CosmicHex/Handheld/TableGame.hpp",
         "include/CosmicHex/Handheld/TableSnapshot.hpp",
+        "include/CosmicHex/Handheld/Tips.hpp",
         "include/CosmicHex/Handheld/TopShows.hpp",
         "include/CosmicHex/Handheld/TextMeasure.hpp",
         "include/CosmicHex/Handheld/TopViews.hpp",
@@ -749,6 +753,33 @@ cc_test(
     deps = [
         ":handheld",
         ":test_tables",
+        "@gtest//:gtest_main",
+    ],
+)
+
+# The first-time tips: taken once each, kept on the card, their moments,
+# their notes inside the touch panel on both consoles
+cc_test(
+    name = "Tips_test",
+    size = "small",
+    srcs = ["tests/Tips_test.cpp"],
+    deps = [
+        ":handheld",
+        ":test_tables",
+        "//projects/scratchpadd/scene/overlay_text",
+        "@gtest//:gtest_main",
+    ],
+)
+
+# How to play: its pages, paged by the buttons and touches, laid out above
+# the foot on both consoles in their fonts
+cc_test(
+    name = "HowToPlay_test",
+    size = "small",
+    srcs = ["tests/HowToPlay_test.cpp"],
+    deps = [
+        ":handheld",
+        "//projects/scratchpadd/scene/overlay_text",
         "@gtest//:gtest_main",
     ],
 )

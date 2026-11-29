@@ -26,6 +26,7 @@
 #include <CosmicHex/Handheld/ShowLog.hpp>
 #include <CosmicHex/Handheld/ShowTimes.hpp>
 #include <CosmicHex/Handheld/TableSnapshot.hpp>
+#include <CosmicHex/Handheld/Tips.hpp>
 #include <CosmicHex/Handheld/TopShows.hpp>
 #include <CosmicHex/Handheld/TradeArrival.hpp>
 #include <CosmicHex/Handheld/TurnLog.hpp>
@@ -69,6 +70,8 @@ public:
     std::function<void(const Action &move)> play;
     std::function<void(int first, int second)> diceRolled;
     std::function<void(Art::Face face)> closeUpTile;
+    // (a first-time tip just shown: which are seen now, to keep on the card)
+    std::function<void(const Tips &tips)> tipsSeen;
   };
 
   // What's drawn over the board now (one at a time: on a DS words are on a
@@ -101,6 +104,15 @@ public:
   void setBots(Bots bots);
   // Whether the game's screen shows (not the pause menu, the title)
   void setInGame(bool inGame) { inGame_ = inGame; }
+  // The first-time tips (Tips): on or off, and which have been shown (the
+  // card's); each shown at its moment in a game you play, once, on the touch
+  // panel, the next waiting its turn
+  void setTips(Tips tips) { tips_ = tips; }
+  const Tips &tips() const { return tips_; }
+  const std::optional<Tip> &tip() const { return tip_; }
+  // A or a touch while a tip shows: it's closed (true), and the press does
+  // nothing else
+  bool closeTip();
 
   // The time now (real time), before each frame and each new state
   void setNow(RealClock::time_point now) { now_ = now; }
@@ -222,6 +234,8 @@ private:
   void showGains(const TableSnapshot &snapshot);
   void followOnTouchPanel(const TableSnapshot &snapshot);
   void announceTradeAnswer();
+  void noteTip(Tip tip);
+  void showNextTip();
   void startPlacingBanner(const State &state);
   void startTurnBanner(const State &state);
   void noteTurnEnded(const TableSnapshot &snapshot);
@@ -319,6 +333,11 @@ private:
   std::optional<TurnLog::Turn> turnLine_;
   double turnLineAt_ = 0;
   int turnsSeen_ = 0;
+
+  // The first-time tips: the card's, the one showing, those waiting
+  Tips tips_;
+  std::optional<Tip> tip_;
+  std::vector<Tip> tipsWaiting_;
 
   std::uint8_t holds_ = 0;
   bool youPaused_ = false;

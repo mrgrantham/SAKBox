@@ -101,3 +101,15 @@ TEST(ScreenFlowTest, TheSettingsFromTheTitleAndBack) {
   EXPECT_TRUE(flow.on(ScreenFlow::Event::Back).changed);
   EXPECT_EQ(flow.screen(), ScreenFlow::Screen::Title);
 }
+
+// How to play from the title and back; it starts no game
+TEST(ScreenFlowTest, HowToPlayFromTheTitleAndBack) {
+  ScreenFlow flow;
+  const auto step = flow.on(ScreenFlow::Event::HowToPlay);
+  EXPECT_TRUE(step.changed);
+  EXPECT_FALSE(step.startGame);
+  EXPECT_EQ(flow.screen(), ScreenFlow::Screen::HowToPlay);
+  EXPECT_FALSE(flow.on(ScreenFlow::Event::Start).changed); // (nothing to start here)
+  EXPECT_TRUE(flow.on(ScreenFlow::Event::Back).changed);
+  EXPECT_EQ(flow.screen(), ScreenFlow::Screen::Title);
+}

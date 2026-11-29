@@ -46,6 +46,9 @@ ScriptedGame::ScriptedGame(const ScriptedGameSettings &settings)
   shows_.setLog(&log_);
   shows_.setAnimations(settings.animations);
   shows_.setBots(settings.bots);
+  Tips tips;
+  tips.setOn(settings.tips);
+  shows_.setTips(tips);
   // What the shows ask of the app, sent to the table as messages
   shows_.setHooks({.hold =
                        [this](bool held) {
@@ -125,6 +128,9 @@ void ScriptedGame::apply(const ScriptedInput &input) {
   ++inputs_;
   if (input.kind == ScriptedInput::Kind::Tap) {
     ++taps_;
+    // (a tip showing: the touch closes it, and does nothing else)
+    if (shows_.closeTip())
+      return;
     // (as the app's tapBoard: the board's spot under it, when the board shows)
     const bool board = screen_.mode() == BottomScreen::Mode::Board ||
                        screen_.mode() == BottomScreen::Mode::Placing;
@@ -141,6 +147,9 @@ void ScriptedGame::apply(const ScriptedInput &input) {
     shows_.skip(true);
     return;
   }
+  // (A while a tip shows: it's closed, and nothing else)
+  if (input.key == BottomScreen::Key::Confirm && shows_.closeTip())
+    return;
   if (input.key == BottomScreen::Key::Confirm && shows_.yourRollWaits() && screen_.confirmRolls()) {
     shows_.askRoll();
     return;

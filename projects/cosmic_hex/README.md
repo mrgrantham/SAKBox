@@ -190,7 +190,7 @@ The DS's version differs in:
 `ScreenFlow` runs them:
 
 1. **The splash** (ScratchPadd's `StartupSplash`: "Vibe Coding by James / presents") while every picture is drawn from its recipe; then the title fades in.
-2. **The title:** the title scene on top (ScratchPadd's `title_scene`: the title in blocky outlined letters, the rocket from `models/` turning on its hexagonal pedestal, the night sky turning slowly), Play, Settings and Quit below.
+2. **The title:** the title scene on top (ScratchPadd's `title_scene`: the title in blocky outlined letters, the rocket from `models/` turning on its hexagonal pedestal, the night sky turning slowly), Play, How to play, Settings and Quit below.
 3. **The setup** (`StartMenu`, drawn by `MenuPicture`): [below](#the-setup).
 4. **The game:** who goes first, the start's placing, then turns. START opens the pause menu (Resume, Restart, Title, Quit); paused shows as a still banner in a neutral grey.
 5. **The win:** the winner's ships fly round above the board, flames burning, with who won in their colour (with fewer than three ships, the rest fade in at their colonies and take off: `WinCelebration`; A or B skips it). Then the results ([below](#the-results)), the title scene behind them on top with who won.
@@ -410,7 +410,29 @@ From the title, kept on the card:
 
 - **Your name** (`name.txt`): your console's owner name at first; Change types another on ScratchPadd's `OnScreenKeyboard`.
 - **Animations** (`animations.txt`): Full, Quick (twice as fast) or Off (each straight to its end).
+- **Tips** (`tips.txt`): On or Off, and which first-time tips have been shown ([below](#first-time-tips)); turning them on again brings every one back.
 - **Bots' turns** (`bots.txt`): Normal, or Quick: a bot's turn twice as fast (`kQuickBotsRate`): its shows, pieces, dice and banners on both clocks (`GameShows::setBots`), its thinking and the table's time between its moves (`TablePadd`); your own turn, and who goes first, as they are. On top of Animations (Quick and Quick: four times as fast). Watching, every turn is a bot's.
+
+Each setting is a row: its label and what its choice means at the left, its button at the right, the three rows above the foot's Back on both consoles.
+
+### How to play
+
+From the title (`HowToPlay`, on the touch panel, the title scene on top):
+
+- **Six short pages:** the goal (ships out, stations, colonies, the points to win), points (stations, colonies, the titles the game has, badges, Charters), a turn (the roll and its pay, trading), the rest of a turn (building, a card, the end), finds (each kind of hidden tile in deep space), and the blockade (a 7 or an Enforcer, its planet's pay, the steal, the Imperial Tithe).
+- **The game's own numbers:** the setup's game's `Settings` (12 points to win for four players, 10 for three; the Embargo's, the bank's, salvage's).
+- **Words short and plain:** a heading and a few lines, each at most two lines on either console in its font (`HowToPlay_test`).
+- **Pictures from the game's own pieces:** each line beside one: the map's stations, colonies, ships and blockade drawn as the map draws them (`BoardPicture`'s piece sizes and darts, shared), the tiles' faces, the number chips, the board's button icons and the cards (`CardSprites`), drawn on the touch panel's canvas for the page shown; no textures of their own.
+- **Paged:** left and right, or a touch on the page's left or right half; A or Next goes on, Done on the last page back to the title; the foot's `<` back a page; B or Back to the title. One layout scaled on both consoles, the pictures smaller where a page needs the room.
+
+### First-time tips
+
+A short note on the touch panel the first time each moment comes in a game you play (`Tips`, shown by `GameShows`, drawn by `BottomScreen`):
+
+- **The moments:** your roll first waits; your move first offers something to build; the trade room first opens; a tile in deep space is first turned over; an action card is first played or a Charter revealed.
+- **Once each, ever:** each kept on the card as it's shown (`tips.txt`: "On roll build"); the settings' Tips row turns them off, and on again brings them all back. None while watching.
+- **A small panel that doesn't hold the game:** its heading in amber and two or three lines, under the top buttons, over the map or a choosing screen; each moment waits for you anyway or a show holds it. A or a touch closes it and does nothing else; tips due together show one after another.
+- **The scripted player closes them** as a person does (A by the buttons, a touch otherwise), so the scripted runs meet them and still play through.
 
 ### The bottom map
 
@@ -472,6 +494,7 @@ What the app plays and draws is in `handheld/`, tested on the Mac:
 | `Hud`, `RollDice`, `TopShows`, `TopViews` | What's over the board on the top screen |
 | `GameShows` | The shows a game brings, as its states arrive: started, moved on each frame, taking turns over the board, holding the table, skipped; and what's drawn over the board |
 | `TableSnapshot`, `ShowTimes` | The game as the screens get it; how long things take on the stage |
+| `HowToPlay`, `Tips` | [How to play](#how-to-play) from the title, and the [first-time tips](#first-time-tips) in a game |
 | `ScriptedPlayer`, `ScriptedGame`, `ShowLog` | [Scripted play](#scripted-play) |
 | `PlatformProfile` | Each console's numbers (texture sizes, memory budgets, the dice's step) |
 | `GamePictures` | The pictures the top screen draws with, loaded once at the start; `GamePictures_test` loads them as the DS would, its 256 KB of texture memory emulated, with room left for toon textures (and prints what the 3DS's take) |

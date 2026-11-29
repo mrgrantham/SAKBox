@@ -31,6 +31,25 @@ TEST(CanvasTest, RectanglesFillTheirPixels) {
   EXPECT_EQ(count(canvas, kRed), 24);
 }
 
+// A triangle fills the pixels whose middles are inside it, whichever way
+// round its corners go; one partly off the picture is cut
+TEST(CanvasTest, TrianglesFillThePixelsInsideThem) {
+  Canvas canvas(10, 10);
+  canvas.clear(kBlack);
+  canvas.fillTriangle(0, 0, 8, 0, 0, 8, kRed); // (the top left half of 8 x 8)
+  EXPECT_EQ(canvas.at(0, 0), kRed);
+  EXPECT_EQ(canvas.at(3, 3), kRed); // (its middle on the long side)
+  EXPECT_EQ(canvas.at(4, 4), kBlack);
+  EXPECT_EQ(canvas.at(8, 0), kBlack);
+  const int drawn = count(canvas, kRed);
+  EXPECT_EQ(drawn, 8 + 7 + 6 + 5 + 4 + 3 + 2 + 1);
+  canvas.clear(kBlack);
+  canvas.fillTriangle(0, 8, 8, 0, 0, 0, kRed); // (the same, the other way round)
+  EXPECT_EQ(count(canvas, kRed), drawn);
+  canvas.fillTriangle(-20, -20, 30, 5, 5, 30, kRed);
+  EXPECT_GT(count(canvas, kRed), drawn);
+}
+
 // Words draw some pixels (in Orbitron, many part of the way), centred words
 // about their middle
 TEST(CanvasTest, WordsAreDrawnAndCentred) {

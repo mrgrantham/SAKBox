@@ -1046,3 +1046,33 @@ TEST(BottomScreenTest, TheDPadAnswersAnOffer) {
   ASSERT_TRUE(declined.play.has_value());
   EXPECT_EQ(declined.play->kind, Kind::DeclineTrade);
 }
+
+// A first-time tip over whatever the touch panel shows: over the board's
+// buttons, its area drawn again under it (and once more after it's gone),
+// and over a choosing screen too
+TEST(BottomScreenTest, ATipIsDrawnOverTheBoardAndTheChoosingScreens) {
+  const State state = TestTables::atFirstMain();
+  BottomScreen screen(kWidth, kHeight);
+  screen.update(state, Game::legalActions(state), false);
+  const std::size_t without = screen.overBoardAreas().size();
+  screen.setTip(Tip::Build);
+  EXPECT_EQ(screen.overBoardAreas().size(), without + 1);
+  const TipLayout tip = tipLayout(Tip::Build, kWidth, kHeight);
+  std::vector<Canvas::Colour> map(static_cast<std::size_t>(kWidth * kHeight), Palette::kSpace);
+  Canvas board = Canvas::over(map, kWidth, kHeight);
+  screen.drawOverBoard(board);
+  // (its amber edge, at its left)
+  EXPECT_EQ(board.at(static_cast<int>(tip.x), static_cast<int>(tip.y + tip.h / 2)),
+            Palette::kHighlight);
+  Canvas canvas(kWidth, kHeight);
+  screen.update(state, Game::legalActions(state), true);
+  screen.tap(230, 10, std::nullopt); // (Build: the build screen covers the board)
+  if (screen.coversBoard()) {
+    screen.draw(canvas);
+    EXPECT_EQ(canvas.at(static_cast<int>(tip.x), static_cast<int>(tip.y + tip.h / 2)),
+              Palette::kHighlight);
+  }
+  const std::size_t withTip = screen.overBoardAreas().size();
+  screen.setTip(std::nullopt);
+  EXPECT_EQ(screen.overBoardAreas().size(), withTip - 1);
+}

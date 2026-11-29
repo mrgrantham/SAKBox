@@ -114,6 +114,11 @@ void ScreenPadd::pressInGame(const Input::Edges &pressed, bool zooming, Input::B
                              Input::Button back) {
   using Input::Button;
   using Key = BottomScreen::Key;
+  // (A while a first-time tip shows: it's closed, and nothing else)
+  if (pressed.pressed(confirm) && shows_.closeTip()) {
+    touchDirty_ = true;
+    return;
+  }
   std::optional<Key> key;
   if (pressed.pressed(Button::Up))
     key = Key::Up;
@@ -249,6 +254,11 @@ void ScreenPadd::handleTouch(const Input::Touch &touch) {
 // (its buttons, its choosing screens, a place for what's being built);
 // what it doesn't use selects a corner
 void ScreenPadd::tapBoard() {
+  // (a first-time tip showing: the tap closes it, and does nothing else)
+  if (shows_.closeTip()) {
+    touchDirty_ = true;
+    return;
+  }
   // (the trade screen still coming in: in place at once, and the tap used
   // for nothing else, so nothing on it is touched unseen)
   if (tradeArriving()) {
@@ -359,7 +369,7 @@ bool ScreenPadd::onTheBoard() const {
 bool ScreenPadd::onAMenuScreen() const {
   const ScreenFlow::Screen screen = flow_.screen();
   return screen == ScreenFlow::Screen::Title || screen == ScreenFlow::Screen::Setup ||
-         screen == ScreenFlow::Screen::Settings;
+         screen == ScreenFlow::Screen::Settings || screen == ScreenFlow::Screen::HowToPlay;
 }
 
 // The touch panel, drawn again: its picture, then on to the screen

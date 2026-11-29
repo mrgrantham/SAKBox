@@ -1,6 +1,7 @@
 #include <CosmicHex/Handheld/ScriptedPlayer.hpp>
 
 #include <CosmicHex/Handheld/BuildMenu.hpp>
+#include <CosmicHex/Handheld/Tips.hpp>
 
 #include <SeededRandom/Seed.hpp>
 
@@ -72,6 +73,13 @@ bool ScriptedPlayer::chance(int percent) { return static_cast<int>(random_.below
 
 ScriptedInput ScriptedPlayer::next(const TableSnapshot &snapshot, const BottomScreen &screen,
                                    const BoardPicture &map, bool yourRollWaits) {
+  // (a first-time tip closed first, whoever's move it is: read, and on)
+  if (const auto &tip = screen.tip()) {
+    if (buttonsOnly_)
+      return press(Key::Confirm);
+    const TipLayout note = tipLayout(*tip, map.width(), map.height());
+    return tapAt(HexGrid::Point{note.x + note.w / 2, note.y + note.h / 2});
+  }
   // (screens to look at closed: this player doesn't look)
   if (screen.looking())
     return press(Key::Back);

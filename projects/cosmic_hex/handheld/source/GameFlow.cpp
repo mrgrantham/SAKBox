@@ -30,7 +30,8 @@ void ScreenPadd::hookShows() {
   shows_.setHooks({.hold = [this](bool held) { send(SetHold{held}); },
                    .play = [this](const CosmicHex::Action &move) { send(PlayMove{move}); },
                    .diceRolled = [this](int first, int second) { send(DiceRolled{first, second}); },
-                   .closeUpTile = [this](CosmicHex::Art::Face face) { closeUpTile(face); }});
+                   .closeUpTile = [this](CosmicHex::Art::Face face) { closeUpTile(face); },
+                   .tipsSeen = [this](const Tips &tips) { menus_.keepTips(tips); }});
 }
 
 // What a step of the flow asks for: stop the game, start one (as the setup
@@ -73,6 +74,7 @@ void ScreenPadd::startGame() {
     bottomScreen_->setNames(names);
   CosmicHex::Cast cast = names.cast();
   shows_.setNow(Clock::now());
+  shows_.setTips(menus_.tips()); // (the first-time tips, as the card has them)
   shows_.startGame(play, std::move(names), descentStarted_.has_value());
   send(StartGame{.withPerson = play,
                  .players = setup.players(),
