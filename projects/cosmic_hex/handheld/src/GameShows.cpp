@@ -382,7 +382,10 @@ bool GameShows::yourRollWaits(const TableSnapshot &snapshot) const {
 // screen the game looked stuck); then it goes the usual way
 void GameShows::promptForYourRoll() {
   const bool waits = latest_ && yourRollWaits(*latest_) && !rollAsked_;
-  if (waits && !rollPrompted_ && !homePay_.current() && !bannerWaiting_ && !stageTaken()) {
+  // (not before the shows the dice wait for: a find still to show waited
+  // in turn for the banner, which holds until you roll, so neither came)
+  const bool showsFirst = homePay_.current() || discovery_.waiting() || cardPlay_.current();
+  if (waits && !rollPrompted_ && !showsFirst && !bannerWaiting_ && !stageTaken()) {
     banner_.then(gameNow(), {"ROLL THE DICE", "touch Roll, or press A", true},
                  BoardColours::ofPlayer(0));
     rollPrompted_ = true;

@@ -102,20 +102,23 @@ TEST(HowToPlayTest, TheStartsPageSaysTheStartPlayed) {
         return allWords(page);
     return std::string();
   };
+  // (the agreed start: the ships in turn order, each moving at once, with
+  // no boost the first round)
   const std::string agreedStart = startWords(agreed());
   for (const std::string_view said :
-       {"dealt 3 cards", "picks a home", "reverse order", "touching no planet", "turns over"})
+       {"dealt 3 cards", "picks a home", "in turn order, a ship", "touching no planet",
+        "turns over", "moves at once: up to 2 edges"})
     EXPECT_NE(agreedStart.find(said), std::string::npos) << said;
-  EXPECT_EQ(agreedStart.find("moves at once"), std::string::npos);
+  EXPECT_EQ(agreedStart.find("more for a fuel"), std::string::npos);
   Settings moving = agreed();
-  moving.startMove = true;
-  moving.startShipsInReverse = false;
-  const std::string moved = startWords(moving);
-  EXPECT_NE(moved.find("in turn order, a ship"), std::string::npos) << moved;
-  EXPECT_NE(moved.find("moves at once: up to 2 edges"), std::string::npos) << moved;
-  EXPECT_EQ(moved.find("more for a fuel"), std::string::npos); // (no boost the first round)
   moving.firstRoundBoost = true;
   EXPECT_NE(startWords(moving).find("1 more for a fuel"), std::string::npos);
+  Settings waiting = agreed();
+  waiting.startMove = false;
+  waiting.startShipsInReverse = true;
+  const std::string waited = startWords(waiting);
+  EXPECT_NE(waited.find("reverse order"), std::string::npos) << waited;
+  EXPECT_EQ(waited.find("moves at once"), std::string::npos) << waited;
   EXPECT_TRUE(startWords(Settings{}).empty()); // (on hexes: no placing)
 }
 

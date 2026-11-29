@@ -803,8 +803,6 @@ void BoardPicture::redrawAll() { drawnView_.reset(); }
 std::optional<BoardPicture::Spot> BoardPicture::at(int x, int y) const {
   const HexGrid::Point touch{static_cast<float>(x), static_cast<float>(y)};
   const Hex hex = layout().hexAt(touch);
-  if (HexGrid::length(hex) > 4)
-    return std::nullopt;
   // The hex's corner nearest the touch
   Corner nearest = HexGrid::corner(hex, 0);
   float best = distance(touch, where(nearest));
@@ -816,7 +814,18 @@ std::optional<BoardPicture::Spot> BoardPicture::at(int x, int y) const {
       nearest = corner;
     }
   }
-  return Spot{hex, nearest};
+  if (HexGrid::length(hex) <= 4)
+    return Spot{hex, nearest};
+  // Just off the board: a corner on its rim, when the touch is near it (half
+  // the hexes round it are off the board, so a ship there was missed by a
+  // touch on its outer side)
+  const float edge = distance(where(HexGrid::corner(hex, 0)), where(HexGrid::corner(hex, 1)));
+  if (best > edge / 2)
+    return std::nullopt;
+  for (const Hex onBoard : HexGrid::hexesTouching(nearest))
+    if (HexGrid::length(onBoard) <= 4)
+      return Spot{onBoard, nearest};
+  return std::nullopt;
 }
 
 } // namespace CosmicHex::Handheld

@@ -608,6 +608,8 @@ TEST(CornersTest, NoBoostInTheFirstRound) {
 TEST(CornersTest, NoCoreControlInTheAgreedRules) {
   EXPECT_EQ(agreedRules(boardR3()).coreControlPoints, 0);
   EXPECT_FALSE(agreedRules(boardR3()).firstRoundBoost); // (no boost the first round)
+  EXPECT_TRUE(agreedRules(boardR3()).startMove);        // (the start move, in turn order)
+  EXPECT_FALSE(agreedRules(boardR3()).startShipsInReverse);
 }
 
 // The relay Charter scores its own points (Settings::relayPoints: 1 since

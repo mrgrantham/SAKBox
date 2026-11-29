@@ -31,10 +31,12 @@ TEST(BuildMenuTest, ARowForEachThingInOrder) {
 }
 
 // With no cards, nothing can be built: each row says what's missing, or that
-// there's nowhere to put it
+// there's nowhere to put it (the player's ships taken off: a free station
+// needs only a ship by a planet, where the start move may have taken it)
 TEST(BuildMenuTest, WithNoCardsEveryRowIsRedAndSaysWhy) {
   State state = TestTables::atFirstMain();
   cardsOf(state) = {};
+  std::erase_if(state.ships, [&](const Ship &ship) { return ship.owner == state.turn; });
   for (const BuildRow &row : buildRows(state)) {
     EXPECT_FALSE(row.canBuild) << nameOf(row.what);
     EXPECT_TRUE(row.actions.empty()) << nameOf(row.what);

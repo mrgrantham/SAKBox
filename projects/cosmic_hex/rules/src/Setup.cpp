@@ -317,6 +317,12 @@ Settings agreedRules(const Board &board, int players) {
   // starting in empty space can't reach a three's centre before the others
   // move; with no Core Control, it makes R3 fair (1,800 games)
   s.firstRoundBoost = false;
+  // The start move, the starting ships placed in turn order (the user's):
+  // each starting ship moves at once once placed, with no fuel boost (the
+  // first round's rule); fair by turn order over 1,800 games for four
+  // players and for three, the first stations a little sooner
+  s.startShipsInReverse = false;
+  s.startMove = true;
   // A starting hand of 3 dealt at random (the user's: 1 of each and the
   // home's 2 a turn made too many cards early); fair by turn order over
   // 3,600 games with the next rule

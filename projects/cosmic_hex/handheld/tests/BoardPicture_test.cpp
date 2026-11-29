@@ -14,6 +14,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -68,6 +69,23 @@ TEST(BoardPictureTest, TheWholeBoardFitsAndTouchesFindTheirHex) {
       if (spot) {
         EXPECT_EQ(cornerNumber(spot->corner), cornerNumber(corner)) << "corner " << i << ", " << in;
       }
+    }
+  }
+  // A corner on the board's rim, touched a little way out from it (the
+  // hexes there off the board): still that corner
+  const Hex rim{4, -2}, out{5, -3}; // (out: the rim hex's neighbour off the board)
+  for (int i = 0; i < 6; ++i) {
+    const Corner corner = HexGrid::corner(rim, i);
+    const auto touching = HexGrid::hexesTouching(corner);
+    if (std::find(touching.begin(), touching.end(), out) == touching.end())
+      continue;
+    const HexGrid::Point c = picture.where(corner), away = picture.where(out);
+    const auto spot = picture.at(static_cast<int>(std::lround(c.x + (away.x - c.x) * 0.15f)),
+                                 static_cast<int>(std::lround(c.y + (away.y - c.y) * 0.15f)));
+    ASSERT_TRUE(spot.has_value()) << "rim corner " << i;
+    if (spot) {
+      EXPECT_EQ(cornerNumber(spot->corner), cornerNumber(corner)) << "rim corner " << i;
+      EXPECT_LE(HexGrid::length(spot->hex), 4);
     }
   }
   // Off the board: nothing

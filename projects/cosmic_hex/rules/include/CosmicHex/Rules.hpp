@@ -98,14 +98,14 @@ struct Settings {
   bool deepSpaceStart = false;
   // (corners) The starting ships placed in reverse order, so the last to
   // play chooses first (the catch-up for placing last). Off: in turn order,
-  // as the home colonies are
+  // as the home colonies are (the agreed rules, with the start move)
   bool startShipsInReverse = true;
   // (corners) The start move (the user's idea): once a starting ship is
   // placed (and, with the deep-space start, what it touches turned over),
   // it moves at once by the usual move (shipMove edges, boostMove more for
   // a fuel if firstRoundBoost allows), and what it touches where it stops
-  // turns over, as after every move. Off: it first moves on its owner's
-  // first turn
+  // turns over, as after every move (on in the agreed rules). Off: it
+  // first moves on its owner's first turn
   bool startMove = false;
   // (startMove) Tried with it: the start move may end on a corner touching
   // a planet (off: only on one touching none, as the deep-space start's
