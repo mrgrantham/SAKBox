@@ -42,6 +42,29 @@ std::vector<float> whoosh(std::uint32_t sampleRate);
 // A firework's crackle: pops scattered over 1.2 s, thinning out
 std::vector<float> crackle(std::uint32_t sampleRate);
 
+// A game's answers to a touch, and its small sounds (Cosmic Hex's: short,
+// so a DS keeps them in little memory)
+
+// A touch's tap: a short, soft click with a high ring (0.03 s)
+std::vector<float> tap(std::uint32_t sampleRate);
+
+// "No": two low, buzzing pulses, the second lower (0.16 s), for a touch
+// that can't do anything now
+std::vector<float> refusal(std::uint32_t sampleRate);
+
+// Dice rattled and thrown: a few quick clicks over a soft rush (0.18 s)
+std::vector<float> rattle(std::uint32_t sampleRate);
+
+// A die hitting glass: a bright click and a short ring (0.07 s). Played
+// louder for a harder hit, a little higher or lower each time.
+std::vector<float> clack(std::uint32_t sampleRate);
+
+// A card flicked over: a papery snap (0.09 s)
+std::vector<float> flick(std::uint32_t sampleRate);
+
+// A result: two bright bell notes, the second a fifth higher (0.3 s)
+std::vector<float> ping(std::uint32_t sampleRate);
+
 // Loops, to play with VoiceSettings::loop: the end runs on into the start
 // with no click, so they play seamlessly for as long as they're wanted.
 // Played faster, they sound faster (an engine revving up).

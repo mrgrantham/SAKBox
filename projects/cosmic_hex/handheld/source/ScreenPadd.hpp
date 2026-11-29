@@ -39,6 +39,7 @@
 #include <CosmicHex/Handheld/BottomScreen.hpp>
 #include <CosmicHex/Handheld/GamePictures.hpp>
 #include <CosmicHex/Handheld/GameShows.hpp>
+#include <CosmicHex/Handheld/GameSounds.hpp>
 #include <CosmicHex/Handheld/Hud.hpp>
 #include <CosmicHex/Handheld/Pickers.hpp>
 #include <CosmicHex/Handheld/PlayerNames.hpp>
@@ -81,6 +82,8 @@ public:
   std::string name() override { return "ScreenPadd"; }
   ScratchPadd::ControlValueMap generateControls() override { return {}; }
   ScratchPadd::Runs runs() override { return ScratchPadd::Runs::OnMainThread; }
+  // Finds AudioPadd and gives it the game's sounds
+  void prepare() override;
   void starting() override;
 
 private:
@@ -119,7 +122,8 @@ private:
   void updateShows();
   void prepareMap();
   void save(const char *file, std::string_view bytes);
-  void paceShows();
+  // The settings as the menus have them: the shows' pace, the sounds' level
+  void applySettings();
   // The app's real clock, in seconds (menus, buttons)
   double now() const { return secondsSince(startedAt_); }
   // The shows' clock and the game's (GameShows)
@@ -222,6 +226,10 @@ private:
   // The game as last sent, how it's shown moving, and the shows over the
   // board (GameShows: their state, timing and holds; drawn here)
   GameShows shows_{static_cast<float>(kStageWidth)};
+  // What the game sounds like (GameSounds: the shows' moments and the
+  // touches'), played by AudioPadd
+  GameSounds sounds_{static_cast<std::uint64_t>(Clock::now().time_since_epoch().count())};
+  ScratchPadd::PaddAddress audio_;
   float turn_ = 0;
   Scene::Mesh die_; // (the roll's dice)
 
@@ -287,7 +295,7 @@ private:
   MenuScreens menus_{
       flow_,
       {.step = [this](ScreenFlow::Event event) { apply(flow_.on(event)); },
-       .pacesChanged = [this] { paceShows(); },
+       .settingsChanged = [this] { applySettings(); },
        .save = [this](const char *file, std::string_view bytes) { save(file, bytes); }}};
   bool quitting_ = false;
   // The start of a game: the board coming down, the touch panel fading

@@ -3,7 +3,9 @@
 #include <CosmicHex/Dice/DiceTray.hpp>
 #include <CosmicHex/Handheld/BoardPieces.hpp>
 #include <CosmicHex/Handheld/DicePieces.hpp>
+#include <CosmicHex/Handheld/GameSoundSamples.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
+#include <ScratchPadd/Audio/Messages.hpp>
 #include <ScratchPadd/MemoryStats.hpp>
 #include <ScratchPadd/StartupSplash/StartupSplash.hpp>
 #include <ScratchPadd/Storage/Messages.hpp>
@@ -16,16 +18,40 @@
 #endif
 
 #include <algorithm>
+#include <cstdint>
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace CosmicHex::Handheld::App {
 
 namespace Dice = CosmicHex::Dice;
 
 ScreenPadd::ScreenPadd(ScratchPadd::System *system) : Base(system) {
-  paceShows();
+  applySettings();
   hookShows();
+  shows_.setSounds(&sounds_);
+  sounds_.setSend([this](const ScratchPadd::Audio::PlaySound &play) {
+    if (audio_)
+      sendTo(audio_, play);
+  });
   receive<TableSnapshot>([this](const TableSnapshot &snapshot) { onSnapshot(snapshot); });
+}
+
+// The game's sounds, made in code and rendered when it was built
+// (GameSoundSamples), given to AudioPadd: 16-bit samples, so a DS loads
+// them with no float work
+void ScreenPadd::prepare() {
+  audio_ = addressOf("AudioPadd");
+  if (!audio_)
+    return;
+  for (const GameSoundSamples::Rendered &sound : GameSoundSamples::all())
+    sendTo(audio_, ScratchPadd::Audio::LoadSoundPcm16{
+                       .name = std::string(sound.name),
+                       .samples = std::make_shared<const std::vector<std::int16_t>>(
+                           GameSoundSamples::samples(sound)),
+                       .rate = GameSoundSamples::kRate,
+                       .channels = 1});
 }
 
 void ScreenPadd::starting() {
@@ -239,10 +265,11 @@ void ScreenPadd::save(const char *file, std::string_view bytes) {
 
 // The board's moves, the dice and the shows at the settings' pace (the
 // Animations, and the bots' turns: Bots)
-void ScreenPadd::paceShows() {
+void ScreenPadd::applySettings() {
   shows_.setNow(Clock::now());
   shows_.setAnimations(menus_.animations());
   shows_.setBots(menus_.bots());
+  sounds_.setLevel(menus_.sounds());
 }
 
 } // namespace CosmicHex::Handheld::App

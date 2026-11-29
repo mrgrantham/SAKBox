@@ -93,14 +93,64 @@ cc_library(
 # AudioPadd: the engine as a padd, played with messages
 cc_library(
     name = "audio",
-    hdrs = glob(["include/**/*.hpp"]),
+    hdrs = glob(
+        ["include/**/*.hpp"],
+        exclude = [
+            "include/AudioPadd/AudioPaddControls.hpp",
+            "include/AudioPadd/ControlPreview.hpp",
+            "include/AudioPadd/HardwareChannelsAudioPadd.hpp",
+            "include/AudioPadd/LibndsChannels.hpp",
+            "include/AudioPadd/RecordingChannels.hpp",
+            "include/AudioPadd/SoundChannels.hpp",
+        ],
+    ),
     strip_include_prefix = "include/",
     visibility = ["//visibility:public"],
     deps = [
         ":audio_core",
         ":audio_device",
+        ":audio_padd_controls",
         ":audio_made_sounds",
         ":audio_messages",
+        "//projects/scratchpadd/basis",
+    ],
+)
+
+# Both AudioPadds' controls (the volumes, mute) and how a change to one is
+# heard
+cc_library(
+    name = "audio_padd_controls",
+    hdrs = [
+        "include/AudioPadd/AudioPaddControls.hpp",
+        "include/AudioPadd/ControlPreview.hpp",
+    ],
+    strip_include_prefix = "include/",
+    deps = [
+        ":audio_voice",
+        "//projects/scratchpadd/basis",
+    ],
+)
+
+# The DS's AudioPadd (each sound on a hardware channel), built on desktops
+# with its channels a recording (RecordingChannels.hpp), so tests on the Mac
+# check what a DS would play: which sound gives way when every channel is
+# busy, the memory its sounds take
+cc_library(
+    name = "hardware_channels_audio_padd",
+    hdrs = [
+        "include/AudioPadd/HardwareChannelsAudioPadd.hpp",
+        "include/AudioPadd/RecordingChannels.hpp",
+        "include/AudioPadd/SoundChannels.hpp",
+    ],
+    strip_include_prefix = "include/",
+    visibility = ["//visibility:public"],
+    deps = [
+        ":audio_core",
+        ":audio_made_sounds",
+        ":audio_messages",
+        ":audio_padd_controls",
+        "//projects/scratchpadd/audio/made_sounds_pcm16",
+        "//projects/scratchpadd/audio/wav_reader",
         "//projects/scratchpadd/basis",
     ],
 )
@@ -160,6 +210,31 @@ cc_test(
         "//projects/scratchpadd/basis",
         "@gtest//:gtest_main",
         "@miniaudio",
+    ],
+)
+
+cc_test(
+    name = "HardwareChannelsAudioPadd_test",
+    size = "small",
+    srcs = ["tests/HardwareChannelsAudioPadd_test.cpp"],
+    deps = [
+        ":hardware_channels_audio_padd",
+        "//projects/scratchpadd/basis",
+        "@gtest//:gtest_main",
+    ],
+)
+
+# The same built without the instrument (SCRATCHPADD_AUDIO_NO_INSTRUMENT,
+# as Cosmic Hex's DS build): no MIDI, and answered why
+cc_test(
+    name = "HardwareChannelsAudioPaddNoInstrument_test",
+    size = "small",
+    srcs = ["tests/HardwareChannelsAudioPaddNoInstrument_test.cpp"],
+    local_defines = ["SCRATCHPADD_AUDIO_NO_INSTRUMENT"],
+    deps = [
+        ":hardware_channels_audio_padd",
+        "//projects/scratchpadd/basis",
+        "@gtest//:gtest_main",
     ],
 )
 

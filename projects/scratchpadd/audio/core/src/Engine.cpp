@@ -7,12 +7,17 @@
 
 #include <algorithm>
 #include <limits>
+#include <vector>
 
 namespace ScratchPadd::Audio {
 
 namespace {
 // miniaudio's result as text
 std::string describe(ma_result result) { return ma_result_description(result); }
+
+// Music asking for a voice: it takes over any sound, however loud
+constexpr Contender kMusicContender{.priority = kTopPriority,
+                                    .volume = std::numeric_limits<float>::infinity()};
 
 // A decoder that turns any file miniaudio reads into stereo floats at `rate`
 ma_decoder_config stereoAt(std::uint32_t rate) {
@@ -143,11 +148,12 @@ bool Engine::unload(const std::string &name) {
 
 std::optional<VoiceId> Engine::play(const std::string &name, const VoiceSettings &settings) {
   auto found = sounds_.find(name);
-  if (found == sounds_.end() || !makeRoom(settings.volume)) {
+  if (found == sounds_.end() ||
+      !makeRoom({.priority = settings.priority, .volume = settings.volume})) {
     return std::nullopt;
   }
   const VoiceId voice = nextVoice_++;
-  voices_[voice] = {.volume = settings.volume};
+  voices_[voice] = {.volume = settings.volume, .priority = settings.priority};
   send({.kind = Command::Kind::Play,
         .voice = voice,
         .sound = found->second.get(),
@@ -159,7 +165,7 @@ std::optional<VoiceId> Engine::play(const std::string &name, const VoiceSettings
 std::optional<VoiceId> Engine::playMusic(const std::string &path, const VoiceSettings &settings,
                                          std::string &error) {
   // (Music takes over any sound, however loud)
-  if (!makeRoom(std::numeric_limits<float>::infinity())) {
+  if (!makeRoom(kMusicContender)) {
     error = "every voice is in use";
     return std::nullopt;
   }
@@ -200,6 +206,7 @@ bool Engine::set(VoiceId voice, const VoiceSettings &settings) {
     return false;
   }
   found->second.volume = settings.volume;
+  found->second.priority = settings.priority;
   send({.kind = Command::Kind::Set, .voice = voice, .settings = settings});
   return true;
 }
@@ -216,27 +223,28 @@ std::size_t Engine::liveVoices() const {
       voices_.begin(), voices_.end(), [](const auto &entry) { return !entry.second.stopping; }));
 }
 
-bool Engine::makeRoom(float volume) {
+bool Engine::makeRoom(const Contender &incoming) {
   if (liveVoices() < config_.maxVoices) {
     return true;
   }
   if (config_.whenVoicesFull == WhenVoicesFull::Refuse) {
     return false;
   }
-  // The quietest sound playing, the oldest (lowest voice) of those
-  const VoiceInfo *quietest = nullptr;
-  VoiceId victim = 0;
+  // The sounds playing, oldest (lowest voice) first; music and MIDI are
+  // never taken over
+  std::vector<Contender> playing;
+  std::vector<VoiceId> ids;
   for (const auto &[voice, info] : voices_) {
-    if (!info.stopping && !info.music && !info.sequence &&
-        (!quietest || info.volume < quietest->volume)) {
-      quietest = &info;
-      victim = voice;
+    if (!info.stopping && !info.music && !info.sequence) {
+      playing.push_back({.priority = info.priority, .volume = info.volume});
+      ids.push_back(voice);
     }
   }
-  if (!quietest || quietest->volume > volume) {
+  const std::optional<std::size_t> victim = whichGivesWay(playing, incoming);
+  if (!victim) {
     return false;
   }
-  stop(victim);
+  stop(ids[*victim]);
   return true;
 }
 
@@ -283,7 +291,7 @@ std::optional<VoiceId> Engine::playMidi(const std::string &path, const VoiceSett
 std::optional<VoiceId> Engine::playMidi(std::shared_ptr<const MidiSequence> sequence,
                                         const VoiceSettings &settings, std::string &error) {
   stop(midiVoice_);
-  if (!makeRoom(std::numeric_limits<float>::infinity())) {
+  if (!makeRoom(kMusicContender)) {
     error = "every voice is in use";
     return std::nullopt;
   }

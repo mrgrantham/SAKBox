@@ -1,4 +1,35 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+load("//tools/embed_file:embed_file.bzl", "embed_file")
+
+# The game's sounds, made in code (ScratchPadd's MadeSounds) and rendered as
+# it's built: 16-bit mono at 12000 a second (GameSoundSamples.hpp's kRate),
+# compiled in (GameSoundSamples.cpp)
+GAME_SOUNDS = ["tap", "refusal", "rattle", "clack", "flick", "ping"]
+
+genrule(
+    name = "game_sounds_rendered",
+    outs = ["sounds/%s.pcm16" % sound for sound in GAME_SOUNDS],
+    cmd = "$(location //projects/scratchpadd/audio/made_sounds_pcm16:render_made_sounds) 12000 " +
+          " ".join([
+              "%s=$(location sounds/%s.pcm16)" % (sound, sound)
+              for sound in GAME_SOUNDS
+          ]),
+    tools = ["//projects/scratchpadd/audio/made_sounds_pcm16:render_made_sounds"],
+)
+
+[embed_file(
+    name = "game_sound_" + sound,
+    src = "sounds/%s.pcm16" % sound,
+    namespace = "CosmicHex::Handheld::GameSoundSamples::Bytes",
+    symbol = "k" + sound.capitalize(),
+) for sound in GAME_SOUNDS]
+
+# The rendered sounds' generated sources, for the consoles' Makefile builds
+filegroup(
+    name = "sound_sources",
+    srcs = [":game_sound_%s_source" % sound for sound in GAME_SOUNDS],
+    visibility = ["//visibility:public"],
+)
 
 # Cosmic Hex as the consoles play it, without the console: the game at the
 # table (people and bots, the dealer, the action log) and the board's 3D
@@ -28,6 +59,8 @@ cc_library(
         "src/Discovery.cpp",
         "src/FootButtons.cpp",
         "src/GameShows.cpp",
+        "src/GameSoundSamples.cpp",
+        "src/GameSounds.cpp",
         "src/HowToPlay.cpp",
         "src/MenuPicture.cpp",
         "src/MoveSpots.cpp",
@@ -74,6 +107,8 @@ cc_library(
         "include/CosmicHex/Handheld/GameWords.hpp",
         "include/CosmicHex/Handheld/Discovery.hpp",
         "include/CosmicHex/Handheld/GameShows.hpp",
+        "include/CosmicHex/Handheld/GameSoundSamples.hpp",
+        "include/CosmicHex/Handheld/GameSounds.hpp",
         "include/CosmicHex/Handheld/HowToPlay.hpp",
         "include/CosmicHex/Handheld/MenuPicture.hpp",
         "include/CosmicHex/Handheld/MoveSpots.hpp",
@@ -111,6 +146,7 @@ cc_library(
     strip_include_prefix = "include/",
     visibility = ["//projects/cosmic_hex:__subpackages__", "//projects/animation_lab:__pkg__"],
     deps = [
+        "//projects/scratchpadd/audio:audio_messages",
         "//projects/scratchpadd/banner",
         "//projects/scratchpadd/buttons",
         "//projects/scratchpadd/on_screen_keyboard",
@@ -130,7 +166,7 @@ cc_library(
         "@stb",
         "//projects/scratchpadd/texture_recipe",
         "//projects/seeded_random",
-    ],
+    ] + [":game_sound_" + sound for sound in GAME_SOUNDS],
 )
 
 # The app's parts that need no console (source/): the table's padd and its
@@ -520,6 +556,32 @@ cc_test(
     deps = [
         ":handheld",
         ":test_tables",
+        "@gtest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "GameSounds_test",
+    size = "small",
+    srcs = ["tests/GameSounds_test.cpp"],
+    deps = [
+        ":handheld",
+        "@gtest//:gtest_main",
+    ],
+)
+
+# The game's sounds as the DS's AudioPadd keeps them (on the Mac, its
+# hardware channels a recording), held to the DS's share of main memory for
+# them (PlatformProfile::soundBytes), measured by the counting allocator
+cc_test(
+    name = "GameSoundsMemory_test",
+    size = "small",
+    srcs = ["tests/GameSoundsMemory_test.cpp"],
+    deps = [
+        ":handheld",
+        "//projects/scratchpadd/audio:hardware_channels_audio_padd",
+        "//projects/scratchpadd/basis",
+        "//projects/scratchpadd/memory_stats:counting_allocator",
         "@gtest//:gtest_main",
     ],
 )

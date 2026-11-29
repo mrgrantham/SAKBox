@@ -76,6 +76,23 @@ TEST_F(ShortGamesTest, AHomesPayNeverPlaysUnderADiscovery) {
   expectNoneUnasked(ShowKind::Discovery);
 }
 
+// Every sound in line with its show (soundsOutOfLine: the dice's throw at
+// their start and their roll within them, each card's flip within its
+// show), and every touch answered at once, a tap or a "no"
+TEST_F(ShortGamesTest, TheSoundsLineUpWithTheShows) {
+  for (const PlayedGame &run : runs_) {
+    const SoundLog &sounds = run.game->sounds();
+    EXPECT_EQ(soundsOutOfLine(run.game->log(), sounds, 2 * run.settings.frameSeconds),
+              std::vector<std::string>{})
+        << nameOf(run.settings);
+    EXPECT_GE(sounds.count(SoundMoment::Tap) + sounds.count(SoundMoment::No),
+              static_cast<std::size_t>(run.game->taps()))
+        << nameOf(run.settings);
+    EXPECT_GT(sounds.count(SoundMoment::DiceKnock), sounds.count(SoundMoment::DiceThrow))
+        << nameOf(run.settings);
+  }
+}
+
 // The dice were thrown with a discovery still to come (it waited for the
 // banners), and it then covered them as they rolled: the dice now wait for
 // the shows before them, and a show waits for dice that are out

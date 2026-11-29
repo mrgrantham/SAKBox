@@ -272,18 +272,21 @@ TEST(BottomScreenTest, TheFootSaysWhoseTurnItIs) {
 }
 
 // Every button tap shows: a glow, and a message when it can't do anything
-// yet (the user couldn't tell taps had landed)
+// yet (the user couldn't tell taps had landed), and says it was refused (its
+// sound: "no"); one that does something isn't
 TEST(BottomScreenTest, ButtonsAlwaysAnswer) {
   const State state =
       TestTables::playedUntil([](const State &s) { return s.phase == Phase::Main; });
   BottomScreen screen(kWidth, kHeight);
   screen.update(state, Game::legalActions(state), false);
-  EXPECT_TRUE(screen.tap(240, 10, std::nullopt).used); // Build, not your move
+  const BottomScreen::Outcome build = screen.tap(240, 10, std::nullopt); // Build, not your move
+  EXPECT_TRUE(build.used);
+  EXPECT_TRUE(build.refused); // (its "no": GameSounds)
   EXPECT_EQ(screen.message(), "Build: on your turn");
   EXPECT_TRUE(screen.showingFeedback());
   screen.clearFeedback();
   EXPECT_FALSE(screen.showingFeedback());
-  screen.tap(241, 36, std::nullopt); // Trade (its screen still to come)
+  EXPECT_TRUE(screen.tap(241, 36, std::nullopt).refused); // Trade (its screen still to come)
   EXPECT_FALSE(screen.message().empty());
   // Drawn: the message's band at the bottom
   std::vector<Canvas::Colour> board(static_cast<std::size_t>(kWidth * kHeight), {24, 32, 48, 255});

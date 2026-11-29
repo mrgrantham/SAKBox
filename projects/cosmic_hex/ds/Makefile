@@ -23,10 +23,11 @@ BUILD		:=	build
 # (extra_srcs in BUILD), as the 3DS's (../3ds) with the DS's scene backend
 # The libraries' folders come from the Bazel rule (SAKBOX_SOURCES and
 # SAKBOX_INCLUDES: every staged folder with sources, every staged include
-# folder), so a library added in BUILD needs nothing here.
-# Cyclone's demos are staged with it but aren't part of this app.
-SOURCES		:=	$(filter-out cyclone/src/demos,$(SAKBOX_SOURCES))
-INCLUDES	:=	include build assets third_party $(SAKBOX_INCLUDES)
+# folder), so a library added in BUILD needs nothing here. Of Cyclone's
+# demos' files, staged with it, the dice use ImpactKnocks (their hits, to
+# sound).
+SOURCES		:=	$(SAKBOX_SOURCES)
+INCLUDES	:=	include build assets third_party cyclone/src/demos $(SAKBOX_INCLUDES)
 
 #---------------------------------------------------------------------------------
 # options for code generation
@@ -53,6 +54,10 @@ CFLAGS	+=	$(SAKBOX_DEFINES)
 # hardware, so float was all done in software; fixed point is integer
 # arithmetic, with the DS's hardware divider and square root
 CFLAGS	+=	-DCYCLONE_FLEX_POINT16
+# AudioPadd without its MIDI instrument (its note and knock, 59 KB of
+# samples compiled in): the game plays no MIDI yet, and its program only
+# just fits the DS's memory
+CFLAGS	+=	-DSCRATCHPADD_AUDIO_NO_INSTRUMENT
 
 # ScratchPadd needs RTTI (each message's type) and exceptions (a control of
 # the wrong type), so unlike devkitPro's template this keeps both

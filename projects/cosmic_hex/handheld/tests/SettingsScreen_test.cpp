@@ -1,6 +1,6 @@
 // The settings: Change opens the keyboard, Done gives the new name, Back
-// leaves; an empty or unchanged name is kept; Animations, Bots and Tips go
-// round their choices, their words kept on the card read back; every
+// leaves; an empty or unchanged name is kept; Animations, Bots, Tips and
+// Sounds go round their choices, their words kept on the card read back; every
 // button inside the screen, above the foot's Back, none overlapping
 #include <CosmicHex/Handheld/FootButtons.hpp>
 #include <CosmicHex/Handheld/SettingsScreen.hpp>
@@ -78,7 +78,7 @@ TEST(SettingsScreenTest, ItDraws) {
 TEST(SettingsScreenTest, BotsGoRound) {
   SettingsScreen settings(256, 192);
   settings.open("James", true, Animations::Full, Bots::Normal);
-  EXPECT_EQ(settings.touch(190, 116, 0), Outcome::BotsChanged);
+  EXPECT_EQ(settings.touch(190, 106, 0), Outcome::BotsChanged);
   EXPECT_EQ(settings.bots(), Bots::Quick);
   EXPECT_EQ(settings.animations(), Animations::Full); // (the other setting left as it was)
   EXPECT_EQ(settings.press(Key::Confirm, 0), Outcome::BotsChanged); // (still focused)
@@ -95,7 +95,7 @@ TEST(SettingsScreenTest, BotsGoRound) {
 TEST(SettingsScreenTest, AnimationsGoRound) {
   SettingsScreen settings(256, 192);
   settings.open("James", true, Animations::Full, Bots::Normal);
-  EXPECT_EQ(settings.touch(190, 86, 0), Outcome::AnimationsChanged);
+  EXPECT_EQ(settings.touch(190, 82, 0), Outcome::AnimationsChanged);
   EXPECT_EQ(settings.animations(), Animations::Quick);
   EXPECT_EQ(settings.press(Key::Confirm, 0), Outcome::AnimationsChanged); // (still focused)
   EXPECT_EQ(settings.animations(), Animations::Off);
@@ -113,7 +113,7 @@ TEST(SettingsScreenTest, TipsGoRound) {
   SettingsScreen settings(256, 192);
   settings.open("James", true, Animations::Quick, Bots::Quick, true);
   EXPECT_TRUE(settings.tips());
-  EXPECT_EQ(settings.touch(190, 146, 0), Outcome::TipsChanged);
+  EXPECT_EQ(settings.touch(190, 130, 0), Outcome::TipsChanged);
   EXPECT_FALSE(settings.tips());
   EXPECT_EQ(settings.press(Key::Confirm, 0), Outcome::TipsChanged); // (still focused)
   EXPECT_TRUE(settings.tips());
@@ -135,8 +135,8 @@ TEST(SettingsScreenTest, TheRowsAreApartAboveTheFoot) {
     const float k = static_cast<float>(w) / 256;
     const FootButtons::Area back = FootButtons::backArea(w);
     for (const auto &[y, outcome] :
-         {std::pair{86, Outcome::AnimationsChanged}, std::pair{116, Outcome::BotsChanged},
-          std::pair{146, Outcome::TipsChanged}}) {
+         {std::pair{82, Outcome::AnimationsChanged}, std::pair{106, Outcome::BotsChanged},
+          std::pair{130, Outcome::TipsChanged}, std::pair{154, Outcome::SoundsChanged}}) {
       SettingsScreen settings(w, h);
       settings.open("James", true, Animations::Full, Bots::Normal, true);
       EXPECT_LT(static_cast<float>(y) * k + 10 * k, back.y) << w;
@@ -144,4 +144,29 @@ TEST(SettingsScreenTest, TheRowsAreApartAboveTheFoot) {
       EXPECT_EQ(settings.touch(x, down, 0.0), outcome) << w << " " << y;
     }
   }
+}
+
+// Sounds: On, Off, Quiet and round again, by touch or A, the last row down;
+// its words on the card read back, Off silent and Quiet softer
+TEST(SettingsScreenTest, SoundsGoRound) {
+  SettingsScreen settings(256, 192);
+  settings.open("James", true, Animations::Full, Bots::Normal, true, SoundLevel::On);
+  EXPECT_EQ(settings.touch(190, 154, 0), Outcome::SoundsChanged);
+  EXPECT_EQ(settings.sounds(), SoundLevel::Off);
+  EXPECT_EQ(settings.press(Key::Confirm, 0), Outcome::SoundsChanged); // (still focused)
+  EXPECT_EQ(settings.sounds(), SoundLevel::Quiet);
+  settings.press(Key::Confirm, 0);
+  EXPECT_EQ(settings.sounds(), SoundLevel::On);
+  EXPECT_TRUE(settings.tips()); // (the others left as they were)
+  // (from Change, down: Animations, Bots, Tips, then Sounds)
+  settings.open("James", true, Animations::Full, Bots::Normal, true, SoundLevel::Quiet);
+  for (int i = 0; i < 4; ++i)
+    settings.press(Key::Down, 0);
+  EXPECT_EQ(settings.press(Key::Confirm, 0), Outcome::SoundsChanged);
+  EXPECT_EQ(settings.sounds(), SoundLevel::On);
+  for (const SoundLevel level : {SoundLevel::Off, SoundLevel::Quiet, SoundLevel::On})
+    EXPECT_EQ(soundLevelFrom(wordOf(level)), level);
+  EXPECT_FALSE(soundLevelFrom("Loud").has_value());
+  EXPECT_EQ(volumeOf(SoundLevel::Off), 0);
+  EXPECT_LT(volumeOf(SoundLevel::Quiet), volumeOf(SoundLevel::On));
 }

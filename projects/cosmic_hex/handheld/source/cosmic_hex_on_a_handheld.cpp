@@ -13,6 +13,9 @@
 //   TablePadd  (own thread)  plays the game (TableGame): the dealer's draws
 //              and the bots' moves, one at a time, paced so they can be
 //              watched, and sends ScreenPadd each new state (TablePadd.hpp)
+//   AudioPadd  (own thread)  plays the game's sounds, as ScreenPadd asks
+//              (GameSounds): on the DS's hardware sound channels, on the
+//              3DS through its DSP (AudioPadd.hpp picks)
 //
 // On your move: touch the board or its buttons, or the pad (up, down, left,
 // right, A to choose, B back). Watching: A pauses or goes on.
@@ -22,6 +25,7 @@
 #include "ScreenPadd.hpp"
 #include "TablePadd.hpp"
 
+#include <AudioPadd.hpp>
 #include <ScratchPadd/AboutPadd.hpp>
 #include <ScratchPadd/AppEnded/AppEnded.hpp>
 #include <ScratchPadd/ConsoleScreens/ConsoleScreens.hpp>
@@ -58,7 +62,7 @@ int main() {
   {
     ScratchPadd::SystemImplementation<
         ScratchPadd::AboutPadd, ScratchPadd::Input::GamePadd, CosmicHex::Handheld::App::ScreenPadd,
-        CosmicHex::Handheld::App::TablePadd, ScratchPadd::Storage::StoragePadd>
+        CosmicHex::Handheld::App::TablePadd, ScratchPadd::Storage::StoragePadd, AudioPadd>
         system;
     system.instantiate();
     system.start(); // returns when ScreenPadd stops it (START)

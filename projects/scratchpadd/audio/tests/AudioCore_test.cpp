@@ -262,6 +262,39 @@ TEST(MixerTest, VoiceLimitStealing) {
   EXPECT_TRUE(offline.engine.isPlaying(third));
 }
 
+// Priority before loudness (Voice.hpp's whichGivesWay): a quiet sound that
+// matters more takes over a loud one that matters less; one that matters
+// less than every sound playing is refused, however loud
+TEST(MixerTest, VoiceLimitStealingByPriority) {
+  Offline offline({.maxVoices = 2});
+  offline.load("hum", constant(48000, 0.25f));
+  const VoiceId low =
+      started(offline.engine.play("hum", {.volume = 1.0f, .loop = true, .priority = 50}));
+  const VoiceId high =
+      started(offline.engine.play("hum", {.volume = 0.2f, .loop = true, .priority = 200}));
+  EXPECT_FALSE(offline.engine.play("hum", {.volume = 1.0f, .priority = 10}));
+  const VoiceId touch =
+      started(offline.engine.play("hum", {.volume = 0.1f, .loop = true, .priority = kTopPriority}));
+  offline.render(2048); // (the low one fades out)
+  EXPECT_EQ(offline.engine.update(), std::vector<VoiceId>{low});
+  EXPECT_TRUE(offline.engine.isPlaying(high));
+  EXPECT_TRUE(offline.engine.isPlaying(touch));
+}
+
+// The rule itself: the lowest priority gives way, then the quietest, then
+// the oldest; nothing gives way to a sound that matters less than all
+TEST(VoicePriorityTest, TheLeastGivesWay) {
+  const std::vector<Contender> playing{{.priority = 100, .volume = 0.5f},
+                                       {.priority = 90, .volume = 1.0f},
+                                       {.priority = 90, .volume = 0.3f},
+                                       {.priority = 90, .volume = 0.3f}};
+  EXPECT_EQ(whichGivesWay(playing, {.priority = 90, .volume = 0.3f}), 2u); // (the oldest of two)
+  EXPECT_EQ(whichGivesWay(playing, {.priority = 200, .volume = 0.01f}), 2u);
+  EXPECT_EQ(whichGivesWay(playing, {.priority = 90, .volume = 0.2f}), std::nullopt);
+  EXPECT_EQ(whichGivesWay(playing, {.priority = 10, .volume = 1.0f}), std::nullopt);
+  EXPECT_EQ(whichGivesWay({}, {.priority = kTopPriority}), std::nullopt); // (none to give way)
+}
+
 // Music isn't taken over, and takes over a sound when it needs a voice
 TEST(MixerTest, StealingSparesMusic) {
   const std::string path =

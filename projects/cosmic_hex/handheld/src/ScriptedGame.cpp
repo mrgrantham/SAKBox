@@ -40,10 +40,13 @@ ScriptedGame::ScriptedGame(const ScriptedGameSettings &settings)
       screen_(kWidth, kHeight),
       map_(kWidth, kHeight, ScratchPadd::TextureRecipe::Smoothing::Coarse),
       player_(settings.seed, settings.buttonsOnly),
-      impatient_(SeededRandom::Seed::mixedFrom(settings.seed).stream("impatience")) {
+      impatient_(SeededRandom::Seed::mixedFrom(settings.seed).stream("impatience")),
+      sounds_(settings.seed) {
   screen_.setMap(&map_);
   shows_.setBottomScreen(&screen_);
   shows_.setLog(&log_);
+  sounds_.setLog(&soundLog_); // (no AudioPadd: only logged)
+  shows_.setSounds(&sounds_);
   shows_.setAnimations(settings.animations);
   shows_.setBots(settings.bots);
   Tips tips;
@@ -129,13 +132,18 @@ void ScriptedGame::apply(const ScriptedInput &input) {
   if (input.kind == ScriptedInput::Kind::Tap) {
     ++taps_;
     // (a tip showing: the touch closes it, and does nothing else)
-    if (shows_.closeTip())
+    if (shows_.closeTip()) {
+      shows_.answerTouch();
       return;
-    // (as the app's tapBoard: the board's spot under it, when the board shows)
+    }
+    // (as the app's tapBoard: the board's spot under it, when the board
+    // shows; the touch answered at once)
     const bool board = screen_.mode() == BottomScreen::Mode::Board ||
                        screen_.mode() == BottomScreen::Mode::Placing;
     const auto spot = board ? map_.at(input.x, input.y) : std::nullopt;
-    shows_.use(screen_.tap(input.x, input.y, spot));
+    const BottomScreen::Outcome outcome = screen_.tap(input.x, input.y, spot);
+    shows_.answerTouch(outcome);
+    shows_.use(outcome);
     return;
   }
   if (input.kind != ScriptedInput::Kind::Press)
@@ -148,15 +156,21 @@ void ScriptedGame::apply(const ScriptedInput &input) {
     return;
   }
   // (A while a tip shows: it's closed, and nothing else)
-  if (input.key == BottomScreen::Key::Confirm && shows_.closeTip())
+  if (input.key == BottomScreen::Key::Confirm && shows_.closeTip()) {
+    shows_.answerTouch();
     return;
+  }
   if (input.key == BottomScreen::Key::Confirm && shows_.yourRollWaits() && screen_.confirmRolls()) {
+    shows_.answerTouch();
     shows_.askRoll();
     return;
   }
   if (screen_.looking() ||
-      (shows_.latest() && (shows_.latest()->yourMove || shows_.yourRollWaits())))
-    shows_.use(screen_.press(input.key));
+      (shows_.latest() && (shows_.latest()->yourMove || shows_.yourRollWaits()))) {
+    const BottomScreen::Outcome outcome = screen_.press(input.key);
+    shows_.answerPress(outcome);
+    shows_.use(outcome);
+  }
 }
 
 bool ScriptedGame::frame() {

@@ -3,8 +3,8 @@
 // menu's (Resume, Restart, Title, Quit), the setup (StartMenu, its board
 // shown on the stage), How to play's pages (HowToPlay), and the settings
 // (your name, how much the game animates, the bots' pace, the first-time
-// tips and which have been shown), each kept on the card. ScreenPadd owns one, and takes each step
-// of its ScreenFlow the menus ask for (Hooks), as they ask.
+// tips and which have been shown, the sounds' level), each kept on the card. ScreenPadd owns one,
+// and takes each step of its ScreenFlow the menus ask for (Hooks), as they ask.
 #pragma once
 
 #include "AppBasics.hpp"
@@ -35,7 +35,7 @@ public:
   // What the menus ask of the app that owns them
   struct Hooks {
     std::function<void(ScreenFlow::Event)> step; // a step of the flow, taken at once
-    std::function<void()> pacesChanged;          // (Settings: the clocks paced again)
+    std::function<void()> settingsChanged;       // (Settings: the clocks paced, the sounds' level)
     std::function<void(const char *file, std::string_view bytes)> save; // kept on the card
   };
   // `flow`: the app's, read for which screen shows
@@ -72,6 +72,8 @@ public:
   Animations animations() const { return animations_; }
   // The bots' pace (Normal, or Quick: their turns faster)
   Bots bots() const { return bots_; }
+  // The sounds (Off, Quiet or On)
+  SoundLevel sounds() const { return sounds_; }
   // The first-time tips: on or off, and which have been shown; a game's
   // shown tips kept (on the card) as they're shown
   const Tips &tips() const { return tips_; }
@@ -104,12 +106,14 @@ private:
   static std::optional<std::string> savedWord(const char *file); // (a setting's, on the card)
   static Animations savedAnimations();
   static Bots savedBots();
+  static SoundLevel savedSounds();
   static Tips savedTips();
 
   static constexpr const char *kNameFile = "name.txt";
   static constexpr const char *kAnimationsFile = "animations.txt";
   static constexpr const char *kBotsFile = "bots.txt";
   static constexpr const char *kTipsFile = "tips.txt";
+  static constexpr const char *kSoundsFile = "sounds.txt";
 
   const ScreenFlow &flow_;
   Hooks hooks_;
@@ -120,6 +124,7 @@ private:
   Animations animations_;
   Bots bots_;
   Tips tips_;
+  SoundLevel sounds_;
   ButtonMenu titleMenu_{{"Play", "How to play", "Settings", "Quit"}};
   // How to play (from the title), its numbers the setup's game's
   HowToPlay howToPlay_{kTouchWidth, kTouchHeight};

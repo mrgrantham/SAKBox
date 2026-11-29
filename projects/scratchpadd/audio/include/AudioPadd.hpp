@@ -11,9 +11,11 @@
 //   AudioPadd/HardwareChannelsAudioPadd.hpp  the Nintendo DS: plays each sound
 //                                            on one of its 16 hardware sound
 //                                            channels (mixing in software is
-//                                            too slow there)
+//                                            too slow there); on desktops,
+//                                            into a recording, for tests
 #if defined(__NDS__)
 #include <AudioPadd/HardwareChannelsAudioPadd.hpp>
+using AudioPadd = HardwareChannelsAudioPadd;
 #else
 #include <AudioPadd/MixingAudioPadd.hpp>
 #endif

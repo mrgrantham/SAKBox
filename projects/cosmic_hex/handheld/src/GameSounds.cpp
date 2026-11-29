@@ -1,0 +1,207 @@
+#include <CosmicHex/Handheld/GameSounds.hpp>
+
+#include <CosmicHex/Handheld/GameSoundSamples.hpp>
+
+#include <SeededRandom/Seed.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <limits>
+
+namespace CosmicHex::Handheld {
+
+namespace {
+
+using ScratchPadd::Audio::kTopPriority;
+
+// The table: each moment's sound, loudness, pitch's spread, priority (a
+// touch's answer above all; the result above the show's small sounds, the
+// knocks lowest: there are many) and most at once
+constexpr std::array<SoundCue, kSoundMoments> kCues{{
+    {.sound = "tap",
+     .volume = 0.6f,
+     .pitchSpread = 0.04f,
+     .priority = kTopPriority,
+     .mostAtOnce = 2,
+     .role = SoundRole::Touch},
+    {.sound = "refusal",
+     .volume = 0.7f,
+     .pitchSpread = 0,
+     .priority = kTopPriority,
+     .mostAtOnce = 1,
+     .role = SoundRole::Touch},
+    {.sound = "rattle",
+     .volume = 0.8f,
+     .pitchSpread = 0.05f,
+     .priority = 170,
+     .mostAtOnce = 1,
+     .role = SoundRole::Show},
+    {.sound = "clack",
+     .volume = 0.9f,
+     .pitchSpread = 0, // (the physics varies each knock's: ImpactKnocks)
+     .priority = 100,
+     .mostAtOnce = 4,
+     .role = SoundRole::Show},
+    {.sound = "flick",
+     .volume = 0.55f,
+     .pitchSpread = 0.08f,
+     .priority = 130,
+     .mostAtOnce = 3,
+     .role = SoundRole::Show},
+    {.sound = "ping",
+     .volume = 0.7f,
+     .pitchSpread = 0,
+     .priority = 200,
+     .mostAtOnce = 1,
+     .role = SoundRole::Result},
+}};
+
+constexpr std::array<std::string_view, kSoundMoments> kMomentNames{
+    "tap", "no", "dice throw", "dice knock", "card flip", "roll result"};
+constexpr std::array<std::string_view, 3> kLevelWords{"Off", "Quiet", "On"};
+
+} // namespace
+
+std::string_view nameOf(SoundMoment moment) {
+  return kMomentNames[static_cast<std::size_t>(moment)];
+}
+
+const SoundCue &cueOf(SoundMoment moment) { return kCues[static_cast<std::size_t>(moment)]; }
+
+std::string_view wordOf(SoundLevel level) { return kLevelWords[static_cast<std::size_t>(level)]; }
+
+std::optional<SoundLevel> soundLevelFrom(std::string_view word) {
+  for (std::size_t i = 0; i < kLevelWords.size(); ++i)
+    if (word == kLevelWords[i])
+      return static_cast<SoundLevel>(i);
+  return std::nullopt;
+}
+
+float volumeOf(SoundLevel level) {
+  switch (level) {
+  case SoundLevel::Off:
+    return 0;
+  case SoundLevel::Quiet:
+    return 0.35f;
+  case SoundLevel::On:
+    return 1;
+  }
+  return 1;
+}
+
+std::size_t SoundLog::count(SoundMoment moment) const {
+  return static_cast<std::size_t>(
+      std::count_if(entries_.begin(), entries_.end(),
+                    [&](const Entry &entry) { return entry.moment == moment; }));
+}
+
+GameSounds::GameSounds(std::uint64_t seed)
+    : random_(SeededRandom::Seed::mixedFrom(seed).stream("sounds")) {}
+
+bool GameSounds::play(SoundMoment moment, double now, const SoundAsked &asked) {
+  const SoundCue &cue = cueOf(moment);
+  if (level_ == SoundLevel::Off)
+    return false;
+  // (its limit: those still sounding counted)
+  std::vector<double> &sounding = sounding_[static_cast<std::size_t>(moment)];
+  std::erase_if(sounding, [now](double ends) { return ends <= now; });
+  if (static_cast<int>(sounding.size()) >= cue.mostAtOnce) {
+    if (log_)
+      log_->noteHeldBack(moment);
+    return false;
+  }
+  // (a little higher or lower each time: -spread to +spread)
+  constexpr std::uint64_t kSteps = 1000;
+  const float varied =
+      (static_cast<float>(random_.below(2 * kSteps + 1)) / kSteps - 1) * cue.pitchSpread;
+  const float pitch = asked.pitch * (1 + varied);
+  const float volume = cue.volume * asked.loudness * volumeOf(level_);
+  const GameSoundSamples::Rendered *sound = GameSoundSamples::find(cue.sound);
+  sounding.push_back(now + (sound ? GameSoundSamples::seconds(*sound) : 0) / pitch);
+  if (send_)
+    send_({.name = std::string(cue.sound),
+           .settings = {.volume = volume,
+                        .pan = asked.pan,
+                        .pitch = pitch,
+                        .loop = false,
+                        .priority = cue.priority}});
+  if (log_)
+    log_->played(
+        {.at = now, .moment = moment, .show = asked.show, .volume = volume, .pitch = pitch});
+  return true;
+}
+
+void SoundTimeline::follow(std::optional<double> key, std::span<const SoundMark> marks,
+                           double showNow, GameSounds &sounds, double now) {
+  if (key != key_) {
+    key_ = key;
+    playedTo_ = -std::numeric_limits<double>::infinity();
+    skipped_ = false;
+  }
+  if (!key_)
+    return;
+  // (skipped: of the marks passed, only the last ending's)
+  const SoundMark *ending = nullptr;
+  for (const SoundMark &mark : marks) {
+    if (mark.at <= playedTo_ || mark.at > showNow)
+      continue;
+    if (!skipped_)
+      sounds.play(mark.moment, now, {.loudness = mark.loudness, .show = show_});
+    else if (mark.ending)
+      ending = &mark;
+  }
+  if (ending)
+    sounds.play(ending->moment, now, {.loudness = ending->loudness, .show = show_});
+  playedTo_ = std::max(playedTo_, showNow);
+  skipped_ = false;
+}
+
+namespace {
+std::string line(const char *format, double at, std::string_view what) {
+  char text[160];
+  std::snprintf(text, sizeof text, format, at, std::string(what).c_str());
+  return text;
+}
+} // namespace
+
+std::vector<std::string> soundsOutOfLine(const ShowLog &shows, const SoundLog &sounds,
+                                         double slack) {
+  std::vector<std::string> out;
+  const auto within = [slack](const ShowLog::Entry &show, double at) {
+    return at >= show.startedAt - slack && at <= show.endedAt + slack;
+  };
+  // Each show's sound within a show of its kind
+  for (const SoundLog::Entry &sound : sounds.entries()) {
+    if (!sound.show)
+      continue;
+    const bool inOne = std::ranges::any_of(shows.entries(), [&](const ShowLog::Entry &show) {
+      return show.kind == *sound.show && within(show, sound.at);
+    });
+    if (!inOne)
+      out.push_back(
+          line("%8.2fs %s outside every show of its kind", sound.at, nameOf(sound.moment)));
+  }
+  // Each show seen whole with its sounds
+  const auto has = [&](const ShowLog::Entry &show, SoundMoment moment, bool atStart) {
+    return std::ranges::any_of(sounds.entries(), [&](const SoundLog::Entry &sound) {
+      return sound.moment == moment && sound.show == show.kind &&
+             (atStart ? std::abs(sound.at - show.startedAt) <= slack : within(show, sound.at));
+    });
+  };
+  for (const ShowLog::Entry &show : shows.entries()) {
+    if (show.cut() != ShowLog::Cut::None)
+      continue;
+    if (show.kind == ShowKind::Dice && !has(show, SoundMoment::DiceThrow, true))
+      out.push_back(line("%8.2fs %s without its throw", show.startedAt, nameOf(show.kind)));
+    if (show.kind == ShowKind::Dice && !has(show, SoundMoment::RollResult, false))
+      out.push_back(line("%8.2fs %s without its result", show.startedAt, nameOf(show.kind)));
+    const bool cards = show.kind == ShowKind::CardFlights || show.kind == ShowKind::CardPlay ||
+                       show.kind == ShowKind::Dealt;
+    if (cards && !has(show, SoundMoment::CardFlip, false))
+      out.push_back(line("%8.2fs %s without a card flip", show.startedAt, nameOf(show.kind)));
+  }
+  return out;
+}
+
+} // namespace CosmicHex::Handheld

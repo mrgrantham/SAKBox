@@ -2,7 +2,8 @@
 // of the test's own: the table held from the move that brings a show until
 // it has shown, one show over the board at a time, the dice after the shows
 // before them, banners queuing on one band, and B ending what animates but
-// not what's still to come (the README's "Every show is seen whole")
+// not what's still to come (the README's "Every show is seen whole"); and
+// their sounds, each with its picture (the README's Sound)
 #include <CosmicHex/Handheld/BottomScreen.hpp>
 #include <CosmicHex/Handheld/GameShows.hpp>
 #include <CosmicHex/Handheld/Tips.hpp>
@@ -45,6 +46,8 @@ class Stage {
 public:
   explicit Stage(bool playing = false) : shows(256, timeAt(0)) {
     shows.setLog(&log);
+    sounds.setLog(&soundLog);
+    shows.setSounds(&sounds);
     shows.setHooks(
         {.hold = [this](bool held) { holds.push_back(held); },
          .play = [this](const Action &move) { played.push_back(move); },
@@ -86,8 +89,19 @@ public:
     return found;
   }
 
+  // The sounds played, at what time (SoundLog), and those of one moment
+  std::vector<SoundLog::Entry> heard(SoundMoment moment) const {
+    std::vector<SoundLog::Entry> found;
+    for (const SoundLog::Entry &entry : soundLog.entries())
+      if (entry.moment == moment)
+        found.push_back(entry);
+    return found;
+  }
+
   GameShows shows;
   ShowLog log;
+  GameSounds sounds;
+  SoundLog soundLog;
   std::vector<bool> holds;
   std::vector<Action> played;
   std::vector<std::pair<int, int>> rolled;
@@ -669,4 +683,95 @@ TEST(GameShowsTest, EachTipShowsOnceAtItsMoment) {
   off.arrive(TestTables::snapshotWith(mainPart(2), {kEnforcerPlayed}));
   EXPECT_FALSE(off.shows.tip().has_value());
   EXPECT_EQ(off.shows.tips(), tips);
+}
+
+namespace {
+// The dice thrown on a bot's turn, on `stage`
+void throwTheDice(Stage &stage) {
+  stage.arrive(TestTables::snapshotWith(mainPart(1)));
+  stage.frame();
+  TableSnapshot rolling = TestTables::snapshotWith(mainPart(1));
+  rolling.waitingForDice = true;
+  rolling.diceSeed = 7;
+  stage.arrive(rolling);
+  ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.roll().idle(); }));
+}
+} // namespace
+
+// The dice sound with their show: thrown as they're thrown, knocking as the
+// physics hears them hit, the roll as they settle, before it's sent
+TEST(GameShowsTest, TheDiceSoundWithTheirShow) {
+  Stage stage;
+  throwTheDice(stage);
+  ASSERT_TRUE(stage.framesUntil([&] { return !stage.rolled.empty(); }));
+  const auto dice = stage.entries(ShowKind::Dice);
+  ASSERT_EQ(dice.size(), 1u);
+  const auto thrown = stage.heard(SoundMoment::DiceThrow);
+  ASSERT_EQ(thrown.size(), 1u);
+  EXPECT_DOUBLE_EQ(thrown[0].at, dice[0].startedAt);
+  const auto knocks = stage.heard(SoundMoment::DiceKnock);
+  EXPECT_GE(knocks.size(), 3u); // (two dice bouncing off the glass and each other)
+  const auto result = stage.heard(SoundMoment::RollResult);
+  ASSERT_EQ(result.size(), 1u);
+  for (const SoundLog::Entry &knock : knocks) {
+    EXPECT_GT(knock.at, thrown[0].at);
+    EXPECT_LT(knock.at, result[0].at);
+  }
+  EXPECT_TRUE(soundsOutOfLine(stage.log, stage.soundLog, kFrame).empty());
+}
+
+// B while the dice roll: straight to the roll, and only its sound (no
+// knocks for the bounces skipped)
+TEST(GameShowsTest, BPlaysOnlyTheSkippedShowsEnding) {
+  Stage stage;
+  throwTheDice(stage);
+  stage.framesFor(0.1);
+  const std::size_t knocksBefore = stage.heard(SoundMoment::DiceKnock).size();
+  ASSERT_TRUE(stage.shows.skippable());
+  stage.shows.skip(true);
+  ASSERT_EQ(stage.heard(SoundMoment::RollResult).size(), 1u);
+  EXPECT_NEAR(stage.heard(SoundMoment::RollResult)[0].at, stage.now, 1e-6); // (at once)
+  ASSERT_TRUE(stage.framesUntil([&] { return !stage.rolled.empty(); }));
+  EXPECT_EQ(stage.heard(SoundMoment::DiceKnock).size(), knocksBefore);
+  EXPECT_EQ(stage.heard(SoundMoment::RollResult).size(), 1u);
+}
+
+// A card played: flipped as it turns over, a moment into its show; at
+// Animations Quick, at the quicker time (half as far in)
+TEST(GameShowsTest, QuickSoundsAtTheQuickerTimes) {
+  double into[2] = {};
+  for (const Animations pace : {Animations::Full, Animations::Quick}) {
+    Stage stage;
+    stage.shows.setAnimations(pace);
+    stage.arrive(TestTables::snapshotWith(mainPart(1)));
+    stage.frame();
+    stage.arrive(TestTables::snapshotWith(mainPart(1), {kEnforcerPlayed}));
+    ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
+    const auto flips = stage.heard(SoundMoment::CardFlip);
+    ASSERT_EQ(flips.size(), 1u);
+    EXPECT_EQ(flips[0].show, ShowKind::CardPlay);
+    const auto plays = stage.entries(ShowKind::CardPlay);
+    ASSERT_EQ(plays.size(), 1u);
+    into[pace == Animations::Quick ? 1 : 0] = flips[0].at - plays[0].startedAt;
+  }
+  EXPECT_NEAR(into[0], CardPlayShow::kSecondsUp * 0.3, 2 * kFrame);
+  EXPECT_NEAR(into[1], into[0] / 2, 2 * kFrame);
+}
+
+// Animations Off: only the results sound (the roll), not the shows' small
+// sounds (the throw, the knocks, a card's flip); touches always
+TEST(GameShowsTest, AnimationsOffSoundsOnlyTheResults) {
+  Stage stage;
+  stage.shows.setAnimations(Animations::Off);
+  throwTheDice(stage);
+  ASSERT_TRUE(stage.framesUntil([&] { return !stage.rolled.empty(); }));
+  stage.arrive(TestTables::snapshotWith(mainPart(1), {kEnforcerPlayed}));
+  stage.framesFor(3);
+  EXPECT_EQ(stage.heard(SoundMoment::RollResult).size(), 1u);
+  EXPECT_TRUE(stage.heard(SoundMoment::DiceThrow).empty());
+  EXPECT_TRUE(stage.heard(SoundMoment::DiceKnock).empty());
+  EXPECT_TRUE(stage.heard(SoundMoment::CardFlip).empty());
+  stage.shows.answerTouch(true);
+  ASSERT_EQ(stage.heard(SoundMoment::No).size(), 1u);
+  EXPECT_NEAR(stage.heard(SoundMoment::No)[0].at, stage.now, 1e-6); // (at once)
 }

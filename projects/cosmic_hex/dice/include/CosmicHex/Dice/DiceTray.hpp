@@ -15,6 +15,7 @@
 //   while (!tray.settled()) tray.step(1.0 / 60);
 //   auto [a, b] = tray.faces();       // 1 to 6 each
 //   tray.startPull();                 // then step() until offScreen()
+//   tray.takeKnocks(knocks);          // each frame: the hits heard, to sound
 //
 // Units: a die is 1 across; the container is kWidth by kDepth (the top
 // screen's shape), the floor at y = 0, y up, looking down from above.
@@ -22,11 +23,13 @@
 
 #include <cyclone/collide_fine.h>
 #include <cyclone/world.h>
+#include <impact_knocks.h>
 
 #include <array>
 #include <cstdint>
 #include <memory>
 #include <utility>
+#include <vector>
 
 namespace CosmicHex::Dice {
 
@@ -70,6 +73,11 @@ public:
   // How long the throw took to settle, in seconds (for tuning and tests)
   double secondsToSettle() const { return settleTime_; }
 
+  // The hits heard since the last call, a knock each (Cyclone's
+  // ImpactKnocks: louder the harder, panned to where across the screen),
+  // into `knocks` (cleared first). Call once a frame.
+  void takeKnocks(std::vector<Knock> &knocks) { knocks_.takeKnocks(knocks); }
+
 private:
   // A die: its box shape, and the body it moves with (the shape points at it)
   struct Die : cyclone::CollisionBox {
@@ -79,6 +87,7 @@ private:
 
   cyclone::World world_;
   std::array<Die, 2> dice_;
+  ImpactKnocks knocks_; // (the world's contacts heard as they're found)
   bool settled_ = false;
   double still_ = 0; // seconds both dice have been barely moving
   double time_ = 0;  // since the throw

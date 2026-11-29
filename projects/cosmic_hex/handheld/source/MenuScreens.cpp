@@ -17,7 +17,7 @@ using Screen = ScreenFlow::Screen;
 MenuScreens::MenuScreens(const ScreenFlow &flow, Hooks hooks)
     : flow_(flow), hooks_(std::move(hooks)), consoleName_(ScratchPadd::OwnerName::get()),
       yourName_(savedName().value_or(consoleName_)), animations_(savedAnimations()),
-      bots_(savedBots()), tips_(savedTips()), preview_(previewOf(setup_)),
+      bots_(savedBots()), tips_(savedTips()), sounds_(savedSounds()), preview_(previewOf(setup_)),
       previewBefore_(preview_) {}
 
 bool MenuScreens::showing() const {
@@ -158,7 +158,7 @@ void MenuScreens::choose(std::size_t button) {
       hooks_.step(kTitle[button]);
     if (flow_.screen() == Screen::Settings)
       settings_.open(yourName_, yourName_ == consoleName_ && !consoleName_.empty(), animations_,
-                     bots_, tips_.on());
+                     bots_, tips_.on(), sounds_);
     if (flow_.screen() == Screen::HowToPlay)
       howToPlay_.open(preview_.settings); // (the setup's game's numbers)
     updatePreview();
@@ -176,15 +176,19 @@ void MenuScreens::settingsOutcome(SettingsScreen::Outcome outcome) {
     hooks_.save(kNameFile, yourName_);
   } else if (outcome == SettingsScreen::Outcome::AnimationsChanged) {
     animations_ = settings_.animations();
-    hooks_.pacesChanged();
+    hooks_.settingsChanged();
     hooks_.save(kAnimationsFile, wordOf(animations_));
   } else if (outcome == SettingsScreen::Outcome::BotsChanged) {
     bots_ = settings_.bots();
-    hooks_.pacesChanged();
+    hooks_.settingsChanged();
     hooks_.save(kBotsFile, wordOf(bots_));
   } else if (outcome == SettingsScreen::Outcome::TipsChanged) {
     tips_.setOn(settings_.tips()); // (on again: every tip back)
     hooks_.save(kTipsFile, tips_.word());
+  } else if (outcome == SettingsScreen::Outcome::SoundsChanged) {
+    sounds_ = settings_.sounds();
+    hooks_.settingsChanged();
+    hooks_.save(kSoundsFile, wordOf(sounds_));
   } else if (outcome == SettingsScreen::Outcome::Back) {
     hooks_.step(ScreenFlow::Event::Back);
   }
@@ -245,6 +249,11 @@ void MenuScreens::keepTips(const Tips &tips) {
 Tips MenuScreens::savedTips() {
   const auto word = savedWord(kTipsFile);
   return word ? Tips::from(*word) : Tips{};
+}
+
+SoundLevel MenuScreens::savedSounds() {
+  const auto word = savedWord(kSoundsFile);
+  return word ? soundLevelFrom(*word).value_or(SoundLevel::On) : SoundLevel::On;
 }
 
 Bots MenuScreens::savedBots() {

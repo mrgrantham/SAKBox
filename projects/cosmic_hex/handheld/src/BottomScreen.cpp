@@ -167,9 +167,17 @@ BottomScreen::Outcome BottomScreen::tap(int x, int y,
   // (a touch takes the place of the D-pad's pointer: the next press steps
   // from what it chose)
   focus_.reset();
-  const Outcome outcome = touch(x, y, spot);
+  refused_ = false;
+  Outcome outcome = touch(x, y, spot);
+  outcome.refused = refused_;
   dropStaleFocus();
   return outcome;
+}
+
+// (a touch or a button that can't do that now: why, and "no")
+void BottomScreen::refuse(std::string why) {
+  buttons_.say(std::move(why));
+  refused_ = true;
 }
 
 BottomScreen::Outcome BottomScreen::touch(int x, int y,
@@ -191,19 +199,19 @@ BottomScreen::Outcome BottomScreen::touch(int x, int y,
           buildChosen_ = -1;
           buttons_.say({});
         } else {
-          buttons_.say("Build: on your turn");
+          refuse("Build: on your turn");
         }
         break;
       case BoardButtons::Button::Confirm:
         if (!chosen_) {
-          buttons_.say("Touch a marked corner first");
+          refuse("Touch a marked corner first");
           break;
         }
         buttons_.say({});
         return confirmChosen();
       case BoardButtons::Button::EndTurn:
         if (situation_.newShipMustMove) {
-          buttons_.say("Move your new ship off its colony first");
+          refuse("Move your new ship off its colony first");
           break;
         }
         for (const Action &a : legal_)
@@ -217,7 +225,7 @@ BottomScreen::Outcome BottomScreen::touch(int x, int y,
           openTrade();
           buttons_.say({});
         } else {
-          buttons_.say(yourMove_ ? "Trade: after your roll" : "Trade: on your turn");
+          refuse(yourMove_ ? "Trade: after your roll" : "Trade: on your turn");
         }
         break;
       case BoardButtons::Button::ShowResources:
@@ -235,7 +243,7 @@ BottomScreen::Outcome BottomScreen::touch(int x, int y,
         break;
       case BoardButtons::Button::Cards:
         if (held_.empty()) {
-          buttons_.say("Cards: none yet (buy one from Build)");
+          refuse("Cards: none yet (buy one from Build)");
         } else {
           mode_ = Mode::Cards;
           buttons_.say({});
@@ -243,7 +251,7 @@ BottomScreen::Outcome BottomScreen::touch(int x, int y,
         break;
       case BoardButtons::Button::Log:
         if (turns_.empty()) {
-          buttons_.say("Log: once a turn has ended");
+          refuse("Log: once a turn has ended");
         } else {
           mode_ = Mode::Log;
           info_ = Info::Log;
@@ -292,7 +300,7 @@ BottomScreen::Outcome BottomScreen::touch(int x, int y,
             buttons_.say({});
             return {std::nullopt, true};
           }
-      buttons_.say("Touch a marked planet for the blockade");
+      refuse("Touch a marked planet for the blockade");
       return {std::nullopt, true};
     }
     if (mode_ == Mode::Placing) {
@@ -350,9 +358,9 @@ BottomScreen::Outcome BottomScreen::touch(int x, int y,
         const bool beforeRoll = state_.phase == Phase::HomeIncome ||
                                 state_.phase == Phase::HomeDieDraw ||
                                 state_.phase == Phase::RollDraw;
-        buttons_.say(beforeRoll        ? "Roll first, then move"
-                     : shipHere->moved ? "That ship has moved this turn"
-                                       : "That ship can't move now");
+        refuse(beforeRoll        ? "Roll first, then move"
+               : shipHere->moved ? "That ship has moved this turn"
+                                 : "That ship can't move now");
         return {std::nullopt, true};
       }
     }
@@ -644,7 +652,7 @@ void BottomScreen::followBlockade(const State &state, const std::vector<Action> 
     if (!blockadeSaid_) {
       blockadeSaid_ = true;
       queued_.push_back({Kind::MoveBlockade, -1, -1});
-      buttons_.say("No planet turned over yet: the blockade stays");
+      refuse("No planet turned over yet: the blockade stays");
     }
     return;
   }
@@ -669,6 +677,13 @@ std::vector<Hex> BottomScreen::placingHexes() const {
 }
 
 BottomScreen::Outcome BottomScreen::press(Key key) {
+  refused_ = false;
+  Outcome outcome = pressKey(key);
+  outcome.refused = refused_;
+  return outcome;
+}
+
+BottomScreen::Outcome BottomScreen::pressKey(Key key) {
   const auto step = [](int at, int by, int count) {
     return count <= 0 ? -1 : std::clamp(at + by, 0, count - 1);
   };

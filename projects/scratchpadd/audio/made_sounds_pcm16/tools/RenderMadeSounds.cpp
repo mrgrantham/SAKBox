@@ -1,6 +1,7 @@
 // Writes the sounds made in code (MadeSounds.hpp) as raw 16-bit mono
 // samples, little-endian, at a rate given, for programs to carry built in
-// (see MadeSoundsPcm16.hpp). Run by Bazel when they're built.
+// (see MadeSoundsPcm16.hpp, and Cosmic Hex's GameSoundSamples.hpp). Run by
+// Bazel when they're built.
 //
 //   render_made_sounds RATE NAME=PATH...   e.g. 16384 chime=chime.pcm16
 #include <ScratchPadd/Audio/MadeSounds.hpp>
@@ -24,10 +25,11 @@ int main(int argc, char **argv) {
   }
   const auto rate = static_cast<std::uint32_t>(std::strtoul(argv[1], nullptr, 10));
   const std::map<std::string, std::function<std::vector<float>(std::uint32_t)>> sounds = {
-      {"chime", MadeSounds::chime},
-      {"knock", MadeSounds::knock},
-      {"blast", MadeSounds::blast},
-      {"note", MadeSounds::note}};
+      {"chime", MadeSounds::chime},   {"knock", MadeSounds::knock},
+      {"blast", MadeSounds::blast},   {"note", MadeSounds::note},
+      {"tap", MadeSounds::tap},       {"refusal", MadeSounds::refusal},
+      {"rattle", MadeSounds::rattle}, {"clack", MadeSounds::clack},
+      {"flick", MadeSounds::flick},   {"ping", MadeSounds::ping}};
   for (int i = 2; i < argc; ++i) {
     const std::string arg = argv[i];
     const auto equals = arg.find('=');

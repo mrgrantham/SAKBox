@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <string>
 #include <utility>
 
@@ -406,11 +407,27 @@ void GameShows::throwDice() {
     }
     thrownSeed_ = latest_->diceSeed;
     roll_.throwFrom(thrownSeed_, gameNow());
+    sound(SoundMoment::DiceThrow, {.show = ShowKind::Dice});
   }
-  // (stepped on the game's clock; the faces, once shown, to the table)
-  if (const auto faces = roll_.update(gameNow()))
-    if (hooks_.diceRolled)
-      hooks_.diceRolled(faces->first, faces->second);
+  // (stepped on the game's clock, their hits heard; the faces, once shown,
+  // to the table)
+  const bool wasRolling = roll_.stage() == RollDice::Stage::Rolling;
+  const auto faces = roll_.update(gameNow());
+  soundDice(wasRolling);
+  if (faces && hooks_.diceRolled)
+    hooks_.diceRolled(faces->first, faces->second);
+}
+
+// The dice's sounds this frame: each hit the physics heard (ImpactKnocks:
+// as loud as it was hard, panned to where it was), and the roll once they
+// settle (or B took them there)
+void GameShows::soundDice(bool wasRolling) {
+  for (const Knock &knock : roll_.knocks())
+    sound(
+        SoundMoment::DiceKnock,
+        {.loudness = knock.volume, .pan = knock.pan, .pitch = knock.pitch, .show = ShowKind::Dice});
+  if (wasRolling && roll_.stage() == RollDice::Stage::Showing)
+    sound(SoundMoment::RollResult, {.show = ShowKind::Dice});
 }
 
 // ------------------------------------------------------------- Each frame
@@ -446,6 +463,7 @@ void GameShows::frame() {
   if (outlineMovedAt_ && showsNow() - *outlineMovedAt_ >= kSecondsOutline)
     outlineMovedAt_.reset();
   hud_.want(hudWanted(), showsNow());
+  soundShows();
   log();
   lastFrame_ = now_;
 }
@@ -800,7 +818,12 @@ void GameShows::skip(bool pressed) {
   motionStarted_ = std::min(motionStarted_, gameNow() - 2 * kSecondsBoardMoving);
   banner_.hurry(gameNow()); // (a prompt waiting for you stays)
   tradeArrival_.skip();     // (the trade screen in place)
+  const bool wasRolling = roll_.stage() == RollDice::Stage::Rolling;
   roll_.skip(gameNow());
+  // (only the ending's sound of what was cut short: the roll)
+  soundDice(wasRolling);
+  for (SoundTimeline *timeline : {&flightSounds_, &cardPlaySounds_, &dealtSounds_})
+    timeline->skipped();
 }
 
 // --------------------------------------------------------- The win
@@ -912,6 +935,36 @@ std::optional<float> GameShows::outlineRow() const {
 }
 
 bool GameShows::takeTouchChanged() { return std::exchange(touchChanged_, false); }
+
+// --------------------------------------------------------- The sounds
+
+void GameShows::answerTouch(bool refused) { sound(refused ? SoundMoment::No : SoundMoment::Tap); }
+
+// (Animations Off: only the results, and touches, sound)
+void GameShows::sound(SoundMoment moment, SoundAsked asked) {
+  if (!sounds_ || (animations_ == Animations::Off && cueOf(moment).role == SoundRole::Show))
+    return;
+  sounds_->play(moment, std::chrono::duration<double>(now_.time_since_epoch()).count(), asked);
+}
+
+// The shows' marks passed on their clock this frame: the cards flicked off
+// as they fly, an action card turned over, the cards dealt turned over
+void GameShows::soundShows() {
+  if (!sounds_)
+    return;
+  const double t = showsNow();
+  const double now = std::chrono::duration<double>(now_.time_since_epoch()).count();
+  const bool off = animations_ == Animations::Off; // (no show's sounds, only results)
+  const auto follow = [&](SoundTimeline &timeline, std::optional<double> key,
+                          const std::vector<SoundMark> &marks) {
+    timeline.follow(key, off ? std::vector<SoundMark>{} : marks, t, *sounds_, now);
+  };
+  follow(flightSounds_, rollPay_.waiting() ? std::nullopt : std::optional(rollPay_.startAt()),
+         rollPay_.soundMarks());
+  follow(cardPlaySounds_, cardPlay_.startedAt(), cardPlay_.soundMarks());
+  follow(dealtSounds_, dealt_.on() ? std::optional(dealt_.thrownAt()) : std::nullopt,
+         dealt_.soundMarks());
+}
 
 // --------------------------------------------------------- The log
 

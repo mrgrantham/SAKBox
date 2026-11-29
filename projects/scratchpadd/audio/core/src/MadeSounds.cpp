@@ -1,6 +1,7 @@
 #include <ScratchPadd/Audio/MadeSounds.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace ScratchPadd::Audio::MadeSounds {
@@ -108,6 +109,113 @@ std::vector<float> blast(std::uint32_t sampleRate) {
     const float thump = std::sin(phase) * std::exp(-t / 0.35f);
     return fadeIn(t, 0.002f) * (2.5f * rumble * std::exp(-t / 0.6f) + 0.6f * thump);
   });
+}
+
+std::vector<float> tap(std::uint32_t sampleRate) {
+  Noise noise;
+  float previous = 0;
+  return make(sampleRate, 0.03f, [&](float t) {
+    const float hiss = noise.next();
+    const float click = (hiss - previous) * 0.5f * std::exp(-t / 0.0015f);
+    previous = hiss;
+    const float ring = std::exp(-t / 0.004f) * std::sin(kTwoPi * 1500.0f * t);
+    return fadeIn(t, 0.0005f) * (ring + 0.3f * click);
+  });
+}
+
+namespace {
+// A pulse of `length` seconds from `start`: in quickly, then dying to
+// nothing by its end
+float pulse(float t, float start, float length) {
+  const float into = t - start;
+  if (into < 0 || into > length) {
+    return 0;
+  }
+  const float left = 1 - into / length;
+  return fadeIn(into, 0.004f) * left * left;
+}
+
+// A buzzing tone (odd harmonics, like a square wave's) at `frequency`
+float buzz(float t, float frequency) {
+  const float phase = kTwoPi * frequency * t;
+  return std::sin(phase) + 0.5f * std::sin(3 * phase) + 0.25f * std::sin(5 * phase);
+}
+
+// A short ring at `frequency` from `start`, dying away over `decay`
+// seconds (nothing before it starts)
+float ringFrom(float t, float start, float frequency, float decay) {
+  const float into = t - start;
+  if (into < 0) {
+    return 0;
+  }
+  return fadeIn(into, 0.0005f) * std::exp(-into / decay) * std::sin(kTwoPi * frequency * into);
+}
+} // namespace
+
+std::vector<float> refusal(std::uint32_t sampleRate) {
+  return make(sampleRate, 0.16f, [](float t) {
+    return pulse(t, 0, 0.065f) * buzz(t, 196.0f) + pulse(t, 0.08f, 0.07f) * buzz(t, 165.0f);
+  });
+}
+
+std::vector<float> rattle(std::uint32_t sampleRate) {
+  Noise noise;
+  float previous = 0, rush = 0;
+  // (the clicks: when, how high, how loud)
+  constexpr std::array<std::array<float, 3>, 6> kClicks{{{0.0f, 2600, 1.0f},
+                                                         {0.024f, 3100, 0.7f},
+                                                         {0.047f, 2300, 0.9f},
+                                                         {0.079f, 2900, 0.6f},
+                                                         {0.101f, 2500, 0.8f},
+                                                         {0.133f, 3300, 0.5f}}};
+  return make(sampleRate, 0.18f, [&](float t) {
+    const float hiss = noise.next();
+    float clicks = 0;
+    for (const auto &[at, frequency, loudness] : kClicks) {
+      const float snap = t >= at ? (hiss - previous) * std::exp(-(t - at) / 0.0015f) : 0;
+      clicks += loudness * (ringFrom(t, at, frequency, 0.006f) + 0.4f * snap);
+    }
+    previous = hiss;
+    // (a soft rush under them: low-passed noise, swelling and gone)
+    rush += 0.08f * (hiss - rush);
+    const float swell = std::sin(3.14159265f * t / 0.18f);
+    return fadeIn(t, 0.0005f) * (clicks + 1.5f * rush * swell * swell);
+  });
+}
+
+std::vector<float> clack(std::uint32_t sampleRate) {
+  Noise noise;
+  float previous = 0;
+  return make(sampleRate, 0.07f, [&](float t) {
+    const float hiss = noise.next();
+    const float click = (hiss - previous) * std::exp(-t / 0.0015f);
+    previous = hiss;
+    return fadeIn(t, 0.0003f) * (0.5f * click + ringFrom(t, 0, 2900.0f, 0.010f) +
+                                 0.6f * ringFrom(t, 0, 1100.0f, 0.015f));
+  });
+}
+
+std::vector<float> flick(std::uint32_t sampleRate) {
+  Noise noise;
+  float previous = 0, swish = 0;
+  return make(sampleRate, 0.09f, [&](float t) {
+    const float hiss = noise.next();
+    const float snap = hiss - previous; // (the lows taken out: papery)
+    previous = hiss;
+    swish += 0.25f * (hiss - swish); // (and a softer, lower rush with it)
+    return fadeIn(t, 0.003f) * std::exp(-t / 0.018f) * (snap + 0.8f * swish);
+  });
+}
+
+std::vector<float> ping(std::uint32_t sampleRate) {
+  // C6, then the G6 above it, each a bell (with a quiet partial at 2.76
+  // times, as the chime's)
+  const auto bell = [](float t, float start, float frequency) {
+    return ringFrom(t, start, frequency, 0.05f) +
+           0.15f * ringFrom(t, start, 2.76f * frequency, 0.03f);
+  };
+  return make(sampleRate, 0.3f,
+              [&](float t) { return bell(t, 0, 1046.5f) + 0.9f * bell(t, 0.07f, 1568.0f); });
 }
 
 std::vector<float> note(std::uint32_t sampleRate) {

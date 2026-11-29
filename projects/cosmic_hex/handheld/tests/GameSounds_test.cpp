@@ -1,0 +1,163 @@
+// The game's sounds (GameSounds): one table, every moment's sound made and
+// rendered, the touches' answers above everything, the Sounds setting, the
+// limit on how many sound at once, each pitch a little different (the same
+// each run of a seed), the shows' marks played once as their clock passes
+// them (after B only the ending's), the check that the sounds line up with
+// the shows, and the sounds within a DS's memory
+#include <CosmicHex/Handheld/GameSoundSamples.hpp>
+#include <CosmicHex/Handheld/GameSounds.hpp>
+#include <CosmicHex/Handheld/PlatformProfile.hpp>
+
+#include <gtest/gtest.h>
+
+#include <vector>
+
+using namespace CosmicHex::Handheld;
+using ScratchPadd::Audio::PlaySound;
+
+namespace {
+constexpr std::array<SoundMoment, kSoundMoments> kMoments{
+    SoundMoment::Tap,       SoundMoment::No,       SoundMoment::DiceThrow,
+    SoundMoment::DiceKnock, SoundMoment::CardFlip, SoundMoment::RollResult};
+
+// The sounds sent, kept
+struct Heard {
+  explicit Heard(GameSounds &sounds) {
+    sounds.setSend([this](const PlaySound &play) { plays.push_back(play); });
+  }
+  std::vector<PlaySound> plays;
+};
+} // namespace
+
+// Every moment's sound is one made and rendered; a touch's answer above
+// everything (it's never the one to give way), the roll's result above the
+// shows' small sounds, the knocks (many) lowest
+TEST(GameSoundsTest, EveryMomentHasItsSoundAndPriority) {
+  for (const SoundMoment moment : kMoments) {
+    const SoundCue &cue = cueOf(moment);
+    const GameSoundSamples::Rendered *sound = GameSoundSamples::find(cue.sound);
+    ASSERT_NE(sound, nullptr) << nameOf(moment);
+    EXPECT_GT(GameSoundSamples::seconds(*sound), 0.01) << nameOf(moment);
+    EXPECT_GE(cue.mostAtOnce, 1) << nameOf(moment);
+    EXPECT_GT(cue.volume, 0) << nameOf(moment);
+  }
+  EXPECT_EQ(cueOf(SoundMoment::Tap).priority, ScratchPadd::Audio::kTopPriority);
+  EXPECT_EQ(cueOf(SoundMoment::No).priority, ScratchPadd::Audio::kTopPriority);
+  EXPECT_GT(cueOf(SoundMoment::RollResult).priority, cueOf(SoundMoment::CardFlip).priority);
+  EXPECT_GT(cueOf(SoundMoment::CardFlip).priority, cueOf(SoundMoment::DiceKnock).priority);
+  EXPECT_EQ(cueOf(SoundMoment::RollResult).role, SoundRole::Result);
+}
+
+// The game's sounds fit the DS's share of main memory for them, as kept to
+// play (GameSoundsMemory_test measures it in the DS's AudioPadd)
+TEST(GameSoundsTest, TheSoundsAreSmall) {
+  EXPECT_LE(GameSoundSamples::bytes(), kDsProfile.soundBytes);
+  for (const GameSoundSamples::Rendered &sound : GameSoundSamples::all())
+    EXPECT_LE(GameSoundSamples::seconds(sound), 0.35) << sound.name; // (short: each)
+}
+
+// Off is silent; Quiet the same sounds, softer; a moment's priority sent
+// with it
+TEST(GameSoundsTest, TheSoundsSetting) {
+  GameSounds sounds;
+  Heard heard(sounds);
+  sounds.setLevel(SoundLevel::Off);
+  EXPECT_FALSE(sounds.play(SoundMoment::Tap, 0));
+  sounds.setLevel(SoundLevel::Quiet);
+  EXPECT_TRUE(sounds.play(SoundMoment::RollResult, 1));
+  sounds.setLevel(SoundLevel::On);
+  EXPECT_TRUE(sounds.play(SoundMoment::RollResult, 2));
+  ASSERT_EQ(heard.plays.size(), 2u);
+  EXPECT_EQ(heard.plays[0].name, "ping");
+  EXPECT_FLOAT_EQ(heard.plays[0].settings.volume,
+                  cueOf(SoundMoment::RollResult).volume * volumeOf(SoundLevel::Quiet));
+  EXPECT_FLOAT_EQ(heard.plays[1].settings.volume, cueOf(SoundMoment::RollResult).volume);
+  EXPECT_EQ(heard.plays[1].settings.priority, cueOf(SoundMoment::RollResult).priority);
+}
+
+// No more of a moment at once than its limit: the next held back (and
+// logged so) until one has played out
+TEST(GameSoundsTest, ALimitOnHowManyAtOnce) {
+  GameSounds sounds;
+  SoundLog log;
+  sounds.setLog(&log);
+  Heard heard(sounds);
+  const int most = cueOf(SoundMoment::DiceKnock).mostAtOnce;
+  for (int i = 0; i < most + 2; ++i)
+    sounds.play(SoundMoment::DiceKnock, 0, {.pitch = 1});
+  EXPECT_EQ(heard.plays.size(), static_cast<std::size_t>(most));
+  EXPECT_EQ(log.heldBack(SoundMoment::DiceKnock), 2u);
+  EXPECT_EQ(log.count(SoundMoment::DiceKnock), static_cast<std::size_t>(most));
+  EXPECT_TRUE(sounds.play(SoundMoment::DiceKnock, 1)); // (they've played out)
+}
+
+// Each play a little higher or lower, within the moment's spread; the same
+// each run of a seed
+TEST(GameSoundsTest, PitchVariesWithinItsSpread) {
+  const auto pitches = [](std::uint64_t seed) {
+    GameSounds sounds(seed);
+    Heard heard(sounds);
+    std::vector<float> made;
+    for (int i = 0; i < 20; ++i) {
+      sounds.play(SoundMoment::CardFlip, i);
+      made.push_back(heard.plays.back().settings.pitch);
+    }
+    return made;
+  };
+  const std::vector<float> one = pitches(3);
+  const float spread = cueOf(SoundMoment::CardFlip).pitchSpread;
+  for (const float pitch : one) {
+    EXPECT_GE(pitch, 1 - spread - 1e-6f);
+    EXPECT_LE(pitch, 1 + spread + 1e-6f);
+  }
+  EXPECT_NE(*std::min_element(one.begin(), one.end()), *std::max_element(one.begin(), one.end()));
+  EXPECT_EQ(one, pitches(3));
+}
+
+// A show's marks played once each as its clock passes them; a new show
+// (another key) starts over; skipped, only the ending's mark plays
+TEST(GameSoundsTest, AShowsMarksPlayAsItsClockPassesThem) {
+  GameSounds sounds;
+  SoundLog log;
+  sounds.setLog(&log);
+  SoundTimeline timeline(ShowKind::CardFlights);
+  const std::vector<SoundMark> marks{
+      {.at = 10.1, .moment = SoundMoment::CardFlip},
+      {.at = 10.3, .moment = SoundMoment::CardFlip},
+      {.at = 10.6, .moment = SoundMoment::RollResult, .ending = true}};
+  timeline.follow(10.0, marks, 10.0, sounds, 0);
+  EXPECT_EQ(log.entries().size(), 0u);
+  timeline.follow(10.0, marks, 10.2, sounds, 0.2);
+  timeline.follow(10.0, marks, 10.25, sounds, 0.25);
+  ASSERT_EQ(log.entries().size(), 1u);
+  EXPECT_EQ(log.entries()[0].show, ShowKind::CardFlights);
+  // (B: the clock jumps past the rest; only the ending sounds)
+  timeline.skipped();
+  timeline.follow(10.0, marks, 40, sounds, 0.3);
+  ASSERT_EQ(log.entries().size(), 2u);
+  EXPECT_EQ(log.entries()[1].moment, SoundMoment::RollResult);
+  // (another show: its marks from the start)
+  timeline.follow(50.0, {{{.at = 50.0, .moment = SoundMoment::CardFlip}}}, 50.0, sounds, 0.5);
+  EXPECT_EQ(log.entries().size(), 3u);
+  timeline.follow(std::nullopt, marks, 60, sounds, 0.6); // (none showing: nothing)
+  EXPECT_EQ(log.entries().size(), 3u);
+}
+
+// The check finds a show's sound outside every show of its kind, and a dice
+// show seen whole without its throw or its result
+TEST(GameSoundsTest, SoundsOutOfLineAreFound) {
+  ShowLog shows;
+  const ShowSeen dice{.kind = ShowKind::Dice, .on = true, .moving = true, .visible = true};
+  shows.frame(1.0, 0.02, std::vector<ShowSeen>{dice}, ShowKind::Banner);
+  shows.frame(2.0, 0.02, std::vector<ShowSeen>{dice}, ShowKind::Banner);
+  shows.finish(2.0);
+  SoundLog sounds;
+  sounds.played({.at = 1.0, .moment = SoundMoment::DiceThrow, .show = ShowKind::Dice});
+  sounds.played({.at = 1.5, .moment = SoundMoment::RollResult, .show = ShowKind::Dice});
+  EXPECT_TRUE(soundsOutOfLine(shows, sounds, 0.05).empty());
+  sounds.played({.at = 3.0, .moment = SoundMoment::DiceKnock, .show = ShowKind::Dice});
+  sounds.played({.at = 3.0, .moment = SoundMoment::Tap}); // (a touch: no show)
+  EXPECT_EQ(soundsOutOfLine(shows, sounds, 0.05).size(), 1u);
+  SoundLog silent;
+  EXPECT_EQ(soundsOutOfLine(shows, silent, 0.05).size(), 2u); // (no throw, no result)
+}

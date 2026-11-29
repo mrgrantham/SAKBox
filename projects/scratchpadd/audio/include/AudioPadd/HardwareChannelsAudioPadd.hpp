@@ -1,6 +1,7 @@
 #pragma once
 
-// AudioPadd on a Nintendo DS (include AudioPadd.hpp, which picks this there).
+// AudioPadd on a Nintendo DS (include AudioPadd.hpp, which picks this there,
+// as AudioPadd).
 //
 // The DS has no floating-point hardware, so the audio engine's mixer, which
 // mixes in float, is far too slow there. The DS mixes in hardware instead: 16
@@ -17,16 +18,25 @@
 //     ("nitro:/sounds/door.wav", once the app has called nitroFSInit()).
 // - PlaySound plays a sound on a channel, at its rate times its pitch, with
 //   its volume and pan (and its group's, the master volume and mute). With
-//   every channel busy, it isn't played (Playing says so).
+//   every channel busy, the sound that matters least gives way to it, as
+//   the mixing AudioPadd's voices do (Voice.hpp's whichGivesWay: priority,
+//   then volume, then age; music files are never taken over); if every
+//   sound playing matters more, it isn't played (Playing says so).
 // - PlayMusic plays a WAV file the same way, in the music group: loaded whole
-//   (there's no streaming), so keep it short, or IMA-ADPCM.
+//   (there's no streaming), so keep it short, or IMA-ADPCM. It takes over a
+//   sound when every channel is busy.
 // - PlayMidi plays a MIDI file (.mid), one at a time: its notes are timed by
 //   repeat() (every 10 ms, so a note may be up to 10 ms late) and played on
 //   the instrument below. `pitch` is its speed, and `loop` starts it over.
 // - PlayMidiEvent plays an event now on the instrument: MadeSounds' note
 //   (rendered when the program is built: MadeSoundsPcm16) at each note's
 //   pitch (velocity is volume); notes on MIDI's drum channel (10) play a
-//   knock. A note rings out its decay: noteOff doesn't cut it short.
+//   knock. A note rings out its decay: noteOff doesn't cut it short. The
+//   instrument's two sounds are loaded the first time a note plays, so a
+//   program that plays no MIDI keeps their memory; a program built with
+//   SCRATCHPADD_AUDIO_NO_INSTRUMENT leaves them out altogether (they're
+//   compiled in: 59 KB of a DS's program), and plays no MIDI (PlayMidi is
+//   answered with why).
 // - SetVoice, StopVoice, StopAll and StopMusic change or stop sounds (and a
 //   MIDI file).
 // - SoundFonts aren't supported (too big for the DS, and played in float),
@@ -34,24 +44,39 @@
 //
 // VoiceFinished is sent when a sound's length has played (worked out from its
 // rate: the hardware doesn't report it), or a MIDI file's.
+//
+// The channels are played through SoundChannels (SoundChannels.hpp):
+// libnds's on a DS, a recording elsewhere, so the same padd runs on the Mac
+// for tests to check what a DS would play (channelsFactory).
 
 #include <AudioPadd/AudioPaddControls.hpp>
 #include <AudioPadd/ControlPreview.hpp>
+#include <AudioPadd/SoundChannels.hpp>
 #include <ScratchPadd/Audio/MadeSounds.hpp>
+#if !defined(SCRATCHPADD_AUDIO_NO_INSTRUMENT)
 #include <ScratchPadd/Audio/MadeSoundsPcm16.hpp>
+#endif
 #include <ScratchPadd/Audio/Messages.hpp>
 #include <ScratchPadd/Audio/MidiSequence.hpp>
 #include <ScratchPadd/Audio/WavReader.hpp>
 #include <ScratchPadd/Base.hpp>
 
-#include <nds.h>
+#if defined(__NDS__)
+#include <AudioPadd/LibndsChannels.hpp>
+using PlatformSoundChannels = ScratchPadd::Audio::LibndsChannels;
+#else
+#include <AudioPadd/RecordingChannels.hpp>
+using PlatformSoundChannels = ScratchPadd::Audio::RecordingChannels;
+#endif
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -59,11 +84,21 @@
 #include <type_traits>
 #include <vector>
 
-class AudioPadd : public ScratchPadd::Base {
+class HardwareChannelsAudioPadd : public ScratchPadd::Base {
 public:
   static constexpr int kDrumChannel = 9; // MIDI's channel 10
 
-  AudioPadd(ScratchPadd::System *system) : Base(system) {
+  // What it plays through, made when it's constructed: the platform's
+  // (PlatformSoundChannels: libnds's on a DS, a recording elsewhere),
+  // unless set otherwise first (a test keeping hold of its recording)
+  using ChannelsFactory = std::function<std::unique_ptr<ScratchPadd::Audio::SoundChannels>()>;
+  static ChannelsFactory &channelsFactory() {
+    static ChannelsFactory factory = [] { return std::make_unique<PlatformSoundChannels>(); };
+    return factory;
+  }
+
+  HardwareChannelsAudioPadd(ScratchPadd::System *system)
+      : Base(system), channels_(channelsFactory()()) {
     using namespace ScratchPadd::Audio;
     receive<LoadSound>([this](const LoadSound &load, ScratchPadd::PaddAddress from) {
       std::string error;
@@ -97,7 +132,8 @@ public:
       }
       const std::optional<VoiceId> voice =
           start(sound->second, play.name, play.settings, Group::Sounds, from);
-      answerPlay(from, play.name, voice, voice ? "" : "every sound channel is in use");
+      answerPlay(from, play.name, voice,
+                 voice ? "" : "every sound channel is in use by sounds that matter more");
     });
     receive<PlayMusic>([this](const PlayMusic &play, ScratchPadd::PaddAddress from) {
       std::string error;
@@ -160,11 +196,13 @@ public:
     const auto preview = AudioPaddPreview::forChange(name, previous, controlValue(name));
     if (preview && control<ScratchPadd::ControlType::Boolean>("previews").value &&
         previewPacer_.start(Clock::now())) {
-      for (const int key : preview->keys) {
-        start(note_, "preview",
-              {.volume = preview->volume,
-               .pitch = std::pow(2.0f, (key - ScratchPadd::Audio::MadeSounds::kNoteKey) / 12.0f)},
-              preview->group, ScratchPadd::PaddAddress());
+      if (const Instrument *played = instrument()) {
+        for (const int key : preview->keys) {
+          start(played->note, "preview",
+                {.volume = preview->volume,
+                 .pitch = std::pow(2.0f, (key - ScratchPadd::Audio::MadeSounds::kNoteKey) / 12.0f)},
+                preview->group, ScratchPadd::PaddAddress());
+        }
       }
     }
   }
@@ -190,17 +228,12 @@ public:
     }
   }
 
-  void starting() override {
-    soundEnable();
-    using namespace ScratchPadd::Audio;
-    note_ = mono(MadeSoundsPcm16::note(), MadeSoundsPcm16::kRate, 1);
-    knock_ = mono(MadeSoundsPcm16::knock(), MadeSoundsPcm16::kRate, 1);
-  }
+  void starting() override { channels_->enable(); }
   void finishing() override {
     stopSequence();
     stopGroup(ScratchPadd::Audio::Group::Sounds);
     stopGroup(ScratchPadd::Audio::Group::Music);
-    soundDisable();
+    channels_->disable();
   }
 
 private:
@@ -209,6 +242,10 @@ private:
   static constexpr std::uint32_t kMidiTicksPerSecond = 1000;
   // A music file is kept among the sounds under its path, after this
   static constexpr const char *kMusicPrefix = "music:";
+  // A music file asking for a channel: it takes over any sound
+  static constexpr ScratchPadd::Audio::Contender kMusicContender{
+      .priority = ScratchPadd::Audio::kTopPriority,
+      .volume = std::numeric_limits<float>::infinity()};
 
   // A sound as the hardware plays it: 16-bit or 8-bit mono, at `rate`
   struct Sound {
@@ -233,6 +270,12 @@ private:
     ScratchPadd::Audio::Group group = ScratchPadd::Audio::Group::Sounds;
     ScratchPadd::PaddAddress from;
     std::optional<Clock::time_point> ends; // none while it loops
+    // A music file's: never taken over (the instrument's notes can be)
+    bool music() const { return sound.starts_with(kMusicPrefix); }
+  };
+  // The instrument's sounds (MIDI's notes and drums, the volume previews)
+  struct Instrument {
+    Sound note, knock;
   };
   // The MIDI file playing
   struct Sequence {
@@ -246,9 +289,8 @@ private:
   };
 
   // `interleaved` (float, 16-bit or 8-bit) as a sound the hardware can play:
-  // mono, stereo mixed down; 8-bit stays 8-bit, the rest is 16-bit. The
-  // hardware reads main memory directly, so it's written out of the CPU's
-  // cache.
+  // mono, stereo mixed down; 8-bit stays 8-bit, the rest is 16-bit (written
+  // out of the CPU's cache as it's kept: keep())
   template <typename Sample>
   static Sound mono(const std::vector<Sample> &interleaved, std::uint32_t rate,
                     std::uint32_t channels) {
@@ -282,7 +324,6 @@ private:
         out[f] = static_cast<Sample>(mixed / static_cast<int>(channels));
       }
     }
-    DC_FlushRange(sound.data(), sound.bytes());
     return sound;
   }
 
@@ -321,14 +362,15 @@ private:
     return voice.settings.volume *
            static_cast<float>(control<Double>("master").value * control<Double>(group).value);
   }
-  static u8 hardwareVolume(float volume) {
-    return static_cast<u8>(std::clamp(volume, 0.0f, 1.0f) * 127);
+  static std::uint8_t hardwareVolume(float volume) {
+    return static_cast<std::uint8_t>(std::clamp(volume, 0.0f, 1.0f) * 127);
   }
-  static u8 hardwarePan(float pan) {
-    return static_cast<u8>(64 + std::clamp(pan, -1.0f, 1.0f) * 63);
+  static std::uint8_t hardwarePan(float pan) {
+    return static_cast<std::uint8_t>(64 + std::clamp(pan, -1.0f, 1.0f) * 63);
   }
-  static u16 hardwareRate(const Sound &sound, float pitch) {
-    return static_cast<u16>(std::clamp(sound.rate * pitch, 1.0f, 65535.0f));
+  static std::uint16_t hardwareRate(const Sound &sound, float pitch) {
+    return static_cast<std::uint16_t>(
+        std::clamp(static_cast<float>(sound.rate) * pitch, 1.0f, 65535.0f));
   }
 
   std::optional<ScratchPadd::Audio::VoiceId>
@@ -336,10 +378,23 @@ private:
         const ScratchPadd::Audio::VoiceSettings &settings, ScratchPadd::Audio::Group group,
         ScratchPadd::PaddAddress from) {
     Voice voice{.sound = name, .data = &sound, .settings = settings, .group = group, .from = from};
-    const u16 rate = hardwareRate(sound, settings.pitch);
-    voice.channel = soundPlaySample(
-        sound.data(), sound.eightBit() ? SoundFormat_8Bit : SoundFormat_16Bit, sound.bytes(), rate,
-        hardwareVolume(loudness(voice)), hardwarePan(settings.pan), settings.loop, 0);
+    const std::uint16_t rate = hardwareRate(sound, settings.pitch);
+    const ScratchPadd::Audio::SoundChannels::Sample sample{.data = sound.data(),
+                                                           .bytes = sound.bytes(),
+                                                           .eightBit = sound.eightBit(),
+                                                           .rate = rate,
+                                                           .volume =
+                                                               hardwareVolume(loudness(voice)),
+                                                           .pan = hardwarePan(settings.pan),
+                                                           .loop = settings.loop};
+    voice.channel = channels_->play(sample);
+    // (every channel busy: the sound that matters least gives way, if one does)
+    if (voice.channel < 0 &&
+        makeRoom(voice.music() ? kMusicContender
+                               : ScratchPadd::Audio::Contender{.priority = settings.priority,
+                                                               .volume = settings.volume})) {
+      voice.channel = channels_->play(sample);
+    }
     if (voice.channel < 0) {
       return std::nullopt;
     }
@@ -356,10 +411,29 @@ private:
     return id;
   }
 
+  // Makes a channel free for a sound that matters as `incoming` does: the
+  // sound playing that matters least stopped (whichGivesWay), unless every
+  // one matters more; music files are never taken over
+  bool makeRoom(const ScratchPadd::Audio::Contender &incoming) {
+    std::vector<ScratchPadd::Audio::Contender> playing;
+    std::vector<ScratchPadd::Audio::VoiceId> ids; // (oldest first, as voices_ keeps them)
+    for (const auto &[id, voice] : voices_) {
+      if (!voice.music()) {
+        playing.push_back({.priority = voice.settings.priority, .volume = voice.settings.volume});
+        ids.push_back(id);
+      }
+    }
+    const std::optional<std::size_t> victim = ScratchPadd::Audio::whichGivesWay(playing, incoming);
+    if (!victim) {
+      return false;
+    }
+    stopVoice(ids[*victim]);
+    return true;
+  }
+
   void apply(const Voice &voice) {
-    soundSetVolume(voice.channel, hardwareVolume(loudness(voice)));
-    soundSetPan(voice.channel, hardwarePan(voice.settings.pan));
-    soundSetFreq(voice.channel, hardwareRate(*voice.data, voice.settings.pitch));
+    channels_->set(voice.channel, hardwareVolume(loudness(voice)), hardwarePan(voice.settings.pan),
+                   hardwareRate(*voice.data, voice.settings.pitch));
   }
 
   // Stops the voices playing sound `name` (the hardware reads its samples
@@ -378,10 +452,29 @@ private:
   }
 
   // Keeps `sound` as `name`, replacing (and first stopping) any sound of
-  // that name
+  // that name, written out of the CPU's cache (the hardware reads main
+  // memory directly)
   const Sound &keep(const std::string &name, Sound sound) {
     forget(name);
-    return sounds_[name] = std::move(sound);
+    const Sound &kept = sounds_[name] = std::move(sound);
+    channels_->flush(kept.data(), kept.bytes());
+    return kept;
+  }
+
+  // The instrument's sounds, loaded the first time they're played
+  // (rendered when the program is built: MadeSoundsPcm16); none in a
+  // build without them (SCRATCHPADD_AUDIO_NO_INSTRUMENT)
+  const Instrument *instrument() {
+#if !defined(SCRATCHPADD_AUDIO_NO_INSTRUMENT)
+    if (!instrument_) {
+      namespace Pcm16 = ScratchPadd::Audio::MadeSoundsPcm16;
+      instrument_ = Instrument{.note = mono(Pcm16::note(), Pcm16::kRate, 1),
+                               .knock = mono(Pcm16::knock(), Pcm16::kRate, 1)};
+      channels_->flush(instrument_->note.data(), instrument_->note.bytes());
+      channels_->flush(instrument_->knock.data(), instrument_->knock.bytes());
+    }
+#endif
+    return instrument_ ? &*instrument_ : nullptr;
   }
 
   // Tells whoever played `voice` that it's done; a music file's sound is let
@@ -400,7 +493,7 @@ private:
   void stopVoice(ScratchPadd::Audio::VoiceId id) {
     auto voice = voices_.find(id);
     if (voice != voices_.end()) {
-      soundKill(voice->second.channel);
+      channels_->kill(voice->second.channel);
       const Voice stopped = voice->second;
       voices_.erase(voice);
       finished(stopped, id);
@@ -426,16 +519,25 @@ private:
     if (event.kind() != MidiEvent::NoteOn || event.data2 == 0) {
       return; // (noteOff: the note rings out its decay)
     }
+    const Instrument *played = instrument();
+    if (!played) {
+      return; // (a build without the instrument)
+    }
     const bool drum = event.channel() == kDrumChannel;
     const float pitch =
         drum ? 1.0f
              : std::pow(2.0f, (event.data1 - ScratchPadd::Audio::MadeSounds::kNoteKey) / 12.0f);
-    start(drum ? knock_ : note_, drum ? "drum" : "note",
+    start(drum ? played->knock : played->note, drum ? "drum" : "note",
           {.volume = volume * event.data2 / 127.0f, .pan = pan, .pitch = pitch},
           ScratchPadd::Audio::Group::Music, ScratchPadd::PaddAddress());
   }
 
   void playMidiFile(const ScratchPadd::Audio::PlayMidi &play, ScratchPadd::PaddAddress from) {
+    if (!instrument()) {
+      answerPlay(from, play.path, std::nullopt,
+                 "this build has no instrument to play MIDI on (SCRATCHPADD_AUDIO_NO_INSTRUMENT)");
+      return;
+    }
     std::string error;
     std::shared_ptr<const ScratchPadd::Audio::MidiSequence> midi;
     if (std::optional<std::vector<std::uint8_t>> bytes = readFile(play.path, error)) {
@@ -503,10 +605,11 @@ private:
               .name = name, .voice = voice.value_or(0), .ok = voice.has_value(), .error = error});
   }
 
+  std::unique_ptr<ScratchPadd::Audio::SoundChannels> channels_;
   std::map<std::string, Sound> sounds_;
   std::map<ScratchPadd::Audio::VoiceId, Voice> voices_;
   std::optional<Sequence> sequence_;
   ScratchPadd::Audio::VoiceId nextVoice_ = 1;
-  Sound note_, knock_; // the instrument
+  std::optional<Instrument> instrument_; // (once a note has played)
   AudioPaddPreview::Pacer previewPacer_;
 };

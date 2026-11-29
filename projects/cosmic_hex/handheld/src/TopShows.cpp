@@ -163,6 +163,17 @@ float DealtShow::words(std::size_t i, double now) const {
       0.0f, 1.0f);
 }
 
+std::vector<SoundMark> DealtShow::soundMarks() const {
+  std::vector<SoundMark> marks;
+  if (!shown_.since)
+    return marks;
+  for (std::size_t i = 0; i < cards_.size(); ++i)
+    marks.push_back(
+        {.at = *shown_.since + kSecondsThrow + kTurnAfter + kTurnStagger * static_cast<double>(i),
+         .moment = SoundMoment::CardFlip});
+  return marks;
+}
+
 float DealtShow::turned(std::size_t i, double now) const {
   const auto since = static_cast<float>(shown_.seconds(now));
   return std::clamp((since - kSecondsThrow - kTurnAfter - kTurnStagger * static_cast<float>(i)) /
@@ -948,6 +959,15 @@ std::optional<RollPayShow::Moment> RollPayShow::at(std::size_t i, double now) co
                 Motion::along(Motion::Curve::EaseInOut, std::min(1.0f, 2 * flown))};
 }
 
+std::vector<SoundMark> RollPayShow::soundMarks() const {
+  std::vector<SoundMark> marks;
+  if (!started_)
+    return marks;
+  for (const Card &card : cards_)
+    marks.push_back({.at = card.at + kSecondsPop, .moment = SoundMoment::CardFlip});
+  return marks;
+}
+
 bool RollPayShow::moving(double now) const {
   return started_ && !cards_.empty() && now >= startAt_ && now < endsAt() - kSlack;
 }
@@ -1020,6 +1040,12 @@ std::optional<CardPlayShow::Moment> CardPlayShow::at(double now) const {
       .away =
           Motion::along(Motion::Curve::Anticipate, part(kSecondsUp + kSecondsHold, kSecondsAway)),
       .words = part(kSecondsUp * 1.3f, kSecondsWordsIn)};
+}
+
+std::vector<SoundMark> CardPlayShow::soundMarks() const {
+  if (queue_.empty() || !startedAt_)
+    return {};
+  return {{.at = *startedAt_ + kSecondsUp * 0.3f, .moment = SoundMoment::CardFlip}};
 }
 
 CardPlayShow::Step CardPlayShow::update(double now) {

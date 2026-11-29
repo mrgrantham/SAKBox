@@ -38,11 +38,12 @@ BUILD		:=	build
 # its libraries, and ScratchPadd's
 # The libraries' folders come from the Bazel rule (SAKBOX_SOURCES and
 # SAKBOX_INCLUDES: every staged folder with sources, every staged include
-# folder), so a library added in BUILD needs nothing here.
-# Cyclone's demos are staged with it but aren't part of this app.
-SOURCES		:=	$(filter-out cyclone/src/demos,$(SAKBOX_SOURCES))
+# folder), so a library added in BUILD needs nothing here. Of Cyclone's
+# demos' files, staged with it, the dice use ImpactKnocks (their hits, to
+# sound).
+SOURCES		:=	$(SAKBOX_SOURCES)
 DATA		:=	data
-INCLUDES	:=	include assets third_party $(SAKBOX_INCLUDES)
+INCLUDES	:=	include assets third_party cyclone/src/demos $(SAKBOX_INCLUDES)
 GRAPHICS	:=	gfx
 GFXBUILD	:=	$(BUILD)
 APP_TITLE	:=	Cosmic Hex
@@ -70,6 +71,9 @@ CFLAGS	+=	$(if $(SAKBOX_DEBUG),,-DNDEBUG)
 CFLAGS	+=	$(SAKBOX_DEFINES)
 # Cyclone (the physics dice) in float, the 3DS's own
 CFLAGS	+=	-DCYCLONE_SINGLE_PRECISION
+# miniaudio decodes and converts only (AudioPadd's engine): the 3DS's own DSP
+# plays (ndsp), and there are no shared libraries to load
+CFLAGS	+=	-DMA_NO_DEVICE_IO -DMA_NO_THREADING -DMA_NO_RUNTIME_LINKING
 
 # ScratchPadd needs RTTI (each message's type) and exceptions (a control of
 # the wrong type), so unlike devkitPro's template this keeps both

@@ -10,6 +10,7 @@
 //
 //   GameShows shows(stageWidth);
 //   shows.setHooks({.hold = ..., .play = ..., .diceRolled = ...});
+//   shows.setSounds(&sounds);                     // (GameSounds: what they sound like)
 //   shows.startGame(playing, names, comingDown);
 //   shows.setNow(now); shows.arrive(snapshot);    // each new state
 //   shows.setNow(now); shows.frame();             // each frame
@@ -18,6 +19,7 @@
 
 #include <CosmicHex/Handheld/BoardMotion.hpp>
 #include <CosmicHex/Handheld/BottomScreen.hpp>
+#include <CosmicHex/Handheld/GameSounds.hpp>
 #include <CosmicHex/Handheld/Pickers.hpp>
 #include <CosmicHex/Handheld/PlayerNames.hpp>
 #include <CosmicHex/Handheld/RollDice.hpp>
@@ -97,6 +99,20 @@ public:
   void setBottomScreen(BottomScreen *screen) { bottomScreen_ = screen; }
   // Each show's start, moves and end recorded (nothing: not recorded)
   void setLog(ShowLog *log) { log_ = log; }
+  // What the shows and touches sound like (nothing: silent): each show's
+  // moments played as its clock reaches them, so the sound stays with the
+  // picture
+  void setSounds(GameSounds *sounds) { sounds_ = sounds; }
+  // A touch or a button's answer, at once: a tap, or "no" when it can't do
+  // anything now (BottomScreen's refused)
+  void answerTouch(bool refused = false);
+  void answerTouch(const BottomScreen::Outcome &outcome) { answerTouch(outcome.refused); }
+  // ...and a button on the touch panel's screens, if it did something (a
+  // press with nothing to do is silent)
+  void answerPress(const BottomScreen::Outcome &outcome) {
+    if (outcome.used || outcome.refused || outcome.play || outcome.roll)
+      answerTouch(outcome);
+  }
   // The Animations setting: the clocks' pace, and Off skipping every show
   void setAnimations(Animations animations);
   // The Bots setting: Quick, the clocks rateOf(Bots) times as fast through
@@ -264,10 +280,18 @@ private:
   void showBanner(const std::string &title, const std::string &note,
                   ScratchPadd::Scene::Colour colour, bool bringsTrade = false);
   void log();
+  // A moment's sound at once (the shows' own, from `show`)
+  void sound(SoundMoment moment, SoundAsked asked = {});
+  void soundShows();
+  void soundDice(bool wasRolling);
 
   Hooks hooks_;
   BottomScreen *bottomScreen_ = nullptr;
   ShowLog *log_ = nullptr;
+  GameSounds *sounds_ = nullptr;
+  // The shows that mark their sounds on their clocks, each followed
+  SoundTimeline flightSounds_{ShowKind::CardFlights}, cardPlaySounds_{ShowKind::CardPlay},
+      dealtSounds_{ShowKind::Dealt};
   RealClock::time_point now_, lastFrame_;
   Animations animations_ = Animations::Full;
   Bots bots_ = Bots::Normal;

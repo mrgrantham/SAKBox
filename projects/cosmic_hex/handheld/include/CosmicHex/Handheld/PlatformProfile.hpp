@@ -63,6 +63,12 @@ struct PlatformProfile {
   // cards need no close-ups of their own
   int cardIconWidth;
 
+  // The most main memory the game's sounds may keep (GameSoundSamples, as
+  // AudioPadd holds them to play: on the DS, 16-bit mono at its rate, a
+  // hardware channel reading them; on the 3DS, mixed in float, stereo at
+  // the DSP's rate)
+  std::size_t soundBytes;
+
   // The dice's physics: its fixed step (each proved fair by
   // dice_fairness over 20,000 throws at it), and the most steps a frame may
   // catch up
@@ -95,6 +101,7 @@ inline constexpr PlatformProfile kDsProfile{
     .closeUpBackSize = 64,
     .closeUpBandRows = 16,
     .cardIconWidth = 64,
+    .soundBytes = 24 * 1024,
     .diceStep = 1.0 / 30,
     .mostDiceSteps = 2,
 };
@@ -122,6 +129,7 @@ inline constexpr PlatformProfile kThreeDsProfile{
     .closeUpBackSize = 128,
     .closeUpBandRows = 128,
     .cardIconWidth = 128,
+    .soundBytes = 1024 * 1024,
     .diceStep = 1.0 / 60,
     .mostDiceSteps = 4,
 };

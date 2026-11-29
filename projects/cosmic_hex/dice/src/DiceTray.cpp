@@ -3,6 +3,7 @@
 #include <SeededRandom/Generator.hpp>
 
 #include <cmath>
+#include <span>
 
 namespace CosmicHex::Dice {
 
@@ -46,6 +47,14 @@ DiceTray::DiceTray()
   world_.addPlane(plane({-1, 0, 0}, static_cast<real>(-kWidth / 2)));
   world_.addPlane(plane({0, 0, 1}, static_cast<real>(-kDepth / 2)));
   world_.addPlane(plane({0, 0, -1}, static_cast<real>(-kDepth / 2)));
+  // The hits, heard as the world finds them (each sub-step's contacts):
+  // looked at from above, across the screen is x (ImpactKnocks' camera a
+  // quarter turn round)
+  knocks_.setCameraAngle(90);
+  world_.contactsFound = [this](std::span<const cyclone::Contact> contacts,
+                                cyclone::real_duration seconds) {
+    knocks_.hear(contacts, static_cast<float>(seconds));
+  };
   for (Die &die : dice_) {
     die.body = &die.rigid;
     die.halfSize = Vector3(kDieSize / 2, kDieSize / 2, kDieSize / 2);

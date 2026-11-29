@@ -8,6 +8,7 @@ load("//tools/embed_file:embed_file.bzl", "embed_file")
 cc_binary(
     name = "render_made_sounds",
     srcs = ["tools/RenderMadeSounds.cpp"],
+    visibility = ["//visibility:public"],  # (Cosmic Hex renders its own)
     deps = ["//projects/scratchpadd/audio:audio_made_sounds"],
 )
 

@@ -18,6 +18,7 @@ cc_library(
     visibility = ["//projects/cosmic_hex:__subpackages__"],
     deps = [
         "//projects/cyclone",
+        "//projects/cyclone:impact_knocks",  # (the dice's hits, to sound)
         "//projects/seeded_random",
     ],
 )

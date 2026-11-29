@@ -70,6 +70,7 @@ public:
     std::optional<Action> play; // a move to make
     bool used = false;          // the tap was this screen's (else the app's)
     bool roll = false;          // throw the dice (Roll, when your roll waits)
+    bool refused = false;       // it can't do that now, and says why ("no": GameSounds)
   };
   // A tap at (x, y), with the board's spot under it in the board modes
   Outcome tap(int x, int y, const std::optional<BoardPicture::Spot> &spot);
@@ -229,6 +230,12 @@ public:
   bool prepare();
 
 private:
+  // press() without its refusal noted (refused_)
+  Outcome pressKey(Key key);
+  // Says why a touch or a button can't do that now; the outcome's refused
+  void refuse(std::string why);
+  bool refused_ = false; // (since the tap or press began)
+
   int width_, height_;
   Mode mode_ = Mode::Board;
   std::optional<Tip> tip_; // (setTip)

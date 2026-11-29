@@ -7,6 +7,7 @@
 //   RollDice dice(1.0 / 30, 2);        // the step, and the most steps a frame
 //   dice.throwFrom(seed, now);
 //   if (const auto faces = dice.update(now)) send(DiceRolled{faces->first, faces->second});
+//   for (const Knock &knock : dice.knocks()) ...  // (the frame's hits, to sound)
 //   drawRoll(frame, dice);              // (TopViews)
 #pragma once
 
@@ -15,6 +16,7 @@
 #include <cstdint>
 #include <optional>
 #include <utility>
+#include <vector>
 
 namespace CosmicHex::Handheld {
 
@@ -44,6 +46,9 @@ public:
   std::pair<int, int> rolled() const { return rolled_; }
   float shownSeconds() const { return static_cast<float>(shownSeconds_); }
   const Dice::DiceTray &tray() const { return tray_; }
+  // The dice's hits in the last update, while they rolled (none once
+  // they've settled, nor when skipped: B goes straight to the roll)
+  const std::vector<Knock> &knocks() const { return knocks_; }
 
 private:
   double step_;
@@ -53,6 +58,7 @@ private:
   std::uint64_t seed_ = 0;
   double owed_ = 0, last_ = 0, thrownAt_ = 0, shownSeconds_ = 0;
   std::pair<int, int> rolled_{};
+  std::vector<Knock> knocks_;
 };
 
 } // namespace CosmicHex::Handheld

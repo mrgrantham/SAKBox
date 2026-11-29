@@ -2,7 +2,9 @@
 // app's own shows and touch panel, player 0 by the scripted player
 // (ScriptedGame), over many seeds: a table of every show by how it ended,
 // and each one cut short or skipped without the player asking, with what
-// the game was doing when it started.
+// the game was doing when it started; and the sounds each game played (as
+// the app plays them, logged), each out of line with its show listed
+// (soundsOutOfLine: none in a good run).
 //
 //   bazel run //projects/cosmic_hex/handheld:scripted_play -- GAMES [FIRST_SEED] [options]
 //     --watch       four bots, watched (no player)
@@ -18,6 +20,7 @@
 //                   study a seed: GAMES 1, FIRST_SEED the seed)
 #include <CosmicHex/Handheld/ScriptedGame.hpp>
 
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -28,6 +31,7 @@ namespace {
 using CosmicHex::Handheld::ScriptedGame;
 using CosmicHex::Handheld::ScriptedGameSettings;
 using CosmicHex::Handheld::ShowLog;
+using CosmicHex::Handheld::SoundMoment;
 
 } // namespace
 
@@ -70,6 +74,8 @@ int main(int argc, char **argv) {
   ShowLog all(false);
   std::size_t shows = 0, cut = 0, finished = 0;
   int taps = 0, stalls = 0;
+  std::size_t sounds = 0, heldBack = 0, outOfLine = 0;
+  std::array<std::size_t, CosmicHex::Handheld::kSoundMoments> eachSound{};
   // (each game's own log; the counts summed into one table)
   std::array<std::array<std::size_t, 8>, CosmicHex::Handheld::kShowKinds> counts{};
   for (int g = 0; g < games; ++g) {
@@ -121,6 +127,19 @@ int main(int argc, char **argv) {
     }
     taps += game.taps();
     stalls += game.stalls();
+    // (the sounds: each in line with its show, give or take two frames)
+    for (std::size_t m = 0; m < eachSound.size(); ++m) {
+      const auto moment = static_cast<SoundMoment>(m);
+      eachSound[m] += game.sounds().count(moment);
+      heldBack += game.sounds().heldBack(moment);
+    }
+    sounds += game.sounds().entries().size();
+    for (const std::string &line : CosmicHex::Handheld::soundsOutOfLine(
+             game.log(), game.sounds(), 2 * settings.frameSeconds)) {
+      ++outOfLine;
+      if (!quiet)
+        std::printf("seed %llu %s\n", static_cast<unsigned long long>(settings.seed), line.c_str());
+    }
     std::fprintf(stderr, "game %d (seed %llu): %s after %.0f s, %d inputs (%d taps), %d stalls\n",
                  g + 1, static_cast<unsigned long long>(settings.seed),
                  game.table().over() ? "over" : "unfinished", game.seconds(), game.inputs(),
@@ -129,6 +148,12 @@ int main(int argc, char **argv) {
   std::printf("\n%d games (%zu finished), %zu shows, %zu cut short or skipped unasked\n", games,
               finished, shows, cut);
   std::printf("the player: %d taps, %d stalls\n", taps, stalls);
+  std::printf("sounds: %zu played, %zu held back, %zu out of line with their shows\n", sounds,
+              heldBack, outOfLine);
+  for (std::size_t m = 0; m < eachSound.size(); ++m)
+    std::printf("  %-12s %zu\n",
+                std::string(CosmicHex::Handheld::nameOf(static_cast<SoundMoment>(m))).c_str(),
+                eachSound[m]);
   std::printf("%-14s", "show");
   for (std::size_t c = 0; c < 8; ++c)
     std::printf("%15s", std::string(ShowLog::nameOf(static_cast<ShowLog::Cut>(c))).c_str());

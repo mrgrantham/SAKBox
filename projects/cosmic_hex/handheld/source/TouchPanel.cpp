@@ -51,8 +51,10 @@ void ScreenPadd::handleButtons(const Input::Edges &pressed, bool zooming) {
   if (skipOrHurry(pressed, confirm, back))
     return;
   if (menus_.showing()) {
-    if (menus_.press(pressed, confirm, back, now()))
+    if (menus_.press(pressed, confirm, back, now())) {
+      shows_.answerTouch(); // (every button its tap)
       touchDirty_ = true;
+    }
     return;
   }
   if (flow_.screen() == ScreenFlow::Screen::Won) {
@@ -74,6 +76,7 @@ void ScreenPadd::pressOnResults(const Input::Edges &pressed, Input::Button confi
         std::pair{confirm, Key::Confirm}, std::pair{back, Key::Back}})
     if (pressed.pressed(button)) {
       touchDirty_ = true;
+      shows_.answerTouch();
       if (results_.press(key)) {
         apply(flow_.on(ScreenFlow::Event::Continue));
         return;
@@ -92,15 +95,18 @@ bool ScreenPadd::skipOrHurry(const Input::Edges &pressed, Input::Button confirm,
   }
   // (A: on from the winner's celebration)
   if (shows_.celebrating() && pressed.pressed(confirm)) {
+    shows_.answerTouch();
     shows_.skip(true);
     return true;
   }
   // (A: on from looking at the board, and from who goes first)
   if (shows_.lookingAtBoard() && pressed.pressed(confirm)) {
+    shows_.answerTouch();
     shows_.startFirstRoll();
     return true;
   }
   if (shows_.firstRoll().on() && pressed.pressed(confirm)) {
+    shows_.answerTouch();
     shows_.hurryFirstRoll(); // (the next die now; once all have landed, on)
     return true;
   }
@@ -116,6 +122,7 @@ void ScreenPadd::pressInGame(const Input::Edges &pressed, bool zooming, Input::B
   using Key = BottomScreen::Key;
   // (A while a first-time tip shows: it's closed, and nothing else)
   if (pressed.pressed(confirm) && shows_.closeTip()) {
+    shows_.answerTouch();
     touchDirty_ = true;
     return;
   }
@@ -133,19 +140,22 @@ void ScreenPadd::pressInGame(const Input::Edges &pressed, bool zooming, Input::B
   else if (pressed.pressed(back))
     key = Key::Back;
   if (key && bottomScreen_ && bottomScreen_->looking()) {
-    bottomScreen_->press(*key);
+    shows_.answerPress(bottomScreen_->press(*key));
     touchDirty_ = true;
     return;
   }
   if (!shows_.playing()) {
-    if (pressed.pressed(confirm))
+    if (pressed.pressed(confirm)) {
+      shows_.answerTouch();
       shows_.togglePaused();
+    }
     return;
   }
   // A throws your dice when your roll waits (as Roll does), unless the
   // D-pad's pointer is on another button
   if (shows_.yourRollWaits() && pressed.pressed(confirm) &&
       (!bottomScreen_ || bottomScreen_->confirmRolls())) {
+    shows_.answerTouch();
     shows_.askRoll();
     return;
   }
@@ -154,6 +164,7 @@ void ScreenPadd::pressInGame(const Input::Edges &pressed, bool zooming, Input::B
     return;
   // (the trade screen still coming in: in place at once, as a tap does)
   if (key && tradeArriving()) {
+    shows_.answerTouch();
     shows_.skip(true);
     touchDirty_ = true;
     return;
@@ -163,6 +174,7 @@ void ScreenPadd::pressInGame(const Input::Edges &pressed, bool zooming, Input::B
     if (*key == Key::Confirm && bottomScreen_->focusedPlace())
       tapPointer_ = true;
     const BottomScreen::Outcome outcome = bottomScreen_->press(*key);
+    shows_.answerPress(outcome); // (as the scripted games answer it)
     if (shows_.use(outcome))
       selected_.reset();
     if (outcome.used) {
@@ -226,6 +238,7 @@ void ScreenPadd::handleTouch(const Input::Touch &touch) {
         apply(flow_.on(ScreenFlow::Event::Continue));
       else
         menus_.tap(touch.x, touch.y, now());
+      shows_.answerTouch(); // (every touch its tap, at once)
       touchDirty_ = true;
     }
     touchWasDown_ = touch.down;
@@ -256,12 +269,14 @@ void ScreenPadd::handleTouch(const Input::Touch &touch) {
 void ScreenPadd::tapBoard() {
   // (a first-time tip showing: the tap closes it, and does nothing else)
   if (shows_.closeTip()) {
+    shows_.answerTouch();
     touchDirty_ = true;
     return;
   }
   // (the trade screen still coming in: in place at once, and the tap used
   // for nothing else, so nothing on it is touched unseen)
   if (tradeArriving()) {
+    shows_.answerTouch();
     shows_.skip(true);
     touchDirty_ = true;
     return;
@@ -271,6 +286,7 @@ void ScreenPadd::tapBoard() {
       bottomScreen_
           ? bottomScreen_->tap(touchStart_[0], touchStart_[1], onTheBoard() ? spot : std::nullopt)
           : BottomScreen::Outcome{};
+  shows_.answerTouch(outcome); // (a tap, or "no": as the scripted games answer it)
   if (shows_.use(outcome)) {
     selected_.reset();
   } else if (!outcome.used) {

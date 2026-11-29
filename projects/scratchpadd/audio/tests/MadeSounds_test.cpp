@@ -22,10 +22,13 @@ struct Made {
 };
 
 const std::vector<Made> kSounds = {
-    {"chime", MadeSounds::chime, 0.8f},     {"knock", MadeSounds::knock, 0.3f},
-    {"blast", MadeSounds::blast, 2.5f},     {"shot", MadeSounds::shot, 0.4f},
-    {"zap", MadeSounds::zap, 0.3f},         {"whoosh", MadeSounds::whoosh, 0.8f},
-    {"crackle", MadeSounds::crackle, 1.2f},
+    {"chime", MadeSounds::chime, 0.8f},      {"knock", MadeSounds::knock, 0.3f},
+    {"blast", MadeSounds::blast, 2.5f},      {"shot", MadeSounds::shot, 0.4f},
+    {"zap", MadeSounds::zap, 0.3f},          {"whoosh", MadeSounds::whoosh, 0.8f},
+    {"crackle", MadeSounds::crackle, 1.2f},  {"tap", MadeSounds::tap, 0.03f},
+    {"refusal", MadeSounds::refusal, 0.16f}, {"rattle", MadeSounds::rattle, 0.18f},
+    {"clack", MadeSounds::clack, 0.07f},     {"flick", MadeSounds::flick, 0.09f},
+    {"ping", MadeSounds::ping, 0.3f},
 };
 
 const std::vector<Made> kLoops = {

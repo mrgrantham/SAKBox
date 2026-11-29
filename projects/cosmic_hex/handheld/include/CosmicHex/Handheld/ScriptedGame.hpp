@@ -6,7 +6,9 @@
 // 0's touches and buttons (ScriptedPlayer), on a clock of its own, a frame
 // at a time. Every show is logged (ShowLog), so the runs find the shows cut
 // short or skipped without the player asking (ScriptedGame_test, and the
-// scripted_play tool's many seeds).
+// scripted_play tool's many seeds), and every sound (SoundLog: the shows'
+// and the touches', as the app plays them), so the runs check the sounds
+// line up with the shows (soundsOutOfLine).
 //
 //   ScriptedGame game({.seed = 7});
 //   game.run();
@@ -16,6 +18,7 @@
 #include <CosmicHex/Handheld/BoardPicture.hpp>
 #include <CosmicHex/Handheld/BottomScreen.hpp>
 #include <CosmicHex/Handheld/GameShows.hpp>
+#include <CosmicHex/Handheld/GameSounds.hpp>
 #include <CosmicHex/Handheld/ScriptedPlayer.hpp>
 #include <CosmicHex/Handheld/SettingsScreen.hpp>
 #include <CosmicHex/Handheld/ShowLog.hpp>
@@ -76,6 +79,7 @@ public:
   // The player's stalls (ScriptedPlayer::stalls): none in a good run
   int stalls() const { return player_.stalls(); }
   const ShowLog &log() const { return log_; }
+  const SoundLog &sounds() const { return soundLog_; }
   const TableGame &table() const { return table_; }
   const GameShows &shows() const { return shows_; }
   const BottomScreen &screen() const { return screen_; }
@@ -106,6 +110,8 @@ private:
   ScriptedPlayer player_;
   SeededRandom::Generator impatient_; // (when B is pressed)
   ShowLog log_;
+  GameSounds sounds_;
+  SoundLog soundLog_;
   // The table: held, busy (a bot thinking) till when, its next move's
   // time, its messages waiting, and the snapshots on their way
   bool tableHeld_ = true;

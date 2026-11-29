@@ -41,6 +41,13 @@ SOURCES = {
     "//projects/scratchpadd/scene/overlay_text:sources": "scratchpadd/overlay_text",
     "//projects/scratchpadd/utilities:sources": "scratchpadd/utilities",
     "@stb//:stb_easy_font.h": "third_party/stb",
+    # AudioPadd mixing through the 3DS's DSP, and the game's sounds
+    "//projects/scratchpadd/audio:audio_padd_sources": "scratchpadd_audio",
+    "//projects/scratchpadd/audio:audio_core_sources": "scratchpadd_audio",
+    "//projects/scratchpadd/audio/3ds/output:ndsp_output_sources": "scratchpadd_audio_3ds/output",
+    "@miniaudio//:sources": "third_party/miniaudio",
+    "@tinysoundfont//:sources": "third_party/tinysoundfont",
+    "//projects/cosmic_hex/handheld:sound_sources": "cosmic_hex/sounds",
     "@spdlog//:sources": "third_party/spdlog",
 }
 

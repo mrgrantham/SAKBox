@@ -5,6 +5,9 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
+#include <vector>
+
 using CosmicHex::Dice::DiceTray;
 
 namespace {
@@ -53,4 +56,29 @@ TEST(DiceTrayTest, ThePullTakesItOffScreen) {
   // The dice stayed in the container (its walls hold them as it goes)
   for (int d = 0; d < 2; ++d)
     EXPECT_LE(std::abs(static_cast<double>(tray.position(d).x)), DiceTray::kWidth / 2);
+}
+
+// The dice's hits heard as they're found (ImpactKnocks): a throw knocks
+// several times, each as loud as it was hard and panned to where across
+// the screen; settled, they're quiet
+TEST(DiceTrayTest, AThrowKnocksAsTheDiceHit) {
+  DiceTray tray;
+  tray.throwDice(7);
+  std::vector<Knock> knocks, all;
+  for (int step = 0; step < 600 && !tray.settled(); ++step) {
+    tray.step(1.0 / 60);
+    tray.takeKnocks(knocks);
+    all.insert(all.end(), knocks.begin(), knocks.end());
+  }
+  ASSERT_TRUE(tray.settled());
+  EXPECT_GE(all.size(), 3u);
+  for (const Knock &knock : all) {
+    EXPECT_GT(knock.volume, 0);
+    EXPECT_LE(knock.volume, 1);
+    EXPECT_LE(std::abs(knock.pan), 0.8f);
+  }
+  for (int step = 0; step < 30; ++step)
+    tray.step(1.0 / 60);
+  tray.takeKnocks(knocks);
+  EXPECT_TRUE(knocks.empty());
 }

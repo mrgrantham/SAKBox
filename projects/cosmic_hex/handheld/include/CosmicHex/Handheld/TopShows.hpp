@@ -30,6 +30,7 @@
 
 #include <CosmicHex/Dice/DiceInTurn.hpp>
 #include <CosmicHex/Handheld/Discovery.hpp>
+#include <CosmicHex/Handheld/GameSounds.hpp>
 #include <CosmicHex/Handheld/TableGame.hpp>
 
 #include <ScratchPadd/Motion/Motion.hpp>
@@ -238,6 +239,8 @@ public:
   float turned(std::size_t i, double now) const;
   // Card i's words fading in once it's turned over (0 to 1)
   float words(std::size_t i, double now) const;
+  // Its sounds (GameSounds): each card flipped as it starts to turn over
+  std::vector<SoundMark> soundMarks() const;
 
 private:
   ScratchPadd::Motion::Showing shown_;
@@ -581,6 +584,9 @@ public:
   std::optional<Moment> at(std::size_t i, double now) const;
   bool moving(double now) const;
   double seconds() const; // (all told)
+  // Its sounds (GameSounds), once started: each card flicked off as it
+  // leaves its pop
+  std::vector<SoundMark> soundMarks() const;
 
   struct Step {
     bool hold = false, letGo = false;
@@ -628,6 +634,9 @@ public:
   };
   std::optional<Moment> at(double now) const;
   bool moving(double now) const { return at(now).has_value(); }
+  // Its sounds (GameSounds), once the current one's started: the card
+  // flipped as it turns over
+  std::vector<SoundMark> soundMarks() const;
 
   struct Step {
     bool hold = false, letGo = false;

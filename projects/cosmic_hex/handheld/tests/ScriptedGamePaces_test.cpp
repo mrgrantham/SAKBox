@@ -2,12 +2,15 @@
 // animations, quick bots, a DS's slower frames, four bots watched, and an impatient
 // player pressing B while things animate. Every show is seen whole unless
 // the player skipped it, and B never skips a show still to come (the
-// README's "Scripted play")
+// README's "Scripted play"); every sound in line with its show, and with
+// Animations Off only the results and the touches sound (the README's
+// Sound)
 #include "ScriptedRuns.hpp"
 
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 using namespace CosmicHex::Handheld;
@@ -25,6 +28,9 @@ void expectSeenWhole(const std::vector<PlayedGame> &runs) {
   for (const PlayedGame &run : runs) {
     EXPECT_EQ(endedByTheWin(*run.game), "") << nameOf(run.settings);
     EXPECT_EQ(unasked(*run.game), "") << nameOf(run.settings);
+    EXPECT_EQ(soundsOutOfLine(run.game->log(), run.game->sounds(), 2 * run.settings.frameSeconds),
+              std::vector<std::string>{})
+        << nameOf(run.settings);
   }
 }
 
@@ -66,4 +72,19 @@ TEST(ScriptedGamePacesTest, SkippingWhatAnimatesLeavesWhatsToCome) {
   for (const PlayedGame &run : runs)
     EXPECT_EQ(run.game->log().count(ShowLog::Cut::SkippedQueued), 0u) << nameOf(run.settings);
   expectSeenWhole(runs);
+}
+
+// Animations Off: every roll's result sounds, and every touch is answered,
+// but none of the shows' small sounds (each show is at its end at once)
+TEST(ScriptedGamePacesTest, AnimationsOffSoundsOnlyResults) {
+  for (const PlayedGame &run : playedAt(26, {.animations = Animations::Off})) {
+    const SoundLog &sounds = run.game->sounds();
+    EXPECT_GT(sounds.count(SoundMoment::RollResult), 0u) << nameOf(run.settings);
+    EXPECT_GE(sounds.count(SoundMoment::Tap) + sounds.count(SoundMoment::No),
+              static_cast<std::size_t>(run.game->taps()))
+        << nameOf(run.settings);
+    for (const SoundLog::Entry &entry : sounds.entries())
+      EXPECT_NE(cueOf(entry.moment).role, SoundRole::Show)
+          << nameOf(entry.moment) << " at " << entry.at << ", " << nameOf(run.settings);
+  }
 }

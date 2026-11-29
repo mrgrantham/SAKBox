@@ -16,10 +16,11 @@ namespace ScratchPadd::Audio {
 
 // What play() does when maxVoices are playing
 enum class WhenVoicesFull : std::uint8_t {
-  // Takes over the quietest sound playing (the oldest of the quietest),
-  // which fades out over one block, unless the new one is quieter still:
-  // then it's refused. Music and MIDI are never taken over. As game audio
-  // does: a burst of sounds keeps the loudest, newest ones.
+  // Takes over the sound that matters least (whichGivesWay, Voice.hpp: the
+  // lowest priority, then the quietest, then the oldest), which fades out
+  // over one block, unless the new one matters less still: then it's
+  // refused. Music and MIDI are never taken over. As game audio does: a
+  // burst of sounds keeps the ones that matter.
   StealQuietest,
   // Refuses the new sound
   Refuse,
@@ -81,7 +82,8 @@ public:
   bool hasSound(const std::string &name) const { return sounds_.contains(name); }
 
   // Plays sound `name`. Returns its voice, or nothing if there's no such
-  // sound or every voice is in use.
+  // sound or every voice is in use by sounds that matter more (settings'
+  // priority and volume: WhenVoicesFull).
   std::optional<VoiceId> play(const std::string &name, const VoiceSettings &settings = {});
 
   // Streams a music file (in the Music group), decoded as it plays. Returns
@@ -136,14 +138,15 @@ private:
     std::shared_ptr<Music> music;                 // set for streamed music
     std::shared_ptr<const MidiSequence> sequence; // set for MIDI
     float volume = 1.0f;                          // as last set, for choosing one to take over
+    std::uint8_t priority = kNormalPriority;      // (the same)
     bool stopping = false;                        // fading out: no longer counted against maxVoices
   };
 
   // Voices playing and not stopping: what maxVoices limits
   std::size_t liveVoices() const;
-  // Makes room for a voice at `volume` (see WhenVoicesFull); false if
-  // there's none
-  bool makeRoom(float volume);
+  // Makes room for a voice that matters as `incoming` does (see
+  // WhenVoicesFull); false if there's none
+  bool makeRoom(const Contender &incoming);
 
   void send(const Command &command);
   void flushPending();
