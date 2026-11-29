@@ -457,6 +457,8 @@ void LabWindowPadd::drawSettings() {
       options_.boost = defaultBoost(options_.edges);
   }
   ImGui::Checkbox("Deep-space start", &options_.deepSpace);
+  ImGui::Checkbox("Starting ships in reverse order", &options_.shipsInReverse);
+  ImGui::Checkbox("Start move", &options_.startMove);
   if (ImGui::Checkbox("Finds beside small systems", &options_.smallFinds) && !changed_)
     chooseLayout(layoutChoice_); // (its finds from the file)
   ImGui::SliderInt("Players", &options_.players, 3, 4);

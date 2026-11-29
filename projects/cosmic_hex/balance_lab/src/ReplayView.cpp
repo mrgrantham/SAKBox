@@ -241,8 +241,7 @@ void ReplayView::drawControls() {
   if (ImGui::SliderInt("##step", &step, 0, static_cast<int>(replay_.last()), "action %d"))
     goTo(static_cast<std::size_t>(step));
   ImGui::PopItemWidth();
-  const char *setup =
-      state.phase == Phase::PlaceColony || state.phase == Phase::PlaceShip ? " (setting up)" : "";
+  const char *setup = settingUp(state) ? " (setting up)" : "";
   ImGui::Text("Round %d%s, Player %d's turn; action %zu of %zu", state.round, setup, state.turn + 1,
               step_, replay_.last());
 }

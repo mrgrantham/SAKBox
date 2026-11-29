@@ -38,6 +38,9 @@ As the written rules have it:
 - **A tie on points at the end is a shared win:** with the round played out, everyone with the most points wins, with no tie-break by stations and colonies (`declareWinners`; `State::winners` lists them in turn order from the first player).
 - **Shipyard Surplus is dealt only with corners and edges:** it builds ships at a colony, which only corners and edges have, so without them (`--edges no`) both copies are left out of the deck (21 cards, not 23) rather than dealt and never playable.
 - **The setup has no trading:** a pirate hideout a starting ship turns over (the deep-space start) steals and the setup goes on; trading is a turn's, and the first player's first turn has its trading after the roll.
+- **The starting ships' order is a setting** (`Settings::startShipsInReverse`): in reverse order, the last to play choosing first (the agreed rule), or in turn order as the home colonies.
+- **The start move, a setting off by default** (`Settings::startMove`): once a starting ship is placed (and what it touches turned over, with the deep-space start), it moves at once by the usual move, the same moves a turn lists (`shipMoveActions`), its fuel boost only if the first round's boost is on; what it touches where it stops turns over. The setup is part of the first round, and the starting hand is dealt before it, so a player may hold a fuel then. Two variants tried with it: the move kept off planets' corners (`startMoveByPlanets` off) and nothing turned over where the ship is placed (`startPlacingTurnsOver` off).
+- **The setup is not a turn** (`settingUp`): the starting hands, the placings, the draws their stops turn up and the start move; the turn log and the simulator's first-round counts start after it.
 
 ### The rules' source files
 
@@ -127,7 +130,9 @@ The board:
 - `--zone q,r,...`: where the deep-space finds are, instead of the usual 12 places
 - `--core seven|three`: the core planets (the 7 within 2 of the centre, or the smaller core: the centre and one opposite pair; for three players, the centre and the three a third of the way round)
 - `--edges yes`: corners and edges ([design.md](design.md)): stations on corners, ships moving along edges, 2 a turn and 1 more for fuel unless `--move N` and `--boost N` say otherwise
-- `--start deep-space` (with `--edges yes`): each player's starting ship on any corner touching no planet, placed in reverse order, turning over the finds it lands by
+- `--start deep-space` (with `--edges yes`): each player's starting ship on any corner touching no planet, turning over the finds it lands by
+- `--ship-order turn`: the starting ships placed in turn order (by default in reverse, the last to play first)
+- `--start-move yes`: each starting ship moves at once once placed, by the usual move (`Settings::startMove`); `--setting startships=1,1,0,1` keeps that move off planets' corners, `startships=1,1,1,0` turns nothing over where the ship is placed (reverse order, start move, by planets, placing turns over)
 - `--choose-home no`: each seat's home fixed by the board (by default each player chooses a home at the start, in turn order, putting their home colony on a corner of any home not yet taken)
 - `--empty N`: empty tiles of the zone's 12 (5 by default; the rest shared between salvage and ruins, after the outposts and the pirate hideout)
 - `--outposts N`: alien outposts among them (2 by default)
@@ -160,7 +165,7 @@ Rules:
 Output:
 
 - `--logs FOLDER`: every game's action log, for replaying or study
-- `--csv FILE`: one line a game, to combine runs and analyse them: its variant, seed, who went first, which seat had the stronger bot, the winner's seat, rounds, actions, everyone's points, where the winner's came from, what the blockade, catching up and the hand limit did, the players' styles, the stations on singles, pairs and threes at the end, and every badge earned. Beside it, `FILE.contracts.csv` says how often each contract was dealt, kept, revealed, and revealed by the winner
+- `--csv FILE`: one line a game, to combine runs and analyse them: its variant, seed, who went first, which seat had the stronger bot, the winner's seat, rounds, actions, everyone's points, where the winner's came from, what the blockade, catching up and the hand limit did, the players' styles, the stations on singles, pairs and threes at the end, every badge earned, and the start: each player's first station's round, the finds and planets turned over in the setup and in the first round, and the start moves made holding a fuel and those boosted. Beside it, `FILE.contracts.csv` says how often each contract was dealt, kept, revealed, and revealed by the winner
 
 Every game has its own seed, made from `--seed` and the game's number (so runs with different `--seed`s never repeat a game); it's in the game's log header and its CSV line.
 
@@ -226,7 +231,7 @@ The top screen shows the chosen board from straight above, lit flat like the map
    - then each player hops into their place in the order (a wind-up, a hop, an overshoot, one after another; those already in their place hop where they are, so the order is always shown), 1st to 4th under them;
    - only the highest roll counts: the rest take their turns round the table from the first, so a tie below the highest isn't thrown again; once all have landed their numbers dim and the screen says "the rest follow round the table".
 4. **The starting hands:** each player is dealt 3 random resources (the agreed rules' `startCards`), one card at a time round the table from the first player, each flying out of the ROUND hexagon to its player ([Animation](#animation)).
-5. **The start's placing:** in turn order each player chooses a home not yet taken and puts their home colony on one of its corners; then, back again, their ship on a corner in open space. On your turn the places are marked, a touch shows the piece there, and Confirm (or A) places it (B, or touching it again, takes it back).
+5. **The start's placing:** in turn order each player chooses a home not yet taken and puts their home colony on one of its corners; then, back again (or in turn order, by the ships' order setting), their ship on a corner in open space. On your turn the places are marked, a touch shows the piece there, and Confirm (or A) places it (B, or touching it again, takes it back). With the start move on, your ship's moves are marked at once after it's placed (a fuel's reach too, when the first round allows it), and it must move. How to play's "The start" page says the start the settings play.
 
 ### Playing a turn
 

@@ -60,6 +60,8 @@ std::string_view phaseName(Phase phase) {
     return "trade_counter";
   case Phase::StartCardsDraw:
     return "start_cards_draw";
+  case Phase::StartMove:
+    return "start_move";
   }
   return "?";
 }

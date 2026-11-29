@@ -178,11 +178,14 @@ int coreStationsOf(const State &state, int player);
 bool applyStartCard(State &state, const Action &action);
 bool applyPlaceColony(State &state, const Action &action);
 bool applyPlaceShip(State &state, const Action &action);
-// (corners) After an action: a starting ship's finds all turned over, the
-// setup goes on
+// (Settings::startMove) The starting ship's move, by the usual move
+bool applyStartMove(State &state, const Action &action);
+// (corners) After an action: a starting ship's finds all turned over where
+// it stopped, its start move next (Settings::startMove), or the setup goes on
 void finishPlacingShip(State &state);
 void colonyPlacements(const State &state, std::vector<Action> &out);
 void shipPlacements(const State &state, std::vector<Action> &out);
+void startMoves(const State &state, std::vector<Action> &out);
 
 // ---------------------------------------------------------------------------
 // Production (Production.cpp)
@@ -226,6 +229,8 @@ bool isRelaySpot(const State &state, Corner corner);
 // as a station, or upgrading a station to a colony
 bool applyBuildOrMove(State &state, const Action &action);
 void buildAndMoveActions(const State &state, std::vector<Action> &out);
+// (corners) Ship number `ship`'s moves this turn, by corner number
+void shipMoveActions(const State &state, std::size_t ship, std::vector<Action> &out);
 // (Settings::newShipsLeave) Whether one of the player to move's ships still
 // stands on a station with somewhere to go (built this turn, not yet
 // moved): the turn can't end until it has

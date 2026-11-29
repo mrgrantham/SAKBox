@@ -35,13 +35,19 @@ std::string settingsText(const Settings &s) {
       << "," << s.alienStationRate << " pays=" << s.stationPays << "," << s.colonyPays
       << " start=" << s.startResources
       << (s.startCards > 0 ? " startcards=" + std::to_string(s.startCards) : "")
-      << (s.newShipsLeave ? " newshipsleave=1" : "") << " bonus=" << joined(s.seatBonus)
-      << " corners=" << (s.zoneCorners ? 1 : 0) << " tiles=" << joined(s.planetTiles)
-      << " numbers=" << joined(s.numbers) << " finds=" << joined(s.finds)
-      << " ship=" << joined(s.shipCost) << " station=" << joined(s.stationCost)
-      << " kinds=" << joined(s.kindWeights) << " exhaust=" << s.exhaustHomesAt << ","
-      << (s.exhaustedKindRandom ? 1 : 0) << " colony=" << joined(s.colonyCost)
-      << " contract=" << joined(s.contractCost) << " corehexes=";
+      << (s.newShipsLeave ? " newshipsleave=1" : "")
+      << (s.startShipsInReverse && !s.startMove && s.startMoveByPlanets && s.startPlacingTurnsOver
+              ? ""
+              : " startships=" +
+                    joined(std::array<int, 4>{s.startShipsInReverse, s.startMove,
+                                              s.startMoveByPlanets, s.startPlacingTurnsOver}))
+      << " bonus=" << joined(s.seatBonus) << " corners=" << (s.zoneCorners ? 1 : 0)
+      << " tiles=" << joined(s.planetTiles) << " numbers=" << joined(s.numbers)
+      << " finds=" << joined(s.finds) << " ship=" << joined(s.shipCost)
+      << " station=" << joined(s.stationCost) << " kinds=" << joined(s.kindWeights)
+      << " exhaust=" << s.exhaustHomesAt << "," << (s.exhaustedKindRandom ? 1 : 0)
+      << " colony=" << joined(s.colonyCost) << " contract=" << joined(s.contractCost)
+      << " corehexes=";
   std::vector<int> core;
   for (Hex hex : s.coreHexes) {
     core.push_back(hex.q);
@@ -185,6 +191,13 @@ std::optional<Settings> readSettings(std::string_view line) {
       s.corners = (*values)[0] != 0;
       s.startShipReach = (*values)[1];
       s.deepSpaceStart = (*values)[2] != 0;
+      continue;
+    }
+    if (values && key == "startships" && values->size() == 4) {
+      s.startShipsInReverse = (*values)[0] != 0;
+      s.startMove = (*values)[1] != 0;
+      s.startMoveByPlanets = (*values)[2] != 0;
+      s.startPlacingTurnsOver = (*values)[3] != 0;
       continue;
     }
     if (values && key == "choosehome" && values->size() == 1) {

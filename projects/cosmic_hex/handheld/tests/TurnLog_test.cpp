@@ -57,14 +57,14 @@ TEST(TurnLogTest, ATurnIsItsDeedsInALineOnceItEnds) {
   EXPECT_EQ(log.turns().back().line(), "You: passed");
 }
 
+// (with the start move too: its draws and finds are the setup's)
 TEST(TurnLogTest, TheStartsPlacingIsntATurn) {
   TurnLog log(stars());
-  State state = newGame(4, agreedRules(boardR3(), 4));
+  Settings settings = agreedRules(boardR3(), 4);
+  settings.startMove = true;
+  State state = newGame(4, settings);
   SeededRandom::Generator dealer(5);
-  for (int guard = 0;
-       guard < 200 && (state.phase == Phase::PlaceColony || state.phase == Phase::PlaceShip ||
-                       state.phase == Phase::StartCardsDraw);
-       ++guard)
+  for (int guard = 0; guard < 400 && settingUp(state); ++guard)
     made(log, state,
          Game::currentPlayer(state) == GameBots::kDealer ? Game::dealerAction(state, dealer)
                                                          : Game::legalActions(state).front());
@@ -82,9 +82,7 @@ TEST(TurnLogTest, EveryTurnAtATableIsLogged) {
   int turnsSeen = 0;
   for (int guard = 0; guard < 3000 && !game.over() && game.turnLog().ended() < 20; ++guard) {
     const int before = game.state().turn;
-    const bool playing = game.state().phase != Phase::PlaceColony &&
-                         game.state().phase != Phase::PlaceShip &&
-                         game.state().phase != Phase::StartCardsDraw;
+    const bool playing = !settingUp(game.state());
     ASSERT_TRUE(game.step().has_value());
     if (game.turnLog().ended() > turnsSeen) {
       ++turnsSeen;

@@ -132,17 +132,24 @@ void BottomScreen::follow(const State &state, const std::vector<Action> &legal, 
       mode_ = Mode::Board;
   }
   // The start's placing: every place marked, a touch to choose, Confirm
-  // (or A) to place, as every placing
-  const bool starting = state.phase == Phase::PlaceColony || state.phase == Phase::PlaceShip;
+  // (or A) to place, as every placing; the start move (Settings::startMove)
+  // the same, the ship's moves marked as in a turn, a fuel's too
+  const bool starting = state.phase == Phase::PlaceColony || state.phase == Phase::PlaceShip ||
+                        state.phase == Phase::StartMove;
   if (starting) {
     placing_.clear();
+    placingFuel_.clear();
+    placingShip_ = -1; // (not a ship's moves, but for the start move)
+    if (state.phase == Phase::StartMove && !legal.empty()) {
+      placingShip_ = legal.front().a;
+      placing_ = shipMoves(placingShip_, &placingFuel_);
+    }
     for (const Action &a : legal)
       if (a.kind == Kind::PlaceColony || a.kind == Kind::PlaceShip)
         placing_.push_back(a);
     if (chosen_ && std::find(placing_.begin(), placing_.end(), *chosen_) == placing_.end())
       chosen_.reset();
     startPlacing_ = true;
-    placingShip_ = -1; // (not a ship's moves)
     mode_ = Mode::Placing;
     return;
   }
@@ -976,6 +983,8 @@ void BottomScreen::drawOverBoard(Canvas &canvas) {
     const char *hint = chosen_ ? "Confirm or A: there" : "Where to? Touch a marked corner";
     if (startPlacing_ && state_.phase == Phase::PlaceColony)
       hint = chosen_ ? "Confirm or A: your colony" : "Home colony: touch a corner";
+    else if (startPlacing_ && state_.phase == Phase::StartMove)
+      hint = chosen_ ? "Confirm or A: there" : "Its first move: touch a corner";
     else if (startPlacing_)
       hint = chosen_ ? "Confirm or A: your ship" : "Your ship: touch a corner";
     if (!buttons_.message().empty())

@@ -48,6 +48,34 @@ HowToPlay::Picture chip(int number) { return {.kind = Kind::Chip, .which = numbe
 
 std::string n(int number) { return std::to_string(number); }
 std::string points(int number) { return n(number) + (number == 1 ? " point" : " points"); }
+
+// (corners) The start, as the settings play it: the starting hand, the home
+// colonies, the ships (in which order, and where), and the start move
+HowToPlay::Page startPage(const Settings &s) {
+  HowToPlay::Page page{"The start", {}};
+  if (s.startCards > 0)
+    page.lines.push_back(
+        {card(Art::Card::Fuel), "Each player is dealt " + n(s.startCards) + " cards at random"});
+  page.lines.push_back({piece(Piece::Colony), s.chooseHome
+                                                  ? "In turn order, each picks a home and puts "
+                                                    "their colony on a corner of it"
+                                                  : "In turn order, each puts their colony on a "
+                                                    "corner of their home"});
+  page.lines.push_back(
+      {piece(Piece::Ship),
+       std::string(s.startShipsInReverse ? "Then in reverse order" : "Then in turn order") +
+           (s.deepSpaceStart ? ", a ship on a corner touching no planet"
+                             : ", a ship within " + n(s.startShipReach) + " edges of the colony")});
+  if (s.deepSpaceStart)
+    page.lines.push_back({face(Art::Face::FindFaceDown), "What the ship touches turns over"});
+  if (s.startMove)
+    page.lines.push_back(
+        {face(Art::Face::FindFaceDown, Piece::Ship),
+         "Then it moves at once: up to " + n(s.shipMove) + " edges" +
+             (s.firstRoundBoost && s.boostMove > 0 ? ", " + n(s.boostMove) + " more for a fuel"
+                                                   : "")});
+  return page;
+}
 } // namespace
 
 std::vector<HowToPlay::Page> HowToPlay::pagesFor(const Settings &s) {
@@ -61,6 +89,8 @@ std::vector<HowToPlay::Page> HowToPlay::pagesFor(const Settings &s) {
                      "First to " + n(s.winPoints) + " points wins" +
                          (s.finishRound ? ", once the round is played out" : ""),
                      true}}});
+  if (s.corners)
+    pages.push_back(startPage(s));
   Page scoring{
       "Points",
       {{piece(Piece::Station), "Station: 1 point"}, {piece(Piece::Colony), "Colony: 2 points"}}};

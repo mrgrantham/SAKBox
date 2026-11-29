@@ -43,6 +43,13 @@ const Screen kDs{"ds", 256, 192, {silkscreenLine, silkscreenWidth}, Scene::Font:
 const Screen k3ds{"3ds", 320, 240, {orbitronLine, orbitronWidth}, Scene::Font::orbitron()};
 
 Settings agreed() { return agreedRules(boardChoices(4).front().board, 4); }
+// (the start's page at its longest: the start move with its boost)
+Settings withStartMove() {
+  Settings settings = agreed();
+  settings.startMove = true;
+  settings.firstRoundBoost = true;
+  return settings;
+}
 
 std::string allWords(const HowToPlay::Page &page) {
   std::string words = page.title;
@@ -86,6 +93,32 @@ TEST(HowToPlayTest, ThePagesSayTheGamesOwnNumbers) {
   EXPECT_NE(allWords(three.front()).find("First to 10 points"), std::string::npos);
 }
 
+// The start's page says the start the settings play: the ships' order,
+// where they go, and the start move with its boost (Settings::startMove)
+TEST(HowToPlayTest, TheStartsPageSaysTheStartPlayed) {
+  const auto startWords = [](const Settings &settings) {
+    for (const HowToPlay::Page &page : HowToPlay::pagesFor(settings))
+      if (page.title == "The start")
+        return allWords(page);
+    return std::string();
+  };
+  const std::string agreedStart = startWords(agreed());
+  for (const std::string_view said :
+       {"dealt 3 cards", "picks a home", "reverse order", "touching no planet", "turns over"})
+    EXPECT_NE(agreedStart.find(said), std::string::npos) << said;
+  EXPECT_EQ(agreedStart.find("moves at once"), std::string::npos);
+  Settings moving = agreed();
+  moving.startMove = true;
+  moving.startShipsInReverse = false;
+  const std::string moved = startWords(moving);
+  EXPECT_NE(moved.find("in turn order, a ship"), std::string::npos) << moved;
+  EXPECT_NE(moved.find("moves at once: up to 2 edges"), std::string::npos) << moved;
+  EXPECT_EQ(moved.find("more for a fuel"), std::string::npos); // (no boost the first round)
+  moving.firstRoundBoost = true;
+  EXPECT_NE(startWords(moving).find("1 more for a fuel"), std::string::npos);
+  EXPECT_TRUE(startWords(Settings{}).empty()); // (on hexes: no placing)
+}
+
 // Right, A and touches on the page's right half go on; left, < and the
 // left half go back; Done on the last page and Back (B, its button) to the
 // title
@@ -127,7 +160,10 @@ class HowToPlayLayoutTest : public testing::TestWithParam<Screen> {};
 // buttons, apart; written out as pictures
 TEST_P(HowToPlayLayoutTest, EveryPageFitsAboveTheFoot) {
   const Screen &screen = GetParam();
-  const auto pages = HowToPlay::pagesFor(agreed());
+  auto pages = HowToPlay::pagesFor(agreed());
+  for (const HowToPlay::Page &page : HowToPlay::pagesFor(withStartMove()))
+    if (page.title == "The start")
+      pages.push_back(page);
   const float foot = FootButtons::backArea(screen.width).y;
   for (std::size_t p = 0; p < pages.size(); ++p) {
     const HowToPlay::Layout l =

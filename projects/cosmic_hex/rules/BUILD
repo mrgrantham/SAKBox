@@ -201,6 +201,18 @@ cc_test(
 )
 
 cc_test(
+    name = "StartMove_test",
+    size = "small",
+    srcs = ["tests/StartMove_test.cpp"],
+    deps = [
+        ":rules",
+        ":test_games",
+        "//projects/hex_grid",
+        "@gtest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "NewShipsLeave_test",
     size = "small",
     srcs = ["tests/NewShipsLeave_test.cpp"],

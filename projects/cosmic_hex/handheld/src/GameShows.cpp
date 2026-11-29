@@ -197,7 +197,8 @@ bool dealsStartingHands(const TableSnapshot &snapshot) {
 // begun, or a new turn: its banner
 void GameShows::startBanners(const TableSnapshot &snapshot) {
   const Phase phase = snapshot.state.phase;
-  const bool placing = phase == Phase::PlaceColony || phase == Phase::PlaceShip;
+  const bool placing =
+      phase == Phase::PlaceColony || phase == Phase::PlaceShip || phase == Phase::StartMove;
   const bool newPlacer =
       !latest_ || snapshot.state.turn != latest_->state.turn || phase != latest_->state.phase;
   if (placing && newPlacer && dealsStartingHands(snapshot))
@@ -347,18 +348,24 @@ void GameShows::announceTradeAnswer() {
     showBanner(room.headline(), room.offerWords(), BoardColours::ofPlayer(room.from()), true);
 }
 
-// The start's banner: what's being placed and by whom
+// The start's banner: what's being placed (or, the start move, moved) and
+// by whom
 void GameShows::startPlacingBanner(const State &state) {
-  const bool ship = state.phase == Phase::PlaceShip;
+  const bool ship = state.phase == Phase::PlaceShip, moving = state.phase == Phase::StartMove;
   const int turn = state.turn;
   if (playing_ && turn == 0)
-    showBanner(ship ? "YOUR SHIP" : "YOUR HOME COLONY",
-               ship ? "touch an open corner, then Confirm or A"
-                    : "touch a corner of a home, then Confirm or A",
+    showBanner(moving ? "YOUR SHIP'S FIRST MOVE"
+               : ship ? "YOUR SHIP"
+                      : "YOUR HOME COLONY",
+               moving ? "touch a marked corner, then Confirm or A"
+               : ship ? "touch an open corner, then Confirm or A"
+                      : "touch a corner of a home, then Confirm or A",
                BoardColours::ofPlayer(turn));
   else
-    showBanner(names_.upperOf(turn) + (ship ? " PLACES A SHIP" : " CHOOSES A HOME"), "thinking...",
-               BoardColours::ofPlayer(turn));
+    showBanner(names_.upperOf(turn) + (moving ? " MOVES THEIR SHIP"
+                                       : ship ? " PLACES A SHIP"
+                                              : " CHOOSES A HOME"),
+               "thinking...", BoardColours::ofPlayer(turn));
 }
 
 // --------------------------------------------------------------- The dice

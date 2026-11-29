@@ -92,10 +92,27 @@ struct Settings {
   int startShipReach = 3; // (corners) edges from the home colony a starting ship may stand
   // (corners) The first deep-space mission (the user's idea): the
   // starting ship goes on any corner that touches no planet, anywhere on the
-  // board, rather than near home; ships are still placed in reverse order,
-  // so the last to play chooses first; and the finds the ship's corner
-  // touches turn over, as where a move ends.
+  // board, rather than near home; ships are still placed in the ships'
+  // order (startShipsInReverse); and the finds the ship's corner touches
+  // turn over, as where a move ends.
   bool deepSpaceStart = false;
+  // (corners) The starting ships placed in reverse order, so the last to
+  // play chooses first (the catch-up for placing last). Off: in turn order,
+  // as the home colonies are
+  bool startShipsInReverse = true;
+  // (corners) The start move (the user's idea): once a starting ship is
+  // placed (and, with the deep-space start, what it touches turned over),
+  // it moves at once by the usual move (shipMove edges, boostMove more for
+  // a fuel if firstRoundBoost allows), and what it touches where it stops
+  // turns over, as after every move. Off: it first moves on its owner's
+  // first turn
+  bool startMove = false;
+  // (startMove) Tried with it: the start move may end on a corner touching
+  // a planet (off: only on one touching none, as the deep-space start's
+  // placing); and with the deep-space start, what the placed ship touches
+  // turns over (off: nothing where it's placed, only where it stops)
+  bool startMoveByPlanets = true;
+  bool startPlacingTurnsOver = true;
   // (corners) Each player chooses their home: at the start, in turn order,
   // a home colony goes on a corner of any of the board's homes not yet
   // taken, which makes it theirs (the user's choice: a choice of world
@@ -346,12 +363,13 @@ enum class Phase : std::uint8_t {
   KeepContract, // the player keeps one
   Over,
   PlaceColony,    // (corners) the start: each player's home colony, in turn order
-  PlaceShip,      // (corners) then each player's ship, in reverse order
+  PlaceShip,      // (corners) then each player's ship (startShipsInReverse: in reverse order)
   HomeNumberDraw, // the dealer draws an exhausted home's number
   Trading,        // (playerTrading) the player may offer trades, or end trading
   TradeReply,     // another player answers the offer: accept, decline, counter
   TradeCounter,   // the offerer answers a counter-offer
   StartCardsDraw, // (Settings::startCards) the dealer deals the starting hands
+  StartMove,      // (Settings::startMove) the starting ship just placed makes its move
 };
 
 // Some resources as one number (to fit an action): each resource's count,
@@ -384,7 +402,7 @@ struct State {
   int setupStep = 0;             // (corners) how many setup placements are done
   int startCardsLeft = 0;        // (Settings::startCards) starting cards still to deal
   std::vector<Hex> turning;      // (corners) planets and tiles still to turn over this move
-  bool placingShip = false;      // (corners) a starting ship's finds being turned over
+  bool placingShip = false;      // (corners) a starting ship's stop's finds being turned over
   std::array<Player, kMaxPlayers> player{};
   // What's left to draw
   Resources kindsLeft{};
@@ -432,6 +450,10 @@ struct State {
 // `first` takes the first turn (each player's home is the same whoever goes
 // first, so a simulation can tell turn order and home apart).
 State newGame(int players, const Settings &settings = {}, int first = 0);
+// Whether the game is still being set up: the starting hands dealt
+// (Settings::startCards) and, with corners, the home colonies and ships
+// placed, with what the ships' stops turn over and the start move
+bool settingUp(const State &state);
 
 // A board: where the homes, the planets and the deep-space zone's sites are
 // (corners and edges' layouts, as in layouts/layouts.txt)

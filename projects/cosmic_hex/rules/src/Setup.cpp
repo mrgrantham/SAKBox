@@ -85,10 +85,14 @@ Resources kindsFor(int count, const Resources &weights) {
 }
 
 // The player whose setup placement is next: colonies in turn order from the
-// first player, then ships in reverse (snake order)
+// first player, then ships in reverse (snake order), or with
+// startShipsInReverse off in turn order again
 int setupPlayer(const State &state) {
   const int n = state.players, step = state.setupStep;
-  return step < n ? (state.first + step) % n : (state.first + 2 * n - 1 - step) % n;
+  if (step < n)
+    return (state.first + step) % n;
+  const int ship = step - n; // (the ships' placings, from 0)
+  return (state.first + (state.settings.startShipsInReverse ? n - 1 - ship : ship)) % n;
 }
 
 // The starting hands dealt: the start newGame would otherwise have begun
@@ -460,6 +464,11 @@ State newGame(int players, const Settings &settings, int first) {
   return state;
 }
 
+bool settingUp(const State &state) {
+  return state.phase == Phase::StartCardsDraw ||
+         (state.settings.corners && state.setupStep < 2 * state.players);
+}
+
 namespace Internal {
 
 // A starting card, to the next player round the table from the first
@@ -501,28 +510,43 @@ bool applyPlaceShip(State &state, const Action &action) {
     return false;
   const Corner at = boardCorners()[static_cast<std::size_t>(action.a)];
   state.ships.push_back(Ship{state.turn, Hex{}, false, at});
-  if (state.settings.deepSpaceStart) {
-    // The finds it lands by turn over first (the setup goes on after:
-    // finishPlacingShip)
+  // With the deep-space start, the finds it lands by turn over first; the
+  // setup goes on after (finishPlacingShip, after every action)
+  if (state.settings.deepSpaceStart && state.settings.startPlacingTurnsOver)
     for (Hex hex : HexGrid::hexesTouching(at))
       state.turning.push_back(hex);
-    state.placingShip = true;
-    turnNextOver(state);
-    if (state.phase == Phase::PlaceShip) { // (nothing to turn over)
-      state.placingShip = false;
-      nextSetupStep(state);
-    }
-    return true;
-  }
-  nextSetupStep(state);
+  state.placingShip = true;
+  turnNextOver(state);
+  return true;
+}
+
+bool applyStartMove(State &state, const Action &action) {
+  // (the usual move, its boost and what it turns over: BuildingAndMoving's;
+  // the player's one ship is the starting ship)
+  const bool startingShip = action.a == static_cast<int>(state.ships.size()) - 1;
+  if (action.kind != Kind::Move || !startingShip || !applyBuildOrMove(state, action))
+    return false;
+  state.placingShip = true;
   return true;
 }
 
 void finishPlacingShip(State &state) {
-  if (state.placingShip && state.phase == Phase::Main && state.turning.empty()) {
-    state.placingShip = false;
-    nextSetupStep(state);
+  // (not while a draw, salvage or a steal its stop turned up is to come)
+  const bool stopped = state.phase == Phase::Main || state.phase == Phase::PlaceShip ||
+                       state.phase == Phase::StartMove;
+  if (!state.placingShip || !stopped || !state.turning.empty())
+    return;
+  state.placingShip = false;
+  Ship &ship = state.ships.back(); // (the starting ship, placed last)
+  if (state.settings.startMove && !ship.moved) {
+    state.phase = Phase::StartMove; // (placed: its move next, if it has one)
+    std::vector<Action> moves;
+    startMoves(state, moves);
+    if (!moves.empty())
+      return;
   }
+  ship.moved = false; // (it moves again on its owner's first turn)
+  nextSetupStep(state);
 }
 
 void colonyPlacements(const State &state, std::vector<Action> &out) {
@@ -533,6 +557,21 @@ void colonyPlacements(const State &state, std::vector<Action> &out) {
 void shipPlacements(const State &state, std::vector<Action> &out) {
   for (int corner : shipPlaces(state, state.turn))
     out.push_back({Kind::PlaceShip, corner});
+}
+
+void startMoves(const State &state, std::vector<Action> &out) {
+  const std::size_t from = out.size();
+  shipMoveActions(state, state.ships.size() - 1, out);
+  if (state.settings.startMoveByPlanets)
+    return;
+  // (only to corners touching no planet, homes included)
+  const auto byAPlanet = [&](const Action &move) {
+    const Corner to = boardCorners()[static_cast<std::size_t>(move.b)];
+    return std::ranges::any_of(HexGrid::hexesTouching(to),
+                               [&](Hex hex) { return planetAt(state, hex) >= 0; });
+  };
+  out.erase(std::remove_if(out.begin() + static_cast<std::ptrdiff_t>(from), out.end(), byAPlanet),
+            out.end());
 }
 
 } // namespace Internal

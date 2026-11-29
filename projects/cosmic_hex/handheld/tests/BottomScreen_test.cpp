@@ -469,6 +469,38 @@ TEST(BottomScreenTest, RollWhenYourRollWaits) {
   EXPECT_TRUE(rolled.used);
 }
 
+// The start move (Settings::startMove): once your ship is placed, its moves
+// marked at once, as a ship's in a turn (the boost's too), and it has to
+// move: a touch chooses, Confirm moves it, B only takes the choice back
+TEST(BottomScreenTest, TheStartMoveIsMarkedAtOnce) {
+  Settings settings = agreedRules(boardR3(), 4);
+  settings.startMove = true;
+  settings.firstRoundBoost = true;
+  State state = newGame(4, settings);
+  SeededRandom::Generator dealer(3);
+  for (int guard = 0; guard < 400 && state.phase != Phase::StartMove; ++guard)
+    Game::apply(state, Game::currentPlayer(state) == GameBots::kDealer
+                           ? Game::dealerAction(state, dealer)
+                           : Game::legalActions(state).front());
+  ASSERT_EQ(state.phase, Phase::StartMove);
+  state.player[static_cast<std::size_t>(state.turn)].resources = {0, 0, 1, 0, 0};
+  const std::vector<Action> legal = Game::legalActions(state);
+  BottomScreen screen(kWidth, kHeight);
+  screen.update(state, legal, true);
+  ASSERT_EQ(screen.mode(), Mode::Placing);
+  EXPECT_EQ(screen.placingCorners().size(), legal.size());
+  EXPECT_EQ(screen.selectedShip(), legal.front().a);
+  EXPECT_FALSE(screen.placingCornersWithFuel().empty()); // (a fuel's reach)
+  const Corner to = boardCorners()[static_cast<std::size_t>(legal.back().b)];
+  EXPECT_FALSE(screen.tap(128, 96, BoardPicture::Spot{to.hex, to}).play.has_value());
+  screen.press(BottomScreen::Key::Back);
+  EXPECT_EQ(screen.mode(), Mode::Placing); // (it must move)
+  screen.tap(128, 96, BoardPicture::Spot{to.hex, to});
+  const auto moved = screen.press(BottomScreen::Key::Confirm);
+  ASSERT_TRUE(moved.play.has_value());
+  EXPECT_EQ(*moved.play, legal.back());
+}
+
 // The start's placing: every place marked; a touch chooses (nothing played
 // yet), Confirm places it; B takes the choice back, and Confirm then only
 // says to touch a corner first

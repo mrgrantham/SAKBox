@@ -4,17 +4,8 @@
 
 namespace CosmicHex::Handheld {
 
-namespace {
-
-// The start's placing and the starting hands: not turns of the game
-bool settingUp(Phase phase) {
-  return phase == Phase::PlaceColony || phase == Phase::PlaceShip || phase == Phase::StartCardsDraw;
-}
-
-} // namespace
-
 void TurnLog::record(const State &before, const Action &move, const State &after) {
-  if (Game::isOver(before) || settingUp(before.phase))
+  if (Game::isOver(before) || settingUp(before))
     return;
   if (open_ && open_->player != before.turn)
     end(); // (a turn passed on without its end seen: closed as it stood)

@@ -235,16 +235,8 @@ void cornerActions(const State &state, std::vector<Action> &out) {
     const Ship &ship = state.ships[i];
     if (ship.owner != state.turn)
       continue;
-    if (!ship.moved) {
-      const auto reachable = cornerMovesFor(state, ship);
-      std::vector<int> corners;
-      corners.reserve(reachable.size());
-      for (const CornerReach &reach : reachable)
-        corners.push_back(reach.corner);
-      std::sort(corners.begin(), corners.end()); // (by number, as the moves are listed)
-      for (int corner : corners)
-        out.push_back({Kind::Move, static_cast<int>(i), corner});
-    }
+    if (!ship.moved)
+      shipMoveActions(state, i, out);
     // (as the rules check: by a planet or an alien outpost)
     const bool canStand = canStandAt(state, state.turn, ship.corner);
     if (canStand && cornerFree(state, ship.corner) && canAfford(me.resources, settings.stationCost))
@@ -431,6 +423,17 @@ namespace Internal {
     }
   }
   return true;
+}
+
+void shipMoveActions(const State &state, std::size_t ship, std::vector<Action> &out) {
+  const auto reachable = cornerMovesFor(state, state.ships[ship]);
+  std::vector<int> corners;
+  corners.reserve(reachable.size());
+  for (const CornerReach &reach : reachable)
+    corners.push_back(reach.corner);
+  std::sort(corners.begin(), corners.end()); // (by number, as the moves are listed)
+  for (int corner : corners)
+    out.push_back({Kind::Move, static_cast<int>(ship), corner});
 }
 
 bool applyBuildOrMove(State &state, const Action &action) {

@@ -98,6 +98,8 @@ Settings settingsFor(const Options &options) {
   settings.corners = options.edges;
   settings.deepSpaceStart = options.deepSpace;
   settings.chooseHome = options.chooseHome;
+  settings.startShipsInReverse = options.shipsInReverse;
+  settings.startMove = options.startMove;
   if (options.edges) {
     settings.shipMove = 2;
     settings.boostMove = 1;
@@ -158,8 +160,29 @@ GameStats statsOf(const ActionLog::Log<Game> &log) {
   std::vector<int> revealedBy(stats.contracts.size(), -1);
   // Points at each turn's end, to follow the lead
   std::vector<std::pair<int, std::array<int, kMaxPlayers>>> turnEnds; // (round, points)
+  const auto fuelOf = [&](int player) {
+    return state.player[static_cast<std::size_t>(player)]
+        .resources[static_cast<std::size_t>(Resource::Fuel)];
+  };
   for (const Action &action : log.actions) {
+    // (what turns over: in the setup, with corners, or in the first round)
+    const bool inSetup = settingUp(state);
+    const bool startMove = state.phase == Phase::StartMove;
+    const int fuelBefore = fuelOf(state.turn);
     switch (action.kind) {
+    case Action::Kind::RevealFind:
+    case Action::Kind::RevealPlanet: {
+      const bool find = action.kind == Action::Kind::RevealFind;
+      if (inSetup)
+        ++(find ? stats.setupFinds : stats.setupPlanets);
+      else if (state.round == 1)
+        ++(find ? stats.roundOneFinds : stats.roundOnePlanets);
+      break;
+    }
+    case Action::Kind::Settle:
+      if (int &round = stats.firstStationRound[static_cast<std::size_t>(state.turn)]; round == 0)
+        round = state.round;
+      break;
     case Action::Kind::ChooseHome:
       if (state.homeIncomeLeft > 1)
         ++stats.caughtUp;
@@ -264,7 +287,12 @@ GameStats statsOf(const ActionLog::Log<Game> &log) {
     default:
       break;
     }
+    const int mover = state.turn;
     Game::apply(state, action);
+    if (startMove) {
+      stats.startMovesWithFuel += fuelBefore > 0;
+      stats.startMoveBoosts += fuelOf(mover) < fuelBefore;
+    }
     if (action.kind == Action::Kind::EndTurn || Game::isOver(state)) {
       std::array<int, kMaxPlayers> now{};
       for (int p = 0; p < state.players; ++p)
@@ -440,7 +468,10 @@ std::string csvHeader() {
          "cartels,lead_changes,lead_taken_round,comeback,sevens,sevens_discarding,"
          "w_bank,w_ship_outpost,w_station_outpost,w_player_trades,w_traded,w_offers,"
          "all_bank,all_ship_outpost,all_station_outpost,all_player_trades,all_traded,all_offers,"
-         "shipyards,supply_drops\n";
+         "shipyards,supply_drops,"
+         // the start
+         "first_station1,first_station2,first_station3,first_station4,setup_finds,"
+         "setup_planets,round1_finds,round1_planets,start_moves_with_fuel,start_boosts\n";
 }
 
 std::string csvLine(const Options &options, const GameResult &result) {
@@ -471,7 +502,12 @@ std::string csvLine(const Options &options, const GameResult &result) {
     csv << "," << (result.winner >= 0 ? (*counts)[static_cast<std::size_t>(result.winner)] : 0);
   for (const auto *counts : perPlayer) // (everyone's)
     csv << "," << std::accumulate(counts->begin(), counts->end(), 0);
-  csv << "," << stats.shipyards << "," << stats.supplyDrops << "\n";
+  csv << "," << stats.shipyards << "," << stats.supplyDrops;
+  for (int round : stats.firstStationRound)
+    csv << "," << round;
+  csv << "," << stats.setupFinds << "," << stats.setupPlanets << "," << stats.roundOneFinds << ","
+      << stats.roundOnePlanets << "," << stats.startMovesWithFuel << "," << stats.startMoveBoosts
+      << "\n";
   return csv.str();
 }
 

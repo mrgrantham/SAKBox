@@ -80,6 +80,8 @@ bool applyInPhase(State &state, const Action &action) {
     return applyPlaceColony(state, action);
   case Phase::PlaceShip:
     return applyPlaceShip(state, action);
+  case Phase::StartMove:
+    return applyStartMove(state, action);
   case Phase::HomeDieDraw:
   case Phase::HomeIncome:
     return applyHomeIncome(state, action);
@@ -181,6 +183,9 @@ std::vector<Action> Game::legalActions(const State &state) {
     break;
   case Phase::PlaceShip:
     shipPlacements(state, out);
+    break;
+  case Phase::StartMove:
+    startMoves(state, out);
     break;
   case Phase::HomeIncome:
     oneForEachResource(Kind::ChooseHome, out);

@@ -174,6 +174,10 @@ Options parse(int argc, char **argv) {
       options.deepSpace = std::string_view(value) == "deep-space";
     else if (flag == "--choose-home")
       options.chooseHome = std::string_view(value) == "yes";
+    else if (flag == "--ship-order")
+      options.shipsInReverse = std::string_view(value) != "turn";
+    else if (flag == "--start-move")
+      options.startMove = std::string_view(value) == "yes";
     else if (flag == "--move")
       options.move = number<int>(flag, value);
     else if (flag == "--boost")
