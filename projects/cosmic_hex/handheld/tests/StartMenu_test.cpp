@@ -1,6 +1,7 @@
 // The start menu: the rows by buttons and by touch, three players
 // with their own boards, Play and Watch; and its picture (written out to
 // look at, as the board's is)
+#include <CosmicHex/Handheld/FootButtons.hpp>
 #include <CosmicHex/Handheld/MenuPicture.hpp>
 #include <CosmicHex/Handheld/StartMenu.hpp>
 
@@ -8,6 +9,7 @@
 
 #include <cstdlib>
 #include <fstream>
+#include <optional>
 
 using namespace CosmicHex;
 using namespace CosmicHex::Handheld;
@@ -67,10 +69,15 @@ TEST(StartMenuTest, ButtonsMoveAndChange) {
   EXPECT_FALSE(menu.watching());
   menu.press(Key::Right);
   EXPECT_TRUE(menu.watching());
-  menu.press(Key::Down); // (the last row: Start or Back)
+  menu.press(Key::Down); // (the last row: Back at the left, Start at the right)
   EXPECT_EQ(menu.focus(), Row::Start);
-  menu.press(Key::Right);
+  menu.press(Key::Left);
   EXPECT_TRUE(menu.backChosen());
+  menu.press(Key::Left); // (still Back: left is Back's way, not a toggle)
+  EXPECT_TRUE(menu.backChosen());
+  menu.press(Key::Right);
+  EXPECT_FALSE(menu.backChosen());
+  menu.press(Key::Left);
   EXPECT_EQ(menu.press(Key::Confirm), Outcome::Back);
   menu.press(Key::Down); // (round to the top)
   EXPECT_EQ(menu.focus(), Row::Players);
@@ -122,6 +129,29 @@ TEST(StartMenuTest, TouchesChangeRowsAndStart) {
         EXPECT_TRUE(apart) << i << " and " << j;
       }
     }
+  }
+}
+
+// Back and Start where every screen has them (the user's: the setup had
+// Start at the left, the other way round from the choosing screens): Back
+// at the foot's left, Start at its right, in FootButtons' places
+TEST(StartMenuTest, BackAndStartAreWhereEveryScreenHasThem) {
+  for (const auto &[w, h] : {std::pair{320, 240}, std::pair{256, 192}}) {
+    const StartMenu menu;
+    std::optional<StartMenu::Button> back, start;
+    for (const auto &b : menu.buttons(w, h)) {
+      if (b.starts == Outcome::Back)
+        back = b;
+      if (b.starts == Outcome::Start)
+        start = b;
+    }
+    ASSERT_TRUE(back && start);
+    const auto same = [](const StartMenu::Button &b, const FootButtons::Area &a) {
+      return b.x == a.x && b.y == a.y && b.width == a.width && b.height == a.height;
+    };
+    EXPECT_TRUE(same(*back, FootButtons::backArea(w))) << w;
+    EXPECT_TRUE(same(*start, FootButtons::goArea(w))) << w;
+    EXPECT_LT(back->x, start->x);
   }
 }
 

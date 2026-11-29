@@ -51,6 +51,25 @@ std::string PlayerNames::shortOf(int player) const {
   return (*this)[player].substr(0, kShortLetters);
 }
 
+std::string PlayerNames::winLine(const std::vector<int> &winners) const {
+  if (winners.empty())
+    return "";
+  // (named as the moves' words name them: the person "You")
+  const Cast named = cast();
+  if (winners.size() == 1)
+    return named.nameOf(winners.front()) + (winners.front() == named.you ? " win!" : " wins!");
+  // (the others' names: "Vega", "Vega and Lyra", "Vega, Lyra and Mira")
+  const bool yours = named.you >= 0 && std::ranges::find(winners, named.you) != winners.end();
+  std::vector<std::string> others;
+  for (const int p : winners)
+    if (p != named.you)
+      others.push_back(named.nameOf(p));
+  std::string listed;
+  for (std::size_t i = 0; i < others.size(); ++i)
+    listed += (i == 0 ? "" : i + 1 == others.size() ? " and " : ", ") + others[i];
+  return yours ? "You share the win with " + listed + "!" : listed + " share the win!";
+}
+
 std::string PlayerNames::upperOf(int player) const {
   std::string upper = (*this)[player];
   std::ranges::transform(upper, upper.begin(),

@@ -80,7 +80,8 @@ void ScreenPadd::startGame() {
                  .finishRound = setup.finishRound(),
                  .seatBonus = setup.seatBonus(),
                  .cast = std::move(cast),
-                 .held = descentStarted_.has_value()});
+                 .held = descentStarted_.has_value(),
+                 .bots = menus_.bots()});
 }
 
 // Someone's won: their ships (and, if fewer than three, more from their

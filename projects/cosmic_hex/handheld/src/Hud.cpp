@@ -192,10 +192,14 @@ void drawHud(const TopFrame &f, const State &state, const HudLook &look) {
   corners(f, state, look);
   if (!look.lastMove.empty())
     lastMove(f, look.lastMove, look.shown);
-  if (!look.winner.empty() && state.winner >= 0)
+  if (!look.winner.empty() && state.winner >= 0) {
+    // (as big as fits across: a shared win's names are longer)
+    const float largest = f.width >= 400 ? 3.0f : 2.5f;
+    const float fits = (f.width - 16) / ScratchPadd::Scene::Overlay::textWidth(look.winner, 1.0f);
     f.overlay.textCentred(f.width / 2, f.height / 2, look.winner,
                           fadedIn(BoardColours::ofPlayer(state.winner), look.shown),
-                          f.width >= 400 ? 3.0f : 2.5f);
+                          std::clamp(fits, 1.0f, largest));
+  }
 }
 
 } // namespace CosmicHex::Handheld

@@ -126,10 +126,7 @@ void ScreenPadd::drawHudLayer(const TopFrame &frame) {
            .names = &shows_.names(),
            .lastMove = lastMoveShows ? std::string_view(shows_.latest()->lastMoves.back())
                                      : std::string_view(),
-           .winner = state.winner < 0 ? std::string()
-                     : shows_.playing() && state.winner == 0
-                         ? std::string("You win!")
-                         : shows_.names()[state.winner] + " wins!",
+           .winner = state.winner < 0 ? std::string() : winLine(state),
            .shown = shows_.hudShown()});
 }
 
@@ -197,6 +194,11 @@ void ScreenPadd::drawHeldTag(Scene::Overlay &overlay) {
 // Whose cards an info view shows: yours when playing, the turn's when
 // watching
 int ScreenPadd::infoPlayer(const State &state) const { return shows_.playing() ? 0 : state.turn; }
+
+std::string ScreenPadd::winLine(const State &state) const {
+  return shows_.names().winLine(state.winners.empty() ? std::vector<int>{state.winner}
+                                                      : state.winners);
+}
 
 // The turn banner as it moves (ScratchPadd::Banner): a band softly in the player's
 // colour with turquoise edges, the words sweeping through the middle

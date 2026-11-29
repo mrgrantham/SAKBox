@@ -17,7 +17,7 @@ using Screen = ScreenFlow::Screen;
 MenuScreens::MenuScreens(const ScreenFlow &flow, Hooks hooks)
     : flow_(flow), hooks_(std::move(hooks)), consoleName_(ScratchPadd::OwnerName::get()),
       yourName_(savedName().value_or(consoleName_)), animations_(savedAnimations()),
-      preview_(previewOf(setup_)), previewBefore_(preview_) {}
+      bots_(savedBots()), preview_(previewOf(setup_)), previewBefore_(preview_) {}
 
 bool MenuScreens::showing() const {
   const Screen screen = flow_.screen();
@@ -135,7 +135,8 @@ void MenuScreens::choose(std::size_t button) {
     if (button < kTitle.size())
       hooks_.step(kTitle[button]);
     if (flow_.screen() == Screen::Settings)
-      settings_.open(yourName_, yourName_ == consoleName_ && !consoleName_.empty(), animations_);
+      settings_.open(yourName_, yourName_ == consoleName_ && !consoleName_.empty(), animations_,
+                     bots_);
     updatePreview();
     return;
   }
@@ -151,8 +152,12 @@ void MenuScreens::settingsOutcome(SettingsScreen::Outcome outcome) {
     hooks_.save(kNameFile, yourName_);
   } else if (outcome == SettingsScreen::Outcome::AnimationsChanged) {
     animations_ = settings_.animations();
-    hooks_.animationsChanged();
+    hooks_.pacesChanged();
     hooks_.save(kAnimationsFile, wordOf(animations_));
+  } else if (outcome == SettingsScreen::Outcome::BotsChanged) {
+    bots_ = settings_.bots();
+    hooks_.pacesChanged();
+    hooks_.save(kBotsFile, wordOf(bots_));
   } else if (outcome == SettingsScreen::Outcome::Back) {
     hooks_.step(ScreenFlow::Event::Back);
   }
@@ -190,12 +195,22 @@ std::optional<std::string> MenuScreens::savedName() {
   return std::string(bytes->begin(), bytes->end());
 }
 
-Animations MenuScreens::savedAnimations() {
-  const auto bytes = ScratchPadd::Storage::loadFile(ScratchPadd::Storage::Folders::forApp().files +
-                                                    kAnimationsFile);
+std::optional<std::string> MenuScreens::savedWord(const char *file) {
+  const auto bytes =
+      ScratchPadd::Storage::loadFile(ScratchPadd::Storage::Folders::forApp().files + file);
   if (!bytes)
-    return Animations::Full;
-  return animationsFrom(std::string(bytes->begin(), bytes->end())).value_or(Animations::Full);
+    return std::nullopt;
+  return std::string(bytes->begin(), bytes->end());
+}
+
+Animations MenuScreens::savedAnimations() {
+  const auto word = savedWord(kAnimationsFile);
+  return word ? animationsFrom(*word).value_or(Animations::Full) : Animations::Full;
+}
+
+Bots MenuScreens::savedBots() {
+  const auto word = savedWord(kBotsFile);
+  return word ? botsFrom(*word).value_or(Bots::Normal) : Bots::Normal;
 }
 
 } // namespace CosmicHex::Handheld::App

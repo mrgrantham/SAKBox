@@ -2,7 +2,7 @@
 // badges, revealed Charters, the Galactic Embargo, Core Control, Imperial
 // Dominion), and how the game ends: at once on reaching the target on your
 // own turn, or with the round played out (Settings::finishRound), a tie
-// going to the most stations and colonies, then shared.
+// on points shared (no tie-break).
 #include <CosmicHex/Rules.hpp>
 
 #include "TestGames.hpp"
@@ -185,9 +185,9 @@ TEST(ScoringTest, FinishingTheRoundTheMostPointsWins) {
   EXPECT_EQ(state.winner, 0);
 }
 
-// A tie on points goes to the most stations and colonies on the board, a
-// colony counting as one piece (not its 2 points)
-TEST(ScoringTest, ATieGoesToTheMostStationsAndColonies) {
+// A tie on points is a shared win, with no tie-break: more stations and
+// colonies on the board don't take it (the rule before)
+TEST(ScoringTest, ATieOnPointsIsSharedWhateverThePieces) {
   State state = finishingTheRound(0);
   // Player 1: the home and a colony (3 pieces' worth of points, 2 pieces)
   const int colony = planetIndex(state, Hex{0, 0});
@@ -207,12 +207,12 @@ TEST(ScoringTest, ATieGoesToTheMostStationsAndColonies) {
   EXPECT_TRUE(state.finalRound);
   playQuietTurn(state);
   ASSERT_TRUE(Game::isOver(state));
-  EXPECT_EQ(state.winners, (std::vector<int>{2}));
-  EXPECT_EQ(state.winner, 2);
+  EXPECT_EQ(state.winners, (std::vector<int>{1, 2})); // (player 2's three pieces to 1's two)
+  EXPECT_EQ(state.winner, 1);
 }
 
-// Still tied, the win is shared; the winners are listed in turn order from
-// the first player, and the winner is the first of them
+// A shared win's winners are listed in turn order from the first player,
+// and the winner is the first of them
 TEST(ScoringTest, AFullTieIsSharedTheWinnerFirstInTurnOrder) {
   State state = finishingTheRound(1);
   state.player[0].badgePoints = state.settings.winPoints - 1;
@@ -225,6 +225,9 @@ TEST(ScoringTest, AFullTieIsSharedTheWinnerFirstInTurnOrder) {
   ASSERT_TRUE(Game::isOver(state));
   EXPECT_EQ(state.winners, (std::vector<int>{2, 0})); // (turn order: 1, 2, 0)
   EXPECT_EQ(state.winner, 2);
-  EXPECT_EQ(Game::score(state, 2), 1.0);
-  EXPECT_EQ(Game::score(state, 0), 0.0); // (the bots' score: the winner's alone)
+  // (the bots' score: the win split between those who share it, so a
+  // tie isn't a loss to a later player; nothing to the rest)
+  EXPECT_EQ(Game::score(state, 2), 0.5);
+  EXPECT_EQ(Game::score(state, 0), 0.5);
+  EXPECT_EQ(Game::score(state, 1), 0.0);
 }

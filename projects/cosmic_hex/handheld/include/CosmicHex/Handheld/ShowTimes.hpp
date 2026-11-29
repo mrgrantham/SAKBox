@@ -22,6 +22,9 @@ constexpr float kSecondsPanel = 0.45f;
 // watched (the dealer's draws go straight on), and how long its slide or
 // flip takes
 constexpr double kSecondsAMove = 0.6;
+// How long a bot thinks over a move at most (the table's search, on its
+// own thread)
+constexpr double kSecondsABotThinks = 0.8;
 // (a ship's flight: long enough to see its engine burn, within a move's
 // time on screen)
 constexpr double kSecondsAnimating = 0.5;

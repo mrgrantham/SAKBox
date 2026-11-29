@@ -941,8 +941,8 @@ TEST(RulesTest, HomeIncomeSteps) {
 }
 
 // Finish the round: reaching the points to win plays out the
-// round; then the most points wins; a tie, the most stations and colonies
-// still tied, a shared win
+// round; then the most points wins; a tie on points is a shared win, more
+// stations or not
 TEST(RulesTest, FinishTheRound) {
   const auto playOut = [](State &state, int tiedPlayer, int extraStations) {
     // Player 1 reaches the points to win by cashing badges
@@ -986,12 +986,12 @@ TEST(RulesTest, FinishTheRound) {
   ASSERT_TRUE(Game::isOver(shared));
   EXPECT_EQ(shared.winners, (std::vector<int>{0, 2}));
   EXPECT_EQ(shared.winner, 0);
-  // Level on points, more stations: theirs alone
+  // Level on points, more stations: still shared (no tie-break)
   State stations = started();
   playOut(stations, 2, 2);
   ASSERT_TRUE(Game::isOver(stations));
-  EXPECT_EQ(stations.winners, (std::vector<int>{2}));
-  EXPECT_EQ(stations.winner, 2);
+  EXPECT_EQ(stations.winners, (std::vector<int>{0, 2}));
+  EXPECT_EQ(stations.winner, 0);
 }
 
 // What a roll pays, as the screens show it: the same as the rules pay

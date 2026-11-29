@@ -2,6 +2,7 @@
 // ScreenPadd (the screens) say to each other
 #pragma once
 
+#include <CosmicHex/Handheld/SettingsScreen.hpp>
 #include <CosmicHex/Handheld/TableGame.hpp>
 #include <CosmicHex/Handheld/TableSnapshot.hpp>
 #include <CosmicHex/Rules.hpp>
@@ -25,6 +26,9 @@ struct StartGame {
   // Held until the screen lets it go (SetHold off): the board coming down
   // from the setup first, so no move is made before it's in view
   bool held = false;
+  // The bots' pace (the Settings'): Quick, their thinking and the time
+  // between their moves shorter by its rate
+  Bots bots = Bots::Normal;
 };
 struct TogglePause {};
 // The pause menu holds the game (true) or lets it go on (false); leaving a

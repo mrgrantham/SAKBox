@@ -65,3 +65,18 @@ TEST(PlayerNamesTest, TheCastNamesThePersonYou) {
   EXPECT_EQ(watching.person(), -1);
   EXPECT_EQ(watching.cast().nameOf(0), watching[0]);
 }
+
+// Who won, in words, as the cast names them: one winner, you or a bot; a
+// tie on points shared (the rules': no tie-break), you among them or not
+TEST(PlayerNamesTest, WhoWonInWords) {
+  const PlayerNames names = PlayerNames::forGame(4, 0, "James", 3);
+  EXPECT_EQ(names.winLine({0}), "You win!");
+  EXPECT_EQ(names.winLine({2}), names[2] + " wins!");
+  EXPECT_EQ(names.winLine({1, 0}), "You share the win with " + names[1] + "!");
+  EXPECT_EQ(names.winLine({1, 3}), names[1] + " and " + names[3] + " share the win!");
+  EXPECT_EQ(names.winLine({}), "");
+  const PlayerNames watching = PlayerNames::forGame(4, -1, "", 3); // (no "you")
+  EXPECT_EQ(watching.winLine({0}), watching[0] + " wins!");
+  EXPECT_EQ(watching.winLine({1, 2, 3}),
+            watching[1] + ", " + watching[2] + " and " + watching[3] + " share the win!");
+}

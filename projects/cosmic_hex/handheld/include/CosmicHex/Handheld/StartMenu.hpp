@@ -6,10 +6,10 @@
 //   End      < finish the round >  or the first to the target wins
 //   Bonus    < off >               the board's seat bonus, if it has one (R3)
 //   Mode     < you play >          or watch the bots play
-//   [ Start ]  [ Back ]
+//   [ Back ]               [ Start ]   (where every screen has them: FootButtons)
 //
 // Up and down move between rows; left and right change a row's value (or,
-// on the last row, choose Start or Back); A starts the game from any row
+// on the last row, choose Back or Start); A starts the game from any row
 // (or, on the last row, does what's chosen); B goes back. A touch on a
 // row's arrows changes it, on Start or Back does it.
 //

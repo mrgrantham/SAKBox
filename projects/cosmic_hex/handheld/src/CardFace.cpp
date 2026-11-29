@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <string_view>
 
 namespace CosmicHex::Handheld::CardFace {
 
@@ -85,6 +86,19 @@ void fill(std::vector<Colour> &pixels, int width, int height, const Rounded &sha
 }
 
 } // namespace
+
+std::string titleToFit(Art::Card card, float cardWidth, float scale, TextMeasure measure) {
+  const float band = Art::kCardTitle.width * cardWidth / Art::kCardWidth;
+  const std::string_view title = Art::wordsOf(card).shortTitle;
+  if (measure.width(title, scale) <= band)
+    return std::string(title);
+  for (std::size_t letters = title.size(); letters-- > kFewestTitleLetters;) {
+    std::string cut = std::string(title.substr(0, letters)) + ".";
+    if (measure.width(cut, scale) <= band)
+      return cut;
+  }
+  return "";
+}
 
 Colour bandOf(Art::Card card) { return colourOf(Art::bandOf(card)); }
 

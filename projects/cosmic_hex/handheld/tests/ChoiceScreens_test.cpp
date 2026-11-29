@@ -48,7 +48,8 @@ TEST(ChoiceScreensTest, TheBuildScreen) {
       if (rows[i].canBuild && canBuild < 0)
         canBuild = static_cast<int>(i);
     ASSERT_GE(canBuild, 0);
-    ChoiceScreens::drawBuild(canvas, rows, canBuild);
+    ResourceIcons icons(costIconSize(w));
+    ChoiceScreens::drawBuild(canvas, rows, canBuild, icons);
     writeOut(canvas, "build_" + std::to_string(w) + ".ppm");
     const float k = static_cast<float>(w) / 256;
     const auto row1 =
@@ -68,7 +69,7 @@ TEST(ChoiceScreensTest, TheBuildScreen) {
     const auto green = canvas.at(static_cast<int>(200 * k), static_cast<int>(171 * k));
     EXPECT_GT(green.g, green.r);
     Canvas none(w, h);
-    ChoiceScreens::drawBuild(none, rows, -1);
+    ChoiceScreens::drawBuild(none, rows, -1, icons);
     EXPECT_EQ(none.at(static_cast<int>(200 * k), static_cast<int>(171 * k)).g, 24);
   }
 }
@@ -323,4 +324,72 @@ TEST(ChoiceScreensTest, TheCardsScreenShowsWholeCards) {
                                  2.0f * static_cast<float>(s.width) / 256, s.measure.lineHeight),
                 buttonsTop(s.width) + 0.01f);
     }
+}
+
+// The build screen's costs as the resources' icons, those you lack marked
+// (the user's: which you have and which you lack, at a glance), and what
+// each row gives; its parts apart, inside their row, on a DS (Silkscreen)
+// and a 3DS (the platform's font)
+TEST(ChoiceScreensTest, TheBuildScreenShowsWhatYouLackAndWhatEachGives) {
+  State state = TestTables::atFirstMain();
+  state.player[static_cast<std::size_t>(state.turn)].resources = {1, 0, 0, 0, 0};
+  const auto rows = buildRows(state);
+  const BuildRow &ship = rows[0];
+  ASSERT_EQ(ship.what, Buildable::Ship);
+  for (std::size_t r = 0; r < ship.cost.size(); ++r)
+    EXPECT_EQ(ship.lacking[r], std::max(0, ship.cost[r] - (r == 0 ? 1 : 0))) << r;
+  for (const BuildRow &row : rows)
+    EXPECT_STREQ(row.gives, givesOf(row.what));
+  EXPECT_STREQ(givesOf(Buildable::Station), "+1 point");
+  for (const auto &[w, measure] : {std::pair{256, TextMeasure{silkscreenLine, silkscreenWidth}},
+                                   std::pair{320, TextMeasure{}}}) {
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+      const auto l = ChoiceScreens::buildRowLayout(w, i, rows[i], measure);
+      const float right = l.cost.empty() ? l.name.x + l.name.w : l.cost.back().x + l.cost.back().w;
+      EXPECT_LT(right, l.gives.x) << w << " " << nameOf(rows[i].what);
+      EXPECT_LE(l.gives.x + l.gives.w, l.row.x + l.row.w) << w;
+      for (const auto &box : l.cost)
+        EXPECT_LE(box.y + box.h + 2, l.note.y) << w; // (its mark under it, clear of the note)
+    }
+    // Drawn: a red mark under each icon you lack, none under one you hold
+    Canvas canvas(w, w * 3 / 4);
+    ResourceIcons icons(costIconSize(w));
+    ChoiceScreens::drawBuild(canvas, rows, 0, icons);
+    writeOut(canvas, "build_lacking_" + std::to_string(w) + ".ppm");
+    const auto l = ChoiceScreens::buildRowLayout(w, 0, ship);
+    // (a pixel or two under it: its foot isn't a whole pixel on a 3DS)
+    const auto markUnder = [&](const ChoiceScreens::Box &box) {
+      bool red = false;
+      for (int dy = 1; dy <= 3; ++dy) {
+        const auto c =
+            canvas.at(static_cast<int>(box.x + box.w / 2), static_cast<int>(box.y + box.h) + dy);
+        red = red || (c.r > 200 && c.g < 160);
+      }
+      return red;
+    };
+    ASSERT_EQ(l.cost.size(), 3u); // (minerals, fuel, water)
+    EXPECT_FALSE(markUnder(l.cost[0]));
+    EXPECT_TRUE(markUnder(l.cost[1]));
+    EXPECT_TRUE(markUnder(l.cost[2]));
+  }
+}
+
+// One look for what's chosen on the steal screen, as on every list (the
+// user's: a white outline on one row and a yellow player's on the other
+// left it unclear): the chosen row outlined in amber, the other in the
+// rows' plain edge, whatever its player's colour
+TEST(ChoiceScreensTest, TheStealScreenHasOneChosenLook) {
+  const Pickers::PlayerChoice choice{
+      3, {{1, 5, {Action::Kind::MoveBlockade, 3, 1}}, {3, 9, {Action::Kind::MoveBlockade, 3, 3}}}};
+  CardSprites cards(pickerCardWidth(256));
+  for (const int chosen : {0, 1}) {
+    Canvas canvas(256, 192);
+    ChoiceScreens::drawPlayers(canvas, choice, chosen, 0, Art::CardBack::Rings, cards);
+    // (each row's left edge, part way down: rows at 36 and 98, 54 tall)
+    for (const int row : {0, 1}) {
+      const auto edge = canvas.at(8, 36 + 62 * row + 20);
+      const bool amber = edge.r == 255 && edge.g == 214 && edge.b == 90;
+      EXPECT_EQ(amber, row == chosen) << chosen << " " << row;
+    }
+  }
 }

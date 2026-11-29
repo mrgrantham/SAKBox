@@ -43,6 +43,8 @@ std::string nameOf(const ScriptedGameSettings &settings) {
   std::string name = "seed " + std::to_string(settings.seed);
   if (settings.animations == Animations::Quick)
     name += ", Quick";
+  if (settings.bots == Bots::Quick)
+    name += ", quick bots";
   if (settings.frameSeconds > 1.0 / 60 + 1e-9)
     name += ", " + std::to_string(std::lround(1 / settings.frameSeconds)) + " frames a second";
   if (!settings.person)

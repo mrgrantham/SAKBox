@@ -7,6 +7,7 @@
 //   bazel run //projects/cosmic_hex/handheld:scripted_play -- GAMES [FIRST_SEED] [options]
 //     --watch       four bots, watched (no player)
 //     --quick       Animations Quick       --off   Animations Off
+//     --quick-bots  Bots Quick (the bots' turns quicker)
 //     --ds          a DS's slower frames (20 a second)
 //     --impatient   B pressed now and then while something animates
 //     --short       short games: a home exhausted at 4 points, the win at 8
@@ -42,6 +43,8 @@ int main(int argc, char **argv) {
       settings.animations = CosmicHex::Handheld::Animations::Quick;
     else if (arg == "--off")
       settings.animations = CosmicHex::Handheld::Animations::Off;
+    else if (arg == "--quick-bots")
+      settings.bots = CosmicHex::Handheld::Bots::Quick;
     else if (arg == "--impatient")
       settings.impatience = 10;
     else if (arg == "--ds")

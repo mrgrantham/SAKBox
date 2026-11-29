@@ -135,7 +135,8 @@ void cardFace(const TopFrame &f, Art::Card card, float x, float y, float w,
                               y + (Art::kCardTitle.y + Art::kCardTitle.height) * u};
     const float scale = scaleToFit(words.shortTitle, Art::kCardTitle.width * u,
                                    std::max(1.0f, 2 * k), 1, TextMeasure{}, band.height());
-    f.overlay.textCentred(x + w / 2, band.middle(), words.shortTitle,
+    // (cut short when even the smallest is too wide: CardFace::titleToFit)
+    f.overlay.textCentred(x + w / 2, band.middle(), CardFace::titleToFit(card, w, scale),
                           fadedIn(look.titleInk.value_or(CardFace::titleInkOf(card)), look.title,
                                   CardFace::bandOf(card)),
                           scale);

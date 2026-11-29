@@ -37,9 +37,13 @@ TablePadd::TablePadd(ScratchPadd::System *system) : Base(system) {
 }
 
 void TablePadd::start(const StartGame &start) {
-  // Bots think up to 0.8 seconds a move (and at most PlatformProfile::botIterations)
-  TableSettings settings{
-      .botIterations = kThisPlatform.botIterations, .botSeconds = 0.8, .seed = startingSeed()};
+  // Bots think up to kSecondsABotThinks a move (and at most
+  // PlatformProfile::botIterations); Bots Quick, the less, and the table's
+  // time between moves too
+  botsRate_ = rateOf(start.bots);
+  TableSettings settings{.botIterations = kThisPlatform.botIterations,
+                         .botSeconds = kSecondsABotThinks / botsRate_,
+                         .seed = startingSeed()};
   if (start.withPerson)
     settings.seats[0] = Seat::Person; // (you're player 1)
   settings.players = start.players;
@@ -59,16 +63,20 @@ void TablePadd::start(const StartGame &start) {
   sendSnapshot(game_.emplace(settings));
 }
 
+// (asked once, as the padd starts: often enough for the quicker bots'
+// pace, each move then waiting its own time: repeat)
 std::optional<std::chrono::duration<double>> TablePadd::repeatInterval() {
-  return std::chrono::duration<double>(kSecondsAMove);
+  return std::chrono::duration<double>(kSecondsAMove / kQuickBotsRate);
 }
+
+double TablePadd::secondsBetweenMoves() const { return kSecondsAMove / botsRate_; }
 
 void TablePadd::repeat() {
   if (!game_ || paused_ || game_->over() || game_->waitingForPerson())
     return;
   // (a move's time after any state sent, the dice's or yours too: the
   // screen's hold for what it brought reaches the table first)
-  if (secondsSince(sentAt_) < kSecondsAMove)
+  if (secondsSince(sentAt_) < secondsBetweenMoves())
     return;
   game_->playOn();
   sendSnapshot(*game_);

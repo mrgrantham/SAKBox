@@ -117,7 +117,7 @@ private:
   void updateShows();
   void prepareMap();
   void save(const char *file, std::string_view bytes);
-  void paceAnimations();
+  void paceShows();
   // The app's real clock, in seconds (menus, buttons)
   double now() const { return secondsSince(startedAt_); }
   // The shows' clock and the game's (GameShows)
@@ -160,6 +160,8 @@ private:
   void drawWatchReadouts(Scene::Overlay &overlay);
   void drawHeldTag(Scene::Overlay &overlay);
   int infoPlayer(const State &state) const;
+  // Who won, in words (PlayerNames::winLine: you, or the bots; a shared win)
+  std::string winLine(const State &state) const;
   void drawBanner(Scene::Overlay &overlay);
   void drawBand(Scene::Overlay &overlay, const ScratchPadd::Banner::Look &look);
   void drawMoves(Scene::Overlay &overlay);
@@ -278,7 +280,7 @@ private:
   MenuScreens menus_{
       flow_,
       {.step = [this](ScreenFlow::Event event) { apply(flow_.on(event)); },
-       .animationsChanged = [this] { paceAnimations(); },
+       .pacesChanged = [this] { paceShows(); },
        .save = [this](const char *file, std::string_view bytes) { save(file, bytes); }}};
   bool quitting_ = false;
   // The start of a game: the board coming down, the touch panel fading

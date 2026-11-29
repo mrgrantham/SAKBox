@@ -95,6 +95,9 @@ public:
   void setLog(ShowLog *log) { log_ = log; }
   // The Animations setting: the clocks' pace, and Off skipping every show
   void setAnimations(Animations animations);
+  // The Bots setting: Quick, the clocks rateOf(Bots) times as fast through
+  // a bot's turn (watching, every turn), yours at the Animations' pace
+  void setBots(Bots bots);
   // Whether the game's screen shows (not the pause menu, the title)
   void setInGame(bool inGame) { inGame_ = inGame; }
 
@@ -243,7 +246,12 @@ private:
   ShowLog *log_ = nullptr;
   RealClock::time_point now_, lastFrame_;
   Animations animations_ = Animations::Full;
+  Bots bots_ = Bots::Normal;
   bool inGame_ = true;
+  // The clocks at the settings' pace for whose turn it is (`turn`: a
+  // bot's, at the Bots setting's too)
+  void pace(int turn);
+  int pacedTurn_ = 0;
 
   // The game as last sent, and how it's shown moving, on the game's own
   // time (Gregory 8.4: it stops while the game is held)

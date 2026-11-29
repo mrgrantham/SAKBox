@@ -77,9 +77,8 @@ struct Settings {
   int winPoints = 12; // (10 at first)
   // Finish the round (for turn order): reaching winPoints doesn't
   // end the game at once; the round is played out so everyone has had as
-  // many turns, and the most points wins (a tie: the later in turn order,
-  // who had the less time ahead). Off: the first to winPoints on their own
-  // turn wins
+  // many turns, and the most points wins (a tie on points: a shared win).
+  // Off: the first to winPoints on their own turn wins
   bool finishRound = false;
   // Corners and edges (design.md): stations and
   // colonies on corners, each earning from every planet it touches, none on
@@ -399,9 +398,9 @@ struct State {
   int dominionHolder = -1; // who holds Imperial Dominion (Settings::dominionPoints), or -1
   bool cardPlayed = false; // an Enforcer played this turn (one a turn)
   int winner = -1;
-  // Everyone who shares the win (finishing the round, a tie on
-  // points goes to the most stations and colonies, then is shared); the
-  // winner is the first of them in turn order
+  // Everyone who shares the win (finishing the round, a tie on points
+  // is shared), in turn order from the first player; the winner is the
+  // first of them
   std::vector<int> winners;
   bool finalRound = false; // (Settings::finishRound) someone has reached winPoints
   int lastRoll = 0;
@@ -596,7 +595,10 @@ struct Game {
   static int playerCount(const State &state) { return state.players; }
   static int currentPlayer(const State &state);
   static bool isOver(const State &state) { return state.winner >= 0; }
-  static double score(const State &state, int player) { return state.winner == player ? 1.0 : 0.0; }
+  // A win 1; a shared win (a tie on points, finishing the round) split
+  // between those who share it, so a bot no more avoids a tie than the
+  // rules count it a loss
+  static double score(const State &state, int player);
   // For a game cut off before its end: how its points compare with the others'
   static double estimate(const State &state, int player);
   static Action dealerAction(const State &state, SeededRandom::Generator &random);

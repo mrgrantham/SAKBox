@@ -7,7 +7,7 @@
 // cards screen) are laid out from the screen's size and the font's lines
 // (tradeLayout, cardsLayout), the same code on every screen.
 //
-//   ChoiceScreens::drawBuild(canvas, buildRows(state), chosen);
+//   ChoiceScreens::drawBuild(canvas, buildRows(state), chosen, icons);
 //   const auto touched = ChoiceScreens::buildTouch(canvas.width(), rows.size(), x, y);
 #pragma once
 
@@ -39,21 +39,20 @@ public:
   // how many it shows), each drawn afresh when next needed
   void resize(int width);
   // A whole card, width() x height() (CardFace::heightOf), its short title
-  // in its band (dark letters on a light band) when every card's fits it
-  // (titled(): small cards show their icon and band alone)
+  // in its band (dark letters on a light band) as it fits
+  // (CardFace::titleToFit: cut short on a small card, or none on the
+  // smallest)
   const std::vector<Canvas::Colour> &card(Art::Card card);
   // A card's back, the same size
   const std::vector<Canvas::Colour> &back(Art::CardBack design);
   int width() const { return width_; }
   int height() const { return height_; }
-  bool titled() const { return titled_; }
   // Draws one not yet drawn (the resources and the backs); whether they're
   // all ready
   bool prepare();
 
 private:
   int width_ = 0, height_ = 0;
-  bool titled_ = false;
   std::array<std::vector<Canvas::Colour>, Art::kCards> cards_;
   std::array<std::vector<Canvas::Colour>, 2> backs_;
 };
@@ -61,6 +60,23 @@ private:
 // The resource picker's cards' width on a screen `screenWidth` wide (a
 // DS's 48, five across; in proportion on a wider one)
 int pickerCardWidth(int screenWidth);
+
+// The resources' icons alone, as on their cards (CardFace::iconPixels),
+// `size` pixels square, for a cost (the build screen's): each drawn once,
+// when first needed (prepare() draws one at a time, in spare frames)
+class ResourceIcons {
+public:
+  explicit ResourceIcons(int size) : size_(size) {}
+  const std::vector<Canvas::Colour> &icon(Resource resource);
+  int size() const { return size_; }
+  bool prepare();
+
+private:
+  int size_;
+  std::array<std::vector<Canvas::Colour>, kResources> icons_;
+};
+// A cost's icons' size on a screen `screenWidth` wide (a DS's 12)
+int costIconSize(int screenWidth);
 
 namespace ChoiceScreens {
 
@@ -132,11 +148,22 @@ struct Press {
   bool showing() const;
 };
 
+// Where a build row's parts go on a screen `width` wide: its name, its
+// cost (an icon for each resource it takes, in the resources' order), and
+// what it gives at the right, on its first line; its note under them
+struct BuildRowLayout {
+  Box row, name;
+  std::vector<Box> cost;
+  Box gives, note;
+};
+BuildRowLayout buildRowLayout(int width, std::size_t index, const BuildRow &row,
+                              TextMeasure measure = {});
+
 // The build screen: a row each (Ship, Station, Colony, Card) with its cost
-// as a small tile in each resource's colour for each one it takes, its note
-// in red when it can't be built, `chosen` outlined; Back, and Build when
-// the chosen row can be built
-void drawBuild(Canvas &canvas, const std::vector<BuildRow> &rows, int chosen,
+// as the resources' icons (`icons`), each one you lack dimmed and
+// underlined in red, what it gives, its note in red when it can't be
+// built, `chosen` outlined; Back, and Build when the chosen row can be built
+void drawBuild(Canvas &canvas, const std::vector<BuildRow> &rows, int chosen, ResourceIcons &icons,
                const Press &press = {});
 std::optional<Touch> buildTouch(int width, std::size_t rows, int x, int y);
 

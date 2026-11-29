@@ -316,3 +316,24 @@ Cosmic Hex and Infinifly are their own projects, using ScratchPadd as a library.
 - **Decided:** the final round is announced by a banner and marked on the ROUND hexagon (amber, FINAL); turns in it are "LAST TURN". **Why:** the rules knew the game was ending; the screens never said so.
 - **Decided:** the HUD fades (0.2 s) rather than vanishing as a show takes the stage, and comes back as the tile or home die starts back, not after it has landed (`Fading`, one pace from wherever it had got to). On the DS the words fade by blending towards the dark, as its text layer can't be see-through. **Why:** it blinked off and on about 45 times a game.
 - **Decided:** the bottom screen's foot says whose turn it is when it isn't yours. **Why:** the touch screen looked the same whatever the turn.
+
+## Cosmic Hex: a tie on points is a shared win (2026-11-28)
+
+- **Decided:** with the round played out, everyone with the most points wins (`declareWinners`); there is no tie-break by stations and colonies. `Game::score`, the bots' reward, splits a shared win between those sharing it, and the screens name them all ("Vega and Lyra share the win!", "You share the win with Vega!", `PlayerNames::winLine`, by the names `Cast` the moves' words use, so "you" is the person's seat however they named themselves).
+- **Why:** the owner's rule. The bots' score had counted only the first winner in turn order, so a tie was a loss to the later players' search; split, a bot values a tie as the rules do.
+- **Effect on the simulator:** over 400 four-player games of the agreed rules (100 iterations), seat wins went from 26/23/24/26% to 26/22/25/27% and the average game stayed 17.0 rounds; games past the ties play differently too (the bots' search sees the new end), and ties on points went from 8 to 11 (each counted once, for one of its winners drawn at random, as before). Within what 400 games can tell.
+- **Not chosen:** keeping the tie-break by pieces on the board.
+
+## Cosmic Hex: Bots' turns Quick, and one place for the foot's buttons (2026-11-28)
+
+- **Decided:** a Settings choice, Bots' turns Normal or Quick (`bots.txt`): Quick runs a bot's turn twice as fast, both the shows' and the game's clocks (`GameShows::pace`, by whose turn the latest state shows) and the table's thinking and time between moves (`TablePadd`); your turn and who goes first at the Animations pace alone.
+- **Why:** the review's finding 4.4: a round was mostly the bots' turns. Pacing the clocks the shows already run on keeps every show whole (the scripted runs: none cut short) without a second speed in any show; your own turn stays as it is so nothing you choose is rushed. Short games of seeds 11 to 20 took 7,605 s against 12,586 s.
+- **Decided:** the buttons at a screen's foot are placed and drawn by one piece (`FootButtons`): Back bottom left, the green go-ahead bottom right; the setup and the settings use it as the choosing screens do. One look marks a chosen item (amber outline, `outlineItem`); one word places a piece (Confirm or A, the start's too); a card's title is cut to fit its band (`CardFace::titleToFit`) on every card view.
+- **Why:** the review's 5.2, 5.3, 3.5, 3.2 and 3.3 (Fullerton's consistency, Nielsen #4, Schell's "if it looks different, it should act different"): the setup had Start at the left, the steal screen two looks for chosen, the start's banner said End Turn, and "CRYSTALS" ran off its card.
+- **Not chosen:** a per-console layout of these buttons (the review's rule: one layout scaled); a bot pace that also shortens your own shows.
+
+## Cosmic Hex: build costs as icons, what you lack marked (2026-11-28)
+
+- **Decided:** the build screen shows a cost as the resources' card icons (`ResourceIcons`, cut from the cards' own icons, 12 pixels on a DS, drawn once into the bottom screen's canvas: no texture memory), each you lack dimmed with a red mark under it (`BuildRow::lacking`), and what each build gives (`givesOf`).
+- **Why:** the review's 3.1 (Nielsen #6): colour squares had to be learnt, and nothing showed have against lack.
+- **Not chosen:** a separate "you hold" line (more to read; the mark is on the cost itself).

@@ -31,12 +31,16 @@ private:
   void start(const StartGame &start);
   // The table as it is, to the screen
   void sendSnapshot(const TableGame &game);
+  // The time between moves (only a bot's, the table's own, are paced:
+  // yours wait for you): a move's time on screen, at the bots' pace
+  double secondsBetweenMoves() const;
 
   std::optional<TableGame> game_;
   std::size_t playedSent_ = 0;                     // (moves already sent in a snapshot)
   std::chrono::steady_clock::time_point sentAt_{}; // (the last snapshot's sending)
   std::uint64_t seed_ = 0;
   bool paused_ = false;
+  double botsRate_ = 1; // (the Bots setting's: rateOf)
 };
 
 } // namespace CosmicHex::Handheld::App

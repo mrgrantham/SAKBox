@@ -1,3 +1,4 @@
+#include <CosmicHex/Handheld/FootButtons.hpp>
 #include <CosmicHex/Handheld/StartMenu.hpp>
 
 namespace CosmicHex::Handheld {
@@ -79,7 +80,7 @@ void StartMenu::change(Row row, int step) {
     watching_ = !watching_;
     break;
   case Row::Start:
-    back_ = !back_;
+    back_ = step < 0; // (Back at the left, Start at the right)
     break;
   }
 }
@@ -121,11 +122,11 @@ std::vector<StartMenu::Button> StartMenu::buttons(int width, int height) const {
     out.push_back({row, -1, Outcome::None, left + w * 0.22f, y, w * kArrow, height});
     out.push_back({row, +1, Outcome::None, right - w * kArrow, y, w * kArrow, height});
   }
-  const float y = h * kMargin + rowHeight * (kRows - 1) + rowHeight * 0.15f;
-  const float half = (right - left) / 2;
-  out.push_back({Row::Start, 0, Outcome::Start, left, y, half - w * 0.02f, rowHeight * 0.75f});
-  out.push_back({Row::Start, 0, Outcome::Back, left + half + w * 0.02f, y, half - w * 0.02f,
-                 rowHeight * 0.75f});
+  // Back and Start where every screen has its Back and its go-ahead
+  // (FootButtons: the user's, the setup had them the other way round)
+  for (const auto &[outcome, area] : {std::pair{Outcome::Back, FootButtons::backArea(width)},
+                                      std::pair{Outcome::Start, FootButtons::goArea(width)}})
+    out.push_back({Row::Start, 0, outcome, area.x, area.y, area.width, area.height});
   return out;
 }
 

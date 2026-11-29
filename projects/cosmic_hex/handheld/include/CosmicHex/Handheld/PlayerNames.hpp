@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace CosmicHex::Handheld {
 
@@ -40,6 +41,11 @@ public:
   // As the rules' words take them (describe): these names, the person as
   // "you"
   Cast cast() const;
+  // Who won, in words, as the cast names them (you: the person's seat):
+  // "Vega wins!", "You win!"; a tie on points shared (the rules' winners,
+  // more than one): "Vega and Lyra share the win!", "You share the win
+  // with Vega!"
+  std::string winLine(const std::vector<int> &winners) const;
 
 private:
   std::array<std::string, kMaxPlayers> names_;

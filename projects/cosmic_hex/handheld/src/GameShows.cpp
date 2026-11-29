@@ -19,8 +19,25 @@ GameShows::GameShows(float stageWidth, RealClock::time_point start)
 
 void GameShows::setAnimations(Animations animations) {
   animations_ = animations;
-  gameClock_.setRate(rateOf(animations), now_);
-  showClock_.setRate(rateOf(animations), now_);
+  pace(pacedTurn_);
+}
+
+void GameShows::setBots(Bots bots) {
+  bots_ = bots;
+  pace(pacedTurn_);
+}
+
+// (a bot's turn: every show it brings, its pieces, its dice and its
+// banners quicker, the user's; changed as the turn does, so each clock
+// runs on from where it was)
+void GameShows::pace(int turn) {
+  pacedTurn_ = turn;
+  // (the start's who goes first is everyone's: at your pace)
+  const bool starting = comingDown_ || lookingSince_.has_value() || firstRoll_.on();
+  const bool botsTurn = !starting && (!playing_ || turn != 0);
+  const double rate = rateOf(animations_) * (botsTurn ? rateOf(bots_) : 1);
+  gameClock_.setRate(rate, now_);
+  showClock_.setRate(rate, now_);
 }
 
 // ------------------------------------------------------------- A game
@@ -30,6 +47,7 @@ void GameShows::startGame(bool playing, PlayerNames names, bool comingDown) {
   playing_ = playing;
   names_ = std::move(names);
   comingDown_ = comingDown;
+  pace(0);
   holds_ = comingDown ? static_cast<std::uint8_t>(Hold::Start) : 0;
 }
 
@@ -89,6 +107,7 @@ void GameShows::hurryFirstRoll() {
 
 void GameShows::endFirstRoll() {
   firstRoll_.stop();
+  pace(pacedTurn_); // (the start over: the turn's own pace)
   if (inGame_)
     holdFor(Hold::Start, false);
   // (with starting hands to deal, the placing's banner waits for the deal)
@@ -112,6 +131,9 @@ std::string movesOf(const TableSnapshot &snapshot) {
 void GameShows::arrive(const TableSnapshot &snapshot) {
   if (log_)
     log_->setContext(movesOf(snapshot));
+  // (whose turn it is now: the shows it brings at their pace)
+  if (snapshot.state.turn != pacedTurn_)
+    pace(snapshot.state.turn);
   const bool moved = startMotion(snapshot);
   startBanners(snapshot);
   startShows(snapshot);
@@ -288,8 +310,8 @@ void GameShows::startPlacingBanner(const State &state) {
   const int turn = state.turn;
   if (playing_ && turn == 0)
     showBanner(ship ? "YOUR SHIP" : "YOUR HOME COLONY",
-               ship ? "touch a corner in open space, then End Turn"
-                    : "touch a corner of a home, then End Turn",
+               ship ? "touch an open corner, then Confirm or A"
+                    : "touch a corner of a home, then Confirm or A",
                BoardColours::ofPlayer(turn));
   else
     showBanner(names_.upperOf(turn) + (ship ? " PLACES A SHIP" : " CHOOSES A HOME"), "thinking...",

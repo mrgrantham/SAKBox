@@ -1,6 +1,7 @@
 #include <CosmicHex/Handheld/BoardPieces.hpp>
 #include <CosmicHex/Handheld/CardFace.hpp>
 #include <CosmicHex/Handheld/ChoiceScreens.hpp>
+#include <CosmicHex/Handheld/FootButtons.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/RecipePixels.hpp>
 
@@ -18,35 +19,29 @@ namespace {
 using Colour = Canvas::Colour;
 constexpr Colour kBackground{16, 24, 42, 255};
 constexpr Colour kRow{29, 42, 69, 255};
-constexpr Colour kRowChosen{52, 72, 112, 255};
 constexpr Colour kEdge{90, 107, 140, 255};
 constexpr Colour kChosen = Palette::kHighlight;
 constexpr Colour kWords = Palette::kWords;
 constexpr Colour kDim{138, 148, 168, 255};
 constexpr Colour kCannot{255, 128, 120, 255};
-constexpr Colour kConfirm{42, 90, 58, 255};
-constexpr Colour kConfirmEdge{79, 191, 122, 255};
-// The resources' colours, as their cards' bands
-constexpr std::array<Colour, kResources> kResourceColours{
-    Colour{170, 150, 130, 255}, Colour{110, 200, 110, 255}, Colour{235, 150, 80, 255},
-    Colour{170, 215, 245, 255}, Colour{185, 130, 230, 255}};
 
 // Sizes in a DS's pixels, scaled to the screen
 float scaleOf(int width) { return static_cast<float>(width) / 256.0f; }
 float scaleOf(const Canvas &canvas) { return scaleOf(canvas.width()); }
 
+// The buttons at the foot: every screen's places (FootButtons)
 using ChoiceScreens::Box;
-Box backBox(int width) {
-  const float k = scaleOf(width);
-  return {4 * k, 168 * k, 56 * k, 21 * k};
-}
-Box confirmBox(int width) {
-  const float k = scaleOf(width);
-  return {196 * k, 168 * k, 56 * k, 21 * k};
-}
-Box declineBox(int width) {
-  const float k = scaleOf(width);
-  return {100 * k, 168 * k, 56 * k, 21 * k};
+Box boxOf(const FootButtons::Area &area) { return {area.x, area.y, area.width, area.height}; }
+Box backBox(int width) { return boxOf(FootButtons::backArea(width)); }
+Box confirmBox(int width) { return boxOf(FootButtons::goArea(width)); }
+Box declineBox(int width) { return boxOf(FootButtons::middleArea(width)); }
+FootButtons::Area areaOf(const Box &box) { return {box.x, box.y, box.w, box.h}; }
+
+// What's chosen in a list (a build row, a player to steal from): every
+// list's one look, outlined in amber, two pixels; the rest in the rows'
+// edge (the user's: two looks on one screen left which was chosen unclear)
+void outlineItem(Canvas &canvas, const Box &box, bool chosen) {
+  canvas.outline(box.x, box.y, box.w, box.h, chosen ? kChosen : kEdge, chosen ? 2 : 1);
 }
 
 // The action buttons, on ScratchPadd's Buttons: in the screens' own row
@@ -57,28 +52,20 @@ using ChoiceScreens::Press;
 const Buttons::Style kActionStyle{.face = kRow, .edge = kEdge, .words = kWords, .focus = kChosen};
 constexpr Colour kDecline{74, 32, 32, 255};
 
-Buttons::Area areaOf(const Box &box) { return {box.x, box.y, box.w, box.h}; }
 int idOf(ActionButton button) { return static_cast<int>(button); }
 
-Buttons::Button backButton(int width) {
-  return {.id = idOf(ActionButton::Back), .area = areaOf(backBox(width)), .label = "Back"};
-}
+Buttons::Button backButton(int width) { return FootButtons::back(width, idOf(ActionButton::Back)); }
 // The green one that goes ahead; not yet `ready`, dimmed in the row colours
 Buttons::Button goButton(int width, std::string_view words, bool ready = true) {
-  return {.id = idOf(ActionButton::Confirm),
-          .area = areaOf(confirmBox(width)),
-          .label = std::string(words),
-          .usable = ready,
-          .face = ready ? std::optional(kConfirm) : std::nullopt,
-          .edge = ready ? std::optional(kConfirmEdge) : std::nullopt};
+  return FootButtons::go(width, idOf(ActionButton::Confirm), words, ready);
 }
 // (in Back's place: an offer to you has no Back, being yours to answer)
 Buttons::Button counterButton(int width) {
-  return {.id = idOf(ActionButton::Back), .area = areaOf(backBox(width)), .label = "Counter"};
+  return FootButtons::back(width, idOf(ActionButton::Back), "Counter");
 }
 Buttons::Button declineButton(int width) {
   return {.id = idOf(ActionButton::Decline),
-          .area = areaOf(declineBox(width)),
+          .area = FootButtons::middleArea(width),
           .label = "Decline",
           .face = kDecline,
           .edge = kCannot};
@@ -141,14 +128,6 @@ void CardSprites::resize(int width) {
     sprite.clear();
   for (auto &sprite : backs_)
     sprite.clear();
-  // Titles when every card's fits its band, its letters' own pixels (as
-  // drawn: one size for them all, or none)
-  const float band = Art::kCardTitle.width * static_cast<float>(width) / Art::kCardWidth;
-  titled_ = true;
-  for (int c = 0; c < Art::kCards; ++c)
-    titled_ = titled_ &&
-              ScratchPadd::Scene::Overlay::inkOf(Art::wordsOf(static_cast<Art::Card>(c)).shortTitle)
-                      .width <= band;
 }
 
 const std::vector<Canvas::Colour> &CardSprites::card(Art::Card card) {
@@ -158,15 +137,17 @@ const std::vector<Canvas::Colour> &CardSprites::card(Art::Card card) {
   // Its layers and its icon, as the top screen draws them
   const CardFace::PixelArea icon = CardFace::iconPixelsOn(card, width_);
   sprite = CardFace::pixelsOf(card, width_, CardFace::iconPixels(card, icon.width, icon.height));
-  if (!titled_)
+  // Its short title on its band, as it fits (CardFace::titleToFit: cut
+  // short on a small card), dark on a light band
+  const std::string title = CardFace::titleToFit(card, static_cast<float>(width_));
+  if (title.empty())
     return sprite;
-  // Its short title on its band, dark on a light band
   Canvas band(width_, height_);
   band.copy(sprite);
   const float u = static_cast<float>(width_) / Art::kCardWidth;
   band.textCentred(static_cast<float>(width_) / 2,
-                   (Art::kCardTitle.y + Art::kCardTitle.height / 2) * u,
-                   Art::wordsOf(card).shortTitle, CardFace::titleInkOf(card));
+                   (Art::kCardTitle.y + Art::kCardTitle.height / 2) * u, title,
+                   CardFace::titleInkOf(card));
   // (the corners stay see-through: only where the card is drawn changes)
   for (std::size_t p = 0; p < sprite.size(); ++p)
     if (sprite[p].a > 0)
@@ -195,6 +176,42 @@ bool CardSprites::prepare() {
   return true;
 }
 
+const std::vector<Canvas::Colour> &ResourceIcons::icon(Resource resource) {
+  auto &pixels = icons_[static_cast<std::size_t>(resource)];
+  if (!pixels.empty())
+    return pixels;
+  // Its card's icon, its shown part fitted in the square and centred (the
+  // rest see-through)
+  const Art::Card card = cardOf(resource);
+  const Art::CardArea shown = CardFace::iconOf(card);
+  const float fit = static_cast<float>(size_) / std::max(shown.width, shown.height);
+  const int w = std::max(1, static_cast<int>(std::lround(shown.width * fit)));
+  const int h = std::max(1, static_cast<int>(std::lround(shown.height * fit)));
+  const std::vector<Canvas::Colour> drawn = CardFace::iconPixels(card, w, h);
+  pixels.assign(static_cast<std::size_t>(size_) * static_cast<std::size_t>(size_), {0, 0, 0, 0});
+  const int left = (size_ - w) / 2, top = (size_ - h) / 2;
+  for (int y = 0; y < h; ++y)
+    for (int x = 0; x < w; ++x)
+      pixels[static_cast<std::size_t>(top + y) * static_cast<std::size_t>(size_) +
+             static_cast<std::size_t>(left + x)] =
+          drawn[static_cast<std::size_t>(y) * static_cast<std::size_t>(w) +
+                static_cast<std::size_t>(x)];
+  return pixels;
+}
+
+bool ResourceIcons::prepare() {
+  for (int r = 0; r < kResources; ++r)
+    if (icons_[static_cast<std::size_t>(r)].empty()) {
+      icon(static_cast<Resource>(r));
+      return false;
+    }
+  return true;
+}
+
+int costIconSize(int screenWidth) {
+  return static_cast<int>(std::lround(12 * scaleOf(screenWidth)));
+}
+
 namespace ChoiceScreens {
 
 bool Box::contains(int px, int py) const {
@@ -206,28 +223,62 @@ bool Press::showing() const {
   return button && now >= at && now - at < Buttons::Panel::kPressSeconds;
 }
 
-void drawBuild(Canvas &canvas, const std::vector<BuildRow> &rows, int chosen, const Press &press) {
+BuildRowLayout buildRowLayout(int width, std::size_t index, const BuildRow &row,
+                              TextMeasure measure) {
+  const float k = scaleOf(width);
+  BuildRowLayout l;
+  l.row = buildRowBox(width, index);
+  // The first line: as tall as an icon, its words centred down it
+  const auto icon = static_cast<float>(costIconSize(width));
+  const float top = l.row.y + 5 * k, inset = 6 * k;
+  l.name = {l.row.x + inset, top, 62 * k, icon};
+  float x = l.row.x + 74 * k;
+  for (int r = 0; r < kResources; ++r)
+    for (int n = 0; n < row.cost[static_cast<std::size_t>(r)]; ++n) {
+      l.cost.push_back({x, top, icon, icon});
+      x += icon + 2 * k;
+    }
+  const float gives = measure.width(row.gives, 1);
+  l.gives = {l.row.x + l.row.w - inset - gives, top, gives, icon};
+  l.note = {l.row.x + inset, l.row.y + 22 * k, l.row.w - 2 * inset, measure.lineHeight(1)};
+  return l;
+}
+
+void drawBuild(Canvas &canvas, const std::vector<BuildRow> &rows, int chosen, ResourceIcons &icons,
+               const Press &press) {
   const float k = scaleOf(canvas);
   canvas.clear(kBackground);
+  // (a word or two down the middle of a line as tall as an icon)
+  const auto onLine = [&](const Box &box, std::string_view words, Colour colour, float scale) {
+    const Scene::Overlay::Ink ink = Scene::Overlay::inkOf(words, scale);
+    canvas.text(box.x, box.y + (box.h - ink.height) / 2 - ink.top, words, colour, scale);
+  };
   for (std::size_t i = 0; i < rows.size(); ++i) {
     const BuildRow &row = rows[i];
-    const Box box = buildRowBox(canvas.width(), i);
-    canvas.fillRect(box.x, box.y, box.w, box.h, kRow);
-    const bool isChosen = static_cast<int>(i) == chosen;
-    canvas.outline(box.x, box.y, box.w, box.h, isChosen ? kChosen : kEdge, isChosen ? 2 : 1);
-    canvas.text(box.x + 6 * k, box.y + 6 * k, nameOf(row.what), row.canBuild ? kWords : kDim,
-                k >= 1.2f ? 1.5f : 1.0f);
-    // Its cost: a small tile in each resource's colour for each one it takes
-    float x = box.x + 74 * k;
-    for (int r = 0; r < kResources; ++r)
-      for (int n = 0; n < row.cost[static_cast<std::size_t>(r)]; ++n) {
-        canvas.fillRect(x, box.y + 6 * k, 8 * k, 10 * k,
-                        kResourceColours[static_cast<std::size_t>(r)]);
-        x += 10 * k;
+    const BuildRowLayout l = buildRowLayout(canvas.width(), i, row);
+    canvas.fillRect(l.row.x, l.row.y, l.row.w, l.row.h, kRow);
+    outlineItem(canvas, l.row, static_cast<int>(i) == chosen);
+    onLine(l.name, nameOf(row.what), row.canBuild ? kWords : kDim, k >= 1.2f ? 1.5f : 1.0f);
+    // Its cost: the icon of each resource it takes, one for each; those
+    // you lack dimmed, a red mark under each (the user's: which you have,
+    // and which you lack, at a glance)
+    std::size_t at = 0;
+    for (int r = 0; r < kResources; ++r) {
+      const auto resource = static_cast<std::size_t>(r);
+      const int have = row.cost[resource] - row.lacking[resource];
+      for (int n = 0; n < row.cost[resource]; ++n, ++at) {
+        const Box &box = l.cost[at];
+        const bool lacking = n >= have;
+        canvas.blend(icons.icon(static_cast<Resource>(r)), icons.size(), icons.size(),
+                     static_cast<int>(box.x), static_cast<int>(box.y), lacking ? 0.3f : 1.0f);
+        if (lacking)
+          canvas.fillRect(box.x, box.y + box.h + 1, box.w, std::max(1.0f, k), kCannot);
       }
-    if (x == box.x + 74 * k)
-      canvas.text(x, box.y + 7 * k, "free", kDim);
-    canvas.text(box.x + 6 * k, box.y + 22 * k, row.note, row.canBuild ? kDim : kCannot);
+    }
+    if (l.cost.empty())
+      onLine({l.row.x + 74 * k, l.name.y, 0, l.name.h}, "free", kDim, 1);
+    onLine(l.gives, row.gives, kDim, 1);
+    canvas.text(l.note.x, l.note.y, row.note, row.canBuild ? kDim : kCannot);
   }
   std::vector<Buttons::Button> actions{backButton(canvas.width())};
   if (chosen >= 0 && chosen < static_cast<int>(rows.size()) &&
@@ -318,15 +369,12 @@ void drawPlayers(Canvas &canvas, const Pickers::PlayerChoice &choice, int chosen
     const auto &option = choice.options[i];
     const Box box = playerRowBox(canvas.width(), i);
     const bool isChosen = static_cast<int>(i) == chosen;
-    // (chosen: a lighter row and a white edge, apart from every player's
-    // colour, P4's yellow included)
-    canvas.fillRect(box.x, box.y, box.w, box.h, isChosen ? kRowChosen : kRow);
+    // (chosen: the one look every list has, outlined in amber; the
+    // player's colour in their name only, so a yellow player's row isn't
+    // taken for the chosen one)
+    canvas.fillRect(box.x, box.y, box.w, box.h, kRow);
+    outlineItem(canvas, box, isChosen);
     const ScratchPadd::Scene::Colour playerColour = BoardColours::ofPlayer(option.player);
-    if (isChosen)
-      canvas.outline(box.x, box.y, box.w, box.h, kWords, 2);
-    else
-      canvas.outline(box.x, box.y, box.w, box.h,
-                     {playerColour.r, playerColour.g, playerColour.b, 255});
     canvas.text(box.x + 8 * k, box.y + 8 * k, nameOfPlayer(option.player),
                 {playerColour.r, playerColour.g, playerColour.b, 255}, 1.5f);
     canvas.text(box.x + 8 * k, box.y + 32 * k,
@@ -522,10 +570,10 @@ ScratchPadd::Buttons::Panel othersPanel(int width, const std::vector<PlayerView>
   std::vector<ScratchPadd::Buttons::Button> tabs;
   for (std::size_t i = 0; i < others.size(); ++i) {
     const PlayerView &view = others[i];
-    tabs.push_back({.id = view.player,
-                    .area = {left + static_cast<float>(i) * (w + gap), 70 * k, w, 44 * k},
-                    .face = view.player == chosen ? std::optional(kRowChosen) : std::nullopt,
-                    .edge = BoardColours::ofPlayer(view.player)});
+    // (the chosen one in the D-pad's amber, the one look every list has;
+    // the player's colour in their name only)
+    tabs.push_back(
+        {.id = view.player, .area = {left + static_cast<float>(i) * (w + gap), 70 * k, w, 44 * k}});
   }
   ScratchPadd::Buttons::Panel panel;
   panel.set(std::move(tabs));

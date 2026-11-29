@@ -61,13 +61,12 @@ void ScreenPadd::drawTitle() {
         0, 0, kStageWidth, kStageHeight,
         {0, 0, 0, static_cast<std::uint8_t>(std::lround((1 - in) * 255))});
   if (flow_.screen() == ScreenFlow::Screen::Won && shows_.latest()) {
-    const int winner = shows_.latest()->state.winner;
     Scene::Overlay &overlay = renderer_->overlay();
-    overlay.textCentred(kStageWidth / 2.0f, kStageHeight - 34,
-                        (shows_.playing() && winner == 0 ? std::string("You win")
-                                                         : shows_.names()[winner] + " wins") +
-                            "!",
-                        Palette::kHighlight, 2);
+    const std::string won = winLine(shows_.latest()->state);
+    // (as big as fits across: a shared win's names are longer)
+    const float fits = (kStageWidth - 16) / Scene::Overlay::textWidth(won, 1.0f);
+    overlay.textCentred(kStageWidth / 2.0f, kStageHeight - 34, won, Palette::kHighlight,
+                        std::clamp(fits, 1.0f, 2.0f));
     overlay.text(kStageWidth / 2.0f - 60, kStageHeight - 16, "A: to the title",
                  Palette::kSoftWords);
   }

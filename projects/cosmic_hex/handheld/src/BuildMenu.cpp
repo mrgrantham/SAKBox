@@ -110,6 +110,20 @@ const char *nameOf(Buildable what) {
   return "";
 }
 
+const char *givesOf(Buildable what) {
+  switch (what) {
+  case Buildable::Ship:
+    return "explores, settles";
+  case Buildable::Station:
+    return "+1 point";
+  case Buildable::Colony:
+    return "+1 point, pays 2x";
+  case Buildable::Card:
+    return "action or Charter";
+  }
+  return "";
+}
+
 std::vector<BuildRow> buildRows(const State &given) {
   // While the turn's offers to players are open: the rows as they'll be
   // once they're over (building ends them first: BuildRow::endsTrading)
@@ -128,6 +142,9 @@ std::vector<BuildRow> buildRows(const State &given) {
   for (const Buildable what :
        {Buildable::Ship, Buildable::Station, Buildable::Colony, Buildable::Card}) {
     BuildRow row{.what = what, .cost = costOf(state.settings, what), .endsTrading = trading};
+    for (std::size_t r = 0; r < row.cost.size(); ++r)
+      row.lacking[r] = std::max(0, row.cost[r] - held[r]);
+    row.gives = givesOf(what);
     row.actions = actionsOf(legal, what);
     row.canBuild = !row.actions.empty();
     if (row.canBuild) {

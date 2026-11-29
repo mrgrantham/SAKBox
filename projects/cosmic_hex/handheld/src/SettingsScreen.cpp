@@ -1,3 +1,4 @@
+#include <CosmicHex/Handheld/FootButtons.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/SettingsScreen.hpp>
 
@@ -11,6 +12,17 @@ const ScratchPadd::Buttons::Style kButtons{.face = {31, 42, 64, 255},
                                            .words = Palette::kWords,
                                            .focus = Palette::kHighlight};
 constexpr std::array<std::string_view, 3> kAnimationWords{"Full", "Quick", "Off"};
+constexpr std::array<std::string_view, 2> kBotsWords{"Normal", "Quick"};
+
+// A word's setting, by its place among `words`
+template <typename Setting, std::size_t N>
+std::optional<Setting> settingFrom(const std::array<std::string_view, N> &words,
+                                   std::string_view word) {
+  for (std::size_t i = 0; i < words.size(); ++i)
+    if (word == words[i])
+      return static_cast<Setting>(i);
+  return std::nullopt;
+}
 } // namespace
 
 std::string_view wordOf(Animations animations) {
@@ -18,22 +30,26 @@ std::string_view wordOf(Animations animations) {
 }
 
 std::optional<Animations> animationsFrom(std::string_view word) {
-  for (std::size_t i = 0; i < kAnimationWords.size(); ++i)
-    if (word == kAnimationWords[i])
-      return static_cast<Animations>(i);
-  return std::nullopt;
+  return settingFrom<Animations>(kAnimationWords, word);
 }
 
 double rateOf(Animations animations) { return animations == Animations::Quick ? 2 : 1; }
+
+std::string_view wordOf(Bots bots) { return kBotsWords[static_cast<std::size_t>(bots)]; }
+
+std::optional<Bots> botsFrom(std::string_view word) { return settingFrom<Bots>(kBotsWords, word); }
+
+double rateOf(Bots bots) { return bots == Bots::Quick ? kQuickBotsRate : 1; }
 
 SettingsScreen::SettingsScreen(int width, int height) : width_(width), height_(height) {
   setButtons();
 }
 
-void SettingsScreen::open(std::string name, bool fromConsole, Animations animations) {
+void SettingsScreen::open(std::string name, bool fromConsole, Animations animations, Bots bots) {
   name_ = std::move(name);
   fromConsole_ = fromConsole;
   animations_ = animations;
+  bots_ = bots;
   keyboard_.reset();
   setButtons();
   buttons_.setFocus(IdChange);
@@ -41,11 +57,16 @@ void SettingsScreen::open(std::string name, bool fromConsole, Animations animati
 
 void SettingsScreen::setButtons() {
   const float k = static_cast<float>(width_) / 256;
-  buttons_.set({{.id = IdChange, .area = {16 * k, 88 * k, 96 * k, 22 * k}, .label = "Change"},
+  // (Change beside your name; a setting's button under its label, what it
+  // means beside it; Back where every screen has it: FootButtons)
+  buttons_.set({{.id = IdChange, .area = {144 * k, 46 * k, 96 * k, 24 * k}, .label = "Change"},
                 {.id = IdAnimations,
-                 .area = {16 * k, 130 * k, 96 * k, 22 * k},
+                 .area = {16 * k, 94 * k, 96 * k, 22 * k},
                  .label = std::string(wordOf(animations_))},
-                {.id = IdBack, .area = {16 * k, 164 * k, 96 * k, 22 * k}, .label = "Back"}});
+                {.id = IdBots,
+                 .area = {16 * k, 136 * k, 96 * k, 22 * k},
+                 .label = std::string(wordOf(bots_))},
+                FootButtons::back(width_, IdBack)});
 }
 
 SettingsScreen::Outcome SettingsScreen::typed() {
@@ -79,13 +100,17 @@ SettingsScreen::Outcome SettingsScreen::press(Key key, double now) {
       buttons_.press(*focused, now);
       if (*focused == IdBack)
         return Outcome::Back;
-      if (*focused == IdAnimations) {
-        // (Full, Quick, Off, and round again)
-        animations_ = static_cast<Animations>((static_cast<int>(animations_) + 1) % 3);
+      if (*focused == IdAnimations || *focused == IdBots) {
+        // (Full, Quick, Off; Normal, Quick; and round again)
+        const bool animations = *focused == IdAnimations;
+        if (animations)
+          animations_ = static_cast<Animations>((static_cast<int>(animations_) + 1) % 3);
+        else
+          bots_ = bots_ == Bots::Normal ? Bots::Quick : Bots::Normal;
         setButtons();
-        buttons_.setFocus(IdAnimations);
-        buttons_.press(IdAnimations, now);
-        return Outcome::AnimationsChanged;
+        buttons_.setFocus(focused);
+        buttons_.press(*focused, now);
+        return animations ? Outcome::AnimationsChanged : Outcome::BotsChanged;
       }
       keyboard_.emplace(name_, kLongestName);
       keyboard_->layOut(width_, height_);
@@ -118,16 +143,19 @@ void SettingsScreen::draw(ScratchPadd::Canvas &canvas, double now) {
   canvas.clear(Palette::kSpace);
   canvas.textCentred(static_cast<float>(width_) / 2, 18 * k, "SETTINGS", Palette::kWords,
                      k >= 1.2f ? 2.5f : 2);
-  canvas.text(16 * k, 44 * k, "Your name", Palette::kDimWords);
-  canvas.outline(16 * k, 54 * k, 224 * k, 26 * k, Palette::kAccent);
-  canvas.text(24 * k, 62 * k, name_, Palette::kWords, k >= 1.2f ? 2.0f : 1.5f);
+  canvas.text(16 * k, 36 * k, "Your name", Palette::kDimWords);
+  canvas.outline(16 * k, 46 * k, 120 * k, 24 * k, Palette::kAccent);
+  canvas.text(22 * k, 53 * k, name_, Palette::kWords, k >= 1.2f ? 2.0f : 1.5f);
   if (fromConsole_)
-    canvas.text(144 * k, 44 * k, "from the console", Palette::kDimWords);
-  canvas.text(16 * k, 120 * k, "Animations", Palette::kDimWords);
-  canvas.text(120 * k, 137 * k,
+    canvas.text(144 * k, 36 * k, "from the console", Palette::kDimWords);
+  canvas.text(16 * k, 84 * k, "Animations", Palette::kDimWords);
+  canvas.text(120 * k, 101 * k,
               animations_ == Animations::Full    ? "every flourish"
               : animations_ == Animations::Quick ? "twice as fast"
                                                  : "straight to the end",
+              Palette::kDimWords);
+  canvas.text(16 * k, 126 * k, "Bots' turns", Palette::kDimWords);
+  canvas.text(120 * k, 143 * k, bots_ == Bots::Quick ? "twice as fast" : "as long as yours",
               Palette::kDimWords);
   buttons_.setTime(now);
   buttons_.draw(canvas, kButtons);

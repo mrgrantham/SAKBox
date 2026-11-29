@@ -1,5 +1,5 @@
 // Short whole games (ScriptedGame_test's) at the other paces: Quick
-// animations, a DS's slower frames, four bots watched, and an impatient
+// animations, quick bots, a DS's slower frames, four bots watched, and an impatient
 // player pressing B while things animate. Every show is seen whole unless
 // the player skipped it, and B never skips a show still to come (the
 // README's "Scripted play")
@@ -33,6 +33,21 @@ void expectSeenWhole(const std::vector<PlayedGame> &runs) {
 // Twice as fast: the shows' own clock at Quick's pace
 TEST(ScriptedGamePacesTest, QuickAnimations) {
   expectSeenWhole(playedAt(1, {.animations = Animations::Quick}));
+}
+
+// Bots Quick: a bot's turn twice as fast (its shows, its thinking, the
+// table's time between its moves), yours as it is; every show still seen
+// whole, and the games shorter than the same seeds' at Normal
+TEST(ScriptedGamePacesTest, QuickBots) {
+  const std::vector<PlayedGame> quick = playedAt(21, {.bots = Bots::Quick});
+  expectSeenWhole(quick);
+  const std::vector<PlayedGame> normal = playedAt(21, {});
+  double quickSeconds = 0, normalSeconds = 0;
+  for (std::size_t i = 0; i < quick.size(); ++i) {
+    quickSeconds += quick[i].game->seconds();
+    normalSeconds += normal[i].game->seconds();
+  }
+  EXPECT_LT(quickSeconds, normalSeconds * 0.85);
 }
 
 // A DS's frames, often 20 a second rather than 60

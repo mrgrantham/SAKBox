@@ -61,6 +61,14 @@ int stationsOf(const State &state, int player) {
   return total;
 }
 
+double Game::score(const State &state, int player) {
+  if (state.winners.size() > 1)
+    return std::ranges::find(state.winners, player) != state.winners.end()
+               ? 1.0 / static_cast<double>(state.winners.size())
+               : 0.0;
+  return state.winner == player ? 1.0 : 0.0;
+}
+
 double Game::estimate(const State &state, int player) {
   int best = 0;
   for (int p = 0; p < state.players; ++p) {
@@ -114,16 +122,15 @@ void updateDominion(State &state) {
   }
 }
 
-// The most points wins; a tie, the most stations and colonies on the
-// board; still tied, a shared win
+// The most points wins; a tie on points is a shared win (the user's: no
+// tie-break), its winners listed in turn order from the first player
 void declareWinners(State &state) {
-  const auto standing = [&](int p) { return std::pair{points(state, p), stationsOf(state, p)}; };
-  std::pair<int, int> best{-1, -1};
+  int best = -1;
   for (int p = 0; p < state.players; ++p)
-    best = std::max(best, standing(p));
+    best = std::max(best, points(state, p));
   for (int step = 0; step < state.players; ++step) {
     const int p = (state.first + step) % state.players;
-    if (standing(p) == best)
+    if (points(state, p) == best)
       state.winners.push_back(p);
   }
   state.winner = state.winners.front();

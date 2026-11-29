@@ -2,13 +2,15 @@
 // your name (your console's owner name at first, the user's), Change to
 // type another on a keyboard (ScratchPadd::OnScreenKeyboard); how much the
 // game animates (Animations: Full, Quick or Off, the user's: for playing
-// through quickly); and Back.
+// through quickly); the bots' pace (Bots: Normal or Quick, their turns
+// faster and yours as they are); and Back.
 //
 //   SettingsScreen settings(256, 192);
-//   settings.open("James", true, Animations::Full); // the name, whether it's the console's
+//   settings.open("James", true, Animations::Full, Bots::Normal); // (the name's the console's)
 //   settings.touch(x, y, now) / settings.press(Key::Confirm, now)
 //   if (outcome == Outcome::NameChanged) save settings.name()
 //   if (outcome == Outcome::AnimationsChanged) save settings.animations()
+//   if (outcome == Outcome::BotsChanged) save settings.bots()
 //   settings.draw(canvas, now);
 //
 // Drawing and touches only: the app keeps the settings (on the card).
@@ -33,18 +35,30 @@ std::optional<Animations> animationsFrom(std::string_view word);
 // How fast animations run against real time
 double rateOf(Animations animations);
 
+// The bots' pace (the user's: a whole round was mostly watching the bots):
+// Normal, or Quick: a bot's turn kQuickBotsRate times as fast, its shows
+// on the stage, its thinking and the table's time between its moves; your
+// own turn as it is, whichever
+enum class Bots { Normal, Quick };
+inline constexpr double kQuickBotsRate = 2;
+std::string_view wordOf(Bots bots);
+std::optional<Bots> botsFrom(std::string_view word);
+// How many times as fast a bot's turn goes
+double rateOf(Bots bots);
+
 class SettingsScreen {
 public:
   SettingsScreen(int width, int height);
 
   // Shown, with `name`, which is the console's own when `fromConsole`
-  void open(std::string name, bool fromConsole, Animations animations);
+  void open(std::string name, bool fromConsole, Animations animations, Bots bots);
   const std::string &name() const { return name_; }
   Animations animations() const { return animations_; }
+  Bots bots() const { return bots_; }
   bool typing() const { return keyboard_.has_value(); }
 
   using Key = ScratchPadd::OnScreenKeyboard::Key;
-  enum class Outcome { None, Back, NameChanged, AnimationsChanged };
+  enum class Outcome { None, Back, NameChanged, AnimationsChanged, BotsChanged };
   Outcome press(Key key, double now);
   Outcome touch(int x, int y, double now);
 
@@ -55,7 +69,7 @@ public:
   static constexpr std::size_t kLongestName = 10; // (a DS's own allows 10)
 
 private:
-  enum Id : int { IdChange = 1, IdAnimations, IdBack };
+  enum Id : int { IdChange = 1, IdAnimations, IdBots, IdBack };
   void setButtons();
   Outcome typed(); // (after a key on the keyboard: done typing?)
 
@@ -63,6 +77,7 @@ private:
   std::string name_;
   bool fromConsole_ = false;
   Animations animations_ = Animations::Full;
+  Bots bots_ = Bots::Normal;
   ScratchPadd::Buttons::Panel buttons_;
   std::optional<ScratchPadd::OnScreenKeyboard> keyboard_;
 };

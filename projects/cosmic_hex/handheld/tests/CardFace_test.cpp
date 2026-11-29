@@ -7,10 +7,13 @@
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/RecipePixels.hpp>
 
+#include <ScratchPadd/Scene/Font.hpp>
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cstddef>
+#include <string>
+#include <string_view>
 
 using namespace CosmicHex;
 using namespace CosmicHex::Handheld;
@@ -215,4 +218,35 @@ TEST(CardFaceTest, ACardTurnsOverFromItsBackToItsFace) {
   EXPECT_TRUE(CardFace::turnOf(1).face);
   EXPECT_FLOAT_EQ(CardFace::turnOf(1).across, 1);
   EXPECT_FLOAT_EQ(CardFace::turnOf(2).across, 1); // (past its end: face up)
+}
+
+// A card's title fits its band at every size (the user's: "CRYSTALS" ran
+// past the hand's cards on a DS, "RYSTALS"): whole where it fits, cut
+// short with a "." where it doesn't, none on the smallest; measured in a
+// DS's Silkscreen and the 3DS's font
+TEST(CardFaceTest, ATitleFitsItsBand) {
+  const auto silkscreenWidth = [](std::string_view text, float scale) {
+    return Scene::Font::silkscreen().width(text, scale);
+  };
+  const auto silkscreenLine = [](float scale) {
+    return Scene::Font::silkscreen().lineHeight(scale);
+  };
+  for (const TextMeasure measure : {TextMeasure{silkscreenLine, silkscreenWidth}, TextMeasure{}})
+    for (const float width : {27.0f, 44.0f, 48.0f, 56.0f, 64.0f, 70.0f})
+      for (int c = 0; c < Art::kCards; ++c) {
+        const auto card = static_cast<Art::Card>(c);
+        const std::string title = CardFace::titleToFit(card, width, 1, measure);
+        const float band = Art::kCardTitle.width * width / Art::kCardWidth;
+        EXPECT_LE(measure.width(title, 1), band) << title << " at " << width;
+        const std::string_view whole = Art::wordsOf(card).shortTitle;
+        if (title != whole && !title.empty()) {
+          EXPECT_EQ(title.back(), '.') << title;
+          EXPECT_EQ(whole.substr(0, title.size() - 1), title.substr(0, title.size() - 1));
+          EXPECT_GE(title.size() - 1, CardFace::kFewestTitleLetters);
+        }
+      }
+  // A DS's hand (44 wide): Crystals cut short, Food whole
+  const TextMeasure ds{silkscreenLine, silkscreenWidth};
+  EXPECT_NE(CardFace::titleToFit(Art::Card::Crystals, 44, 1, ds), "Crystals");
+  EXPECT_EQ(CardFace::titleToFit(Art::Card::Food, 44, 1, ds), "Food");
 }

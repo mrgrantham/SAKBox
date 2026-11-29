@@ -35,6 +35,7 @@ How the code is laid out (`rules/include/CosmicHex/Rules.hpp`):
 As the written rules have it:
 
 - **A round is counted from the first player** (`State::first`): every player's turn once, from whoever goes first, so "the first round" (no fuel boost in it: `Settings::firstRoundBoost`) is each player's first turn, whoever goes first.
+- **A tie on points at the end is a shared win:** with the round played out, everyone with the most points wins, with no tie-break by stations and colonies (`declareWinners`; `State::winners` lists them in turn order from the first player).
 - **The setup has no trading:** a pirate hideout a starting ship turns over (the deep-space start) steals and the setup goes on; trading is a turn's, and the first player's first turn has its trading after the roll.
 
 ### The rules' source files
@@ -147,7 +148,7 @@ Costs and income:
 Rules:
 
 - `--win N`: points to win (the rules' default is 12)
-- `--finish-round yes`: reaching the points to win plays out the round, so everyone has had as many turns; the most points wins, a tie going to the later in turn order
+- `--finish-round yes`: reaching the points to win plays out the round, so everyone has had as many turns; the most points wins, and a tie on points is a shared win
 - `--discard-over N`: a hand limit (on a 7, a player holding more than N resources gives back half, from what they hold most of)
 - `--cartel all|N`: the Interstellar Cartel takes all of the named resource from each player, or up to N
 - `--trading no`: no trading between players (on by default: after the roll, the player whose turn it is offers trades to the others, the bots by the trading rule, `CosmicHex/TradingRule.hpp`)
@@ -196,6 +197,9 @@ The DS's version differs in:
 Touch or the buttons work everywhere. The buttons are ScratchPadd's `Buttons` panels, and Confirm and Back follow the pad's own convention (`Input::Role`).
 
 - **Raised buttons:** every button (the board's corners, the menus, the setup, the settings and keyboard, the tabs, the choosing screens' buttons) is drawn raised, lit from the top left with a dark drop under it, and sinks a pixel when pressed (ScratchPadd's `Buttons::Bevel::Raised`).
+- **The foot's buttons in one place on every screen** (`FootButtons`): Back at the bottom left, the green go-ahead at the bottom right (the choosing screens' Build, Take, Steal, Play, Keep, Trade, Accept; the setup's Start), Decline between; the settings' Back in Back's place.
+- **One look for what's chosen:** a chosen item in a list (a build row, a player to steal from, another player's tab, a card) is outlined in amber; the rest in the rows' plain edge, a player's colour in their name only.
+- **One word for putting a piece down:** Confirm (the green check) or A, everywhere: the start's home colony and ship, a build's place, a ship's move, the blockade.
 
 ### The setup
 
@@ -207,7 +211,7 @@ On the touch screen:
 - **Seat bonus:** R3's (off unless chosen).
 - **Mode:** you play, or watch the bots.
 
-The top screen shows the chosen board from straight above, lit flat like the map. A new board slides in on the dice's curve (speeding up as the dice's glass does when it's pulled away, then slowing the same way: `slideAcross`, the Motion library's `Pull` curve). L and R change the board whichever row is in focus. Start begins the game, Back returns to the title.
+The top screen shows the chosen board from straight above, lit flat like the map. A new board slides in on the dice's curve (speeding up as the dice's glass does when it's pulled away, then slowing the same way: `slideAcross`, the Motion library's `Pull` curve). L and R change the board whichever row is in focus. Start (bottom right, green) begins the game, Back (bottom left) returns to the title; on the last row left chooses Back and right Start.
 
 ### Starting a game
 
@@ -230,7 +234,7 @@ The bottom screen (`BottomScreen`) is the board with its buttons (`BoardButtons`
 | --- | --- | --- |
 | Show resources | top left | Your cards on the top screen, sliding in, and back off when closed |
 | Other players | top left | A tab for each other player; the top screen shows what everyone can see of them ([below](#the-top-screen)) |
-| Build | top right | The build screen: each row buildable, or red with why (`BuildMenu`, from the rules' own legal moves) |
+| Build | top right | The build screen: each row buildable, or red with why (`BuildMenu`, from the rules' own legal moves); its cost as the resources' card icons, each you lack dimmed and underlined in red, and what it gives ("+1 point", "explores, settles") |
 | Trade | top right | The trade room ([below](#trading)) |
 | Cards | top right | Your action cards and Charters, what each does and why one can't be used now (`CardChoices`): Play plays one, Reveal shows a Charter |
 | Roll | bottom left | Throws the dice; once thrown it fades away as End Turn fades in in its place |
@@ -273,7 +277,7 @@ The choosing screens (`ChoiceScreens`, drawn on a `Canvas`) take the board's pla
   - B, Quick and Animations Off act on it as on every show (the shows' clock).
 - **The player picker:** whom to steal from, when the blockade stands by more than one player.
 - **Keeping a card:** after buying, the two cards dealt are thrown onto the top screen and turned over one after the other, their words on them, and the choice opens by itself.
-- **The cards screen and the keep screen show whole cards** (`cardsLayout`, from the screen's size and the font's lines): the heading at the top, the chosen card's words over the buttons (why it can't be used, its title, three lines of what it does), and the cards between in as many rows as make them biggest: a DS's 56 wide for up to four (67 on a 3DS, its font's taller lines), 27 on a DS for eight in two rows. A card's short title is on it when every card's fits its band; smaller cards show their icon and band alone, the chosen one's title in its words.
+- **The cards screen and the keep screen show whole cards** (`cardsLayout`, from the screen's size and the font's lines): the heading at the top, the chosen card's words over the buttons (why it can't be used, its title, three lines of what it does), and the cards between in as many rows as make them biggest: a DS's 56 wide for up to four (67 on a 3DS, its font's taller lines), 27 on a DS for eight in two rows. A card's short title is on its band as it fits (`CardFace::titleToFit`, every card view: whole, or cut short with a "." as "Cryst.", or none on the smallest cards), so no title runs past a card's edge.
 - **Shipyard Surplus** is played by touching a colony.
 
 Debug builds keep the old list of moves behind a button (under Other players), off at first.
@@ -379,6 +383,7 @@ From the title, kept on the card:
 
 - **Your name** (`name.txt`): your console's owner name at first; Change types another on ScratchPadd's `OnScreenKeyboard`.
 - **Animations** (`animations.txt`): Full, Quick (twice as fast) or Off (each straight to its end).
+- **Bots' turns** (`bots.txt`): Normal, or Quick: a bot's turn twice as fast (`kQuickBotsRate`): its shows, pieces, dice and banners on both clocks (`GameShows::setBots`), its thinking and the table's time between its moves (`TablePadd`); your own turn, and who goes first, as they are. On top of Animations (Quick and Quick: four times as fast). Watching, every turn is a bot's.
 
 ### The bottom map
 
@@ -410,9 +415,9 @@ Whole games played through the app's own code with no screens, player 0 by a scr
 - **The app's own shows and touch panel:** `ScriptedGame` runs `GameShows` (what ScreenPadd runs), `BottomScreen` and a table paced as `TablePadd` paces it (a move each 0.6 s, a bot's search taking 0.8 s on its thread, its messages answered between moves, held while the shows hold it), a frame at a time on a clock of its own.
 - **Played as a person plays:** `ScriptedPlayer` reads the touch panel (its mode, its buttons' places, the marked corners and planets, the map's corners) and taps or presses, one input every half second, once what's over the board has played: Roll when the dice wait; Build and down to a buildable row, then a marked place and Confirm; a movable ship touched, a marked corner and Confirm; else End Turn. On a choosing screen it picks, keeps, steals, accepts or declines. Its random choices come from the game's seed, so a run repeats.
 - **Every show logged** (`ShowLog`): each show's start, how long it moved and how much of that was drawn, and why it was cut short: B pressed or the Animations setting (the player's), B skipping one still to come, a new one replacing it, another drawn in its place, first seen part way, or never seen.
-- **Many seeds:** `bazel run //projects/cosmic_hex/handheld:scripted_play -- GAMES [FIRST_SEED]` prints each show cut short unasked, with the moves it came with, and a table of every show by how it ended; `--quick` and `--off` (the Animations setting), `--ds` (20 frames a second), `--impatient` (B pressed now and then), `--watch` (four bots), `--short` (the short games below), `--shows` (every show, not only those cut short: `-- 1 SEED --shows` to study one seed), `--trace` (each input as the screen stood).
+- **Many seeds:** `bazel run //projects/cosmic_hex/handheld:scripted_play -- GAMES [FIRST_SEED]` prints each show cut short unasked, with the moves it came with, and a table of every show by how it ended; `--quick` and `--off` (the Animations setting), `--quick-bots` (Bots' turns Quick), `--ds` (20 frames a second), `--impatient` (B pressed now and then), `--watch` (four bots), `--short` (the short games below), `--shows` (every show, not only those cut short: `-- 1 SEED --shows` to study one seed), `--trace` (each input as the screen stood).
 - **A seed repeats:** a run plays the same game every time from its seed (the dealer, the bots' search by iterations, the dice's throws, the player's choices and B, all seeded; a clock of its own), in any order and in any build, so a seed that fails can be played again and studied (`ScriptedGame_test`'s `ASeedPlaysTheSameGameAgain`). The consoles' own games, `cosmic-hex-ds-scripted` too, don't repeat: their seed is the clock's, and their bots think for a time, not a number of games.
-- **Short games every run:** `ScriptedGame_test` plays 32 seeds and `ScriptedGamePaces_test` 5 at each other pace (Quick, a DS's frames, watched, impatient), each a short game: the agreed rules but for a home exhausted at 4 points and the win at 8 (`TableSettings::winPoints` and `exhaustHomesAt`, the rules' own settings: `ScriptedRuns`' `shortGame`), ending through the rules' own win: seeds 1 to 32 played 1,110 s on average, against 2,319 s for the same seeds' full-length games. Each checks every cause it found stays fixed, and that each game ends by the win, celebrated.
+- **Short games every run:** `ScriptedGame_test` plays 32 seeds and `ScriptedGamePaces_test` 5 at each other pace (Quick, quick bots, a DS's frames, watched, impatient), each a short game: the agreed rules but for a home exhausted at 4 points and the win at 8 (`TableSettings::winPoints` and `exhaustHomesAt`, the rules' own settings: `ScriptedRuns`' `shortGame`), ending through the rules' own win: seeds 1 to 32 played 1,110 s on average, against 2,319 s for the same seeds' full-length games. Each checks every cause it found stays fixed, and that each game ends by the win, celebrated.
 - **Full-length games before merging:** `ScriptedGameLong_test` plays three whole games under the agreed rules (the seeds that first found shows cut short). It's tagged `manual`, so `bazel test //projects/cosmic_hex/...` skips it; run it before merging a change to the shows or the table:
 
   ```sh
@@ -458,7 +463,7 @@ The app itself is in `handheld/source/`, built by the consoles' Makefiles (every
 | `BoardDrawing.cpp` | The stage's scenes: the title, the setup's board, the game's board and its pieces |
 | `ShowsOverBoard.cpp` | What shows over the board: the HUD, banners, close-ups, the shows' updates, the pointer |
 | `TouchPanel.cpp` | The touch panel's picture, the buttons and touch, your moves |
-| `MenuScreens` | The title, pause, setup and settings menus, your name and the animations setting |
+| `MenuScreens` | The title, pause, setup and settings menus, your name, the animations and bots' settings |
 | `ScreenLayout.hpp` | Where each role draws, and its size |
 | `AppBasics.hpp`, `MemoryReadout` | The build's switches and timings; memory measured for the `-watch` builds |
 

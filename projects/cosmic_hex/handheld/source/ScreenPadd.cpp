@@ -23,7 +23,7 @@ namespace CosmicHex::Handheld::App {
 namespace Dice = CosmicHex::Dice;
 
 ScreenPadd::ScreenPadd(ScratchPadd::System *system) : Base(system) {
-  paceAnimations();
+  paceShows();
   hookShows();
   receive<TableSnapshot>([this](const TableSnapshot &snapshot) { onSnapshot(snapshot); });
 }
@@ -234,10 +234,12 @@ void ScreenPadd::save(const char *file, std::string_view bytes) {
       .bytes = std::make_shared<const ScratchPadd::Storage::Bytes>(bytes.begin(), bytes.end())});
 }
 
-// The board's moves, the dice and the shows at the setting's pace
-void ScreenPadd::paceAnimations() {
+// The board's moves, the dice and the shows at the settings' pace (the
+// Animations, and the bots' turns: Bots)
+void ScreenPadd::paceShows() {
   shows_.setNow(Clock::now());
   shows_.setAnimations(menus_.animations());
+  shows_.setBots(menus_.bots());
 }
 
 } // namespace CosmicHex::Handheld::App

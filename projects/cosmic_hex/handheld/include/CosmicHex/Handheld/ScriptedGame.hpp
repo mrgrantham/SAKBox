@@ -19,6 +19,7 @@
 #include <CosmicHex/Handheld/ScriptedPlayer.hpp>
 #include <CosmicHex/Handheld/SettingsScreen.hpp>
 #include <CosmicHex/Handheld/ShowLog.hpp>
+#include <CosmicHex/Handheld/ShowTimes.hpp>
 #include <CosmicHex/Handheld/TableGame.hpp>
 
 #include <cstddef>
@@ -34,11 +35,12 @@ struct ScriptedGameSettings {
   int players = 4;
   bool person = true; // (player 0 played by the script; else four bots, watched)
   Animations animations = Animations::Full;
-  double frameSeconds = 1.0 / 60;   // (the app's frames: a DS's are often slower)
-  double thinkSeconds = 0.8;        // (a bot's move, on the table's thread: TablePadd's botSeconds)
-  double tapSeconds = 0.5;          // (between the player's touches and buttons)
-  double messageSeconds = 1.0 / 60; // (a message between the screens and the table)
-  int botIterations = 12;           // (the bots' search: few, for speed)
+  Bots bots = Bots::Normal;       // (Quick: the bots' turns quicker, as the setting has them)
+  double frameSeconds = 1.0 / 60; // (the app's frames: a DS's are often slower)
+  double thinkSeconds = kSecondsABotThinks; // (a bot's move, on the table's thread, at Bots Normal)
+  double tapSeconds = 0.5;                  // (between the player's touches and buttons)
+  double messageSeconds = 1.0 / 60;         // (a message between the screens and the table)
+  int botIterations = 12;                   // (the bots' search: few, for speed)
   // How often (percent of the player's chances) B is pressed while
   // something animates, as an impatient player does: 0, never
   int impatience = 0;
@@ -83,6 +85,8 @@ private:
   void runTable();
   void sendSnapshot(double arrives);
   void post(std::function<void()> message);
+  // A move's time on screen, at the bots' pace (TablePadd's)
+  double secondsBetweenMoves() const { return kSecondsAMove / rateOf(settings_.bots); }
 
   ScriptedGameSettings settings_;
   double now_ = 0;

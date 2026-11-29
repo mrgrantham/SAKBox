@@ -41,14 +41,14 @@ State mainPart(int turn) {
 // each time the table is told to hold or go on kept
 class Stage {
 public:
-  Stage() : shows(256, timeAt(0)) {
+  explicit Stage(bool playing = false) : shows(256, timeAt(0)) {
     shows.setLog(&log);
     shows.setHooks(
         {.hold = [this](bool held) { holds.push_back(held); },
          .play = [this](const Action &move) { played.push_back(move); },
          .diceRolled = [this](int first, int second) { rolled.emplace_back(first, second); },
          .closeUpTile = {}});
-    shows.startGame(false, namesOf(), false);
+    shows.startGame(playing, namesOf(), false);
   }
   // (its hooks hold on to it: it stays where it's made)
   Stage(const Stage &) = delete;
@@ -546,4 +546,49 @@ TEST(GameShowsTest, TheHudFadesOutForAShowAndBackIn) {
   }));
   EXPECT_GE(partWayOut, 3);
   EXPECT_GE(partWayIn, 3);
+}
+
+// Bots Quick: a bot's turn at twice the pace on both clocks (its shows,
+// its pieces and dice, its banners), yours as it is, Animations' pace on
+// top; watching, every turn is a bot's
+TEST(GameShowsTest, QuickBotsPaceABotsTurnNotYours) {
+  Stage stage(true);
+  stage.shows.setBots(Bots::Quick);
+  const auto paceOver = [&](double seconds) {
+    const double shows = stage.shows.showsNow(), game = stage.shows.gameNow();
+    stage.framesFor(seconds);
+    EXPECT_NEAR(stage.shows.gameNow() - game, stage.shows.showsNow() - shows, 1e-6);
+    return (stage.shows.showsNow() - shows) / seconds;
+  };
+  stage.arrive(TestTables::snapshotWith(mainPart(1)));
+  EXPECT_NEAR(paceOver(1), kQuickBotsRate, 0.05);
+  stage.arrive(TestTables::snapshotWith(mainPart(0))); // (your turn)
+  EXPECT_NEAR(paceOver(1), 1, 0.05);
+  stage.shows.setAnimations(Animations::Quick);
+  EXPECT_NEAR(paceOver(1), rateOf(Animations::Quick), 0.05);
+  stage.arrive(TestTables::snapshotWith(mainPart(2)));
+  EXPECT_NEAR(paceOver(1), rateOf(Animations::Quick) * kQuickBotsRate, 0.1);
+  stage.shows.setBots(Bots::Normal); // (set back: at once)
+  EXPECT_NEAR(paceOver(1), rateOf(Animations::Quick), 0.05);
+  Stage watched;
+  watched.shows.setBots(Bots::Quick);
+  watched.arrive(TestTables::snapshotWith(mainPart(0)));
+  const double from = watched.shows.showsNow();
+  watched.framesFor(1);
+  EXPECT_NEAR(watched.shows.showsNow() - from, kQuickBotsRate, 0.05);
+}
+
+// The start's placing says Confirm, as every placing does (the user's: it
+// said "then End Turn", which isn't the button that places it)
+TEST(GameShowsTest, TheStartsPlacingSaysConfirm) {
+  Stage stage(true);
+  State state = newGame(4, agreedRules(boardR3(), 4));
+  state.phase = Phase::PlaceColony;
+  state.turn = 0;
+  stage.arrive(TestTables::snapshotWith(state));
+  const auto look = stage.shows.banner().at(stage.shows.gameNow() + 1);
+  ASSERT_TRUE(look.has_value());
+  EXPECT_EQ(look->title, "YOUR HOME COLONY");
+  EXPECT_NE(look->note.find("Confirm or A"), std::string::npos) << look->note;
+  EXPECT_EQ(look->note.find("End Turn"), std::string::npos) << look->note;
 }

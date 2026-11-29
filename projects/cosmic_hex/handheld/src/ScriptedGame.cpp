@@ -43,6 +43,7 @@ ScriptedGame::ScriptedGame(const ScriptedGameSettings &settings)
   shows_.setBottomScreen(&screen_);
   shows_.setLog(&log_);
   shows_.setAnimations(settings.animations);
+  shows_.setBots(settings.bots);
   // What the shows ask of the app, sent to the table as messages
   shows_.setHooks({.hold =
                        [this](bool held) {
@@ -76,7 +77,7 @@ ScriptedGame::ScriptedGame(const ScriptedGameSettings &settings)
   shows_.startGame(settings.person, namesFor(settings), true);
   shows_.boardDown();
   sendSnapshot(0);
-  nextMove_ = kSecondsAMove;
+  nextMove_ = secondsBetweenMoves();
 }
 
 ScriptedGame::Time ScriptedGame::at(double seconds) const {
@@ -94,11 +95,11 @@ void ScriptedGame::sendSnapshot(double arrives) {
                         snapshotOf(table_, playedSent_, tableHeld_, settings_.seed)});
   playedSent_ = table_.played().size();
   // (TablePadd: its own next move a move's time after any state it sends)
-  nextMove_ = std::max(nextMove_, arrives + kSecondsAMove);
+  nextMove_ = std::max(nextMove_, arrives + secondsBetweenMoves());
 }
 
 // The table's thread: messages answered between its moves; a move each
-// kSecondsAMove once the last is done, unless held (TablePadd::repeat)
+// secondsBetweenMoves once the last is done, unless held (TablePadd::repeat)
 void ScriptedGame::runTable() {
   while (now_ >= tableBusyUntil_ && !messages_.empty() && messages_.front().at <= now_) {
     const std::function<void()> act = std::move(messages_.front().act);
@@ -107,14 +108,14 @@ void ScriptedGame::runTable() {
   }
   if (now_ < tableBusyUntil_ || now_ < nextMove_)
     return;
-  nextMove_ = now_ + kSecondsAMove;
+  nextMove_ = now_ + secondsBetweenMoves();
   if (tableHeld_ || table_.over() || table_.waitingForPerson())
     return;
   // (a bot's search takes its time; the dealer's draws none)
   const bool searched = table_.playOn() == TableGame::Made::PlayerMove;
-  const double done = now_ + (searched ? settings_.thinkSeconds : 0);
+  const double done = now_ + (searched ? settings_.thinkSeconds / rateOf(settings_.bots) : 0);
   tableBusyUntil_ = done;
-  nextMove_ = done + kSecondsAMove;
+  nextMove_ = done + secondsBetweenMoves();
   sendSnapshot(done);
 }
 

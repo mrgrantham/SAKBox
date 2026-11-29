@@ -1,8 +1,8 @@
 // MenuScreens.hpp - the app's menus on the touch panel, and what they
 // keep: the title's buttons (Play, Settings, Quit), the pause menu's
 // (Resume, Restart, Title, Quit), the setup (StartMenu, its board shown on
-// the stage), and the settings (your name, how much the game animates),
-// both kept on the card. ScreenPadd owns one, and takes each step of its
+// the stage), and the settings (your name, how much the game animates, the
+// bots' pace), each kept on the card. ScreenPadd owns one, and takes each step of its
 // ScreenFlow the menus ask for (Hooks), as they ask.
 #pragma once
 
@@ -32,7 +32,7 @@ public:
   // What the menus ask of the app that owns them
   struct Hooks {
     std::function<void(ScreenFlow::Event)> step; // a step of the flow, taken at once
-    std::function<void()> animationsChanged;     // (Settings: the clocks paced again)
+    std::function<void()> pacesChanged;          // (Settings: the clocks paced again)
     std::function<void(const char *file, std::string_view bytes)> save; // kept on the card
   };
   // `flow`: the app's, read for which screen shows
@@ -67,6 +67,8 @@ public:
   const std::string &yourName() const { return yourName_; }
   // How much the game animates (the user's: Full, Quick or Off)
   Animations animations() const { return animations_; }
+  // The bots' pace (Normal, or Quick: their turns faster)
+  Bots bots() const { return bots_; }
 
   // The setup's board as a game would start on it (shown on the stage),
   // and the board sliding out when it changes
@@ -92,10 +94,13 @@ private:
   void updatePreview();
   static State previewOf(const StartMenu &menu);
   static std::optional<std::string> savedName();
+  static std::optional<std::string> savedWord(const char *file); // (a setting's, on the card)
   static Animations savedAnimations();
+  static Bots savedBots();
 
   static constexpr const char *kNameFile = "name.txt";
   static constexpr const char *kAnimationsFile = "animations.txt";
+  static constexpr const char *kBotsFile = "bots.txt";
 
   const ScreenFlow &flow_;
   Hooks hooks_;
@@ -104,6 +109,7 @@ private:
   std::string consoleName_;
   std::string yourName_;
   Animations animations_;
+  Bots bots_;
   ButtonMenu titleMenu_{{"Play", "Settings", "Quit"}};
   // The settings (from the title): your name, changed on a keyboard
   SettingsScreen settings_{kTouchWidth, kTouchHeight};

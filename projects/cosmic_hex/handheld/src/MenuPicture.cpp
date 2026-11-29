@@ -1,3 +1,4 @@
+#include <CosmicHex/Handheld/FootButtons.hpp>
 #include <CosmicHex/Handheld/MenuPicture.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 
@@ -16,7 +17,6 @@ constexpr Colour kEdge{90, 107, 140, 255};
 constexpr Colour kChosen = Palette::kHighlight;
 constexpr Colour kWords = Palette::kSoftWords;
 constexpr Colour kPlay{42, 90, 58, 255};
-constexpr Colour kWatch{42, 58, 90, 255};
 namespace Scene = ScratchPadd::Scene;
 
 // A line's letters' own width, unscaled
@@ -41,10 +41,11 @@ void MenuPicture::text(const std::string &words, float x, float y, float w, floa
 void MenuPicture::draw(const StartMenu &menu) {
   canvas_.clear(kBackground);
   const float scale = width_ >= 300 ? 1.5f : 1.0f; // (the 3DS's wider screen: bigger words)
-  // The arrows and Start and Back, as a panel of buttons (ScratchPadd's
-  // Buttons): the focused one outlined
+  // The arrows, and Back and Start at the foot, as panels of buttons
+  // (ScratchPadd's Buttons): the focused one outlined. The rows' arrows
+  // come first in the menu's buttons, so each is its own index in its panel
   const auto buttons = menu.buttons(width_, height_);
-  std::vector<ScratchPadd::Buttons::Button> panelButtons;
+  std::vector<ScratchPadd::Buttons::Button> arrows, foot;
   std::optional<int> focused;
   std::vector<std::size_t> chosenArrows; // (both of the chosen row's: drawn after)
   for (std::size_t i = 0; i < buttons.size(); ++i) {
@@ -52,29 +53,35 @@ void MenuPicture::draw(const StartMenu &menu) {
     const bool chosen =
         menu.focus() == button.row &&
         (button.step != 0 || (button.starts == StartMenu::Outcome::Back) == menu.backChosen());
-    // (the panel's focus is one button: Start or Back; the chosen row's two
+    // (the foot's focus is one button: Back or Start; the chosen row's two
     // arrows are both marked, as either changes its value)
+    const int id = static_cast<int>(i);
     if (chosen && button.step == 0)
-      focused = static_cast<int>(i);
+      focused = id;
     else if (chosen)
       chosenArrows.push_back(i);
-    const bool start = button.starts == StartMenu::Outcome::Start;
-    panelButtons.push_back(
-        {.id = static_cast<int>(i),
-         .area = {button.x, button.y, button.width, button.height},
-         .label = button.step != 0 ? (button.step < 0 ? "<" : ">") : (start ? "Start" : "Back"),
-         .face = button.step != 0 ? std::nullopt : std::optional(start ? kPlay : kWatch),
-         .edge = button.step != 0 ? std::nullopt : std::optional(start ? kPlay : kWatch)});
+    if (button.step == 0) {
+      // (as every screen's foot has them: FootButtons)
+      foot.push_back(button.starts == StartMenu::Outcome::Start
+                         ? FootButtons::go(width_, id, "Start")
+                         : FootButtons::back(width_, id));
+      continue;
+    }
+    arrows.push_back({.id = id,
+                      .area = {button.x, button.y, button.width, button.height},
+                      .label = button.step < 0 ? "<" : ">"});
   }
-  ScratchPadd::Buttons::Panel panel;
-  panel.set(std::move(panelButtons));
-  panel.setFocus(focused);
+  ScratchPadd::Buttons::Panel panel, footPanel;
+  panel.set(std::move(arrows));
+  footPanel.set(std::move(foot));
+  footPanel.setFocus(focused);
   const ScratchPadd::Buttons::Style style{.face = kButton,
                                           .edge = kEdge,
                                           .words = kWords,
                                           .focus = kChosen,
                                           .labelScale = scale * 1.4f};
   panel.draw(canvas_, style);
+  footPanel.draw(canvas_, {.face = kButton, .edge = kEdge, .words = kWords, .focus = kChosen});
   for (const std::size_t i : chosenArrows) {
     // (over the arrow's face, above its drop, where the panel drew it)
     const auto face = ScratchPadd::Buttons::Panel::faceOf(panel.buttons()[i], style, false);

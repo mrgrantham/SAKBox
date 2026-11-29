@@ -44,7 +44,8 @@ void rememberActionTouch(ChoiceScreens::Press &press,
 BottomScreen::BottomScreen(int width, int height)
     : width_(width), height_(height), cards_(pickerCardWidth(width)),
       tradeCards_(ChoiceScreens::tradeLayout(width, height).cardWidth),
-      bigCards_(ChoiceScreens::cardsLayout(width, height, 1).cardWidth) {}
+      bigCards_(ChoiceScreens::cardsLayout(width, height, 1).cardWidth),
+      costIcons_(costIconSize(width)) {}
 
 void BottomScreen::update(const State &state, const std::vector<Action> &legal, bool yourMove,
                           bool yourRollWaits) {
@@ -126,8 +127,8 @@ void BottomScreen::follow(const State &state, const std::vector<Action> &legal, 
     if (mode_ == Mode::Placing)
       mode_ = Mode::Board;
   }
-  // The start's placing: every place marked, a touch to choose, End Turn
-  // to place (the user's: End Turn puts it down)
+  // The start's placing: every place marked, a touch to choose, Confirm
+  // (or A) to place, as every placing
   const bool starting = state.phase == Phase::PlaceColony || state.phase == Phase::PlaceShip;
   if (starting) {
     placing_.clear();
@@ -237,7 +238,7 @@ BottomScreen::Outcome BottomScreen::tap(int x, int y,
       return {std::nullopt, true};
     }
     if (mode_ == Mode::Placing && startPlacing_) {
-      // (a marked corner: shown there, for End Turn to place; it again:
+      // (a marked corner: shown there, for Confirm to place; it again:
       // taken back; anywhere else: nothing)
       if (spot)
         for (const Action &a : placing_) {
@@ -903,7 +904,7 @@ std::vector<Corner> BottomScreen::placingCorners() const {
 void BottomScreen::draw(Canvas &canvas) {
   switch (mode_) {
   case Mode::Build:
-    ChoiceScreens::drawBuild(canvas, rows_, buildChosen_, actionPress());
+    ChoiceScreens::drawBuild(canvas, rows_, buildChosen_, costIcons_, actionPress());
     return;
   case Mode::Resources:
     if (resources_) {
@@ -958,11 +959,13 @@ void BottomScreen::drawOverBoard(Canvas &canvas) {
   }
   if (mode_ == Mode::Placing) {
     canvas.fillRect(band.x, band.y, band.width, band.height, kHintBand);
+    // (one word for putting it there, the start's too: Confirm, the
+    // green check, or A)
     const char *hint = chosen_ ? "Confirm or A: there" : "Where to? Touch a marked corner";
     if (startPlacing_ && state_.phase == Phase::PlaceColony)
-      hint = chosen_ ? "End Turn: place your colony" : "Home colony: touch a corner";
+      hint = chosen_ ? "Confirm or A: your colony" : "Home colony: touch a corner";
     else if (startPlacing_)
-      hint = chosen_ ? "End Turn: place your ship" : "Your ship: touch a corner";
+      hint = chosen_ ? "Confirm or A: your ship" : "Your ship: touch a corner";
     if (!buttons_.message().empty())
       hint = buttons_.message().c_str(); // (a tapped button's message, in the band's place)
     canvas.textCentred(band.x + band.width / 2, bandMiddle, hint, kHint);
@@ -1006,7 +1009,7 @@ std::vector<BoardPicture::Area> BottomScreen::overBoardAreas() const {
 }
 
 bool BottomScreen::prepare() {
-  if (!cards_.prepare() || !tradeCards_.prepare())
+  if (!cards_.prepare() || !tradeCards_.prepare() || !costIcons_.prepare())
     return false;
   const int inner = static_cast<int>(22.0f * static_cast<float>(width_) / 256.0f) - 4;
   if (iconSize_ != inner) {
