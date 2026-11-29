@@ -1,5 +1,25 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 load("@build_bazel_rules_apple//apple:macos.bzl", "macos_application")
+load("@emsdk//emscripten_toolchain:wasm_rules.bzl", "wasm_cc_binary")
+
+# The web build: a minimal WebGL 2 proof (see web/main.cpp). It compiles for
+# wasm through the emsdk toolchain (off BCR; see MODULE.bazel) and builds with
+# --config=web. The native demo above is untouched.
+# Visible to //tools/web: the web smoke test and the serve launcher stage and
+# load this build (their `data` dependency on :web-wasm).
+cc_binary(
+    name = "web",
+    srcs = ["web/main.cpp"],
+    # GL for the WebGL calls.
+    linkopts = ["-lGL"],
+    visibility = ["//tools/web:__pkg__"],
+)
+
+wasm_cc_binary(
+    name = "web-wasm",
+    cc_target = ":web",
+    visibility = ["//tools/web:__pkg__"],
+)
 
 # generic extra padd
 cc_library(

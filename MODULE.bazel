@@ -14,6 +14,19 @@ bazel_dep(name = "apple_support", version = "2.10.1", repo_name = "build_bazel_a
 cc_configure = use_extension("@rules_cc//cc:extensions.bzl", "cc_configure_extension")
 use_repo(cc_configure, "local_config_cc")
 
+# The Emscripten toolchain, for building the web (WASM/WebGL) target off BCR.
+# emsdk ships a Bazel cc_toolchain that compiles the whole dependency graph for
+# wasm; wasm_cc_binary wraps a cc_binary and applies it via a transition, so the
+# native demo stays native and only the web target is emscripten. Pinned to the
+# local emsdk install (off BCR, by path, like the devkitPro image is pinned by
+# digest). See docs/research/web-scratchpad.md.
+emsdk = "7.0.1"
+bazel_dep(name = "emsdk", version = emsdk)
+local_path_override(
+    module_name = "emsdk",
+    path = "/Users/james/.local/share/emsdk/bazel",
+)
+
 # Libraries from the Bazel Central Registry
 # fmt, spdlog and fmtlog are kept on the same fmt major version (11).
 # fmt 10 does not compile with Apple clang 21 in C++20 mode.
