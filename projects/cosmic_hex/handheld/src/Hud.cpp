@@ -128,6 +128,22 @@ void lastMove(const TopFrame &f, std::string_view words, float shown) {
                         fadedIn(Palette::kSoftWords, shown));
 }
 
+// A turn just ended, on a band of its own above the last move's: its
+// player's name in their colour, then what they did, cut to the screen
+void turnLine(const TopFrame &f, const HudTurnLine &line, float shown) {
+  const float top = turnLineBandTop(f.height), bottom = lastMoveBandTop(f.height);
+  f.overlay.rectangle(0, top, f.width, bottom - top,
+                      faded(Palette::withAlpha(Palette::kBand, kBandAlpha), shown));
+  constexpr float kMargin = 4;
+  const std::string who = std::string(line.who) + ":";
+  const float whoWide = Scene::Overlay::textWidth(who + " ");
+  const std::string what = fittedLine(line.what, f.width - 2 * kMargin - whoWide);
+  const float left = (f.width - whoWide - Scene::Overlay::textWidth(what)) / 2;
+  const float y = top + (bottom - top - Scene::Overlay::lineHeight()) / 2;
+  f.overlay.text(left, y, who, fadedIn(BoardColours::ofPlayer(line.player), shown));
+  f.overlay.text(left + whoWide, y, what, fadedIn(Palette::kWords, shown));
+}
+
 } // namespace
 
 std::array<ScreenPoint, 10> badgeStar(float x, float y, float radius) {
@@ -167,6 +183,10 @@ float lastMoveBandTop(float height) {
   return height - Scene::Overlay::lineHeight() - 2 * kPadding;
 }
 
+float turnLineBandTop(float height) {
+  return 2 * lastMoveBandTop(height) - height; // (as tall as the last move's)
+}
+
 std::string fittedLine(std::string_view words, float width) {
   if (Scene::Overlay::textWidth(words) <= width)
     return std::string(words);
@@ -192,6 +212,8 @@ void drawHud(const TopFrame &f, const State &state, const HudLook &look) {
   corners(f, state, look);
   if (!look.lastMove.empty())
     lastMove(f, look.lastMove, look.shown);
+  if (look.turnLine)
+    turnLine(f, *look.turnLine, look.shown * look.turnLine->shown);
   if (!look.winner.empty() && state.winner >= 0) {
     // (as big as fits across: a shared win's names are longer)
     const float largest = f.width >= 400 ? 3.0f : 2.5f;

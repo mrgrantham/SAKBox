@@ -19,10 +19,13 @@
 #include <CosmicHex/Handheld/PlayerNames.hpp>
 #include <CosmicHex/Handheld/TextMeasure.hpp>
 #include <CosmicHex/Handheld/TradeRoom.hpp>
+#include <CosmicHex/Handheld/TurnLog.hpp>
 #include <ScratchPadd/Canvas/Canvas.hpp>
 
 #include <array>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace CosmicHex::Handheld {
@@ -245,6 +248,85 @@ struct TradeTouch {
   Resource resource = Resource::Minerals;       // (Add, Remove)
 };
 std::optional<TradeTouch> tradeTouch(int width, int height, const TradeRoom &room, int x, int y);
+
+// Where the log of turns (TurnLog's last few) puts its lines on a screen
+// `width` x `height`: its heading at the top; then the turns, the latest
+// first and `first` of them scrolled past, each wrapped to the screen, the
+// first of its lines starting with its player's name (`who`, drawn in
+// their colour), down to Back; whether there are turns earlier, below
+// those shown, or later, scrolled past above
+struct LogLine {
+  int player = 0;
+  std::string who, words; // (who: on a turn's first line only)
+  float top = 0;
+  bool startsTurn = false;
+};
+struct LogLayout {
+  ScratchPadd::Scene::LineBox heading;
+  std::vector<LogLine> lines;
+  bool earlier = false, later = false;
+};
+LogLayout logLayout(int width, int height, const std::vector<TurnLog::Turn> &turns, int first,
+                    TextMeasure measure = {});
+// The log of turns (logLayout): a thin line between turns, "up and down
+// for more" between the foot's buttons when there are more, and Back, in
+// the D-pad's focus (A or B closes it)
+void drawLog(Canvas &canvas, const std::vector<TurnLog::Turn> &turns, int first,
+             const Press &press = {});
+std::optional<Touch> logTouch(int width, int x, int y);
+
+// The results once a game is won (ResultsScreen): the rows of points, each
+// its words at the left (the sources, the titles together, then the total)
+inline constexpr std::array<std::string_view, 6> kResultRows{"Stations", "Colonies", "Titles",
+                                                             "Badges",   "Charters", "Total"};
+// Where they go on a screen `width` x `height` for `players` players,
+// `mostHidden` the most hidden Charters any holds: the win's line at the
+// top; the names over the columns; a line for each row; then the hidden
+// Charters' row, the cards as big as the room down to the foot's button
+// and across a column allow; Title at the foot (FootButtons' go-ahead)
+struct ResultsLayout {
+  ScratchPadd::Scene::LineBox headline, names;
+  std::array<ScratchPadd::Scene::LineBox, kResultRows.size()> rows;
+  float headlineScale = 1;
+  float labelLeft = 0, columnLeft = 0, columnWidth = 0;
+  float cardsTop = 0, cardGap = 0;
+  int cardWidth = 0, cardHeight = 0;
+  // The middle of player `p`'s column
+  float columnMiddle(int p) const {
+    return columnLeft + (static_cast<float>(p) + 0.5f) * columnWidth;
+  }
+  // Where card `i` of the `count` player `p` holds hidden goes, the
+  // cards centred in their column
+  Box card(int p, int i, int count) const;
+};
+// (`headlineLines`: the win's line wrapped, a shared win's names being long)
+ResultsLayout resultsLayout(int width, int height, int players, int mostHidden,
+                            int headlineLines = 1, TextMeasure measure = {});
+// The win's line as it fits across: whole and big where it fits, else at
+// the rows' size, wrapped onto two lines if it must be
+struct Headline {
+  std::vector<std::string> lines;
+  float scale = 1;
+};
+Headline headlineToFit(int width, std::string_view words, TextMeasure measure = {});
+// What the results show: the win's line, each player's name and their
+// points by row (winners' totals in amber), and each hidden Charter (whose,
+// which, how far turned over: 0 its back, 1 its face)
+struct ResultsLook {
+  std::string headline;
+  std::vector<std::string> names;
+  std::vector<std::array<int, kResultRows.size()>> points;
+  std::vector<bool> won;
+  struct Hidden {
+    int player;
+    Art::Card card;
+    float turned;
+  };
+  std::vector<Hidden> hidden;
+  bool focused = false; // (the D-pad's on Title)
+};
+void drawResults(Canvas &canvas, const ResultsLook &look, CardSprites &cards,
+                 const Press &press = {});
 
 } // namespace ChoiceScreens
 

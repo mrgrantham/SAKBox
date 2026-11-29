@@ -158,5 +158,10 @@ struct Turn {
   bool face = true;
 };
 Turn turnOf(float turned);
+// A card's pixels (`width` x `height`) as they show part way through its
+// turn: `across` columns wide (Turn::across of its width), each the
+// card's column under it, nearest, so it narrows about its middle as the
+// top screen's quad does (the bottom screen's canvas has no scaling)
+std::vector<Colour> narrowed(std::span<const Colour> pixels, int width, int height, int across);
 
 } // namespace CosmicHex::Handheld::CardFace

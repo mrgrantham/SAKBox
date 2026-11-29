@@ -42,4 +42,12 @@ std::string whoActs(const State &before, const Cast &cast = {});
 // station.", "You build a station."
 std::string describe(const State &before, const Action &action, const Cast &cast = {});
 
+// What an action did for the player whose turn it is, in a few words
+// without who ("built a station", "traded 2 fuel for 1 water", "traded 1
+// food for 1 minerals with Vega"), for a turn told in one line (the
+// consoles' turn log): nothing for what such a line leaves out (the
+// home's income, the dealer's draws, offers and their answers until one is
+// taken, the turn's end)
+std::string deedOf(const State &before, const Action &action, const Cast &cast = {});
+
 } // namespace CosmicHex

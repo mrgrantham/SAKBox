@@ -32,6 +32,10 @@ constexpr std::array<ScriptedTap, 2> kScriptedTaps{{{12, 10, 10}, {18, 10, 10}}}
 constexpr std::array<ScriptedTap, 0> kScriptedTaps{};
 #endif
 
+// The self-playing build: how long it looks at the results before the next
+// game
+constexpr double kSecondsResultsWatched = 4;
+
 } // namespace
 
 // The buttons, by screen (ScreenFlow): the menus' (MenuScreens), any
@@ -52,11 +56,29 @@ void ScreenPadd::handleButtons(const Input::Edges &pressed, bool zooming) {
     return;
   }
   if (flow_.screen() == ScreenFlow::Screen::Won) {
-    if (pressed.pressed(confirm) || pressed.pressed(back))
-      apply(flow_.on(ScreenFlow::Event::Continue));
+    pressOnResults(pressed, confirm, back);
     return;
   }
   pressInGame(pressed, zooming, confirm, back);
+}
+
+// The results (ResultsScreen): A or B on to the title, the D-pad's focus on
+// its Title button
+void ScreenPadd::pressOnResults(const Input::Edges &pressed, Input::Button confirm,
+                                Input::Button back) {
+  using Input::Button;
+  using Key = ResultsScreen::Key;
+  for (const auto &[button, key] :
+       {std::pair{Button::Up, Key::Up}, std::pair{Button::Down, Key::Down},
+        std::pair{Button::Left, Key::Left}, std::pair{Button::Right, Key::Right},
+        std::pair{confirm, Key::Confirm}, std::pair{back, Key::Back}})
+    if (pressed.pressed(button)) {
+      touchDirty_ = true;
+      if (results_.press(key)) {
+        apply(flow_.on(ScreenFlow::Event::Continue));
+        return;
+      }
+    }
 }
 
 // An animation's end, or the start's next step, on Confirm or Back: true
@@ -280,8 +302,10 @@ void ScreenPadd::playScripted(Input::Gamepad &pad) {
     pad.presses[b] = static_cast<std::uint16_t>(pad.presses[b] + scriptedPresses_[b]);
     pad.releases[b] = static_cast<std::uint16_t>(pad.releases[b] + scriptedPresses_[b]);
   }
+  // (the results looked at a moment, the Charters turned over, first)
   if (flow_.screen() == ScreenFlow::Screen::Won) {
-    apply(flow_.on(ScreenFlow::Event::Continue));
+    if (!results_.moving(now()) && now() > results_.openedAt() + kSecondsResultsWatched)
+      apply(flow_.on(ScreenFlow::Event::Continue));
     return;
   }
   if (flow_.screen() == ScreenFlow::Screen::Title) {
@@ -354,6 +378,10 @@ void ScreenPadd::drawTouchPanel() {
 std::optional<std::span<const Scene::Colour>> ScreenPadd::drawTouchPicture(bool &showingMap) {
   if (menus_.showing())
     return menus_.draw(*touchCanvas_, now());
+  if (flow_.screen() == ScreenFlow::Screen::Won) {
+    results_.draw(*touchCanvas_, now());
+    return touchCanvas_->pixels();
+  }
   if (!shows_.latest())
     return std::nullopt;
   if (bottomScreen_->coversBoard()) {

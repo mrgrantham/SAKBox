@@ -4,6 +4,7 @@
 // each screen is written out as a picture to look at
 #include <CosmicHex/Handheld/CardFace.hpp>
 #include <CosmicHex/Handheld/ChoiceScreens.hpp>
+#include <CosmicHex/Handheld/FootButtons.hpp>
 
 #include "TestTables.hpp"
 
@@ -71,6 +72,53 @@ TEST(ChoiceScreensTest, TheBuildScreen) {
     Canvas none(w, h);
     ChoiceScreens::drawBuild(none, rows, -1, icons);
     EXPECT_EQ(none.at(static_cast<int>(200 * k), static_cast<int>(171 * k)).g, 24);
+  }
+}
+
+// The log of turns: the latest first, each wrapped to the screen, its
+// first line starting with the player's name; as many whole turns as fit
+// above Back, the rest a scroll away; Back touched
+TEST(ChoiceScreensTest, TheLogOfTurns) {
+  std::vector<TurnLog::Turn> turns;
+  turns.reserve(TurnLog::kKept);
+  for (int t = 0; t < static_cast<int>(TurnLog::kKept); ++t)
+    turns.push_back({.player = t % 4,
+                     .round = t / 4 + 1,
+                     .who = std::array{"You", "Vega", "Lyra", "Orion"}[t % 4],
+                     .what = t % 3 == 0 ? "passed"
+                                        : "built a ship, moved a ship x2, traded 4 fuel for 1 "
+                                          "water, bought a card, revealed Occupier"});
+  for (const auto [w, h] : {std::pair{256, 192}, std::pair{320, 240}}) {
+    const ChoiceScreens::LogLayout l = ChoiceScreens::logLayout(w, h, turns, 0);
+    ASSERT_FALSE(l.lines.empty());
+    EXPECT_TRUE(l.lines.front().startsTurn);
+    EXPECT_EQ(l.lines.front().who, turns.back().who + ":"); // (the latest first)
+    EXPECT_EQ(l.lines.front().player, turns.back().player);
+    EXPECT_GT(l.lines.front().top, l.heading.bottom);
+    EXPECT_TRUE(l.earlier); // (not all of them fit)
+    EXPECT_FALSE(l.later);
+    const float k = static_cast<float>(w) / 256;
+    for (const ChoiceScreens::LogLine &line : l.lines) {
+      EXPECT_LE(line.top + ScratchPadd::Scene::Overlay::lineHeight(), FootButtons::backArea(w).y);
+      EXPECT_LE(ScratchPadd::Scene::Overlay::textWidth(line.who + (line.who.empty() ? "" : " ") +
+                                                       line.words),
+                static_cast<float>(w) - 16 * k + 0.5f);
+    }
+    // (scrolled: the next latest first, the latest above)
+    const ChoiceScreens::LogLayout down = ChoiceScreens::logLayout(w, h, turns, 1);
+    EXPECT_TRUE(down.later);
+    EXPECT_EQ(down.lines.front().who, turns[turns.size() - 2].who + ":");
+    Canvas canvas(w, h);
+    ChoiceScreens::drawLog(canvas, turns, 0);
+    writeOut(canvas, "log_" + std::to_string(w) + ".ppm");
+    const FootButtons::Area back = FootButtons::backArea(w);
+    const auto touched = ChoiceScreens::logTouch(w, static_cast<int>(back.x + back.width / 2),
+                                                 static_cast<int>(back.y + back.height / 2));
+    ASSERT_TRUE(touched.has_value());
+    if (touched) {
+      EXPECT_EQ(touched->what, What::Back);
+    }
+    EXPECT_FALSE(ChoiceScreens::logTouch(w, w / 2, h / 2).has_value());
   }
 }
 

@@ -28,6 +28,7 @@
 #include <CosmicHex/Handheld/TableSnapshot.hpp>
 #include <CosmicHex/Handheld/TopShows.hpp>
 #include <CosmicHex/Handheld/TradeArrival.hpp>
+#include <CosmicHex/Handheld/TurnLog.hpp>
 #include <CosmicHex/Handheld/WinCelebration.hpp>
 #include <ScratchPadd/Banner/Banner.hpp>
 #include <ScratchPadd/GameClock.hpp>
@@ -199,6 +200,14 @@ public:
   const HandShow &hand() const { return hand_; }
   const std::optional<WinCelebration> &celebration() const { return celebration_; }
   BottomScreen::Info shownInfo() const { return shownInfo_; }
+  // The turn just ended, in a line (TurnLog), a while after a bot's turn
+  // ends (not your own: you made it), and how far it shows (0 to 1, fading
+  // in and out); nothing after kSecondsTurnLine
+  struct TurnLine {
+    const TurnLog::Turn *turn;
+    float shown;
+  };
+  std::optional<TurnLine> turnLine() const;
   // The points bars' outline, easing from the last turn's row to this
   // one's (nothing once it's there)
   std::optional<float> outlineRow() const;
@@ -215,6 +224,7 @@ private:
   void announceTradeAnswer();
   void startPlacingBanner(const State &state);
   void startTurnBanner(const State &state);
+  void noteTurnEnded(const TableSnapshot &snapshot);
   void announceFinalRound(const State &state);
   bool hudWanted() const;
   void endFirstRoll();
@@ -304,6 +314,11 @@ private:
   PickShow pick_;
   HandShow hand_;
   std::optional<WinCelebration> celebration_;
+  // The last turn told in a line (turnLine), since when (the game's clock),
+  // and the turns ended as last seen
+  std::optional<TurnLog::Turn> turnLine_;
+  double turnLineAt_ = 0;
+  int turnsSeen_ = 0;
 
   std::uint8_t holds_ = 0;
   bool youPaused_ = false;

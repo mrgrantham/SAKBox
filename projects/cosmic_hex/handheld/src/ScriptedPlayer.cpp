@@ -73,7 +73,7 @@ bool ScriptedPlayer::chance(int percent) { return static_cast<int>(random_.below
 ScriptedInput ScriptedPlayer::next(const TableSnapshot &snapshot, const BottomScreen &screen,
                                    const BoardPicture &map, bool yourRollWaits) {
   // (screens to look at closed: this player doesn't look)
-  if (screen.mode() == Mode::Cards || screen.mode() == Mode::Others)
+  if (screen.looking())
     return press(Key::Back);
   if (!snapshot.yourMove && !yourRollWaits)
     return {};
@@ -112,6 +112,7 @@ ScriptedInput ScriptedPlayer::next(const TableSnapshot &snapshot, const BottomSc
     return trading(screen);
   case Mode::Cards:
   case Mode::Others:
+  case Mode::Log:
     break;
   }
   return press(Key::Back);

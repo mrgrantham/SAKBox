@@ -127,7 +127,19 @@ void ScreenPadd::drawHudLayer(const TopFrame &frame) {
            .lastMove = lastMoveShows ? std::string_view(shows_.latest()->lastMoves.back())
                                      : std::string_view(),
            .winner = state.winner < 0 ? std::string() : winLine(state),
+           .turnLine = lastMoveShows ? turnLineLook() : std::nullopt,
            .shown = shows_.hudShown()});
+}
+
+// A bot's turn just ended, in a line over the last move (GameShows::turnLine)
+std::optional<HudTurnLine> ScreenPadd::turnLineLook() const {
+  const auto line = shows_.turnLine();
+  if (!line)
+    return std::nullopt;
+  return HudTurnLine{.player = line->turn->player,
+                     .who = line->turn->who,
+                     .what = line->turn->what,
+                     .shown = line->shown};
 }
 
 // The -watch builds: memory, measured, above the last move; and the bots'

@@ -41,12 +41,13 @@ std::vector<Place> layout(int width, int height, const Situation &s) {
   std::vector<Place> out{
       {Button::ShowResources, edge, edge, size, true},
       {Button::OtherPlayers, edge, edge + step, size, true},
+      {Button::Log, edge, edge + 2 * step, size, s.turnsLogged},
       {Button::Build, right, edge, size, s.yourMove},
       {Button::Trade, right, edge + step, size, s.canTrade},
       {Button::Cards, right, edge + 2 * step, size, s.holdsCards},
   };
   if (s.moveListButton)
-    out.push_back({Button::MoveList, edge, edge + 2 * step, size, true});
+    out.push_back({Button::MoveList, edge, edge + 3 * step, size, true});
   // Bottom left: Roll, then End Turn in its place once you've rolled
   if (s.canRoll)
     out.push_back({Button::Roll, edge, bottom, size, true});
@@ -86,6 +87,8 @@ Art::Icon iconOf(Button button) {
     return Art::Icon::EndTurn;
   case Button::Confirm:
     return Art::Icon::Confirm;
+  case Button::Log:
+    return Art::Icon::Log;
   }
   return Art::Icon::Build;
 }

@@ -54,7 +54,7 @@ void BottomScreen::update(const State &state, const std::vector<Action> &legal, 
   // brings a new look at it); everything else is brought up to date
   const Mode looking = mode_;
   follow(state, legal, yourMove, yourRollWaits);
-  if (looking == Mode::Cards || looking == Mode::Others)
+  if (looking == Mode::Cards || looking == Mode::Others || looking == Mode::Log)
     mode_ = looking;
   dropStaleFocus();
 }
@@ -67,6 +67,7 @@ void BottomScreen::follow(const State &state, const std::vector<Action> &legal, 
   yourRollWaits_ = yourRollWaits;
   situation_ = BoardButtons::situationOf(state, legal, yourMove, yourRollWaits);
   situation_.moveListButton = moveListButton_;
+  situation_.turnsLogged = !turns_.empty();
   // (before the roll too: each row then says it waits for the roll)
   rows_ = yourMove ? buildRows(state) : std::vector<BuildRow>{};
   // (the other players, as everyone sees them: from player 1, yours)
@@ -81,7 +82,7 @@ void BottomScreen::follow(const State &state, const std::vector<Action> &legal, 
   if (!yourMove) {
     // (the cards screen and the other players stay open to look at,
     // whoever's move it is)
-    if (mode_ != Mode::Cards && mode_ != Mode::Others)
+    if (!looking())
       mode_ = Mode::Board;
     startPlacing_ = false;
     chosen_.reset();
@@ -237,6 +238,16 @@ BottomScreen::Outcome BottomScreen::touch(int x, int y,
           buttons_.say("Cards: none yet (buy one from Build)");
         } else {
           mode_ = Mode::Cards;
+          buttons_.say({});
+        }
+        break;
+      case BoardButtons::Button::Log:
+        if (turns_.empty()) {
+          buttons_.say("Log: once a turn has ended");
+        } else {
+          mode_ = Mode::Log;
+          info_ = Info::Log;
+          logFirst_ = 0;
           buttons_.say({});
         }
         break;
@@ -464,7 +475,14 @@ BottomScreen::Outcome BottomScreen::touch(int x, int y,
     if (touch && touch->what == What::Item)
       othersChosen_ = touch->item;
     else if (touch && touch->what == What::Back)
-      closeOthers();
+      closeView();
+    return {std::nullopt, true};
+  }
+  case Mode::Log: {
+    const auto touch = ChoiceScreens::logTouch(width_, x, y);
+    rememberActionTouch(actionPress_, touch, now_);
+    if (touch && touch->what == What::Back)
+      closeView();
     return {std::nullopt, true};
   }
   case Mode::Keep: {
@@ -552,7 +570,7 @@ std::optional<Action> BottomScreen::nextQueued() {
   return next;
 }
 
-void BottomScreen::closeOthers() {
+void BottomScreen::closeView() {
   mode_ = Mode::Board;
   info_ = Info::None;
 }
@@ -739,7 +757,7 @@ BottomScreen::Outcome BottomScreen::press(Key key) {
   case Mode::Others: {
     // (left and right through the tabs; B back)
     if (key == Key::Back) {
-      closeOthers();
+      closeView();
     } else if ((key == Key::Left || key == Key::Right) && !others_.empty()) {
       const auto at = std::find_if(others_.begin(), others_.end(),
                                    [&](const PlayerView &v) { return v.player == othersChosen_; });
@@ -750,6 +768,15 @@ BottomScreen::Outcome BottomScreen::press(Key key) {
     }
     return {std::nullopt, true};
   }
+  case Mode::Log:
+    // (up and down through the turns, the latest first; A or B back)
+    if (key == Key::Back || key == Key::Confirm) {
+      closeView();
+    } else if (key == Key::Up || key == Key::Down) {
+      logFirst_ = std::clamp(logFirst_ + (key == Key::Down ? 1 : -1), 0,
+                             std::max(0, static_cast<int>(turns_.size()) - 1));
+    }
+    return {std::nullopt, true};
   case Mode::Keep: {
     if (!keep_)
       return {std::nullopt, true};
@@ -894,6 +921,9 @@ void BottomScreen::draw(Canvas &canvas) {
     return;
   case Mode::Trade:
     ChoiceScreens::drawTrade(canvas, trade_, tradeCards_, actionPress(), tradeFocus_);
+    return;
+  case Mode::Log:
+    ChoiceScreens::drawLog(canvas, turns_, logFirst_, actionPress());
     return;
   case Mode::Board:
   case Mode::Placing:

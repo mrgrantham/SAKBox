@@ -34,6 +34,7 @@ cc_library(
         "src/Pickers.cpp",
         "src/PlayerNames.cpp",
         "src/PointsBars.cpp",
+        "src/ResultsScreen.cpp",
         "src/ScreenFlow.cpp",
         "src/ScreenPictures.cpp",
         "src/ScorePops.cpp",
@@ -48,6 +49,7 @@ cc_library(
         "src/TopViews.cpp",
         "src/TradeArrival.cpp",
         "src/TradeRoom.cpp",
+        "src/TurnLog.cpp",
         "src/WinCelebration.cpp",
     ],
     hdrs = [
@@ -77,6 +79,7 @@ cc_library(
         "include/CosmicHex/Handheld/PlayerNames.hpp",
         "include/CosmicHex/Handheld/Palette.hpp",
         "include/CosmicHex/Handheld/PointsBars.hpp",
+        "include/CosmicHex/Handheld/ResultsScreen.hpp",
         "include/CosmicHex/Handheld/PlatformProfile.hpp",
         "include/CosmicHex/Handheld/Hud.hpp",
         "include/CosmicHex/Handheld/GamePictures.hpp",
@@ -98,6 +101,7 @@ cc_library(
         "include/CosmicHex/Handheld/TopViews.hpp",
         "include/CosmicHex/Handheld/TradeArrival.hpp",
         "include/CosmicHex/Handheld/TradeRoom.hpp",
+        "include/CosmicHex/Handheld/TurnLog.hpp",
         "include/CosmicHex/Handheld/WinCelebration.hpp",
     ],
     strip_include_prefix = "include/",
@@ -725,4 +729,26 @@ cc_binary(
     name = "scripted_play",
     srcs = ["tools/scripted_play.cpp"],
     deps = [":handheld"],
+)
+
+cc_test(
+    name = "TurnLog_test",
+    size = "small",
+    srcs = ["tests/TurnLog_test.cpp"],
+    deps = [
+        ":handheld",
+        ":test_tables",
+        "@gtest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "ResultsScreen_test",
+    size = "small",
+    srcs = ["tests/ResultsScreen_test.cpp"],
+    deps = [
+        ":handheld",
+        ":test_tables",
+        "@gtest//:gtest_main",
+    ],
 )

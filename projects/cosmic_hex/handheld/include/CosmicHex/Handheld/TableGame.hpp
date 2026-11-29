@@ -16,6 +16,7 @@
 #pragma once
 
 #include <CosmicHex/Describe.hpp>
+#include <CosmicHex/Handheld/TurnLog.hpp>
 #include <CosmicHex/Rules.hpp>
 
 #include <ActionLog/ActionLog.hpp>
@@ -131,6 +132,8 @@ public:
   // TableSettings::cast says), oldest first
   const std::vector<std::string> &history() const { return history_; }
   const Cast &cast() const { return settings_.cast; }
+  // Each turn in a line, once it's ended (named as the cast says)
+  const TurnLog &turnLog() const { return turnLog_; }
   // And as they were made: whose turn it was, and the move (the dealer's
   // too: the screen shows what the dice said, the home die's face, say)
   struct Played {
@@ -160,6 +163,7 @@ public:
 private:
   std::vector<std::string> history_;
   std::vector<Played> played_;
+  TurnLog turnLog_;
   double lastThinkSeconds_ = 0;
 };
 

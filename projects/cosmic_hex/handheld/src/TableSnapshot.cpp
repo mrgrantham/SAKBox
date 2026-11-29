@@ -34,6 +34,8 @@ TableSnapshot snapshotOf(const TableGame &game, std::size_t playedFrom, bool pau
                        .firstRoll = game.firstRoll(),
                        .played = std::vector<TableGame::Played>(
                            played.begin() + static_cast<long>(from), played.end()),
+                       .turns = game.turnLog().turns(),
+                       .turnsEnded = game.turnLog().ended(),
                        .botGames = game.lastBotIterations(),
                        .botSearch = game.lastSearch()};
 }

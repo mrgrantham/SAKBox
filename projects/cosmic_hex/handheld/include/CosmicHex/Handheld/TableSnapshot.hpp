@@ -6,6 +6,7 @@
 #pragma once
 
 #include <CosmicHex/Handheld/TableGame.hpp>
+#include <CosmicHex/Handheld/TurnLog.hpp>
 #include <CosmicHex/Rules.hpp>
 
 #include <cstddef>
@@ -30,6 +31,10 @@ struct TableSnapshot {
   FirstRoll firstRoll; // (the dice that chose who goes first)
   // The moves made since the last snapshot, as made (the home die's face)
   std::vector<TableGame::Played> played;
+  // The last few turns, each in a line (TurnLog), and how many have ended
+  // in all (one more than the last snapshot's: a turn just ended)
+  std::vector<TurnLog::Turn> turns;
+  int turnsEnded = 0;
   int botGames = 0;                // (the last bot move's simulated games, for measuring)
   GameBots::SearchTimes botSearch; // (and where its time went)
 };

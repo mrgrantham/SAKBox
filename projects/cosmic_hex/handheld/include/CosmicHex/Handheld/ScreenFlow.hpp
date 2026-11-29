@@ -8,7 +8,8 @@
 //   Setup     the game's settings below (StartMenu), the board on top
 //   Game      playing, or watching the bots
 //   Paused    the game held, a menu below: Resume, Restart, Title, Quit
-//   Won       the title again, with who won; any button for the title
+//   Won       the results below (ResultsScreen), who won over the title on
+//             top; A, B or a tap for the title
 //
 //   Title --Play--> Setup --Start--> Game --someone wins--> Won --any--> Title
 //                   Setup --Back--> Title

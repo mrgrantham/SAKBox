@@ -837,6 +837,190 @@ std::optional<TradeTouch> tradeTouch(int width, int height, const TradeRoom &roo
   return std::nullopt;
 }
 
+LogLayout logLayout(int width, int height, const std::vector<TurnLog::Turn> &turns, int first,
+                    TextMeasure measure) {
+  const float k = scaleOf(width), margin = 8 * k;
+  const float line = measure.lineHeight(1), lineGap = 1 * k, turnGap = 5 * k;
+  LogLayout l;
+  l.heading = {4 * k, 4 * k + line};
+  l.later = first > 0;
+  const float bottom = FootButtons::backArea(width).y - 3 * k;
+  float top = l.heading.bottom + 5 * k;
+  for (int t = static_cast<int>(turns.size()) - 1 - first; t >= 0; --t) {
+    const TurnLog::Turn &turn = turns[static_cast<std::size_t>(t)];
+    const std::string who = turn.who + ":";
+    const std::vector<std::string> wrapped =
+        Scene::wrapText(who + " " + turn.what, static_cast<float>(width) - 2 * margin,
+                        [&](std::string_view words) { return measure.width(words, 1); });
+    if (top + static_cast<float>(wrapped.size()) * (line + lineGap) > bottom) {
+      l.earlier = true; // (a turn shown whole or not at all)
+      break;
+    }
+    for (std::size_t i = 0; i < wrapped.size(); ++i) {
+      LogLine shown{.player = turn.player, .words = wrapped[i], .top = top, .startsTurn = i == 0};
+      // (the name on the first line, as wrapped: a name with a space in it
+      // may not be whole there, and is then drawn as the words are)
+      if (i == 0 && shown.words.starts_with(who)) {
+        shown.who = who;
+        shown.words = shown.words.substr(std::min(shown.words.size(), who.size() + 1));
+      }
+      l.lines.push_back(std::move(shown));
+      top += line + lineGap;
+    }
+    top += turnGap - lineGap;
+  }
+  return l;
+}
+
+void drawLog(Canvas &canvas, const std::vector<TurnLog::Turn> &turns, int first,
+             const Press &press) {
+  const float k = scaleOf(canvas), margin = 8 * k;
+  canvas.clear(kBackground);
+  const LogLayout l = logLayout(canvas.width(), canvas.height(), turns, first);
+  canvas.textCentred(static_cast<float>(canvas.width()) / 2, l.heading.middle(),
+                     "Turns, the latest first", kDim);
+  for (const LogLine &line : l.lines) {
+    if (line.startsTurn && &line != &l.lines.front())
+      canvas.fillRect(margin, line.top - 3 * k, static_cast<float>(canvas.width()) - 2 * margin, 1,
+                      kEdge);
+    float x = margin;
+    if (!line.who.empty()) {
+      canvas.text(x, line.top, line.who, BoardColours::ofPlayer(line.player));
+      x += Scene::Overlay::textWidth(line.who + " ");
+    }
+    canvas.text(x, line.top, line.words, kWords);
+  }
+  if (l.earlier || l.later) {
+    const FootButtons::Area middle = FootButtons::middleArea(canvas.width());
+    canvas.textCentred(middle.x + middle.width / 2, middle.y + middle.height / 2,
+                       l.earlier && l.later ? "up, down: more"
+                       : l.earlier          ? "down: earlier"
+                                            : "up: later",
+                       kDim);
+  }
+  drawActions(canvas, {backButton(canvas.width())}, press, ActionButton::Back);
+}
+
+std::optional<Touch> logTouch(int width, int x, int y) {
+  if (backBox(width).contains(x, y))
+    return Touch{Touch::What::Back};
+  return std::nullopt;
+}
+
+Box ResultsLayout::card(int p, int i, int count) const {
+  const float w = static_cast<float>(cardWidth);
+  const float all = static_cast<float>(count) * w + static_cast<float>(count - 1) * cardGap;
+  return {columnMiddle(p) - all / 2 + static_cast<float>(i) * (w + cardGap), cardsTop, w,
+          static_cast<float>(cardHeight)};
+}
+
+Headline headlineToFit(int width, std::string_view words, TextMeasure measure) {
+  const float room = static_cast<float>(width) - 8 * scaleOf(width);
+  if (const float big = titleScaleOf(width); measure.width(words, big) <= room)
+    return {{std::string(words)}, big};
+  return {
+      Scene::wrapText(words, room, [&](std::string_view line) { return measure.width(line, 1); }),
+      1};
+}
+
+ResultsLayout resultsLayout(int width, int height, int players, int mostHidden, int headlineLines,
+                            TextMeasure measure) {
+  (void)height; // (the foot's button is placed by the width alone: FootButtons)
+  const float k = scaleOf(width), line = measure.lineHeight(1);
+  ResultsLayout l;
+  l.headlineScale = headlineLines > 1 ? 1 : titleScaleOf(width);
+  l.headline = {3 * k, 3 * k + static_cast<float>(std::max(1, headlineLines)) *
+                                   measure.lineHeight(l.headlineScale)};
+  l.names = {l.headline.bottom + 5 * k, l.headline.bottom + 5 * k + line};
+  float top = l.names.bottom + 3 * k;
+  for (auto &row : l.rows) {
+    row = {top, top + line};
+    top = row.bottom + 1 * k;
+  }
+  l.labelLeft = 6 * k;
+  l.columnLeft = 66 * k;
+  l.columnWidth =
+      (static_cast<float>(width) - l.columnLeft - 4 * k) / static_cast<float>(std::max(1, players));
+  // (the hidden Charters: as many as the most any holds across a column,
+  // down to the foot's button, no bigger than a hand's card on the DS)
+  l.cardsTop = l.rows.back().bottom + 6 * k;
+  l.cardGap = 2 * k;
+  const int across = std::max(1, mostHidden);
+  const float room = FootButtons::goArea(width).y - 3 * k - l.cardsTop;
+  const float each = (l.columnWidth - 4 * k - l.cardGap * static_cast<float>(across - 1)) /
+                     static_cast<float>(across);
+  l.cardWidth = std::max(1, static_cast<int>(std::min(CardFace::widthToFit(each, room), 26 * k)));
+  l.cardHeight = CardFace::heightOf(l.cardWidth);
+  return l;
+}
+
+void drawResults(Canvas &canvas, const ResultsLook &look, CardSprites &cards, const Press &press) {
+  const float k = scaleOf(canvas);
+  canvas.clear(kBackground);
+  const int players = static_cast<int>(look.names.size());
+  int mostHidden = 0;
+  for (int p = 0; p < players; ++p)
+    mostHidden =
+        std::max(mostHidden, static_cast<int>(std::ranges::count_if(
+                                 look.hidden, [&](const auto &h) { return h.player == p; })));
+  const Headline headline = headlineToFit(canvas.width(), look.headline);
+  const ResultsLayout l = resultsLayout(canvas.width(), canvas.height(), players, mostHidden,
+                                        static_cast<int>(headline.lines.size()));
+  const float middle = static_cast<float>(canvas.width()) / 2;
+  const float lineHeight = Scene::Overlay::lineHeight(headline.scale);
+  for (std::size_t i = 0; i < headline.lines.size(); ++i)
+    canvas.textCentred(middle, l.headline.top + (static_cast<float>(i) + 0.5f) * lineHeight,
+                       headline.lines[i], kChosen, headline.scale);
+  // The columns: each player's name in their colour, their points under it
+  // (none from a source dim; the winners' totals amber)
+  for (std::size_t r = 0; r < kResultRows.size(); ++r) {
+    const bool total = r + 1 == kResultRows.size();
+    canvas.text(l.labelLeft, l.rows[r].top, kResultRows[r], total ? kWords : kDim);
+  }
+  canvas.fillRect(l.labelLeft, l.rows.back().top - 1 * k,
+                  static_cast<float>(canvas.width()) - l.labelLeft - 4 * k, 1, kEdge);
+  for (int p = 0; p < players; ++p) {
+    const auto at = static_cast<std::size_t>(p);
+    canvas.textCentred(l.columnMiddle(p), l.names.middle(), look.names[at],
+                       BoardColours::ofPlayer(p));
+    for (std::size_t r = 0; r < kResultRows.size(); ++r) {
+      const int points = look.points[at][r];
+      const bool total = r + 1 == kResultRows.size();
+      const Colour colour = total ? (look.won[at] ? kChosen : kWords) : points > 0 ? kWords : kDim;
+      canvas.textCentred(l.columnMiddle(p), l.rows[r].middle(), std::to_string(points), colour);
+    }
+  }
+  // The hidden Charters, each turning over from its back (CardFace::turnOf)
+  if (look.hidden.empty()) {
+    canvas.textCentred(middle, l.cardsTop + 6 * k, "No Charters were kept hidden", kDim);
+  } else {
+    canvas.text(l.labelLeft,
+                l.cardsTop + static_cast<float>(l.cardHeight) / 2 -
+                    Scene::Overlay::lineHeight() / 2,
+                "Hidden", kDim);
+    cards.resize(l.cardWidth);
+    std::array<int, kMaxPlayers> shown{};
+    for (const ResultsLook::Hidden &hidden : look.hidden) {
+      const int count = static_cast<int>(std::ranges::count_if(
+          look.hidden, [&](const auto &h) { return h.player == hidden.player; }));
+      const Box box =
+          l.card(hidden.player, shown[static_cast<std::size_t>(hidden.player)]++, count);
+      const CardFace::Turn turn = CardFace::turnOf(hidden.turned);
+      const auto &whole = turn.face ? cards.card(hidden.card) : cards.back(Art::kActionBack);
+      const int across =
+          static_cast<int>(std::lround(turn.across * static_cast<float>(cards.width())));
+      if (across <= 0)
+        continue;
+      canvas.blend(CardFace::narrowed(whole, cards.width(), cards.height(), across), across,
+                   cards.height(),
+                   static_cast<int>(std::lround(box.x + (box.w - static_cast<float>(across)) / 2)),
+                   static_cast<int>(std::lround(box.y)));
+    }
+  }
+  drawActions(canvas, {goButton(canvas.width(), "Title")}, press,
+              look.focused ? std::optional(ActionButton::Confirm) : std::nullopt);
+}
+
 } // namespace ChoiceScreens
 
 } // namespace CosmicHex::Handheld

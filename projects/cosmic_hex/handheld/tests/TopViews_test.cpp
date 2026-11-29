@@ -21,6 +21,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -178,7 +179,8 @@ TEST_F(TopViewsTest, HudPictures) {
   for (const auto &[width, height, font, tag] :
        {std::tuple{256, 192, &Scene::Font::silkscreen(), "ds"},
         std::tuple{400, 240, &Scene::Font::orbitron(), "3ds"}}) {
-    const auto picture = [&](const State &s, float shown, const std::string &name) {
+    const auto picture = [&](const State &s, float shown, const std::string &name,
+                             std::optional<HudTurnLine> line = std::nullopt) {
       renderer->beginFrame(camera, {});
       const TopFrame f{*renderer,
                        renderer->overlay(),
@@ -188,7 +190,7 @@ TEST_F(TopViewsTest, HudPictures) {
                        pictures,
                        names,
                        0};
-      drawHud(f, s, {.names = &names, .lastMove = move, .shown = shown});
+      drawHud(f, s, {.names = &names, .lastMove = move, .turnLine = line, .shown = shown});
       overlayPicture(f.overlay, width, height, *font,
                      std::string("hud_") + tag + "_" + name + ".ppm");
       renderer->endFrame();
@@ -196,7 +198,36 @@ TEST_F(TopViewsTest, HudPictures) {
     picture(mid, 1, "mid");
     picture(last, 1, "final");
     picture(mid, 0.5f, "fading");
+    picture(mid, 1, "turn_line",
+            HudTurnLine{.player = 1,
+                        .who = "Vega",
+                        .what = "built a station, traded 4 fuel for 1 water, moved a ship x2"});
   }
+}
+
+// A bot's turn just ended, told on a band of its own above the last move:
+// its name in the player's colour, what they did after it, cut to the screen
+TEST_F(TopViewsTest, ABotsTurnLineSitsAboveTheLastMove) {
+  frames({0}, [&](const TopFrame &f) {
+    drawHud(f, state,
+            {.lastMove = "Lyra builds a station.",
+             .turnLine = HudTurnLine{.player = 2,
+                                     .who = "Lyra",
+                                     .what = "built a station, traded 4 fuel for 1 water, built "
+                                             "a ship, moved a ship x3, bought a card"}});
+    const Scene::Overlay::Text *who = textOf(f.overlay, "Lyra:");
+    ASSERT_NE(who, nullptr);
+    EXPECT_EQ(who->colour, BoardColours::ofPlayer(2));
+    EXPECT_GE(who->y, turnLineBandTop(f.height));
+    EXPECT_LT(who->y, lastMoveBandTop(f.height));
+    bool cut = false;
+    for (const Scene::Overlay::Text &t : f.overlay.texts())
+      if (t.text.ends_with("...")) {
+        cut = true;
+        EXPECT_LE(t.x + Scene::Overlay::textWidth(t.text), f.width);
+      }
+    EXPECT_TRUE(cut);
+  });
 }
 
 // The final round (someone has reached the target and the round plays

@@ -1,7 +1,8 @@
 // BoardButtons.hpp - the board screen's buttons (the
 // user's layout): small icon buttons in the corners the whole board leaves
 // empty. Top left: Show resources, and the other players under it; top
-// right, down the side: Build, Trade, Cards. Bottom left: Roll, which once
+// right, down the side: Build, Trade, Cards; the log of the last few turns
+// under the other players. Bottom left: Roll, which once
 // thrown fades away as End Turn (an arrow round to itself, in its own
 // colour) fades in there. Bottom right: Confirm (the green check), while
 // you're placing something: it puts down what you've chosen, as A does.
@@ -29,7 +30,8 @@ enum class Button {
   Roll,
   EndTurn,
   MoveList,
-  Confirm
+  Confirm,
+  Log
 };
 
 // What the buttons depend on: whether it's your move, and what you can do
@@ -45,8 +47,10 @@ struct Situation {
   // Placing something (the start's home colony and ship, a build, a ship's
   // move): Confirm puts down what's been touched, usable once something has
   bool placing = false, placeChosen = false;
+  // A turn has ended, so the log has something to show
+  bool turnsLogged = false;
   // Debug builds: the list of moves on the top screen, a button to turn
-  // it on and off (under Other players)
+  // it on and off (under the log)
   bool moveListButton = false;
 };
 // The situation from the game: the player to move's legal actions, and

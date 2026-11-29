@@ -72,7 +72,8 @@ TableGame::TableGame(const TableSettings &settings)
       play_(newGame(settings.players, rulesFor(settings), firstRoll_.first)),
       dealer_(SeededRandom::Seed::mixedFrom(settings.seed).stream("dealer")),
       bots_(SeededRandom::Seed::mixedFrom(settings.seed).stream("bots")),
-      ismcts_({.rolloutDepth = 60, .arithmetic = settings_.botArithmetic}) {
+      ismcts_({.rolloutDepth = 60, .arithmetic = settings_.botArithmetic}),
+      turnLog_(settings.cast) {
   play_.addMeta("seed", SeededRandom::Seed::mixedFrom(settings.seed).code());
   play_.addMeta("bots", "ismcts " + std::to_string(settings.botIterations));
 }
@@ -195,6 +196,7 @@ bool TableGame::play(const Action &move) {
 void TableGame::record(const State &before, const Action &move) {
   history_.push_back(describe(before, move, settings_.cast));
   played_.push_back({before.turn, move});
+  turnLog_.record(before, move, state());
 }
 
 } // namespace CosmicHex::Handheld

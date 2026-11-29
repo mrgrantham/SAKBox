@@ -18,6 +18,47 @@ Action move(Action::Kind kind, int a = 0, int b = 0, int c = -1) { return {kind,
 
 } // namespace
 
+// A turn's deeds in a few words each, for its player's line in the turn log
+TEST(DescribeTest, DeedsAreTheTurnsPlayersInAFewWords) {
+  const State state = TestGames::cornersAtMain(); // (player 0's turn)
+  EXPECT_EQ(deedOf(state, move(Action::Kind::Settle), stars()), "built a station");
+  EXPECT_EQ(deedOf(state, move(Action::Kind::BuildShip), stars()), "built a ship");
+  EXPECT_EQ(deedOf(state, move(Action::Kind::MoveBlockade, 0, 2), stars()),
+            "moved the blockade and stole from Lyra");
+  EXPECT_EQ(deedOf(state, move(Action::Kind::MoveBlockade, 0, 1), stars(1)),
+            "moved the blockade and stole from you");
+  // (a bank trade at the player's rate)
+  EXPECT_EQ(deedOf(state, move(Action::Kind::Trade, 2, 3), stars()),
+            "traded " + std::to_string(tradeRateOf(state, 0)) + " fuel for 1 water");
+  // (what a line leaves out)
+  EXPECT_EQ(deedOf(state, move(Action::Kind::EndTurn), stars()), "");
+  EXPECT_EQ(deedOf(state, move(Action::Kind::ChooseHome, 1), stars()), "");
+  EXPECT_EQ(deedOf(state, move(Action::Kind::OfferTrade, 1, 2, 3), stars()), "");
+}
+
+// A trade between players is the turn's player's deal, whoever takes it:
+// an offer taken, or a counter-offer
+TEST(DescribeTest, ATradeTakenIsTheOfferersDeal) {
+  State state = TestGames::cornersAtMain();
+  Resources give{}, get{};
+  give[1] = 2; // (2 food for 1 crystals, to Vega)
+  get[4] = 1;
+  state.phase = Phase::TradeReply;
+  state.offer = {.give = bundleOf(give), .get = bundleOf(get), .to = 1, .replier = 1};
+  // (Vega's answer, but Juno's deal)
+  EXPECT_EQ(deedOf(state, move(Action::Kind::AcceptTrade), stars()),
+            "traded 2 food for 1 crystals with Vega");
+  EXPECT_EQ(deedOf(state, move(Action::Kind::DeclineTrade), stars()), "");
+  // (Vega's counter: 1 minerals for the 2 food; Juno takes it)
+  Resources counterGive{};
+  counterGive[0] = 1;
+  state.phase = Phase::TradeCounter;
+  state.offer.counterGive = bundleOf(counterGive);
+  state.offer.counterGet = bundleOf(give);
+  EXPECT_EQ(deedOf(state, move(Action::Kind::AcceptTrade), stars()),
+            "traded 2 food for 1 minerals with Vega");
+}
+
 TEST(DescribeTest, PlayersAreNamedAsTheCastSays) {
   const State state = TestGames::cornersAtMain(); // (player 0's turn)
   EXPECT_EQ(describe(state, move(Action::Kind::Settle), stars()), "Juno builds a station.");

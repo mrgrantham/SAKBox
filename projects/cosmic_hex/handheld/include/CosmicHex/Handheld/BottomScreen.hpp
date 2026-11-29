@@ -31,6 +31,7 @@
 #include <CosmicHex/Handheld/Pickers.hpp>
 #include <CosmicHex/Handheld/TopShows.hpp>
 #include <CosmicHex/Handheld/TradeRoom.hpp>
+#include <CosmicHex/Handheld/TurnLog.hpp>
 
 #include <ScratchPadd/Buttons/Buttons.hpp>
 #include <ScratchPadd/Canvas/Canvas.hpp>
@@ -46,10 +47,14 @@ using ScratchPadd::Canvas; // (ScratchPadd/Canvas)
 
 class BottomScreen {
 public:
-  enum class Mode { Board, Build, Resources, Players, Placing, Cards, Keep, Others, Trade };
+  enum class Mode { Board, Build, Resources, Players, Placing, Cards, Keep, Others, Trade, Log };
 
   BottomScreen(int width, int height);
 
+  // The last few turns, each in a line (TurnLog), for the log screen; its
+  // button usable once one has ended. Before each update
+  void setTurns(std::vector<TurnLog::Turn> turns) { turns_ = std::move(turns); }
+  const std::vector<TurnLog::Turn> &turns() const { return turns_; }
   // A new look at the game: the screen follows it (the resource picker
   // opens by itself when the move is a choice of resources; any other
   // screen closes when it isn't your move)
@@ -117,11 +122,16 @@ public:
   // What's shown on the top screen for looking at, any time (// the user's: they pause the game
   // while open): your resources and cards (Show resources); another tap closes it
   // or another player (the other players' tabs: infoPlayer() whose)
-  enum class Info { None, Resources, Player };
+  // (and the log of turns: nothing on the top screen, but the game held
+  // while it's read)
+  enum class Info { None, Resources, Player, Log };
   Info info() const {
-    // (a player's only while their tabs show: a picker opening by itself
-    // closes them)
-    return info_ == Info::Player && mode_ != Mode::Others ? Info::None : info_;
+    // (a player's only while their tabs show, the log's while it does: a
+    // picker opening by itself closes them)
+    if ((info_ == Info::Player && mode_ != Mode::Others) ||
+        (info_ == Info::Log && mode_ != Mode::Log))
+      return Info::None;
+    return info_;
   }
   int infoPlayer() const { return othersChosen_; }
   // After buying, which of the two dealt is chosen (-1: none yet), for the
@@ -184,13 +194,15 @@ public:
 
   // Whether a screen to look at is open (your cards, the other players):
   // its buttons work whoever's move it is
-  bool looking() const { return mode_ == Mode::Cards || mode_ == Mode::Others; }
+  bool looking() const {
+    return mode_ == Mode::Cards || mode_ == Mode::Others || mode_ == Mode::Log;
+  }
   // Whether a choosing screen covers the board (else the board shows, with
   // the buttons over it)
   bool coversBoard() const {
     return mode_ == Mode::Build || mode_ == Mode::Resources || mode_ == Mode::Players ||
            mode_ == Mode::Cards || mode_ == Mode::Keep || mode_ == Mode::Others ||
-           mode_ == Mode::Trade;
+           mode_ == Mode::Trade || mode_ == Mode::Log;
   }
   // The choosing screen, onto `canvas`, when one covers the board
   void draw(Canvas &canvas);
@@ -278,6 +290,8 @@ private:
   TradeRoom trade_;                                // (the trade room)
   std::vector<Action> queued_;                     // (its moves still to make)
   std::vector<PlayerView> others_;                 // (the other players' tabs)
+  std::vector<TurnLog::Turn> turns_;               // (the log's turns: setTurns)
+  int logFirst_ = 0; // (the log: how many of the latest are scrolled past)
   int othersChosen_ = -1;
   Info info_ = Info::None;
   // The board's buttons (ScratchPadd's Buttons: placed by BoardButtons'
@@ -295,7 +309,7 @@ private:
   // (update's work: the screen following the game)
   void follow(const State &state, const std::vector<Action> &legal, bool yourMove,
               bool yourRollWaits);
-  void closeOthers();       // (the other players' Back: the board again)
+  void closeView();         // (the other players' or the log's Back: the board again)
   Outcome confirmTrade();   // (the trade room's Trade, Offer, Accept or Counter)
   void backFromTrade();     // (its Back: from countering, the offer again)
   CardSprites cards_;       // (the resource picker's, and the player picker's backs)

@@ -61,9 +61,10 @@ enum class Icon : std::uint8_t {
   EndTurn, // (an arrow round to itself, in its own colour)
   OtherPlayers,
   MoveList, // (debug builds: the list of moves on the top screen, on or off)
-  Confirm   // (the green check: a chosen move or placement goes ahead)
+  Confirm,  // (the green check: a chosen move or placement goes ahead)
+  Log       // (the last few turns, each in a line: a page and a clock)
 };
-inline constexpr int kIcons = 9;
+inline constexpr int kIcons = 10;
 std::string_view iconRecipeOf(Icon icon);
 
 // The cards. Each is drawn in layers (the consoles' CardFace.hpp): its

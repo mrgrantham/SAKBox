@@ -193,7 +193,7 @@ The DS's version differs in:
 2. **The title:** the title scene on top (ScratchPadd's `title_scene`: the title in blocky outlined letters, the rocket from `models/` turning on its hexagonal pedestal, the night sky turning slowly), Play, Settings and Quit below.
 3. **The setup** (`StartMenu`, drawn by `MenuPicture`): [below](#the-setup).
 4. **The game:** who goes first, the start's placing, then turns. START opens the pause menu (Resume, Restart, Title, Quit); paused shows as a still banner in a neutral grey.
-5. **The win:** the winner's ships fly round above the board, flames burning, with who won in their colour (with fewer than three ships, the rest fade in at their colonies and take off: `WinCelebration`; A or B skips it). Then the title scene comes back with who won.
+5. **The win:** the winner's ships fly round above the board, flames burning, with who won in their colour (with fewer than three ships, the rest fade in at their colonies and take off: `WinCelebration`; A or B skips it). Then the results ([below](#the-results)), the title scene behind them on top with who won.
 
 Touch or the buttons work everywhere. The buttons are ScratchPadd's `Buttons` panels, and Confirm and Back follow the pad's own convention (`Input::Role`).
 
@@ -235,6 +235,7 @@ The bottom screen (`BottomScreen`) is the board with its buttons (`BoardButtons`
 | --- | --- | --- |
 | Show resources | top left | Your cards on the top screen, sliding in, and back off when closed |
 | Other players | top left | A tab for each other player; the top screen shows what everyone can see of them ([below](#the-top-screen)) |
+| Log | top left | The last few turns, each in a line, the latest first ([below](#the-turns-told)); usable once a turn has ended |
 | Build | top right | The build screen: each row buildable, or red with why (`BuildMenu`, from the rules' own legal moves); its cost as the resources' card icons, each you lack dimmed and underlined in red, and what it gives ("+1 point", "explores, settles") |
 | Trade | top right | The trade room ([below](#trading)) |
 | Cards | top right | Your action cards and Charters, what each does and why one can't be used now (`CardChoices`): Play plays one, Reveal shows a Charter |
@@ -307,6 +308,23 @@ The trade room (`TradeRoom`):
 
 Choices are marked in the palette's highlight colour.
 
+### The turns told
+
+Each turn is told in a line once it ends (`TurnLog`, from the rules' `deedOf`):
+
+- **The line:** the player's name as the moves' words name them (star names, "You"), then what they did in a few words each: "Lyra: built a station, traded 2 fuel for 1 water", a trade with a player as the offerer's deal ("traded 1 food for 1 minerals with Vega"), the same deed twice counted ("moved a ship x3"), a turn with nothing done "passed". The home's income, the dealer's draws, offers not taken and the turn's end are left out; the start's placing isn't a turn here (its banners say whose it is).
+- **As a bot's turn ends:** its line shows on a dark band of its own just above the last move (the name in the player's colour) for 3.5 s on the game's clock, fading in and out, so a Quick bot's turn's line goes twice as fast and a held game keeps it; the game doesn't wait for it. Your own turn's isn't shown (you made it), nor the game's last (the results follow).
+- **The log** (the board's Log button, under Other players): the last 8 turns, the latest first, each wrapped to the screen, as many whole turns as fit above Back; up and down through them, B, A or Back closes it. Open, it holds the game, as the other views do.
+
+### The results
+
+Once the win's celebration is over (or skipped), the touch panel shows the results (`ResultsScreen`, drawn by `ChoiceScreens::drawResults`, one layout scaled on both consoles), the stage the title scene with who won:
+
+- **Who won**, or who shared the win (a tie on points: `PlayerNames::winLine`), at the top.
+- **Each player's points by where they came from**, in a column under their name in their colour: stations (every station 1, a colony being one), colonies (a colony's second point), the titles (Core Control, the Galactic Embargo, Imperial Dominion), badges, Charters revealed, and the total (`PointSources`, the rules' own tally, which the simulator's uses too); a source with none dim, the winners' totals amber.
+- **The Charters still held hidden**, each player's under their column, turned over one after another from their backs (`CardFace::turnOf`, as every card turned over; each starting a quarter second after the last, so they overlap), at the Animations pace (face up at once with animations off).
+- **On to the title:** a tap anywhere, A or B; the D-pad puts its focus on Title (bottom right), which A then presses.
+
 ### The top screen
 
 The board in 3D (stereo with the 3D slider on a 3DS), with the HUD over it (`Hud.hpp`):
@@ -317,6 +335,7 @@ The board in 3D (stereo with the 3D slider on a 3DS), with the HUD over it (`Hud
 - the round and your badges in the corners (an explorer badge: a yellow star in a yellow hexagon, `drawBadge`, the same on another player's panel; an empty slot a dim outline);
 - the final round (someone has reached the target and the round plays out): the ROUND hexagon turns amber with FINAL under it; a FINAL ROUND banner in amber says who reached the target and with how many points (none when no one has a turn left in the round), and each turn after it is announced as that player's LAST TURN;
 - the last move in words, naming players as everything else does (star names, "You" for you, the verb agreeing: "You build a station", "Vega steals 1 water from you"; a steal's card named only to the two players; a bank trade with its count), on a dark band of its own across the screen's foot, cut with "..." to the screen's width; not shown while your hand's cards rise over it, nor under a view you opened;
+- a bot's turn told in a line as it ends ([below](#the-turns-told));
 - who won;
 - the whole HUD fades out (0.2 s, slow in and out) as a discovery, a home's pay or another show takes the stage, and back in as the tile or the home's die starts back to its place, or as the show ends (`GameShows::hudShown`, `Fading`).
 

@@ -143,11 +143,8 @@ struct GameStats {
 };
 GameStats statsOf(const ActionLog::Log<Game> &log);
 
-// Where a player's points came from
-struct Sources {
-  int stations = 0, colonies = 0, core = 0, embargo = 0, dominion = 0, badges = 0, contracts = 0;
-};
-Sources sourcesOf(const State &state, int player);
+// Where a player's points came from (the rules' own tally)
+using Sources = PointSources;
 
 // Stations at the end by the size of the system they're in (or with
 // corners, the biggest they touch): singles, pairs, threes

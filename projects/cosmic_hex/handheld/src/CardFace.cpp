@@ -273,6 +273,20 @@ std::vector<Colour> pixelsOf(Art::Card card, int width, std::span<const Colour> 
   return pixels;
 }
 
+std::vector<Colour> narrowed(std::span<const Colour> pixels, int width, int height, int across) {
+  across = std::clamp(across, 0, width);
+  std::vector<Colour> out(static_cast<std::size_t>(across) * static_cast<std::size_t>(height));
+  for (int x = 0; x < across; ++x) {
+    const int from = std::min(width - 1, (2 * x + 1) * width / (2 * across));
+    for (int y = 0; y < height; ++y)
+      out[static_cast<std::size_t>(y) * static_cast<std::size_t>(across) +
+          static_cast<std::size_t>(x)] =
+          pixels[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
+                 static_cast<std::size_t>(from)];
+  }
+  return out;
+}
+
 Turn turnOf(float turned) {
   const float t = std::clamp(turned, 0.0f, 1.0f);
   return {std::abs(std::cos(t * kPi)), t >= 0.5f};

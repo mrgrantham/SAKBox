@@ -4,6 +4,25 @@
 
 namespace CosmicHex {
 
+namespace {
+
+// A resource's name as shown ("fuel"; "?" for none)
+std::string resource(int r) {
+  return r >= 0 && r < kResources ? std::string(kResourceShown[static_cast<std::size_t>(r)])
+                                  : std::string("?");
+}
+
+// "2 fuel, 1 water": each resource's count, as an offer lists them
+std::string listOf(const Resources &resources) {
+  std::string text;
+  for (int i = 0; i < kResources; ++i)
+    if (const int n = resources[static_cast<std::size_t>(i)]; n > 0)
+      text += (text.empty() ? "" : ", ") + std::to_string(n) + " " + resource(i);
+  return text;
+}
+
+} // namespace
+
 std::string Cast::nameOf(int player, bool opening) const {
   if (player >= 0 && player == you)
     return opening ? "You" : "you";
@@ -25,10 +44,6 @@ std::string whoActs(const State &before, const Cast &cast) {
 
 std::string describe(const State &before, const Action &action, const Cast &cast) {
   using Kind = Action::Kind;
-  const auto resource = [](int r) {
-    return r >= 0 && r < kResources ? std::string(kResourceShown[static_cast<std::size_t>(r)])
-                                    : std::string("?");
-  };
   const int actor = Game::currentPlayer(before);
   const std::string who = whoActs(before, cast);
   // The actor and their verb, agreeing: "Lyra builds", "You build"
@@ -127,16 +142,8 @@ std::string describe(const State &before, const Action &action, const Cast &cast
   case Kind::PlaceShip:
     return acts("places their", "place your") + " starting ship.";
   case Kind::OfferTrade: {
-    const Resources give = resourcesOf(action.a), get = resourcesOf(action.b);
-    const auto list = [&](const Resources &r) {
-      std::string text;
-      for (int i = 0; i < kResources; ++i)
-        if (r[static_cast<std::size_t>(i)] > 0)
-          text += (text.empty() ? "" : ", ") + std::to_string(r[static_cast<std::size_t>(i)]) +
-                  " " + resource(i);
-      return text;
-    };
-    return acts("offers ", "offer ") + list(give) + " for " + list(get) +
+    return acts("offers ", "offer ") + listOf(resourcesOf(action.a)) + " for " +
+           listOf(resourcesOf(action.b)) +
            (action.c >= 0 ? " to " + cast.nameOf(action.c, false) + "." : " to anyone.");
   }
   case Kind::AcceptTrade:
@@ -151,6 +158,67 @@ std::string describe(const State &before, const Action &action, const Cast &cast
     return "An exhausted home world becomes a planet, on " + std::to_string(action.a) + ".";
   }
   return acts("acts", "act") + ".";
+}
+
+std::string deedOf(const State &before, const Action &action, const Cast &cast) {
+  using Kind = Action::Kind;
+  // (only the turn's own player's moves, but for a trade taken by the
+  // other side: the offer's, or the counter's, the turn's player's deal)
+  const bool theirs = Game::currentPlayer(before) == before.turn;
+  if (!theirs && action.kind != Kind::AcceptTrade)
+    return {};
+  switch (action.kind) {
+  case Kind::MoveBlockade:
+    if (action.a < 0)
+      return {};
+    return "moved the blockade" +
+           (action.b >= 0 ? " and stole from " + cast.nameOf(action.b, false) : std::string());
+  case Kind::Trade:
+    return "traded " + std::to_string(tradeRateOf(before, before.turn)) + " " + resource(action.a) +
+           " for 1 " + resource(action.b);
+  case Kind::AcceptTrade: {
+    // (the turn's player gives what they offered, or what the counter asked)
+    const TradeOffer &offer = before.offer;
+    const bool counter = before.phase == Phase::TradeCounter;
+    const Resources gave = resourcesOf(counter ? offer.counterGet : offer.give);
+    const Resources got = resourcesOf(counter ? offer.counterGive : offer.get);
+    return "traded " + listOf(gave) + " for " + listOf(got) + " with " +
+           cast.nameOf(offer.replier, false);
+  }
+  case Kind::BuildShip:
+    return "built a ship";
+  case Kind::Move:
+    return "moved a ship";
+  case Kind::TakeSalvage:
+    return "took " + resource(action.a) + " from salvage";
+  case Kind::Settle:
+    return "built a station";
+  case Kind::BuildColony:
+    return "made a colony";
+  case Kind::BuyContract:
+    return "bought a card";
+  case Kind::RevealContract: {
+    const auto id = static_cast<std::size_t>(action.a);
+    const auto &all = contracts();
+    return "revealed " + (id < all.size() ? std::string(all[id].name) : std::string("a Charter"));
+  }
+  case Kind::PlayEnforcer:
+    return "played an Enforcer";
+  case Kind::PlayShipyard:
+    return "played Shipyard Surplus";
+  case Kind::PlaySupplyDrop:
+    return "played a Supply drop";
+  case Kind::PlayCartel:
+    return "played an Interstellar Cartel on " + resource(action.a);
+  case Kind::CashBadges:
+    return "cashed in badges";
+  case Kind::PlaceColony:
+    return "placed a home colony";
+  case Kind::PlaceShip:
+    return "placed a starting ship";
+  default:
+    return {};
+  }
 }
 
 } // namespace CosmicHex

@@ -39,6 +39,12 @@ constexpr double kSecondsBoardMoving =
 // The HUD fading out as a show takes the stage, and back in as it gives
 // it back (the overlay's 0.2 s: quick, but seen)
 constexpr float kSecondsHudFade = 0.2f;
+// A bot's turn told in a line as it ends (TurnLog): how long it stays over
+// the board, on the game's clock (a Quick bot's turn at its pace; held,
+// it waits), and its fade in and out. The game doesn't wait for it: the
+// next turn goes on under it
+constexpr double kSecondsTurnLine = 3.5;
+constexpr double kSecondsTurnLineFade = 0.25;
 // How long the board, come down, is looked at before who goes first
 constexpr double kSecondsLookingAtBoard = 2;
 

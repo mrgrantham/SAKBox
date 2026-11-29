@@ -114,6 +114,35 @@ int showsOverTheBoard(const GameShows &shows) {
 
 } // namespace
 
+// A bot's turn told in a line as it ends: for a while (fading in and out),
+// not for your own turn, nor held up by it (nothing holds the table)
+TEST(GameShowsTest, ABotsTurnIsToldInALineAsItEnds) {
+  Stage stage(true); // (you play seat 0)
+  TableSnapshot snapshot = TestTables::snapshotWith(mainPart(2));
+  stage.arrive(snapshot);
+  stage.framesFor(0.2);
+  EXPECT_FALSE(stage.shows.turnLine().has_value());
+  snapshot.turns = {{.player = 1, .who = "Vega", .what = "built a ship"}};
+  snapshot.turnsEnded = 1;
+  stage.arrive(snapshot);
+  ASSERT_TRUE(stage.shows.turnLine().has_value());
+  EXPECT_EQ(stage.shows.turnLine()->turn->what, "built a ship");
+  EXPECT_LT(stage.shows.turnLine()->shown, 1); // (fading in)
+  EXPECT_FALSE(stage.shows.holding());
+  stage.framesFor(kSecondsTurnLine / 2);
+  ASSERT_TRUE(stage.shows.turnLine().has_value());
+  EXPECT_EQ(stage.shows.turnLine()->shown, 1);
+  // (the same count again: no new line)
+  stage.arrive(snapshot);
+  stage.framesFor(kSecondsTurnLine / 2 + 0.1);
+  EXPECT_FALSE(stage.shows.turnLine().has_value());
+  // (your own turn ended: no line)
+  snapshot.turns.push_back({.player = 0, .who = "You", .what = "passed"});
+  snapshot.turnsEnded = 2;
+  stage.arrive(snapshot);
+  EXPECT_FALSE(stage.shows.turnLine().has_value());
+}
+
 // The table is held the moment a move brings a show, before any frame of
 // it, and let go once it has shown: told once each way
 TEST(GameShowsTest, TheTableIsHeldFromTheMoveUntilItsShowHasShown) {

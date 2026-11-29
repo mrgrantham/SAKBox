@@ -4,7 +4,8 @@
 // and the outline moving from row to row; points and badges just won
 // popping in (ScorePops); the round top left in a turquoise hexagon (amber,
 // FINAL, in the final round); the badges top right, towards the next
-// point; the last move along the bottom on a dark band; and who won, once
+// point; the last move along the bottom on a dark band, and a bot's turn
+// told in a line as it ends on a band above it; and who won, once
 // someone has. It fades out and back in as a show takes the stage and
 // gives it back (`shown`).
 //
@@ -42,6 +43,14 @@ void drawBadge(ScratchPadd::Scene::Overlay &overlay, float x, float y, float rad
 // turn, from its top point round
 std::array<ScreenPoint, 10> badgeStar(float x, float y, float radius);
 
+// A turn just ended, told in a line over the last move's band
+// (GameShows::turnLine): who in their colour, what they did after it
+struct HudTurnLine {
+  int player = 0;
+  std::string_view who, what;
+  float shown = 1; // (fading in and out, under the HUD's own fade)
+};
+
 struct HudLook {
   std::optional<float> outlineRow; // (the outline part way between rows; none: the turn's)
   int badgesOf = 0;                // (whose badges show top right)
@@ -49,9 +58,10 @@ struct HudLook {
   // (each row's initials, and whose row is yours: the person's; none: no
   // words beside the rows)
   const PlayerNames *names = nullptr;
-  std::string_view lastMove; // (cut to the screen's width; none: not shown)
-  std::string winner;        // ("You win!", say; none: no one yet)
-  float shown = 1;           // (0 gone, 1 all there: fading out and back in)
+  std::string_view lastMove;           // (cut to the screen's width; none: not shown)
+  std::string winner;                  // ("You win!", say; none: no one yet)
+  std::optional<HudTurnLine> turnLine; // (none: not shown)
+  float shown = 1;                     // (0 gone, 1 all there: fading out and back in)
 };
 
 // How opaque the last move's band is (dark: the board shows through a little)
@@ -59,6 +69,8 @@ inline constexpr std::uint8_t kBandAlpha = 210;
 // The last move's band along the bottom: its top, for a screen `height`
 // tall (what's drawn over the board's foot stays above it)
 float lastMoveBandTop(float height);
+// The turn line's band, just above the last move's: its top
+float turnLineBandTop(float height);
 // `words` cut to fit `width` at scale 1 ("..." where cut)
 std::string fittedLine(std::string_view words, float width);
 

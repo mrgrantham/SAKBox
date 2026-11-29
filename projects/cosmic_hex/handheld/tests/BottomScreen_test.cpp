@@ -3,6 +3,7 @@
 // and where it goes chosen on the board; the board's own taps left to the
 // app; nothing but the board when it isn't your move
 #include <CosmicHex/Handheld/BottomScreen.hpp>
+#include <CosmicHex/Handheld/FootButtons.hpp>
 #include <CosmicHex/Handheld/MoveSpots.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/PlayerNames.hpp>
@@ -579,6 +580,49 @@ TEST(BottomScreenTest, TheOtherPlayersTabsStayOpenUntilBack) {
   screen.press(BottomScreen::Key::Back);
   EXPECT_EQ(screen.info(), BottomScreen::Info::None);
   EXPECT_NE(screen.mode(), Mode::Others);
+}
+
+// The log: its button opens the last few turns (once one has ended), the
+// game held while it's read (Info::Log); it stays as the game moves on; up
+// and down through them; B or A closes it
+TEST(BottomScreenTest, TheLogOfTurnsOpensFromItsButton) {
+  const State state = newGame(4, agreedRules(boardR3(), 4));
+  const std::vector<Action> legal = Game::legalActions(state);
+  BottomScreen screen(kWidth, kHeight);
+  const auto tapLog = [&] {
+    for (const auto &place : BoardButtons::layout(kWidth, kHeight, {.turnsLogged = true}))
+      if (place.button == BoardButtons::Button::Log)
+        screen.tap(static_cast<int>(place.x + place.size / 2),
+                   static_cast<int>(place.y + place.size / 2), std::nullopt);
+  };
+  screen.update(state, legal, false);
+  tapLog(); // (no turn ended yet: it says so, and stays on the board)
+  EXPECT_EQ(screen.mode(), Mode::Board);
+  EXPECT_FALSE(screen.message().empty());
+  screen.setTurns({{.player = 1, .who = "Vega", .what = "built a ship"},
+                   {.player = 2, .who = "Lyra", .what = "passed"}});
+  screen.update(state, legal, false);
+  tapLog();
+  EXPECT_EQ(screen.mode(), Mode::Log);
+  EXPECT_TRUE(screen.looking());
+  EXPECT_TRUE(screen.coversBoard());
+  EXPECT_EQ(screen.info(), BottomScreen::Info::Log);
+  screen.update(state, legal, true); // (the start's placing would take the screen)
+  EXPECT_EQ(screen.mode(), Mode::Log);
+  screen.press(BottomScreen::Key::Down); // (down to the earlier)
+  screen.press(BottomScreen::Key::Back);
+  EXPECT_EQ(screen.info(), BottomScreen::Info::None);
+  EXPECT_NE(screen.mode(), Mode::Log);
+  // (A closes it too; and its Back, touched)
+  screen.update(state, legal, false);
+  tapLog();
+  screen.press(BottomScreen::Key::Confirm);
+  EXPECT_EQ(screen.mode(), Mode::Board);
+  tapLog();
+  const FootButtons::Area back = FootButtons::backArea(kWidth);
+  screen.tap(static_cast<int>(back.x + back.width / 2), static_cast<int>(back.y + back.height / 2),
+             std::nullopt);
+  EXPECT_EQ(screen.mode(), Mode::Board);
 }
 
 // The trade room: Trade opens it on your trading; a bank trade touched in

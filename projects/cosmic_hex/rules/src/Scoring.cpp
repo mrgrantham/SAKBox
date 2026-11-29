@@ -61,6 +61,22 @@ int stationsOf(const State &state, int player) {
   return total;
 }
 
+PointSources pointSourcesOf(const State &state, int player) {
+  const Player &p = state.player[static_cast<std::size_t>(player)];
+  PointSources s;
+  s.stations = stationsOf(state, player);
+  s.core = state.coreHolder == player ? state.settings.coreControlPoints : 0;
+  s.embargo = state.embargoHolder == player ? state.settings.embargoPoints : 0;
+  s.dominion = state.dominionHolder == player ? state.settings.dominionPoints : 0;
+  s.badges = p.badgePoints;
+  for (int id : p.revealed)
+    s.contracts += charterPoints(state.settings, id);
+  // (a colony's second point: whatever points() counts beyond the rest, so
+  // the two can't disagree)
+  s.colonies = points(state, player) - s.total();
+  return s;
+}
+
 double Game::score(const State &state, int player) {
   if (state.winners.size() > 1)
     return std::ranges::find(state.winners, player) != state.winners.end()

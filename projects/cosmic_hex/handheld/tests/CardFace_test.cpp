@@ -12,8 +12,10 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 using namespace CosmicHex;
 using namespace CosmicHex::Handheld;
@@ -249,4 +251,25 @@ TEST(CardFaceTest, ATitleFitsItsBand) {
   const TextMeasure ds{silkscreenLine, silkscreenWidth};
   EXPECT_NE(CardFace::titleToFit(Art::Card::Crystals, 44, 1, ds), "Crystals");
   EXPECT_EQ(CardFace::titleToFit(Art::Card::Food, 44, 1, ds), "Food");
+}
+
+// A card part way through its turn on the bottom screen: narrowed about
+// its middle, each column the card's own under it, as tall as ever
+TEST(CardFaceTest, ACardNarrowsAsItTurns) {
+  constexpr std::size_t kWide = 8, kHigh = 3;
+  std::vector<CardFace::Colour> card(kWide * kHigh);
+  for (std::size_t y = 0; y < kHigh; ++y)
+    for (std::size_t x = 0; x < kWide; ++x)
+      card[y * kWide + x] = {static_cast<std::uint8_t>(x), 0, 0, 255};
+  const auto whole =
+      CardFace::narrowed(card, int{kWide}, int{kHigh}, int{kWide}); // (whole: as it is)
+  ASSERT_EQ(whole.size(), card.size());
+  for (std::size_t i = 0; i < card.size(); ++i)
+    EXPECT_TRUE(sameColour(whole[i], card[i]));
+  const auto half = CardFace::narrowed(card, int{kWide}, int{kHigh}, 4);
+  ASSERT_EQ(half.size(), 4 * kHigh);
+  EXPECT_EQ(half[0].r, 1); // (the columns under each: 1, 3, 5, 7)
+  EXPECT_EQ(half[3].r, 7);
+  EXPECT_EQ(half[4].r, 1); // (the next row the same)
+  EXPECT_TRUE(CardFace::narrowed(card, int{kWide}, int{kHigh}, 0).empty()); // (edge on: nothing)
 }

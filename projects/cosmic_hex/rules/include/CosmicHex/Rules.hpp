@@ -563,6 +563,15 @@ int cornerNumber(Corner corner); // -1 if it isn't on the board
 // Scoring
 
 int points(const State &state, int player);
+// Where a player's points come from, adding up to points(): every station
+// 1 (a colony is a station), a colony 1 more, the titles (Core Control,
+// the Galactic Embargo, Imperial Dominion), cashed badges and revealed
+// Charters. The simulator's tallies and the consoles' results screen
+struct PointSources {
+  int stations = 0, colonies = 0, core = 0, embargo = 0, dominion = 0, badges = 0, contracts = 0;
+  int total() const { return stations + colonies + core + embargo + dominion + badges + contracts; }
+};
+PointSources pointSourcesOf(const State &state, int player);
 // How many of one resource `player` gives the bank for 1 of another now:
 // the bank's rate, or an outpost's when they've a ship or station by one
 int tradeRateOf(const State &state, int player);

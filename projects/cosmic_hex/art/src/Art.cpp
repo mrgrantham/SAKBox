@@ -32,6 +32,8 @@ extern const unsigned char kIconMoveList[];
 extern const std::size_t kIconMoveListSize;
 extern const unsigned char kIconConfirm[];
 extern const std::size_t kIconConfirmSize;
+extern const unsigned char kIconLog[];
+extern const std::size_t kIconLogSize;
 extern const unsigned char kCardResourceMinerals[];
 extern const std::size_t kCardResourceMineralsSize;
 extern const unsigned char kCardResourceFood[];
@@ -216,6 +218,8 @@ std::string_view iconRecipeOf(Icon which) {
     return text(Recipes::kIconMoveList, Recipes::kIconMoveListSize);
   case Icon::Confirm:
     return text(Recipes::kIconConfirm, Recipes::kIconConfirmSize);
+  case Icon::Log:
+    return text(Recipes::kIconLog, Recipes::kIconLogSize);
   }
   return {};
 }

@@ -26,6 +26,34 @@ State aNewShipOnItsColony() {
 }
 } // namespace
 
+// The log's button under the other players', usable once a turn has
+// ended; the debug builds' move list under it
+TEST(BoardButtonsTest, TheLogUnderTheOtherPlayers) {
+  const auto find = [](const std::vector<BoardButtons::Place> &places, BoardButtons::Button b) {
+    for (const BoardButtons::Place &place : places)
+      if (place.button == b)
+        return place;
+    ADD_FAILURE() << "no button " << static_cast<int>(b);
+    return BoardButtons::Place{};
+  };
+  for (const int width : {256, 320}) {
+    const int height = width * 3 / 4;
+    const auto places = BoardButtons::layout(width, height, {.moveListButton = true});
+    const BoardButtons::Place others = find(places, BoardButtons::Button::OtherPlayers);
+    const BoardButtons::Place log = find(places, BoardButtons::Button::Log);
+    const BoardButtons::Place list = find(places, BoardButtons::Button::MoveList);
+    EXPECT_EQ(log.x, others.x);
+    EXPECT_GT(log.y, others.y + others.size);
+    EXPECT_GT(list.y, log.y + log.size);
+    EXPECT_FALSE(log.usable);                                                 // (no turn ended yet)
+    EXPECT_LT(list.y + list.size, static_cast<float>(height) - 3 - log.size); // (clear of Roll)
+    EXPECT_TRUE(
+        find(BoardButtons::layout(width, height, {.turnsLogged = true}), BoardButtons::Button::Log)
+            .usable);
+  }
+  EXPECT_EQ(BoardButtons::iconOf(BoardButtons::Button::Log), Art::Icon::Log);
+}
+
 // Off your move nothing is yours to use, cards held or not; only your roll
 // waiting shows Roll
 TEST(BoardButtonsTest, OffYourMoveOnlyYourRoll) {

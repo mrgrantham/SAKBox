@@ -340,21 +340,6 @@ std::array<int, 3> stationsBySystem(const State &state) {
   return counts;
 }
 
-Sources sourcesOf(const State &state, int player) {
-  Sources s;
-  const int all = stationsOf(state, player);
-  s.stations = all;
-  s.core = state.coreHolder == player ? state.settings.coreControlPoints : 0;
-  s.embargo = state.embargoHolder == player ? state.settings.embargoPoints : 0;
-  s.badges = state.player[static_cast<std::size_t>(player)].badgePoints;
-  for (int id : state.player[static_cast<std::size_t>(player)].revealed)
-    s.contracts += charterPoints(state.settings, id);
-  s.dominion = state.dominionHolder == player ? state.settings.dominionPoints : 0;
-  s.colonies =
-      points(state, player) - s.stations - s.core - s.embargo - s.dominion - s.badges - s.contracts;
-  return s;
-}
-
 Bots::Bots(const Options &options) : plain({.rolloutDepth = options.rolloutDepth}) {
   for (std::size_t i = 0; i < styled.size(); ++i)
     styled[i] =
@@ -439,7 +424,7 @@ GameResult playGame(const Options &options, int game, const Bots &bots) {
     result.badgesAll += end.player[static_cast<std::size_t>(p)].badgesEarned;
   }
   if (end.winner >= 0)
-    result.winnerSources = sourcesOf(end, end.winner);
+    result.winnerSources = pointSourcesOf(end, end.winner);
   result.stats = statsOf(play.log());
   result.bySystem = stationsBySystem(end);
   result.log = play.log();

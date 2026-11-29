@@ -79,6 +79,8 @@ void GameShows::stopGame() {
   pick_ = PickShow();
   hand_ = HandShow();
   celebration_.reset();
+  turnLine_.reset();
+  turnsSeen_ = 0;
   holds_ = 0;
   youPaused_ = false;
 }
@@ -146,6 +148,7 @@ void GameShows::arrive(const TableSnapshot &snapshot) {
   if (moved)
     motionStarted_ = gameNow();
   showGains(snapshot);
+  noteTurnEnded(snapshot);
   latest_ = snapshot;
   touchChanged_ = true;
   followOnTouchPanel(snapshot);
@@ -282,6 +285,7 @@ void GameShows::followOnTouchPanel(const TableSnapshot &snapshot) {
   // (a find bringing a choice, just turned over: the picker waits for the
   // top screen to show it, from this snapshot on: updateSalvage)
   bottomScreen_->setPickerWaits(discovery_.choiceStillToShow(showsNow()));
+  bottomScreen_->setTurns(snapshot.turns);
   bottomScreen_->update(snapshot.state, snapshot.moves, playing_ && snapshot.yourMove,
                         yourRollWaits(snapshot));
   // (a move the touch panel queued, once the rules allow it: a bank
@@ -809,7 +813,32 @@ bool GameShows::moving() const {
   const double t = showsNow();
   return showsPlaying() || banner_.moving(gameNow()) || cards_.moving(t) || others_.moving(t) ||
          outlineMovedAt_ || scorePops_.popping(t) || celebration_ || pick_.moving(t) ||
-         hand_.moving(t) || hud_.moving(t);
+         hand_.moving(t) || hud_.moving(t) || (turnLine() && turnLine()->shown < 1);
+}
+
+// A turn just ended (the table's count of them up since the last
+// snapshot): told in a line for a while, if it was a bot's. Not the
+// game's last: the win says what came of it
+void GameShows::noteTurnEnded(const TableSnapshot &snapshot) {
+  const bool ended = snapshot.turnsEnded > turnsSeen_ && !snapshot.turns.empty();
+  turnsSeen_ = snapshot.turnsEnded;
+  if (!ended || Game::isOver(snapshot.state))
+    return;
+  const TurnLog::Turn &turn = snapshot.turns.back();
+  if (playing_ && turn.player == 0)
+    return;
+  turnLine_ = turn;
+  turnLineAt_ = gameNow();
+}
+
+std::optional<GameShows::TurnLine> GameShows::turnLine() const {
+  if (!turnLine_)
+    return std::nullopt;
+  const double age = gameNow() - turnLineAt_;
+  if (age < 0 || age >= kSecondsTurnLine)
+    return std::nullopt;
+  const double in = std::min(age, kSecondsTurnLine - age) / kSecondsTurnLineFade;
+  return TurnLine{&*turnLine_, static_cast<float>(std::min(1.0, in))};
 }
 
 // Whether the HUD shows: over the board unless a show has taken the stage

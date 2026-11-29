@@ -188,6 +188,8 @@ void ScreenPadd::zoomMap(const Input::Edges &pressed, bool zooming) {
 void ScreenPadd::followTouchPanel() {
   if (flow_.screen() == ScreenFlow::Screen::Settings && menus_.settingsPressing(now()))
     touchDirty_ = true; // (a key's glow fading)
+  if (flow_.screen() == ScreenFlow::Screen::Won && results_.moving(now()))
+    touchDirty_ = true; // (the hidden Charters turning over, Title's glow)
   if (bottomScreen_) {
     bottomScreen_->setTime(secondsSince(startedAt_), showsNow());
     if (bottomScreen_->pressing() || pressDrawn_)

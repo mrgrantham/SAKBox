@@ -39,8 +39,10 @@
 #include <CosmicHex/Handheld/BottomScreen.hpp>
 #include <CosmicHex/Handheld/GamePictures.hpp>
 #include <CosmicHex/Handheld/GameShows.hpp>
+#include <CosmicHex/Handheld/Hud.hpp>
 #include <CosmicHex/Handheld/Pickers.hpp>
 #include <CosmicHex/Handheld/PlayerNames.hpp>
+#include <CosmicHex/Handheld/ResultsScreen.hpp>
 #include <CosmicHex/Handheld/RollDice.hpp>
 #include <CosmicHex/Handheld/ScorePops.hpp>
 #include <CosmicHex/Handheld/ScreenFlow.hpp>
@@ -132,6 +134,7 @@ private:
   void startGame();
   void celebrate(const State &state);
   void updateCelebration();
+  void showResults();
 
   // BoardDrawing.cpp: the stage's scenes
   void drawStage();
@@ -157,6 +160,7 @@ private:
   void drawShowsOverBoard(const TopFrame &frame);
   void drawText(const TopFrame &frame);
   void drawHudLayer(const TopFrame &frame);
+  std::optional<HudTurnLine> turnLineLook() const;
   void drawWatchReadouts(Scene::Overlay &overlay);
   void drawHeldTag(Scene::Overlay &overlay);
   int infoPlayer(const State &state) const;
@@ -180,6 +184,7 @@ private:
   void pressInGame(const Input::Edges &pressed, bool zooming, Input::Button confirm,
                    Input::Button back);
   void pressMoveList(const Input::Edges &pressed, Input::Button confirm, Input::Button back);
+  void pressOnResults(const Input::Edges &pressed, Input::Button confirm, Input::Button back);
   bool choosingAHex() const;
   std::vector<std::size_t> movesShown() const;
   void handleTouch(const Input::Touch &touch);
@@ -275,6 +280,8 @@ private:
   std::array<BoardGaps, 2> gaps_;
   std::size_t olderGaps_ = 0; // (which of gaps_ goes next)
 
+  // The results once a game's won, on the touch panel (ResultsScreen)
+  ResultsScreen results_{kTouchWidth, kTouchHeight};
   // Which screen (ScreenFlow), and the menus it shows
   ScreenFlow flow_;
   MenuScreens menus_{

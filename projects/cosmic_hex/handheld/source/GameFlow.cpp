@@ -18,7 +18,7 @@ void ScreenPadd::onSnapshot(const TableSnapshot &snapshot) {
   ++snapshots_; // (the stage has something new to show)
   touchDirty_ = true;
   // Someone won: their ships fly round above the board, then the
-  // title again, with who (ScreenFlow's Won)
+  // results, with who (ScreenFlow's Won)
   if (snapshot.state.winner >= 0 && !shows_.celebrating() &&
       flow_.screen() == ScreenFlow::Screen::Game)
     celebrate(snapshot.state);
@@ -85,22 +85,32 @@ void ScreenPadd::startGame() {
 }
 
 // Someone's won: their ships (and, if fewer than three, more from their
-// colonies) fly round above the board (WinCelebration), then the title;
-// straight to the title when animations are off
+// colonies) fly round above the board (WinCelebration), then the results;
+// straight to the results when animations are off
 void ScreenPadd::celebrate(const State &state) {
   if (menus_.animations() == Animations::Off) {
-    apply(flow_.on(ScreenFlow::Event::GameWon));
+    showResults();
     return;
   }
   shows_.celebrate(state);
 }
 
-// Each frame: once it's over (or skipped), the title
+// Each frame: once it's over (or skipped), the results
 void ScreenPadd::updateCelebration() {
   if (shows_.celebrationOver()) {
     shows_.endCelebration();
-    apply(flow_.on(ScreenFlow::Event::GameWon));
+    showResults();
   }
+}
+
+// The results on the touch panel (ResultsScreen: the points by where they
+// came from, the hidden Charters turned over), who won over the title on
+// the stage; on to the title from there (TouchPanel.cpp)
+void ScreenPadd::showResults() {
+  if (shows_.latest())
+    results_.open(shows_.latest()->state, shows_.names(), now(), menus_.animations());
+  apply(flow_.on(ScreenFlow::Event::GameWon));
+  touchDirty_ = true;
 }
 
 } // namespace CosmicHex::Handheld::App

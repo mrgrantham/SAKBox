@@ -59,6 +59,31 @@ TEST(ScoringTest, OnCornersTheHomeColonyScoresTwo) {
   EXPECT_EQ(stationsOf(state, 0), 2);
 }
 
+// Where the points came from adds up to them, from each source, as a game
+// goes (the consoles' results screen and the simulator's tallies)
+TEST(ScoringTest, PointSourcesAddUpToThePoints) {
+  State state = cornersAtMain();
+  state.stations.push_back(Station{cornerTouching(state, 2), 0, true});
+  state.player[0].badgePoints = 2;
+  state.coreHolder = 0;
+  const PointSources sources = pointSourcesOf(state, 0);
+  EXPECT_EQ(sources.stations, 2); // (the home colony and the new one, a station each)
+  EXPECT_EQ(sources.colonies, 2); // (and a point more each, being colonies)
+  EXPECT_EQ(sources.badges, 2);
+  EXPECT_EQ(sources.core, state.settings.coreControlPoints);
+  EXPECT_EQ(sources.total(), points(state, 0));
+  // (through a whole game, for everyone, after every move)
+  State game = afterSetup(4);
+  int checked = 0;
+  playOnUntil(game, [&](const State &now) {
+    for (int p = 0; p < now.players; ++p)
+      EXPECT_EQ(pointSourcesOf(now, p).total(), points(now, p));
+    ++checked;
+    return Game::isOver(now);
+  });
+  EXPECT_GT(checked, 100);
+}
+
 // Badges score only once cashed, a point each
 TEST(ScoringTest, CashedBadgesScoreAndUncashedDont) {
   State state = newGame(2);

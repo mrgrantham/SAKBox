@@ -20,7 +20,8 @@ TEST(BoardButtonsTest, TheCornersAndWhatShows) {
   const BoardButtons::Situation waiting{};
   const auto off = BoardButtons::layout(256, 192, waiting);
   // Not your move: no Roll, no End turn; Build dimmed, Show resources usable
-  EXPECT_EQ(off.size(), 5u);
+  // (and the log, dimmed till a turn has ended)
+  EXPECT_EQ(off.size(), 6u);
   EXPECT_EQ(BoardButtons::at(off, 10, 10), BoardButtons::Button::ShowResources);
   EXPECT_FALSE(BoardButtons::at(off, 240, 10).has_value()); // (Build, dimmed)
   const BoardButtons::Situation mine{.yourMove = true,
