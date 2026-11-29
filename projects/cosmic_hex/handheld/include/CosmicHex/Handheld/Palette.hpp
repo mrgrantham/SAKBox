@@ -8,6 +8,8 @@
 //                chosen, a hint)
 //   kWords, kSoftWords, kDimWords   text, from most to least prominent
 //   kSpace       the board's background
+//   kBand        the dark band behind a line of words over the board or
+//                the map (the last move, the touch screen's hints)
 //   player(p)    each player's colour: red, blue, white, yellow
 //   inkOnBand(band)  a card title's letters on its band: dark on a light
 //                band, light on a dark one
@@ -20,7 +22,9 @@
 
 #include <ScratchPadd/Scene/Types.hpp>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 
@@ -34,6 +38,7 @@ inline constexpr Colour kWords{226, 232, 244};
 inline constexpr Colour kSoftWords{200, 208, 222};
 inline constexpr Colour kDimWords{138, 148, 168};
 inline constexpr Colour kSpace{24, 34, 55};
+inline constexpr Colour kBand{10, 15, 26};
 
 inline constexpr std::array<Colour, kMaxPlayers> kPlayers{
     Colour{235, 70, 70}, Colour{70, 140, 245}, Colour{245, 245, 245}, Colour{250, 200, 40}};
@@ -58,6 +63,23 @@ constexpr Colour inkOnBand(Colour band) {
 constexpr Colour withAlpha(Colour colour, std::uint8_t alpha) {
   colour.a = alpha;
   return colour;
+}
+
+// Fading in or out, `amount` 0 (gone) to 1 (all there). A shape: see-through
+// by as much. Words: blended up from `under` (what they're over, as near as
+// can be: the DS's text layer can't be see-through)
+inline constexpr Colour kFadeUnder{8, 12, 22};
+constexpr Colour faded(Colour colour, float amount) {
+  colour.a =
+      static_cast<std::uint8_t>(static_cast<float>(colour.a) * std::clamp(amount, 0.0f, 1.0f));
+  return colour;
+}
+inline Colour fadedIn(Colour colour, float amount, Colour under = kFadeUnder) {
+  const float a = std::clamp(amount, 0.0f, 1.0f);
+  const auto mix = [a](std::uint8_t from, std::uint8_t to) {
+    return static_cast<std::uint8_t>(std::lround(from + (to - from) * a));
+  };
+  return {mix(under.r, colour.r), mix(under.g, colour.g), mix(under.b, colour.b), colour.a};
 }
 
 } // namespace CosmicHex::Handheld::Palette

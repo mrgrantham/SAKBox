@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <string>
 
 using namespace CosmicHex::Handheld;
 namespace Scene = ScratchPadd::Scene;
@@ -51,4 +52,18 @@ TEST(HudTest, AnEmptySlotIsADimOutline) {
     EXPECT_EQ(v.colour, kEmptyBadge);
     EXPECT_GT(fromMiddle(v.x, v.y), kBadgeRadius - 2); // (an outline: nothing in the middle)
   }
+}
+
+// The last move cut to the screen's width, on a band of its own above the
+// screen's foot (the HUD's drawing: TopViews_test)
+TEST(HudTest, ALongLastMoveIsCutToTheScreen) {
+  const std::string longest =
+      "Altair plays an Interstellar Cartel: everyone's crystals, and more words besides.";
+  const std::string fitted = fittedLine(longest, 248);
+  EXPECT_LE(Scene::Overlay::textWidth(fitted), 248);
+  EXPECT_TRUE(fitted.ends_with("..."));
+  EXPECT_EQ(fittedLine("Lyra builds a ship.", 248), "Lyra builds a ship.");
+  // (the band above the screen's foot, a line tall and a little more)
+  EXPECT_LT(lastMoveBandTop(192), 192 - Scene::Overlay::lineHeight());
+  EXPECT_GT(lastMoveBandTop(192), 192 - 2 * Scene::Overlay::lineHeight());
 }

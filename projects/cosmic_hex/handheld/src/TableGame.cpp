@@ -193,7 +193,7 @@ bool TableGame::play(const Action &move) {
 }
 
 void TableGame::record(const State &before, const Action &move) {
-  history_.push_back(describe(before, move));
+  history_.push_back(describe(before, move, settings_.cast));
   played_.push_back({before.turn, move});
 }
 

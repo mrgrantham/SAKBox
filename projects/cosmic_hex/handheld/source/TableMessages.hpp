@@ -21,6 +21,7 @@ struct StartGame {
   CosmicHex::Board board = CosmicHex::boardR3(); // (a StartMenu choice)
   bool finishRound = true; // (the round played out, or the first to the target wins)
   std::array<int, CosmicHex::kMaxPlayers> seatBonus{}; // (the board's, if chosen)
+  CosmicHex::Cast cast; // (the players' names, for the moves' words: PlayerNames::cast)
   // Held until the screen lets it go (SetHold off): the board coming down
   // from the setup first, so no move is made before it's in view
   bool held = false;

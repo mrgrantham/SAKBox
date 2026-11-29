@@ -76,8 +76,10 @@ TEST(GameReplayTest, DescribesActions) {
   EXPECT_EQ(describe(state, {Action::Kind::Roll, 3, 4}), "Roll: 3 + 4 = 7: the blockade moves.");
   state.phase = Phase::Main;
   state.turn = 1;
+  // (by seat, with no names given; how many are given, at the player's rate)
   EXPECT_EQ(describe(state, {Action::Kind::Trade, 0, 4}),
-            "Player 2 trades minerals for 1 crystals.");
+            "Player 2 trades " + std::to_string(tradeRateOf(state, 1)) +
+                " minerals for 1 crystals.");
   state.phase = Phase::PlanetDraw;
   EXPECT_EQ(describe(state, {Action::Kind::RevealPlanet, 1, 8}),
             "A planet turns over: lush planet, on 8.");

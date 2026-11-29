@@ -46,6 +46,7 @@ void TablePadd::start(const StartGame &start) {
   settings.board = start.board;
   settings.finishRound = start.finishRound;
   settings.seatBonus = start.seatBonus;
+  settings.cast = start.cast;
   settings.physicsDice = true; // (thrown on the stage)
   // Each simulated game in a frame arena (the search made
   // 59,000 allocations a second; one game holds up to about 75 KB)

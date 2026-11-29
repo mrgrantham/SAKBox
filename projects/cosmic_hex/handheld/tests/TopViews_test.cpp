@@ -3,16 +3,27 @@
 // any moment from before it starts to after it ends
 #include <CosmicHex/Handheld/BoardPieces.hpp>
 #include <CosmicHex/Handheld/Hud.hpp>
+#include <CosmicHex/Handheld/Palette.hpp>
+#include <CosmicHex/Handheld/PointsBars.hpp>
 #include <CosmicHex/Handheld/TopViews.hpp>
 
 #include <CosmicHex/Handheld/CardFace.hpp>
 #include <ExpectedCapabilities/ExpectedCapabilities.hpp>
+#include <ScratchPadd/Canvas/Canvas.hpp>
 #include <ScratchPadd/Scene/Desktop/Display.hpp>
 #include <ScratchPadd/Scene/Font.hpp>
 #include <ScratchPadd/Scene/Primitives.hpp>
 #include <ScratchPadd/Scene/TextWrap.hpp>
 
 #include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <fstream>
+#include <string>
+#include <string_view>
+#include <tuple>
 
 using namespace CosmicHex;
 using namespace CosmicHex::Handheld;
@@ -58,7 +69,181 @@ protected:
   State state = newGame(4, agreedRules(boardR3()));
 };
 
+bool hasText(const Scene::Overlay &overlay, std::string_view words) {
+  return std::ranges::any_of(overlay.texts(),
+                             [&](const Scene::Overlay::Text &t) { return t.text == words; });
+}
+const Scene::Overlay::Text *textOf(const Scene::Overlay &overlay, std::string_view words) {
+  const auto found = std::ranges::find_if(
+      overlay.texts(), [&](const Scene::Overlay::Text &t) { return t.text == words; });
+  return found == overlay.texts().end() ? nullptr : &*found;
+}
+
 } // namespace
+
+// The HUD: each row's initials (in its player's colour) left of its dashes
+// and its points right of them, your row marked by an arrow (the user's
+// review: colour alone said whose row it was, and a score was counted);
+// the last move on its own dark band (it was drawn over the pieces)
+TEST_F(TopViewsTest, TheHudNamesEachRowAndItsPoints) {
+  frames({0}, [&](const TopFrame &f) {
+    drawHud(f, state, {.names = &names, .lastMove = "Lyra builds a station."});
+    for (int p = 0; p < state.players; ++p) {
+      const Scene::Overlay::Text *initials = textOf(f.overlay, names.initialsOf(p));
+      ASSERT_NE(initials, nullptr) << p;
+      EXPECT_EQ(initials->colour, BoardColours::ofPlayer(p));
+      const PointsBars::Row row = PointsBars::rowOf(p, f.width, state.settings.winPoints);
+      EXPECT_LT(initials->x, row.left);
+      EXPECT_NEAR(initials->y + Scene::Overlay::lineHeight() / 2, row.middleY(), 3);
+    }
+    EXPECT_TRUE(hasText(f.overlay, "0")); // (no points yet)
+    // (your row's arrow: a triangle left of your initials, on your row)
+    const PointsBars::Row yours = PointsBars::rowOf(0, f.width, state.settings.winPoints);
+    const auto &v = f.overlay.triangles();
+    bool arrow = false;
+    for (std::size_t i = 0; i + 2 < v.size(); i += 3)
+      arrow = arrow || (v[i].x < yours.left - 4 && std::abs(v[i + 1].y - yours.middleY()) < 0.5f &&
+                        v[i].colour == Palette::kWords);
+    EXPECT_TRUE(arrow);
+    // (the last move over a band of its own across the foot)
+    const Scene::Overlay::Text *line = textOf(f.overlay, "Lyra builds a station.");
+    ASSERT_NE(line, nullptr);
+    EXPECT_GE(line->y, lastMoveBandTop(f.height));
+    bool band = false;
+    for (std::size_t i = 0; i + 2 < v.size(); i += 3)
+      band = band || (v[i].colour.a == kBandAlpha && std::min({v[i].y, v[i + 1].y, v[i + 2].y}) <=
+                                                         lastMoveBandTop(f.height) + 0.01f);
+    EXPECT_TRUE(band);
+  });
+}
+
+namespace {
+// The overlay as a picture (each triangle filled, see-through by its
+// alpha, then the words), over space with a few bright shapes for the
+// board's pieces, for a person to look at: written as `name` into the
+// test's outputs
+void overlayPicture(const Scene::Overlay &overlay, int width, int height, const Scene::Font &font,
+                    const std::string &name) {
+  const char *dir = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR");
+  if (!dir)
+    return;
+  ScratchPadd::Canvas canvas(width, height);
+  canvas.clear(Palette::kSpace);
+  for (int i = 0; i < 9; ++i) // (pieces where the last move's band goes)
+    canvas.fillRect(10 + static_cast<float>(i * width) / 9, static_cast<float>(height - 20), 12, 14,
+                    Palette::player(i % 4));
+  const auto &v = overlay.triangles();
+  for (std::size_t i = 0; i + 2 < v.size(); i += 3) {
+    const auto edge = [](const Scene::Overlay::Vertex &a, const Scene::Overlay::Vertex &b, float x,
+                         float y) { return (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x); };
+    const float left = std::min({v[i].x, v[i + 1].x, v[i + 2].x}),
+                right = std::max({v[i].x, v[i + 1].x, v[i + 2].x}),
+                top = std::min({v[i].y, v[i + 1].y, v[i + 2].y}),
+                bottom = std::max({v[i].y, v[i + 1].y, v[i + 2].y});
+    for (int y = std::max(0, static_cast<int>(top));
+         y < std::min(height, static_cast<int>(bottom) + 1); ++y)
+      for (int x = std::max(0, static_cast<int>(left));
+           x < std::min(width, static_cast<int>(right) + 1); ++x) {
+        const float px = static_cast<float>(x) + 0.5f, py = static_cast<float>(y) + 0.5f;
+        const float a = edge(v[i], v[i + 1], px, py), b = edge(v[i + 1], v[i + 2], px, py),
+                    c = edge(v[i + 2], v[i], px, py);
+        if ((a >= 0 && b >= 0 && c >= 0) || (a <= 0 && b <= 0 && c <= 0))
+          canvas.blendRect(static_cast<float>(x), static_cast<float>(y), 1, 1, v[i].colour,
+                           static_cast<float>(v[i].colour.a) / 255);
+      }
+  }
+  canvas.useFont(font);
+  for (const Scene::Overlay::Text &t : overlay.texts())
+    canvas.text(t.x, t.y, t.text, t.colour, t.scale);
+  std::ofstream out(std::string(dir) + "/" + name, std::ios::binary);
+  out << "P6\n" << width << " " << height << "\n255\n";
+  for (const auto &c : canvas.pixels())
+    out.put(static_cast<char>(c.r)).put(static_cast<char>(c.g)).put(static_cast<char>(c.b));
+}
+} // namespace
+
+// Pictures of the HUD on both consoles' top screens (in each one's font),
+// for a person to look at: mid-game, the final round, and half faded
+TEST_F(TopViewsTest, HudPictures) {
+  State mid = state;
+  mid.round = 7;
+  mid.turn = 2;
+  mid.player[0].badges = 2;
+  for (int p = 0; p < mid.players; ++p) // (points: a station each, more for some)
+    for (int s = 0; s < 1 + p; ++s)
+      mid.stations.push_back({.owner = p});
+  State last = mid;
+  last.finalRound = true;
+  const std::string move = "Vega steals 1 water from you.";
+  for (const auto &[width, height, font, tag] :
+       {std::tuple{256, 192, &Scene::Font::silkscreen(), "ds"},
+        std::tuple{400, 240, &Scene::Font::orbitron(), "3ds"}}) {
+    const auto picture = [&](const State &s, float shown, const std::string &name) {
+      renderer->beginFrame(camera, {});
+      const TopFrame f{*renderer,
+                       renderer->overlay(),
+                       camera,
+                       static_cast<float>(width),
+                       static_cast<float>(height),
+                       pictures,
+                       names,
+                       0};
+      drawHud(f, s, {.names = &names, .lastMove = move, .shown = shown});
+      overlayPicture(f.overlay, width, height, *font,
+                     std::string("hud_") + tag + "_" + name + ".ppm");
+      renderer->endFrame();
+    };
+    picture(mid, 1, "mid");
+    picture(last, 1, "final");
+    picture(mid, 0.5f, "fading");
+  }
+}
+
+// The final round (someone has reached the target and the round plays
+// out): the ROUND hexagon amber, FINAL under it (the game's end came
+// unannounced)
+TEST_F(TopViewsTest, TheFinalRoundMarksTheRoundHexagon) {
+  State last = state;
+  last.finalRound = true;
+  frames({0}, [&](const TopFrame &f) {
+    drawHud(f, state, {});
+    EXPECT_TRUE(hasText(f.overlay, "ROUND"));
+    EXPECT_FALSE(hasText(f.overlay, "FINAL"));
+  });
+  frames({0}, [&](const TopFrame &f) {
+    drawHud(f, last, {});
+    EXPECT_FALSE(hasText(f.overlay, "ROUND"));
+    ASSERT_TRUE(hasText(f.overlay, "FINAL"));
+    EXPECT_EQ(textOf(f.overlay, "FINAL")->colour, Palette::kHighlight);
+    // (the hexagon's outline amber: its lines near the round's place)
+    const float k = f.k();
+    bool amber = false;
+    for (const Scene::Overlay::Vertex &v : f.overlay.triangles())
+      amber = amber || (v.colour == Palette::kHighlight &&
+                        std::hypot(v.x - kRoundHexagonX * k, v.y - kRoundHexagonY * k) < 15 * k);
+    EXPECT_TRUE(amber);
+  });
+}
+
+// The HUD fading (out as a show takes the stage, back as it gives it
+// back): nothing at 0; part way, its shapes see-through and its words
+// darker; all there at 1
+TEST_F(TopViewsTest, TheHudFades) {
+  frames({0}, [&](const TopFrame &f) {
+    drawHud(f, state, {.names = &names, .lastMove = "Lyra builds a ship.", .shown = 0});
+    EXPECT_TRUE(f.overlay.triangles().empty());
+    EXPECT_TRUE(f.overlay.texts().empty());
+  });
+  frames({0}, [&](const TopFrame &f) {
+    drawHud(f, state, {.names = &names, .shown = 0.5f});
+    ASSERT_FALSE(f.overlay.triangles().empty());
+    for (const Scene::Overlay::Vertex &v : f.overlay.triangles())
+      EXPECT_LE(v.colour.a, 128);
+    const Scene::Overlay::Text *round = textOf(f.overlay, "ROUND");
+    ASSERT_NE(round, nullptr);
+    EXPECT_LT(round->colour.r, Palette::kDimWords.r);
+  });
+}
 
 // Every big card a true card's shape (2:3) and whole on the screen, on both
 // consoles' top screens, with room for the words round it: before, the

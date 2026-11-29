@@ -165,6 +165,11 @@ public:
   // The buttons, and a tapped button's message, over the board's own
   // pixels (Canvas::over: no copy of the map)
   void drawOverBoard(Canvas &board);
+  // Whose turn the band at the foot says it is, over the board while it
+  // isn't yours (the user's review: the touch screen looked the same whoever's
+  // turn it was): theirs; nothing on yours, or while the band says something
+  // else
+  std::optional<int> turnShown() const;
   // The areas drawOverBoard draws on now: the map under them is drawn
   // again before they are (BoardPicture::redrawNext), now and after they
   // change, so each is drawn over the map once
@@ -231,6 +236,9 @@ private:
   // layout, their flash and message when tapped)
   ScratchPadd::Buttons::Panel buttons_;
   void layOutButtons(); // (buttons_ from the layout, for the situation now)
+  // The band at the foot, between the bottom corners' buttons (Roll's and
+  // End Turn's): the placing's hint, or whose turn it is
+  ScratchPadd::Buttons::Area footBand() const;
   // A choosing screen's Back, go or Decline button touched: it glows and
   // sinks a moment (ChoiceScreens::Press)
   ChoiceScreens::Press actionPress_;

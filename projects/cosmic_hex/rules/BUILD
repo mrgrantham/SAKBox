@@ -78,6 +78,17 @@ cc_test(
 )
 
 cc_test(
+    name = "Describe_test",
+    size = "small",
+    srcs = ["tests/Describe_test.cpp"],
+    deps = [
+        ":rules",
+        ":test_games",
+        "@gtest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "Contracts_test",
     size = "small",
     srcs = ["tests/Contracts_test.cpp"],

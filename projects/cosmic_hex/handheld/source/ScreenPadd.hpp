@@ -156,6 +156,7 @@ private:
   // ShowsOverBoard.cpp: what shows over the board for a while
   void drawShowsOverBoard(const TopFrame &frame);
   void drawText(const TopFrame &frame);
+  void drawHudLayer(const TopFrame &frame);
   void drawWatchReadouts(Scene::Overlay &overlay);
   void drawHeldTag(Scene::Overlay &overlay);
   int infoPlayer(const State &state) const;

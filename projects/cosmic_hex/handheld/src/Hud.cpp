@@ -8,10 +8,13 @@
 #include <array>
 #include <cmath>
 #include <string>
+#include <string_view>
 
 namespace CosmicHex::Handheld {
 
 namespace Scene = ScratchPadd::Scene;
+using Palette::faded;
+using Palette::fadedIn;
 
 namespace {
 
@@ -21,7 +24,7 @@ float popped(float size) { return size + 3 * std::max(0.0f, size - 1); }
 
 // Points just won popping in over their dashes: grey till its turn, then
 // growing past its size in white and settling in the player's colour
-void pointsPopping(const TopFrame &f, const State &state, const ScorePops &pops) {
+void pointsPopping(const TopFrame &f, const State &state, const ScorePops &pops, float shown) {
   if (!pops.popping(f.now))
     return;
   const int target = state.settings.winPoints;
@@ -33,12 +36,12 @@ void pointsPopping(const TopFrame &f, const State &state, const ScorePops &pops)
       const PointsBars::Row row = PointsBars::rowOf(p, f.width, target);
       const float x = row.dashX(d), y = row.top;
       f.overlay.rectangle(x, y, PointsBars::kDashWidth, PointsBars::kRowHeight,
-                          PointsBars::kStillToWin);
+                          faded(PointsBars::kStillToWin, shown));
       const float w = PointsBars::kDashWidth * popped(size);
       const float h = PointsBars::kRowHeight * (1 + 15 * std::max(0.0f, size - 1));
       f.overlay.rectangle(x + PointsBars::kDashWidth / 2 - w / 2,
                           y + PointsBars::kRowHeight / 2 - h / 2, w, h,
-                          size > 1 ? Palette::kWords : BoardColours::ofPlayer(p));
+                          faded(size > 1 ? Palette::kWords : BoardColours::ofPlayer(p), shown));
     }
 }
 
@@ -52,16 +55,48 @@ void hexagonOutline(Scene::Overlay &overlay, float x, float y, float radius, Sce
   }
 }
 
+// Each row's words (the user's review: colour alone said whose row it was,
+// and a score had to be counted): the player's initials left of the dashes
+// in their colour, their points right of them; your row marked by a small
+// arrow before your initials
+void rowWords(const TopFrame &f, const State &state, const PlayerNames &names, float shown) {
+  const int target = state.settings.winPoints;
+  for (int p = 0; p < state.players; ++p) {
+    const PointsBars::Row row = PointsBars::rowOf(p, f.width, target);
+    const std::string initials = names.initialsOf(p),
+                      points = std::to_string(CosmicHex::points(state, p));
+    const float initialsWidth = Scene::Overlay::textWidth(initials);
+    const float y = row.middleY();
+    f.overlay.textCentred(row.initialsRight() - initialsWidth / 2, y, initials,
+                          fadedIn(BoardColours::ofPlayer(p), shown));
+    f.overlay.textCentred(
+        row.pointsLeft() + Scene::Overlay::textWidth(points) / 2, y, points,
+        fadedIn(p == names.person() ? Palette::kWords : Palette::kSoftWords, shown));
+    if (p == names.person()) {
+      constexpr float kArrowWidth = 3, kArrowHeight = 5;
+      const float tip = row.initialsRight() - initialsWidth - 2;
+      f.overlay.triangle(tip - kArrowWidth, y - kArrowHeight / 2, tip, y, tip - kArrowWidth,
+                         y + kArrowHeight / 2, faded(Palette::kWords, shown));
+    }
+  }
+}
+
 // The top corners (the user's): the round top left, in a turquoise hexagon
-// with ROUND under it (calmer than the roll's amber: it's always there),
-// and the badges top right, towards the next point (3 make one at once)
+// with ROUND under it (calmer than the roll's amber: it's always there); in
+// the final round amber, with FINAL under it (the user's review: the end
+// came unannounced); and the badges top right, towards the next point (3
+// make one at once)
 void corners(const TopFrame &f, const State &state, const HudLook &look) {
   const float k = f.k();
   Scene::Overlay &overlay = f.overlay;
   const float rx = kRoundHexagonX * k, ry = kRoundHexagonY * k;
-  hexagonOutline(overlay, rx, ry, 13 * k, Palette::kAccent);
-  overlay.textCentred(rx, ry, std::to_string(state.round), Palette::kWords, 2.0f);
-  overlay.textCentred(rx, ry + 20 * k, "ROUND", Palette::kDimWords);
+  const bool last = state.finalRound;
+  hexagonOutline(overlay, rx, ry, 13 * k,
+                 faded(last ? Palette::kHighlight : Palette::kAccent, look.shown));
+  overlay.textCentred(rx, ry, std::to_string(state.round), fadedIn(Palette::kWords, look.shown),
+                      2.0f);
+  overlay.textCentred(rx, ry + 20 * k, last ? "FINAL" : "ROUND",
+                      fadedIn(last ? Palette::kHighlight : Palette::kDimWords, look.shown));
   const int whose = look.badgesOf;
   const int badges = whose >= 0 && whose < state.players
                          ? state.player[static_cast<std::size_t>(whose)].badges
@@ -74,11 +109,23 @@ void corners(const TopFrame &f, const State &state, const HudLook &look) {
     // (a badge just won popping in)
     const float size = look.pops ? look.pops->badge(whose, i, f.now) : 1;
     if (i >= badges || size < 1)
-      drawBadge(overlay, x, y, kBadgeRadius * k, false);
+      drawBadge(overlay, x, y, kBadgeRadius * k, false, look.shown);
     if (i < badges && size > 0)
-      drawBadge(overlay, x, y, kBadgeRadius * k * popped(size), true);
+      drawBadge(overlay, x, y, kBadgeRadius * k * popped(size), true, look.shown);
   }
-  overlay.textCentred(bx + kBadgeSpacing * k, 30 * k, "BADGES", Palette::kDimWords);
+  overlay.textCentred(bx + kBadgeSpacing * k, 30 * k, "BADGES",
+                      fadedIn(Palette::kDimWords, look.shown));
+}
+
+// The last move along the bottom, on a dark band of its own (the user's
+// review: drawn straight over the pieces it couldn't be read)
+void lastMove(const TopFrame &f, std::string_view words, float shown) {
+  const float top = lastMoveBandTop(f.height);
+  f.overlay.rectangle(0, top, f.width, f.height - top,
+                      faded(Palette::withAlpha(Palette::kBand, kBandAlpha), shown));
+  constexpr float kMargin = 4;
+  f.overlay.textCentred(f.width / 2, (top + f.height) / 2, fittedLine(words, f.width - 2 * kMargin),
+                        fadedIn(Palette::kSoftWords, shown));
 }
 
 } // namespace
@@ -97,35 +144,58 @@ std::array<ScreenPoint, 10> badgeStar(float x, float y, float radius) {
   return points;
 }
 
-void drawBadge(Scene::Overlay &overlay, float x, float y, float radius, bool earned) {
+void drawBadge(Scene::Overlay &overlay, float x, float y, float radius, bool earned, float shown) {
   if (!earned) {
-    hexagonOutline(overlay, x, y, radius, kEmptyBadge);
+    hexagonOutline(overlay, x, y, radius, faded(kEmptyBadge, shown));
     return;
   }
-  hexagonOutline(overlay, x, y, radius, Palette::kHighlight);
+  const Scene::Colour yellow = faded(Palette::kHighlight, shown);
+  hexagonOutline(overlay, x, y, radius, yellow);
   // (each point: two triangles from the middle, to it from the inner
   // corners either side)
   const std::array<ScreenPoint, 10> star = badgeStar(x, y, radius);
   for (std::size_t i = 0; i < star.size(); i += 2) {
     const ScreenPoint &before = star[(i + star.size() - 1) % star.size()], &tip = star[i],
                       &after = star[i + 1];
-    overlay.triangle(x, y, before.x, before.y, tip.x, tip.y, Palette::kHighlight);
-    overlay.triangle(x, y, tip.x, tip.y, after.x, after.y, Palette::kHighlight);
+    overlay.triangle(x, y, before.x, before.y, tip.x, tip.y, yellow);
+    overlay.triangle(x, y, tip.x, tip.y, after.x, after.y, yellow);
   }
 }
 
+float lastMoveBandTop(float height) {
+  constexpr float kPadding = 2; // (above and below the line)
+  return height - Scene::Overlay::lineHeight() - 2 * kPadding;
+}
+
+std::string fittedLine(std::string_view words, float width) {
+  if (Scene::Overlay::textWidth(words) <= width)
+    return std::string(words);
+  static constexpr std::string_view kCut = "...";
+  std::string_view kept = words;
+  while (!kept.empty() && Scene::Overlay::textWidth(std::string(kept) + std::string(kCut)) > width)
+    kept.remove_suffix(1);
+  while (!kept.empty() && kept.back() == ' ')
+    kept.remove_suffix(1);
+  return std::string(kept) + std::string(kCut);
+}
+
 void drawHud(const TopFrame &f, const State &state, const HudLook &look) {
+  if (look.shown <= 0)
+    return;
   for (const PointsBars::Bar &bar :
        PointsBars::of(state, static_cast<int>(f.width), look.outlineRow))
-    f.overlay.rectangle(bar.x, bar.y, bar.width, bar.height, bar.colour);
+    f.overlay.rectangle(bar.x, bar.y, bar.width, bar.height, faded(bar.colour, look.shown));
   if (look.pops)
-    pointsPopping(f, state, *look.pops);
+    pointsPopping(f, state, *look.pops, look.shown);
+  if (look.names)
+    rowWords(f, state, *look.names, look.shown);
   corners(f, state, look);
   if (!look.lastMove.empty())
-    f.overlay.text(4, f.height - 14, look.lastMove, Palette::kSoftWords);
+    lastMove(f, look.lastMove, look.shown);
   if (!look.winner.empty() && state.winner >= 0)
     f.overlay.textCentred(f.width / 2, f.height / 2, look.winner,
-                          BoardColours::ofPlayer(state.winner), f.width >= 400 ? 3.0f : 2.5f);
+                          fadedIn(BoardColours::ofPlayer(state.winner), look.shown),
+                          f.width >= 400 ? 3.0f : 2.5f);
 }
 
 } // namespace CosmicHex::Handheld

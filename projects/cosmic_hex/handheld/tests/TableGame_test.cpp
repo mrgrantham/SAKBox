@@ -188,6 +188,26 @@ TEST(TableGameTest, MovesAreKeptAsMade) {
   }
 }
 
+// The moves in words name the players as the table's cast says (the
+// screens' names), never by seat (the regression: "Player 3 moves a ship")
+TEST(TableGameTest, TheMovesWordsNameThePlayers) {
+  TableSettings settings;
+  settings.seed = 5;
+  settings.botIterations = 5;
+  settings.cast = {.names = {"Juno", "Vega", "Lyra", "Orion"}, .you = -1};
+  TableGame game(settings);
+  for (int i = 0; i < 60 && game.step(); ++i) {
+  }
+  ASSERT_FALSE(game.history().empty());
+  bool named = false;
+  for (const std::string &words : game.history()) {
+    EXPECT_EQ(words.find("Player "), std::string::npos) << words;
+    for (const std::string &name : settings.cast.names)
+      named = named || words.starts_with(name);
+  }
+  EXPECT_TRUE(named);
+}
+
 namespace {
 // A person against three bots, their moves at random from `choose`, but
 // `trading` looked at first on each of theirs (it may play one): true once

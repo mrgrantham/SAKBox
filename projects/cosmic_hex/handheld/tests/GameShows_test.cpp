@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cmath>
 #include <functional>
 #include <optional>
 #include <string>
@@ -466,4 +467,83 @@ TEST(GameShowsTest, SkipTakesAShowPlayingToItsEnd) {
   const auto plays = stage.entries(ShowKind::CardPlay);
   ASSERT_EQ(plays.size(), 1u);
   EXPECT_EQ(plays[0].cut(), ShowLog::Cut::SkipPressed);
+}
+
+namespace {
+// The banners' titles and notes as they come, until the table's let go
+std::vector<std::pair<std::string, std::string>> bannersUntilLetGo(Stage &stage) {
+  std::vector<std::pair<std::string, std::string>> seen;
+  stage.framesUntil([&] {
+    if (const auto look = stage.shows.banner().at(stage.shows.gameNow()))
+      if (seen.empty() || seen.back().first != look->title)
+        seen.emplace_back(look->title, look->note);
+    return !stage.shows.holding();
+  });
+  return seen;
+}
+} // namespace
+
+// Someone reaching the target starts the final round (the round plays
+// out): a banner says so, who and with how many, and each turn after it is
+// that player's last (the user's review: the end came unannounced)
+TEST(GameShowsTest, TheFinalRoundIsAnnounced) {
+  Stage stage;
+  const PlayerNames names = namesOf();
+  State before = mainPart(1);
+  stage.arrive(TestTables::snapshotWith(before));
+  stage.framesFor(0.1);
+  State reached = before;
+  reached.finalRound = true;
+  stage.arrive(TestTables::snapshotWith(reached));
+  const auto first = bannersUntilLetGo(stage);
+  ASSERT_EQ(first.size(), 1u);
+  EXPECT_EQ(first[0].first, "FINAL ROUND");
+  EXPECT_EQ(first[0].second,
+            names[1] + " reached " + std::to_string(CosmicHex::points(reached, 1)) + " points");
+  State next = reached;
+  next.turn = 2;
+  stage.arrive(TestTables::snapshotWith(next));
+  const auto second = bannersUntilLetGo(stage);
+  ASSERT_EQ(second.size(), 1u);
+  EXPECT_EQ(second[0].first, names.upperOf(2) + "'S LAST TURN");
+}
+
+// ...but not when no one has a turn left in it (the last in the round
+// reached it: the game ends as their turn does)
+TEST(GameShowsTest, NoFinalRoundWithNoTurnsLeftInIt) {
+  Stage stage;
+  State before = mainPart(3);
+  ASSERT_EQ((3 + 1) % before.players, before.first);
+  stage.arrive(TestTables::snapshotWith(before));
+  stage.framesFor(0.1);
+  State reached = before;
+  reached.finalRound = true;
+  stage.arrive(TestTables::snapshotWith(reached));
+  stage.frame();
+  EXPECT_FALSE(stage.shows.banner().at(stage.shows.gameNow()).has_value());
+}
+
+// The HUD fades out as a show takes the stage and back in once it has
+// given it back, over several frames each way (the user's review: it
+// vanished and came back in one frame)
+TEST(GameShowsTest, TheHudFadesOutForAShowAndBackIn) {
+  Stage stage;
+  stage.arrive(TestTables::snapshotWith(mainPart(1)));
+  stage.framesFor(0.1);
+  EXPECT_FLOAT_EQ(stage.shows.hudShown(), 1);
+  stage.arrive(TestTables::snapshotWith(mainPart(1), {kEnforcerPlayed}));
+  int partWayOut = 0, partWayIn = 0;
+  bool gone = false;
+  float last = 1;
+  ASSERT_TRUE(stage.framesUntil([&] {
+    const float shown = stage.shows.hudShown();
+    if (shown > 0 && shown < 1)
+      ++(gone ? partWayIn : partWayOut);
+    gone = gone || shown == 0;
+    EXPECT_LE(std::abs(shown - last), 0.25f); // (no jump between frames)
+    last = shown;
+    return gone && shown == 1;
+  }));
+  EXPECT_GE(partWayOut, 3);
+  EXPECT_GE(partWayIn, 3);
 }

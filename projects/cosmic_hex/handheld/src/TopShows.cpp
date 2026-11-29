@@ -20,6 +20,11 @@ void DiscoveryShow::arrived(const State &before, const State &after, double star
     startsAt_ = startAt;
 }
 
+bool DiscoveryShow::goingBack(double now) const {
+  const auto m = moment(now);
+  return m && m->down > 0;
+}
+
 DiscoveryShow::Step DiscoveryShow::update(double now,
                                           const std::function<void(Art::Face)> &closeUp) {
   Step step;
@@ -519,6 +524,11 @@ HomePayShow::Step HomePayShow::update(double now) {
 void HomePayShow::waitFor(double until) {
   if (!pays_.empty() && !out_ && outAt_ < until)
     outAt_ = until;
+}
+
+bool HomePayShow::goingBack(double now) const {
+  const Timeline t = timeline();
+  return t.backAt && now >= *t.backAt;
 }
 
 bool HomePayShow::moving(double now) const {
@@ -1201,6 +1211,30 @@ bool CornerPointer::moving(double now) const {
   const bool tapping = tapAt_ && now - *tapAt_ < kSecondsLift + kSecondsDrop +
                                                      std::max(kSecondsSettle, kSecondsDust);
   return now - fadedAt_ < kSecondsFade || now - glidedAt_ < kSecondsGlide || tapping;
+}
+
+// ----------------------------------------------------------------- Fading
+
+void Fading::want(bool wanted, double now) {
+  if (wanted == wanted_)
+    return;
+  from_ = linear(now);
+  wanted_ = wanted;
+  turnedAt_ = now;
+}
+
+float Fading::linear(double now) const {
+  const auto moved = static_cast<float>(std::max(0.0, now - turnedAt_) / seconds_);
+  return wanted_ ? std::min(1.0f, from_ + moved) : std::max(0.0f, from_ - moved);
+}
+
+float Fading::shown(double now) const {
+  return Motion::along(Motion::Curve::EaseInOut, linear(now));
+}
+
+bool Fading::moving(double now) const {
+  const float at = linear(now);
+  return wanted_ ? at < 1 : at > 0;
 }
 
 } // namespace CosmicHex::Handheld

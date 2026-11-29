@@ -66,6 +66,18 @@ TEST(TopShowsTest, ADiscoveryHoldsTheGameUntilItsDone) {
   EXPECT_TRUE(show.shownBig(hex));
 }
 
+// A tile goes back down to its place after its hold (what's hidden for it,
+// the HUD, comes back then, not once it has landed)
+TEST(TopShowsTest, ADiscoveryGoesBackAfterItsHold) {
+  const auto [before, after] = aTurnOver();
+  DiscoveryShow show;
+  show.arrived(before, after, 1.0);
+  show.update(1.0, {});
+  EXPECT_FALSE(show.goingBack(1.0 + Discovery::kSecondsToDown - 0.01));
+  EXPECT_TRUE(show.goingBack(1.0 + Discovery::kSecondsToDown + 0.05));
+  EXPECT_TRUE(show.moving(1.0 + Discovery::kSecondsToDown + 0.05)); // (still on the stage)
+}
+
 // Two in one move: one after the other; the second waits face down
 TEST(TopShowsTest, TwoTilesOneAfterTheOther) {
   const auto [before, after] = aTurnOver(2);
@@ -434,6 +446,52 @@ TEST(TopShowsTest, AHomePaysOnItsDie) {
   EXPECT_TRUE(show.update(end).letGo);
   EXPECT_FALSE(show.moving(end));
   EXPECT_EQ(show.current(), nullptr);
+}
+
+// A home's die goes back once its last card leaves, not before
+TEST(TopShowsTest, AHomesDieGoesBackAsItsLastCardLeaves) {
+  using S = HomePayShow;
+  HomePayShow show;
+  const State paid = newGame(4, agreedRules(boardR3()));
+  show.saw({{2, Action{Action::Kind::RollHomeDie, 3}}}, paid, 10);
+  show.update(10);
+  const double leaves = 10 + S::kSecondsOut + S::kSecondsPay;
+  EXPECT_FALSE(show.goingBack(10 + S::kSecondsOut));
+  EXPECT_FALSE(show.goingBack(leaves - 0.01));
+  EXPECT_TRUE(show.goingBack(leaves + 0.01));
+  EXPECT_TRUE(show.moving(leaves + 0.01));
+}
+
+// Fading out and back in (the HUD around a show): one pace, slow in and
+// out, never all at once; wanted back part way out, it turns back from
+// there
+TEST(TopShowsTest, FadingTakesItsTimeAndTurnsBackFromWhereItIs) {
+  Fading fading(0.2f);
+  EXPECT_FLOAT_EQ(fading.shown(0), 1); // (there at first)
+  EXPECT_FALSE(fading.moving(0));
+  fading.want(false, 1);
+  EXPECT_FLOAT_EQ(fading.shown(1), 1);
+  EXPECT_GT(fading.shown(1.1), 0); // (half way: neither there nor gone)
+  EXPECT_LT(fading.shown(1.1), 1);
+  EXPECT_TRUE(fading.moving(1.1));
+  EXPECT_FLOAT_EQ(fading.shown(1.2), 0);
+  EXPECT_FALSE(fading.moving(1.25));
+  // (each frame closer: no jumps back)
+  float last = 1;
+  Fading again(0.2f);
+  again.want(false, 0);
+  for (double t = 0; t <= 0.25; t += 1.0 / 60) {
+    EXPECT_LE(again.shown(t), last);
+    last = again.shown(t);
+  }
+  // (back in from part way out: from where it was, as long as it took)
+  Fading turned(0.2f);
+  turned.want(false, 0);
+  const float atTurn = turned.shown(0.05);
+  turned.want(true, 0.05);
+  EXPECT_FLOAT_EQ(turned.shown(0.05), atTurn);
+  EXPECT_FLOAT_EQ(turned.shown(0.1), 1);
+  EXPECT_FALSE(turned.moving(0.1));
 }
 
 // A home paying two: the die comes out once, spins for the first, spins

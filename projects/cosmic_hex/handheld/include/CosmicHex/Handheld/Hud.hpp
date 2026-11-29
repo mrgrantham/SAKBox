@@ -1,19 +1,25 @@
 // Hud.hpp - what's always over the board on the top screen: each player's
-// points as a row of dashes (PointsBars), the turn's row outlined and the
-// outline moving from row to row; points and badges just won popping in
-// (ScorePops); the round top left in a turquoise hexagon; the badges top
-// right, towards the next point; the last move along the bottom; and who
-// won, once someone has.
+// points as a row of dashes (PointsBars), the player's initials to its left
+// and their points to its right, your row marked; the turn's row outlined
+// and the outline moving from row to row; points and badges just won
+// popping in (ScorePops); the round top left in a turquoise hexagon (amber,
+// FINAL, in the final round); the badges top right, towards the next
+// point; the last move along the bottom on a dark band; and who won, once
+// someone has. It fades out and back in as a show takes the stage and
+// gives it back (`shown`).
 //
 //   drawHud(frame, state, {.outlineRow = row, .badgesOf = 0, .pops = &pops,
-//                          .lastMove = "Lyra builds a station.", .winner = "You win!"});
+//                          .names = &names, .lastMove = "Lyra builds a station.",
+//                          .winner = "You win!"});
 #pragma once
 
+#include <CosmicHex/Handheld/PlayerNames.hpp>
 #include <CosmicHex/Handheld/ScorePops.hpp>
 #include <CosmicHex/Handheld/TopViews.hpp>
 #include <CosmicHex/Rules.hpp>
 
 #include <array>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -29,7 +35,9 @@ inline constexpr float kRoundHexagonX = 22, kRoundHexagonY = 19;
 // hexagon's, middle to corner (pointy-topped)
 inline constexpr float kBadgeRadius = 6; // (the HUD's, a DS's pixels: room for the star)
 inline constexpr ScratchPadd::Scene::Colour kEmptyBadge{90, 100, 120};
-void drawBadge(ScratchPadd::Scene::Overlay &overlay, float x, float y, float radius, bool earned);
+// (`shown`: fading, 0 gone to 1 all there)
+void drawBadge(ScratchPadd::Scene::Overlay &overlay, float x, float y, float radius, bool earned,
+               float shown = 1);
 // The badge's star: its ten corners, the points and the inner corners in
 // turn, from its top point round
 std::array<ScreenPoint, 10> badgeStar(float x, float y, float radius);
@@ -38,9 +46,21 @@ struct HudLook {
   std::optional<float> outlineRow; // (the outline part way between rows; none: the turn's)
   int badgesOf = 0;                // (whose badges show top right)
   const ScorePops *pops = nullptr; // (what's popping in; none: nothing)
-  std::string_view lastMove;       // (as it fits a line; none: not shown)
-  std::string winner;              // ("You win!", say; none: no one yet)
+  // (each row's initials, and whose row is yours: the person's; none: no
+  // words beside the rows)
+  const PlayerNames *names = nullptr;
+  std::string_view lastMove; // (cut to the screen's width; none: not shown)
+  std::string winner;        // ("You win!", say; none: no one yet)
+  float shown = 1;           // (0 gone, 1 all there: fading out and back in)
 };
+
+// How opaque the last move's band is (dark: the board shows through a little)
+inline constexpr std::uint8_t kBandAlpha = 210;
+// The last move's band along the bottom: its top, for a screen `height`
+// tall (what's drawn over the board's foot stays above it)
+float lastMoveBandTop(float height);
+// `words` cut to fit `width` at scale 1 ("..." where cut)
+std::string fittedLine(std::string_view words, float width);
 
 void drawHud(const TopFrame &f, const State &state, const HudLook &look);
 

@@ -199,6 +199,9 @@ public:
   // The points bars' outline, easing from the last turn's row to this
   // one's (nothing once it's there)
   std::optional<float> outlineRow() const;
+  // How far the HUD is shown (0 gone, 1 all there): out as a show takes the
+  // stage, back as it ends or its tile or die starts back to its place
+  float hudShown() const { return hud_.shown(showsNow()); }
 
 private:
   bool startMotion(const TableSnapshot &snapshot);
@@ -208,6 +211,9 @@ private:
   void followOnTouchPanel(const TableSnapshot &snapshot);
   void announceTradeAnswer();
   void startPlacingBanner(const State &state);
+  void startTurnBanner(const State &state);
+  void announceFinalRound(const State &state);
+  bool hudWanted() const;
   void endFirstRoll();
   bool yourRollWaits(const TableSnapshot &snapshot) const;
   void promptForYourRoll();
@@ -277,6 +283,7 @@ private:
   PanelShow others_{kSecondsPanel};
   std::optional<double> outlineMovedAt_; // (the turn's outline moving: since)
   int outlineFrom_ = 0;
+  Fading hud_{kSecondsHudFade}; // (the HUD: out while a show has the stage)
   // What shows over the board for a while, each on the shows' clock
   DiscoveryShow discovery_;
   SalvageShow salvage_; // (salvage's cards over its find, then off)

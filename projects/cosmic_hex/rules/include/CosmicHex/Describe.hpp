@@ -1,6 +1,8 @@
-// Describe.hpp - Cosmic Hex's moves in words, for people: "Player 2 builds a
+// Describe.hpp - Cosmic Hex's moves in words, for people: "Lyra builds a
 // station." Shared by the balance lab's replays and the console games' move
-// lists and histories (the rules' own action text is for log files).
+// lists and histories (the rules' own action text is for log files). The
+// words name players as the caller's Cast says (the consoles' star names,
+// "You" for the person playing); without one, by seat: "Player 2".
 #pragma once
 
 #include <CosmicHex/Rules.hpp>
@@ -19,10 +21,25 @@ inline constexpr std::array<std::string_view, 7> kKindShown = {
 inline constexpr std::array<std::string_view, kFinds> kFindShown = {
     "nothing", "salvage", "ruins", "an alien station", "a pirate hideout"};
 
-// Who takes an action in `before`: "Player 2", or "The dealer"
-std::string whoActs(const State &before);
+// Who the words name: each player's name (none given: "Player 2" for
+// seat 1), and the player they speak to as "you" (-1: no one, as in the
+// balance lab's replays)
+struct Cast {
+  std::array<std::string, kMaxPlayers> names{};
+  int you = -1;
 
-// What an action did (or would do), in a sentence: "Player 2 builds a station."
-std::string describe(const State &before, const Action &action);
+  // How `player` is named: "Lyra", "Player 2", "You" (`opening`: at the
+  // start of a sentence; else "you")
+  std::string nameOf(int player, bool opening = true) const;
+  // ...and what's theirs: "Lyra's", "Your" (or "your")
+  std::string ownerOf(int player, bool opening = true) const;
+};
+
+// Who takes an action in `before`: "Lyra", "You", or "The dealer"
+std::string whoActs(const State &before, const Cast &cast = {});
+
+// What an action did (or would do), in a sentence: "Lyra builds a
+// station.", "You build a station."
+std::string describe(const State &before, const Action &action, const Cast &cast = {});
 
 } // namespace CosmicHex

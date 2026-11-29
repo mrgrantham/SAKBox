@@ -593,6 +593,7 @@ cc_test(
     deps = [
         ":handheld",
         "//projects/expected_capabilities",
+        "//projects/scratchpadd/canvas",
         "//projects/scratchpadd/scene/desktop",
         "//projects/scratchpadd/scene/overlay_text",
         "@gtest//:gtest_main",

@@ -33,6 +33,9 @@ constexpr float kChipDropHeight = 1.2f;
 // building's dust fading
 constexpr double kSecondsBoardMoving =
     std::max(kSecondsAnimating + kSecondsChipDrop, BoardMotion::kLandingEnds *kSecondsAnimating);
+// The HUD fading out as a show takes the stage, and back in as it gives
+// it back (the overlay's 0.2 s: quick, but seen)
+constexpr float kSecondsHudFade = 0.2f;
 // How long the board, come down, is looked at before who goes first
 constexpr double kSecondsLookingAtBoard = 2;
 

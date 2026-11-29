@@ -31,16 +31,8 @@ namespace Scene = ScratchPadd::Scene;
 namespace Motion = ScratchPadd::Motion;
 
 namespace {
-// Words fading in (the user's: never just appearing): `colour` blended up
-// from `under` (what they're over, as near as can be: the DS's text layer
-// can't be see-through) by `amount`, 0 to 1
-Scene::Colour fadedIn(Scene::Colour colour, float amount, Scene::Colour under = {8, 12, 22}) {
-  const float a = std::clamp(amount, 0.0f, 1.0f);
-  const auto mix = [a](std::uint8_t from, std::uint8_t to) {
-    return static_cast<std::uint8_t>(std::lround(from + (to - from) * a));
-  };
-  return {mix(under.r, colour.r), mix(under.g, colour.g), mix(under.b, colour.b), colour.a};
-}
+// Words fading in (the user's: never just appearing): Palette's
+using Palette::fadedIn;
 
 constexpr float kPi = 3.14159265f;
 
@@ -290,7 +282,7 @@ void drawDiscovery(const TopFrame &f, const DiscoveryShow &show,
   // and down)
   const float dim = moment->turn * std::max(0.0f, 1 - 4 * moment->down);
   if (dim > 0)
-    backdrop(f, 0, {8, 12, 22}, 24 * dim, depths.backdrop);
+    backdrop(f, 0, Palette::kFadeUnder, 24 * dim, depths.backdrop);
   const auto [forward, right, screenUp] = viewAxes(camera);
   const Scene::Vector3 facing = camera.eye + forward * depths.tile;
   const Scene::Transform facingYou =
@@ -448,7 +440,7 @@ void drawCardPlay(const TopFrame &f, const CardPlayShow &show, const State &stat
   if (!m || !play)
     return;
   const float k = f.k();
-  backdrop(f, 0, {8, 12, 22}, 12 * std::min(1.0f, m->up * 2) * (1 - m->away));
+  backdrop(f, 0, Palette::kFadeUnder, 12 * std::min(1.0f, m->up * 2) * (1 - m->away));
   // From its player (your hand below, or their row of the points bars) up
   // to the middle, face down until it turns; then off up and away
   const CardBox held = playedCardBox(f.width, f.height);
@@ -533,12 +525,7 @@ void drawRoll(const TopFrame &f, const RollDice &dice) {
           : 1.0f;
   if (words <= 0)
     return;
-  const auto faded = [&](Scene::Colour c) {
-    const auto mix = [words](std::uint8_t from, std::uint8_t to) {
-      return static_cast<std::uint8_t>(std::lround(from + (to - from) * words));
-    };
-    return Scene::Colour{mix(kInside.r, c.r), mix(kInside.g, c.g), mix(kInside.b, c.b), 255};
-  };
+  const auto faded = [&](Scene::Colour c) { return fadedIn(c, words, kInside); };
   // The total over the two dice, the two lines together centred on the
   // hexagon by their letters' own pixels (Overlay::textCentred)
   const auto totalInk = Scene::Overlay::inkOf(total, big),
@@ -1195,7 +1182,7 @@ void drawPick(const TopFrame &f, const PickShow &show, std::string_view title,
   if (!m)
     return;
   const float k = f.k();
-  backdrop(f, 0, {8, 12, 22}, 12);
+  backdrop(f, 0, Palette::kFadeUnder, 12);
   // The card big in the middle (pickCardBox), the next sliding in from the
   // side moved to and the last out of the other
   const CardBox box = pickCardBox(f.width, f.height);
@@ -1393,7 +1380,7 @@ void drawHomePay(const TopFrame &f, const HomePayShow &show, const State &state,
         homeDieFacing(f.camera, f.width, f.height, f.width / 2, kDieY * dk, kDieAcross * dk)
             .position();
     constexpr float kBehindIt = 1.6f; // (clear of its corners as it spins)
-    backdrop(f, 0, {8, 12, 22}, 12 * facing, (at - f.camera.eye).length() + kBehindIt);
+    backdrop(f, 0, Palette::kFadeUnder, 12 * facing, (at - f.camera.eye).length() + kBehindIt);
   }
   const std::optional<Hex> home = CardPlaces::homeOf(state, pay->player);
   const std::optional<Art::Face> face = home ? faceAt(state, *home) : std::nullopt;

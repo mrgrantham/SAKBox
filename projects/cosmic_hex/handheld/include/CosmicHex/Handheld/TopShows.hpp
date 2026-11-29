@@ -17,6 +17,8 @@
 //   HomePayShow    a home's pay on the home die: the home's tile pulled out
 //                  of the board, spun to its side, the card big then off to
 //                  its player; spun again for each pay, then set back
+//   Fading         something fading out and back in as it's wanted (the
+//                  HUD, as the shows above take the stage and give it back)
 //   RollPayShow    what a roll pays: a card from each paying planet to its
 //                  owner, one a little after another; and other cards
 //                  changing hands: the starting hand dealt from the bank,
@@ -74,6 +76,8 @@ public:
   const Discovery::Found *current() const;
   std::optional<Discovery::Moment> moment(double now) const;
   bool moving(double now) const { return moment(now).has_value(); }
+  // The tile showing on its way back down to its place
+  bool goingBack(double now) const;
   bool waiting() const { return !queue_.empty(); }
   std::optional<double> startsAt() const { return startsAt_; } // (the tile showing's)
   // Not started before `until` (another show has the stage: GameShows);
@@ -459,6 +463,8 @@ public:
   // The player whose home's tile is off the board now (out as the die),
   // so the board leaves its place empty
   std::optional<int> dieOutOf(double now) const;
+  // On its way back to its place: its last card leaving, no more to come
+  bool goingBack(double now) const;
 
   // The die at `now`: how far it's lifted (0 in its place, kHomeDieRisen
   // risen out, 1 facing you: homeDiePose's), how far it's sunk (the
@@ -702,6 +708,30 @@ private:
   float sinceCard(Resource r, int index, double now) const; // (since it started in)
   Resources added_{}, queued_{};
   std::optional<double> startedAt_;
+};
+
+// ---------------------------------------------------------------------------
+// Something fading out and back in as it's wanted or not (the HUD, as a
+// show takes the stage and gives it back: the user's review, it vanished
+// and came back in one frame), at one pace from wherever it had got to:
+// wanted again part way out, it turns back from there (whimsy rule 4:
+// nothing pops)
+
+class Fading {
+public:
+  explicit Fading(float seconds) : seconds_(seconds) {}
+  // Each frame: whether it's wanted now
+  void want(bool wanted, double now);
+  // How far in it is: 0 gone, 1 all there (slow in and out)
+  float shown(double now) const;
+  bool moving(double now) const;
+
+private:
+  float linear(double now) const; // (how far in, straight through time)
+  float seconds_;
+  bool wanted_ = true;
+  double turnedAt_ = 0;
+  float from_ = 1; // (how far in it was when it last turned)
 };
 
 // ---------------------------------------------------------------------------

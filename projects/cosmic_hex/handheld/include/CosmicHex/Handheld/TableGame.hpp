@@ -15,6 +15,7 @@
 // bot can think for a while), and the Mac's tests play it.
 #pragma once
 
+#include <CosmicHex/Describe.hpp>
 #include <CosmicHex/Rules.hpp>
 
 #include <ActionLog/ActionLog.hpp>
@@ -64,6 +65,9 @@ struct TableSettings {
   // rules' (Settings::winPoints, Settings::exhaustHomesAt): the scripted
   // runs' short games
   std::optional<int> winPoints, exhaustHomesAt;
+  // Who's who in the moves' words (history()): the screens' names, the
+  // person as "you"; none given, by seat
+  Cast cast;
 };
 
 // The agreed rules for a table: its board, players and play style
@@ -123,8 +127,10 @@ public:
   // A person's move: false if it isn't theirs to make or isn't allowed
   bool play(const Action &move);
 
-  // Every move so far, in words ("Player 2 builds a station."), oldest first
+  // Every move so far, in words ("Lyra builds a station.", named as
+  // TableSettings::cast says), oldest first
   const std::vector<std::string> &history() const { return history_; }
+  const Cast &cast() const { return settings_.cast; }
   // And as they were made: whose turn it was, and the move (the dealer's
   // too: the screen shows what the dice said, the home die's face, say)
   struct Played {

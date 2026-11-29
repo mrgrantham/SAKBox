@@ -49,6 +49,7 @@ void GameShows::stopGame() {
   moveWaiting_.reset();
   placingBannerAfterDeal_ = false;
   outlineMovedAt_.reset();
+  hud_ = Fading(kSecondsHudFade);
   discovery_ = DiscoveryShow();
   dealt_ = DealtShow();
   firstRoll_.stop();
@@ -160,8 +161,8 @@ bool dealsStartingHands(const TableSnapshot &snapshot) {
 } // namespace
 
 // The start's placing (whose it is and what, once who goes first is
-// shown, and the starting hands once they're dealt), or a new turn: its
-// banner
+// shown, and the starting hands once they're dealt), the final round
+// begun, or a new turn: its banner
 void GameShows::startBanners(const TableSnapshot &snapshot) {
   const Phase phase = snapshot.state.phase;
   const bool placing = phase == Phase::PlaceColony || phase == Phase::PlaceShip;
@@ -171,15 +172,36 @@ void GameShows::startBanners(const TableSnapshot &snapshot) {
     placingBannerAfterDeal_ = true; // (updateRollPay starts it as the deal ends)
   else if (placing && newPlacer && !firstRoll_.on() && !comingDown_ && !lookingSince_)
     startPlacingBanner(snapshot.state);
+  if (latest_ && snapshot.state.finalRound && !latest_->state.finalRound)
+    announceFinalRound(snapshot.state);
   if (latest_ && snapshot.state.turn != latest_->state.turn && !placing &&
-      snapshot.state.winner < 0) {
-    const int turn = snapshot.state.turn;
-    const bool yours = playing_ && turn == 0;
-    // (yours: the roll's prompt follows on the same band when the roll
-    // waits for you: promptForYourRoll)
-    showBanner(yours ? "YOUR TURN" : names_.upperOf(turn) + "'S TURN", yours ? "" : "thinking...",
-               BoardColours::ofPlayer(turn));
-  }
+      snapshot.state.winner < 0)
+    startTurnBanner(snapshot.state);
+}
+
+// A new turn: whose (in the final round, their last; yours: the roll's
+// prompt follows on the same band when the roll waits for you:
+// promptForYourRoll)
+void GameShows::startTurnBanner(const State &state) {
+  const int turn = state.turn;
+  const bool yours = playing_ && turn == 0;
+  const std::string turnWords = state.finalRound ? "LAST TURN" : "TURN";
+  showBanner(yours ? "YOUR " + turnWords : names_.upperOf(turn) + "'S " + turnWords,
+             yours ? "" : "thinking...", BoardColours::ofPlayer(turn));
+}
+
+// Someone has reached the target and the round plays out (finishRound):
+// the final round announced, in the moments' amber (the user's review: the
+// game's end came unannounced), unless no one has a turn left in it
+void GameShows::announceFinalRound(const State &state) {
+  const int reached = state.turn;
+  if (state.winner >= 0 || (reached + 1) % state.players == state.first)
+    return;
+  const bool you = playing_ && reached == 0;
+  showBanner("FINAL ROUND",
+             (you ? std::string("You") : names_[reached]) + " reached " +
+                 std::to_string(CosmicHex::points(state, reached)) + " points",
+             Palette::kHighlight);
 }
 
 // The shows a move brings: a home's pay, a roll's, a card played, your
@@ -356,6 +378,7 @@ void GameShows::frame() {
   updateHolds();
   if (outlineMovedAt_ && showsNow() - *outlineMovedAt_ >= kSecondsOutline)
     outlineMovedAt_.reset();
+  hud_.want(hudWanted(), showsNow());
   log();
   lastFrame_ = now_;
 }
@@ -764,7 +787,24 @@ bool GameShows::moving() const {
   const double t = showsNow();
   return showsPlaying() || banner_.moving(gameNow()) || cards_.moving(t) || others_.moving(t) ||
          outlineMovedAt_ || scorePops_.popping(t) || celebration_ || pick_.moving(t) ||
-         hand_.moving(t);
+         hand_.moving(t) || hud_.moving(t);
+}
+
+// Whether the HUD shows: over the board unless a show has taken the stage
+// from it; back as a tile or a home's die starts back to its place (the
+// user's review: it came back a second after the tile had landed)
+bool GameShows::hudWanted() const {
+  const double t = showsNow();
+  switch (overBoard()) {
+  case OverBoard::Hud:
+    return true;
+  case OverBoard::Discovery:
+    return discovery_.goingBack(t);
+  case OverBoard::HomePay:
+    return homePay_.goingBack(t);
+  default:
+    return false;
+  }
 }
 
 std::optional<float> GameShows::outlineRow() const {

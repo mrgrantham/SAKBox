@@ -33,6 +33,7 @@ PlayerNames PlayerNames::forGame(int players, int person, std::string_view yours
   SeededRandom::Generator random(seed);
   for (std::size_t i = stars.size(); i > 1; --i)
     std::swap(stars[i - 1], stars[random.below(static_cast<std::uint32_t>(i))]);
+  out.person_ = person >= 0 && person < players ? person : -1;
   std::size_t next = 0;
   for (int p = 0; p < players && p < kMaxPlayers; ++p)
     out.names_[static_cast<std::size_t>(p)] =
@@ -56,5 +57,22 @@ std::string PlayerNames::upperOf(int player) const {
                          [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
   return upper;
 }
+
+std::string PlayerNames::initialsOf(int player) const {
+  const std::string upper = upperOf(player);
+  const auto sharesStart = [&](std::size_t letters) {
+    for (int other = 0; other < kMaxPlayers; ++other)
+      if (other != player && !(*this)[other].empty() &&
+          sameName(upperOf(other).substr(0, letters), upper.substr(0, letters)))
+        return true;
+    return false;
+  };
+  std::size_t letters = 1;
+  while (letters < upper.size() && sharesStart(letters))
+    ++letters;
+  return upper.substr(0, letters);
+}
+
+Cast PlayerNames::cast() const { return {.names = names_, .you = person_}; }
 
 } // namespace CosmicHex::Handheld

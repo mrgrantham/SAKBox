@@ -4,6 +4,8 @@
 // app; nothing but the board when it isn't your move
 #include <CosmicHex/Handheld/BottomScreen.hpp>
 #include <CosmicHex/Handheld/MoveSpots.hpp>
+#include <CosmicHex/Handheld/Palette.hpp>
+#include <CosmicHex/Handheld/PlayerNames.hpp>
 
 #include "TestTables.hpp"
 
@@ -13,6 +15,9 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstdlib>
+#include <fstream>
+#include <string>
 
 using namespace CosmicHex;
 using namespace CosmicHex::Handheld;
@@ -223,6 +228,46 @@ TEST(BottomScreenTest, TheBoardsOwnTapsAndOthersTurns) {
   screen.drawOverBoard(canvas);
   EXPECT_EQ(canvas.at(128, 96).b, 48);
   EXPECT_NE(canvas.at(4, 4).b, 48); // (Show resources' button)
+}
+
+// While it isn't your turn the band at the foot says whose it is, in their
+// colour (the user's review: the touch screen looked the same whoever's
+// turn it was); on yours, nothing there
+TEST(BottomScreenTest, TheFootSaysWhoseTurnItIs) {
+  State state = TestTables::playedUntil([](const State &s) { return s.phase == Phase::Main; });
+  BottomScreen screen(kWidth, kHeight);
+  const PlayerNames names = PlayerNames::forGame(state.players, 0, "", 3);
+  screen.setNames(names);
+  const int other = state.turn == 0 ? 1 : state.turn;
+  state.turn = other;
+  screen.update(state, Game::legalActions(state), false);
+  EXPECT_EQ(screen.turnShown(), other);
+  std::vector<Canvas::Colour> board(static_cast<std::size_t>(kWidth * kHeight), {24, 32, 48, 255});
+  Canvas canvas = Canvas::over(board, kWidth, kHeight);
+  screen.drawOverBoard(canvas);
+  // (a picture for a person to look at, in the test's outputs)
+  if (const char *dir = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR")) {
+    std::ofstream out(std::string(dir) + "/whose_turn_256.ppm", std::ios::binary);
+    out << "P6\n" << kWidth << " " << kHeight << "\n255\n";
+    for (const auto &c : canvas.pixels())
+      out.put(static_cast<char>(c.r)).put(static_cast<char>(c.g)).put(static_cast<char>(c.b));
+  }
+  // (its band, and their name in their colour on it, mid-screen at the foot)
+  EXPECT_EQ(canvas.at(40, kHeight - 2), Palette::kBand);
+  bool theirColour = false;
+  for (int x = 40; x < kWidth - 40; ++x)
+    for (int y = kHeight - 14; y < kHeight - 2; ++y)
+      theirColour = theirColour || canvas.at(x, y) == Palette::player(other);
+  EXPECT_TRUE(theirColour);
+  // (redrawn where it is)
+  const auto areas = screen.overBoardAreas();
+  EXPECT_TRUE(std::ranges::any_of(areas, [](const BoardPicture::Area &a) {
+    return a.y + a.height >= kHeight && a.width > kWidth / 2;
+  }));
+  // Your turn: nothing there
+  state.turn = 0;
+  screen.update(state, Game::legalActions(state), true);
+  EXPECT_FALSE(screen.turnShown().has_value());
 }
 
 // Every button tap shows: a glow, and a message when it can't do anything

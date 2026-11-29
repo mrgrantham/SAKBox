@@ -44,6 +44,10 @@ void ScreenPadd::drawShowsOverBoard(const TopFrame &frame) {
   // (Show resources, over the board, under the views below)
   if (shows_.cards().showing(t))
     drawResources(frame, state.player[static_cast<std::size_t>(infoPlayer(state))], shows_.cards());
+  // (the HUD fading out under a show taking the stage, and back in under
+  // it as it gives the stage back)
+  if (shows_.overBoard() != GameShows::OverBoard::Hud && shows_.hudShown() > 0)
+    drawHudLayer(frame);
   switch (shows_.overBoard()) {
   case GameShows::OverBoard::FirstRoll:
     drawFirstRoll(frame, latest->firstRoll, shows_.firstRoll());
@@ -87,31 +91,13 @@ void ScreenPadd::drawShowsOverBoard(const TopFrame &frame) {
   }
 }
 
-// Over the board: the round, each player's points and resources in
-// their colour, and the last move in words (the HUD); on your move, the
-// list of moves when it's on; the held tag and the banner
+// Over the board: the HUD; on your move, the list of moves when it's on;
+// the held tag and the banner
 void ScreenPadd::drawText(const TopFrame &frame) {
   Scene::Overlay &overlay = renderer_->overlay();
   if (!shows_.latest())
     return;
-  const State &state = shows_.latest()->state;
-  // The HUD (Hud.hpp): the turn's outline easing from the last turn's row
-  // to this one; badges, yours when playing, the turn's when watching
-  const std::optional<float> outlineRow = shows_.outlineRow();
-  const bool lastMoveShows =
-      !shows_.latest()->lastMoves.empty() && shows_.shownInfo() == BottomScreen::Info::None &&
-      !shows_.cards().showing(showsNow()) && !shows_.others().showing(showsNow());
-  const std::string lastMove =
-      lastMoveShows ? shows_.latest()->lastMoves.back().substr(0, kCharsPerLine) : std::string();
-  drawHud(frame, state,
-          {.outlineRow = outlineRow,
-           .badgesOf = shows_.playing() ? 0 : state.turn,
-           .pops = &shows_.scorePops(),
-           .lastMove = lastMove,
-           .winner = state.winner < 0 ? std::string()
-                     : shows_.playing() && state.winner == 0
-                         ? std::string("You win!")
-                         : shows_.names()[state.winner] + " wins!"});
+  drawHudLayer(frame);
   drawWatchReadouts(overlay);
   // (the list of moves: debug builds only, when turned on)
   if (shows_.playing() && shows_.latest()->yourMove &&
@@ -120,6 +106,31 @@ void ScreenPadd::drawText(const TopFrame &frame) {
     drawMoves(overlay);
   drawHeldTag(overlay);
   drawBanner(overlay);
+}
+
+// The HUD (Hud.hpp), as far as it's shown: each player's points, initials
+// and score, the turn's outline easing from the last turn's row to this
+// one; badges, yours when playing, the turn's when watching; the round;
+// the last move in words (not under a view you opened, nor under your
+// hand's cards rising over it)
+void ScreenPadd::drawHudLayer(const TopFrame &frame) {
+  const State &state = shows_.latest()->state;
+  const double t = showsNow();
+  const bool lastMoveShows =
+      !shows_.latest()->lastMoves.empty() && shows_.shownInfo() == BottomScreen::Info::None &&
+      !shows_.cards().showing(t) && !shows_.others().showing(t) && !shows_.hand().showing(t);
+  drawHud(frame, state,
+          {.outlineRow = shows_.outlineRow(),
+           .badgesOf = shows_.playing() ? 0 : state.turn,
+           .pops = &shows_.scorePops(),
+           .names = &shows_.names(),
+           .lastMove = lastMoveShows ? std::string_view(shows_.latest()->lastMoves.back())
+                                     : std::string_view(),
+           .winner = state.winner < 0 ? std::string()
+                     : shows_.playing() && state.winner == 0
+                         ? std::string("You win!")
+                         : shows_.names()[state.winner] + " wins!",
+           .shown = shows_.hudShown()});
 }
 
 // The -watch builds: memory, measured, above the last move; and the bots'

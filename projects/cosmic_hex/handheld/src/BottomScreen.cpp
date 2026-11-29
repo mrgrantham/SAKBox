@@ -15,7 +15,7 @@ constexpr Colour kButton{31, 42, 64, 255};
 constexpr Colour kButtonEdge{58, 74, 106, 255};
 constexpr Colour kRollButton{32, 51, 74, 255};
 constexpr Colour kRollEdge{106, 168, 255, 255};
-constexpr Colour kHintBand{10, 15, 26, 255};
+constexpr Colour kHintBand = Palette::kBand;
 constexpr Colour kHint = Palette::kHighlight;
 
 // A choosing screen's touch on its Back, go or Decline button, remembered
@@ -949,11 +949,15 @@ void BottomScreen::drawOverBoard(Canvas &canvas) {
                          .band = kHintBand,
                          .message = kHint,
                          .dimmed = 0.35f});
+  const ScratchPadd::Buttons::Area band = footBand();
+  const float bandMiddle = band.y + band.height / 2;
+  if (const std::optional<int> turn = turnShown()) {
+    canvas.fillRect(band.x, band.y, band.width, band.height, kHintBand);
+    canvas.textCentred(band.x + band.width / 2, bandMiddle, trade_.names()[*turn] + "'s turn",
+                       Palette::player(*turn));
+  }
   if (mode_ == Mode::Placing) {
-    const float k = static_cast<float>(width_) / 256;
-    // (between the bottom corners' buttons, Roll's and End Turn's)
-    canvas.fillRect(28 * k, static_cast<float>(height_) - 16 * k,
-                    static_cast<float>(width_) - 56 * k, 16 * k, kHintBand);
+    canvas.fillRect(band.x, band.y, band.width, band.height, kHintBand);
     const char *hint = chosen_ ? "Confirm or A: there" : "Where to? Touch a marked corner";
     if (startPlacing_ && state_.phase == Phase::PlaceColony)
       hint = chosen_ ? "End Turn: place your colony" : "Home colony: touch a corner";
@@ -961,9 +965,22 @@ void BottomScreen::drawOverBoard(Canvas &canvas) {
       hint = chosen_ ? "End Turn: place your ship" : "Your ship: touch a corner";
     if (!buttons_.message().empty())
       hint = buttons_.message().c_str(); // (a tapped button's message, in the band's place)
-    canvas.textCentred(static_cast<float>(width_) / 2, static_cast<float>(height_) - 8 * k, hint,
-                       kHint);
+    canvas.textCentred(band.x + band.width / 2, bandMiddle, hint, kHint);
   }
+}
+
+ScratchPadd::Buttons::Area BottomScreen::footBand() const {
+  const float k = static_cast<float>(width_) / 256;
+  return {28 * k, static_cast<float>(height_) - 16 * k, static_cast<float>(width_) - 56 * k,
+          16 * k};
+}
+
+std::optional<int> BottomScreen::turnShown() const {
+  const int turn = state_.turn;
+  if (mode_ != Mode::Board || !buttons_.message().empty() || state_.phase == Phase::Over ||
+      turn < 0 || turn >= state_.players || turn == trade_.names().person())
+    return std::nullopt;
+  return turn;
 }
 
 std::vector<BoardPicture::Area> BottomScreen::overBoardAreas() const {
@@ -981,9 +998,10 @@ std::vector<BoardPicture::Area> BottomScreen::overBoardAreas() const {
   if (!buttons_.message().empty() && mode_ == Mode::Board)
     out.push_back(area(30 * k, static_cast<float>(height_) - 18 * k,
                        static_cast<float>(width_) - 60 * k, 14 * k));
-  if (mode_ == Mode::Placing)
-    out.push_back(area(28 * k, static_cast<float>(height_) - 16 * k,
-                       static_cast<float>(width_) - 56 * k, 16 * k));
+  if (mode_ == Mode::Placing || turnShown()) {
+    const ScratchPadd::Buttons::Area band = footBand();
+    out.push_back(area(band.x, band.y, band.width, band.height));
+  }
   return out;
 }
 

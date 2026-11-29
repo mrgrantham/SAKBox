@@ -19,7 +19,7 @@ TableSnapshot snapshotOf(const TableGame &game, std::size_t playedFrom, bool pau
   if (person) {
     moves = game.personMoves();
     for (const CosmicHex::Action &move : moves)
-      moveText.push_back(CosmicHex::describe(game.state(), move));
+      moveText.push_back(CosmicHex::describe(game.state(), move, game.cast()));
   }
   return TableSnapshot{.state = game.state(),
                        .lastMoves = std::vector<std::string>(

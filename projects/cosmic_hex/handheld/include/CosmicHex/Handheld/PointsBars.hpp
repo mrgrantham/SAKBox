@@ -3,7 +3,9 @@
 // in their colour for each point and a grey one for each still to win,
 // centred, with no background; the row of the player whose turn it is
 // outlined in a colour none of the players have. Only rectangles, so every
-// console draws them the same.
+// console draws them the same. Beside each row its words (Hud draws them,
+// placed by Row): the player's initials to its left, their points to its
+// right.
 //
 //   for (const PointsBars::Bar &bar : PointsBars::of(state, screenWidth))
 //     overlay.rectangle(bar.x, bar.y, bar.width, bar.height, bar.colour);
@@ -21,7 +23,11 @@ namespace CosmicHex::Handheld::PointsBars {
 
 // Sizes, in pixels (the DS's and the 3DS's are the same size)
 inline constexpr float kDashWidth = 9, kDashGap = 2;
-inline constexpr float kRowHeight = 2, kRowGap = 3;
+// (the gap leaves room for each row's words: the screen font's capitals,
+// 7 high in Orbitron and 5 in Silkscreen, a pixel clear of the next row's)
+inline constexpr float kRowHeight = 2, kRowGap = 7;
+// Between a row's dashes and its words either side
+inline constexpr float kWordsGap = 4;
 inline constexpr float kTop = 6;
 // The outline round the row whose turn it is: 1 pixel, turquoise (the
 // players are red, blue, white and yellow)
@@ -44,6 +50,10 @@ struct Row {
   float middleY() const { return top + kRowHeight / 2; }
   // Where its dash for point `dash` (from 0) starts
   float dashX(int dash) const { return left + static_cast<float>(dash) * (kDashWidth + kDashGap); }
+  // Where its words end on the left (the initials) and start on the right
+  // (the points)
+  float initialsRight() const { return left - kWordsGap; }
+  float pointsLeft() const { return left + width + kWordsGap; }
 };
 Row rowOf(int player, float screenWidth, int target);
 // How far down a row is: a player's, or part way between two (the outline

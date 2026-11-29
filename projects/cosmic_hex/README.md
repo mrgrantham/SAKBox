@@ -247,6 +247,7 @@ On the board:
 - **Two of your ships on one corner** (a new ship on its colony, under one that has moved): a touch chooses the one that can still move.
 - **Move a ship:** touch it, and the pointer goes over it, and where it can go is marked on both screens, the moves that take a fuel told apart (orange rings on the top screen, outlined squares on the map; the rest highlight-coloured rings and filled dots). Touch a marked corner to choose it (again to put it down), then Confirm or A to move it there; touch anywhere else and the ship is put down and the pointer goes there. After the roll the turn's offers to players are open (the trading phase), and a ship can still be moved: choosing where ends the offers first, as building does. A ship that can't move says why (roll first, or it has moved this turn).
 - **The blockade** (a 7, or an Enforcer): the planets it can go to are outlined on both screens and the pointer sits in the middle of the tile; touch one to choose it (again to put it down), then Confirm or A, and then whom to steal from if more than one player is there. With no planet turned over yet it has nowhere to go: the game says so and goes on by itself.
+- **Whose turn:** while it isn't yours, the band at the bottom screen's foot (where the placing's hint goes) says whose turn it is, in their colour ("Vega's turn"); a tapped button's message takes its place for a moment.
 - **Banners:** a banner's words sweep in, hold for 2.6 s to be read, and sweep off (ScratchPadd's `Banner`).
 - **Your roll:** when the dice wait for you, the banner says ROLL THE DICE (on the turn's band if it's still up) and stays until you roll, then goes the usual way; B skips the turn's banner straight to it.
 - **A new ship moves off its colony the turn it's built** (the agreed rules): until it has, End Turn shows dimmed, and touching it says to move the ship first.
@@ -299,10 +300,13 @@ Choices are marked in the palette's highlight colour.
 The board in 3D (stereo with the 3D slider on a 3DS), with the HUD over it (`Hud.hpp`):
 
 - each player's points as a row of dashes (`PointsBars`: a dash a point in their colour, grey to the target); the turn's row outlined in turquoise, the outline easing from row to row as turns change;
+- beside each row its player's initials in their colour on the left (the fewest letters that tell the players apart: `PlayerNames::initialsOf`) and their points as a number on the right; your row marked by a small white arrow before your initials and a brighter number;
 - a point or badge just won pops in, growing past its size in white and settling, several one after another (`ScorePops`);
 - the round and your badges in the corners (an explorer badge: a yellow star in a yellow hexagon, `drawBadge`, the same on another player's panel; an empty slot a dim outline);
-- the last move in words;
-- who won.
+- the final round (someone has reached the target and the round plays out): the ROUND hexagon turns amber with FINAL under it; a FINAL ROUND banner in amber says who reached the target and with how many points (none when no one has a turn left in the round), and each turn after it is announced as that player's LAST TURN;
+- the last move in words, naming players as everything else does (star names, "You" for you, the verb agreeing: "You build a station", "Vega steals 1 water from you"; a steal's card named only to the two players; a bank trade with its count), on a dark band of its own across the screen's foot, cut with "..." to the screen's width; not shown while your hand's cards rise over it, nor under a view you opened;
+- who won;
+- the whole HUD fades out (0.2 s, slow in and out) as a discovery, a home's pay or another show takes the stage, and back in as the tile or the home's die starts back to its place, or as the show ends (`GameShows::hudShown`, `Fading`).
 
 Each tile shows its face, and a turned-over planet its number on a round chip ([Art](#art)). Players have names (`PlayerNames`): yours is your console's owner name ("You" when it has none), the bots' are stars, a different few each game; banners, tabs and the trade room say names. The game's names for its things are in one table (`GameWords`).
 

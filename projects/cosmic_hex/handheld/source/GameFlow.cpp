@@ -71,6 +71,7 @@ void ScreenPadd::startGame() {
                            static_cast<std::uint64_t>(Clock::now().time_since_epoch().count()));
   if (bottomScreen_)
     bottomScreen_->setNames(names);
+  CosmicHex::Cast cast = names.cast();
   shows_.setNow(Clock::now());
   shows_.startGame(play, std::move(names), descentStarted_.has_value());
   send(StartGame{.withPerson = play,
@@ -78,6 +79,7 @@ void ScreenPadd::startGame() {
                  .board = setup.boardItself(),
                  .finishRound = setup.finishRound(),
                  .seatBonus = setup.seatBonus(),
+                 .cast = std::move(cast),
                  .held = descentStarted_.has_value()});
 }
 

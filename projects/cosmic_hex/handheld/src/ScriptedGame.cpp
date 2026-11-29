@@ -14,6 +14,12 @@ namespace {
 
 constexpr int kWidth = 256, kHeight = 192; // (a DS's screens)
 
+// The players' names, as the app's (PlayerNames::forGame): the person, if
+// one plays, as "You"
+PlayerNames namesFor(const ScriptedGameSettings &settings) {
+  return PlayerNames::forGame(settings.players, settings.person ? 0 : -1, "", settings.seed);
+}
+
 TableSettings tableFor(const ScriptedGameSettings &settings) {
   TableSettings table{.botIterations = settings.botIterations, .seed = settings.seed};
   if (settings.person)
@@ -23,6 +29,7 @@ TableSettings tableFor(const ScriptedGameSettings &settings) {
   table.physicsDice = true; // (thrown on the stage, as the app's are)
   table.winPoints = settings.winPoints;
   table.exhaustHomesAt = settings.exhaustHomesAt;
+  table.cast = namesFor(settings).cast();
   return table;
 }
 
@@ -65,9 +72,8 @@ ScriptedGame::ScriptedGame(const ScriptedGameSettings &settings)
                    .closeUpTile = {}});
   // The game starts held, the board come down (the app's descent isn't
   // drawn here): a moment to look at it, then who goes first
-  shows_.startGame(
-      settings.person,
-      PlayerNames::forGame(settings.players, settings.person ? 0 : -1, "", settings.seed), true);
+  screen_.setNames(namesFor(settings));
+  shows_.startGame(settings.person, namesFor(settings), true);
   shows_.boardDown();
   sendSnapshot(0);
   nextMove_ = kSecondsAMove;
