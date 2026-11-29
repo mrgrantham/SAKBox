@@ -198,7 +198,8 @@ struct Settings {
   // Shipyard Surplus (the user's idea, as the genre's road
   // building): played as you build a ship, a second comes free at the same
   // colony (room for both under the ship limit, or keep the card). "Under
-  // budget, ahead of schedule."
+  // budget, ahead of schedule." Dealt only with corners (playable only
+  // there: without, ships aren't built at colonies)
   int shipyards = 2;
   // The home die (the hybrid): each resource from the home is
   // rolled on a six-sided die, one face for each resource and the sixth

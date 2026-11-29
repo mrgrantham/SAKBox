@@ -36,6 +36,7 @@ As the written rules have it:
 
 - **A round is counted from the first player** (`State::first`): every player's turn once, from whoever goes first, so "the first round" (no fuel boost in it: `Settings::firstRoundBoost`) is each player's first turn, whoever goes first.
 - **A tie on points at the end is a shared win:** with the round played out, everyone with the most points wins, with no tie-break by stations and colonies (`declareWinners`; `State::winners` lists them in turn order from the first player).
+- **Shipyard Surplus is dealt only with corners and edges:** it builds ships at a colony, which only corners and edges have, so without them (`--edges no`) both copies are left out of the deck (21 cards, not 23) rather than dealt and never playable.
 - **The setup has no trading:** a pirate hideout a starting ship turns over (the deep-space start) steals and the setup goes on; trading is a turn's, and the first player's first turn has its trading after the roll.
 
 ### The rules' source files

@@ -192,17 +192,25 @@ TEST(RulesTest, AHandLimitIsKeptInTheLog) {
   EXPECT_EQ(again.value_or(State{}).settings.discardOver, 7);
 }
 
-// The deck: one of each Charter, 14 Enforcers, 2
-// Interstellar Cartels, 2 Shipyard Surplus and 2 Supply drops
+// The deck: one of each Charter, 14 Enforcers, 2 Interstellar Cartels,
+// 2 Shipyard Surplus and 2 Supply drops; without corners, no Shipyard
+// Surplus (it could never be played) and the rest the same
 TEST(RulesTest, TheDeck) {
-  const State state = newGame(4);
-  EXPECT_EQ(state.deck.size(), 23u);
-  EXPECT_EQ(std::count(state.deck.begin(), state.deck.end(), kEnforcerCard), 14);
-  EXPECT_EQ(std::count(state.deck.begin(), state.deck.end(), kCartelCard), 2);
-  EXPECT_EQ(std::count(state.deck.begin(), state.deck.end(), kShipyardCard), 2);
-  EXPECT_EQ(std::count(state.deck.begin(), state.deck.end(), kSupplyDropCard), 2);
-  for (int charter : {21, 19, kDeepSpaceRelay})
-    EXPECT_EQ(std::count(state.deck.begin(), state.deck.end(), charter), 1);
+  const auto count = [](const State &state, int card) {
+    return std::count(state.deck.begin(), state.deck.end(), card);
+  };
+  Settings withCorners;
+  withCorners.corners = true;
+  for (const bool corners : {true, false}) {
+    const State state = newGame(4, corners ? withCorners : Settings{});
+    EXPECT_EQ(state.deck.size(), corners ? 23u : 21u);
+    EXPECT_EQ(count(state, kShipyardCard), corners ? 2 : 0);
+    EXPECT_EQ(count(state, kEnforcerCard), 14);
+    EXPECT_EQ(count(state, kCartelCard), 2);
+    EXPECT_EQ(count(state, kSupplyDropCard), 2);
+    for (int charter : {21, 19, kDeepSpaceRelay})
+      EXPECT_EQ(count(state, charter), 1);
+  }
 }
 
 // An Enforcer bought this turn waits for the next; then it moves the

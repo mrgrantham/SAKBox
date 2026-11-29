@@ -9,7 +9,10 @@ using namespace CosmicHex;
 using namespace CosmicHex::Handheld;
 
 TEST(CardsHeldTest, EveryCardInTheDeckHasItsDrawing) {
-  const State state = newGame(4);
+  // (with corners and edges, as agreed: without, no Shipyard Surplus)
+  Settings settings;
+  settings.corners = true;
+  const State state = newGame(4, settings);
   std::set<int> drawn;
   for (int id : state.deck) {
     const auto card = cardOf(id);

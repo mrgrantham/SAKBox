@@ -438,7 +438,11 @@ State newGame(int players, const Settings &settings, int first) {
   state.deck = settings.charters;
   state.deck.insert(state.deck.end(), static_cast<std::size_t>(settings.enforcers), kEnforcerCard);
   state.deck.insert(state.deck.end(), static_cast<std::size_t>(settings.cartels), kCartelCard);
-  state.deck.insert(state.deck.end(), static_cast<std::size_t>(settings.shipyards), kShipyardCard);
+  // (Shipyard Surplus builds ships at a colony, so only with corners and
+  // edges, where ships are built: without, it could never be played)
+  if (settings.corners)
+    state.deck.insert(state.deck.end(), static_cast<std::size_t>(settings.shipyards),
+                      kShipyardCard);
   state.deck.insert(state.deck.end(), static_cast<std::size_t>(settings.supplyDrops),
                     kSupplyDropCard);
   if (settings.corners) {
