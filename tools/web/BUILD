@@ -3,6 +3,21 @@ load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@emsdk//emscripten_toolchain:wasm_rules.bzl", "wasm_cc_binary")
 
+# The web (Emscripten) build, for the selects that need to branch on it.
+# Emscripten defines __EMSCRIPTEN__ at compile time, so C++ #if guards use that
+# macro; Bazel selects can't see it, so build:web in .bazelrc sets --define=web=1
+# and this setting matches it. @platforms//os has no web value, so this is the
+# shared web arm the input platform, the scene backend and the demo entry pick on.
+# Native (and the other toolchains) never set it, so the default arm holds for
+# them, byte for byte.
+config_setting(
+    name = "web",
+    define_values = {
+        "web": "1",
+    },
+    visibility = ["//visibility:public"],
+)
+
 # A trivial proof that the emscripten toolchain compiles for wasm inside SAKBox.
 cc_binary(
     name = "hello-web",

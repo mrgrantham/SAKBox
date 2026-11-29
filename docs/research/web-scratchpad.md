@@ -161,10 +161,18 @@ The single-thread `SCRATCHPADD_NO_THREADS` build is the *fallback*, not the path
 
 ### Input, text, audio, the rest
 
-- **Input** — a new `input/src/PlatformWeb.cpp` exposing `readPlatformPad` /
-  `readPlatformPresses` from the DOM's `KeyboardEvent`/`GamepadEvent`, wired through the
-  existing `input/BUILD` `select` (the `Reader` already routes through the free
-  functions).
+- **Input** — a new `input/src/PlatformWeb.cpp` defines `readPlatformPad()`, read each frame
+  by the existing `Reader` (`Reader::Reader() : source_(readPlatformPad)` routes through the
+  free function; `readPlatformPresses` is the `Devices.cpp` default that counts the Reader, so
+  the web arm leaves it alone). **The bridge is JS→C, not C→DOM:** emsdk 7.0.1 does *not* ship
+  its experimental WebIDL headers (`emscripten/web/KeyboardEvent.h` and kin — neither `-c` nor a
+  full link resolves them; `tools/webidl_binder.py` exists but generates nothing on demand here),
+  so the DOM cannot be reached from C. Instead the page's keydown/keyup, pointer and gamepad
+  handlers (wired in item 8, from the HTML launcher) call `EMSCRIPTEN_KEEPALIVE` C setters
+  (`webSetButton`/`webSetStick`/`webSetTouch`/`webSetGamepad`) that write a C-side `Snapshot`,
+  and `readPlatformPad()` reads that snapshot back as a `Gamepad`. Wired into `input/BUILD`'s
+  `:input` srcs `select` via the `//tools/web:web` arm; the `:platform_mac` `objc_library` dep
+  is bypassed with an explicit empty web `deps` arm placed *before* the macos arm.
 - **Text (the editable scratchpad)** — feed `OnScreenKeyboard`'s `touch`/`press` from the
   canvas' pointer events and the DOM keyboard; the QWERTY panel needs no new platform
   code.
@@ -467,14 +475,12 @@ OffscreenCanvas and the worker owns the WebGL2 context and the loop. The Offscre
 mechanism is the verified Emscripten 7.0.1 path for *all* backends (GL and the future WebGPU),
 so it is the v1, not a future variant.
 
-## Build-out in progress (on `feat/scratchpadd-web`, uncommitted)
+## Build-out (on `feat/scratchpadd-web`, the full 8-item renderer port active)
 
 The minimal proof is built and the smoke is green; the full renderer port is underway. The
 sequence: **minimal WebGL proof → rAF polish + Bazel smoke/serve wiring → serve-UX hardening
-(done, this branch) → the full 8-item renderer port (active)**. Each item is additive and the
-native `//projects/scratchpadd/demo:demo` is rebuilt after each chunk (a stale macOS
-CommandLineTools libc++ makes a native build need
-`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`).
+→ the full 8-item renderer port (active)**. Each item is additive and the
+native `//projects/scratchpadd/demo:demo` is rebuilt after each chunk.
 
 **The seam, settled (Option a): a self-contained web display layer, reached by Pimpl-ing
 `Display`.** `Scene::Display`'s two GLFW-only private members (`GLFWwindow *window_`,
@@ -491,15 +497,21 @@ on an OffscreenCanvas (`emscripten_webgl_create_context`/`make_context_current`/
 `display.glfw()`); a fourth `:ui_web` is added. `scene/desktop:desktop`/`:window` gain a web
 arm selecting `scene/webgl`.
 
-**A web `config_setting` is new infrastructure.** `@platforms//os` has no web value and
+**A web `config_setting` is new infrastructure (done).** `@platforms//os` has no web value and
 `build:web` keys the Emscripten toolchain only via
 `--incompatible_enable_cc_toolchain_resolution` (the `wasm_cc_binary` transition), so a
-`--define`/`config_setting` that says "this is a web build" must be added (likely
-`--define=web=1`, set by `build:web` in `.bazelrc`). It is the shared arm for both the input
-select (item 7) and the scene backend select (item 5): `input/BUILD`'s `:input` srcs select on
+`--define`/`config_setting` that says "this is a web build" must be added. It is
+`config_setting(name="web", define_values={"web":"1"}, visibility=["//visibility:public"])` in
+`tools/web/BUILD` (`config_setting` is a built-in in Bazel 9 — no `load`), with `build:web` in
+`.bazelrc` setting `--define=web=1`. It is the shared arm for both the input select (item 7) and
+the scene backend select (item 5): `input/BUILD`'s `:input` srcs select on
 `@platforms//os` with Mac as a separate `objc_library` dep, so a web arm adds a new
-`src/PlatformWeb.cpp` (`readPlatformPad`/`readPlatformPresses` from the DOM's `KeyboardEvent`/
-`GamepadEvent`) and neutralises the Mac `:platform_mac` dep.
+`src/PlatformWeb.cpp` (the JS→C bridge above) and an explicit empty web `deps` arm neutralises
+the Mac `:platform_mac` dep. **Verified:** a throwaway `cc_binary` with a `defines` `select` +
+`cquery --output=build` reads `WEB_PROBE=0` (native default arm) and `WEB_PROBE=1` under
+`--config=web`/`--config=proxy`; `:input --config=web` compiles `PlatformWeb.cpp` into
+`libinput.a` (native does not), and `:platform_mac` is *not* pulled on web. Native `demo:demo`,
+`:input` and its 4 tests stay green.
 
 **The 8 items (all additive):**
 
@@ -527,56 +539,30 @@ select (item 7) and the scene backend select (item 5): `input/BUILD`'s `:input` 
    `:desktop`/`:window` arm → `scene/webgl` (per the seam above).
 6. The render loop — `DisplayPadd::drawFrame`'s `push([this]{drawFrame();})` →
    `emscripten_set_main_loop` (the worker-owned OffscreenCanvas stands up its context).
-7. The input — the web `config_setting` + `input/src/PlatformWeb.cpp` (DOM
-   `KeyboardEvent`/`GamepadEvent`), wired into `input/BUILD`'s `:input` srcs select.
+7. The input — **done.** the web `config_setting` + `input/src/PlatformWeb.cpp` (the JS→C
+   bridge above: `EMSCRIPTEN_KEEPALIVE` `webSetButton`/`webSetStick`/`webSetTouch`/`webSetGamepad`
+   setters writing a C-side `Snapshot`, read back as a `Gamepad`), wired into `input/BUILD`'s
+   `:input` srcs `select` via the `//tools/web:web` arm, with an explicit empty web `deps` arm
+   bypassing `:platform_mac`.
 8. `OnScreenKeyboard` — the *driven* end of the smoke: feed `touch`/`press` from canvas
    pointer + DOM keyboard.
 
 **Done this branch:** the minimal WebGL proof (build + smoke green); rAF polish (fps 0 = rAF,
 ~60 fps, the full-canvas quad cycling color); the Bazel smoke + serve wiring
 (`//tools/web:web_smoke`, `//tools/web:serve`, `tags=["manual","web"]`); the serve-UX
-hardening (the `find_web_dir`/`RES` self-heal in `serve.sh`/`web_smoke.sh`). Item 3 above is
-done and native-verified. The remaining items (1, 2a/2b/2c, 4, 5, 6, 7, 8) are the active
-port, built incrementally in dependency order — the web `config_setting` first (items 7 and 5
-share it), then input, then the scene backend and loop, then the padd stubs and `SAKBOX_EXPECT`
-and the entry wiring and `OnScreenKeyboard` — verifying the native `demo:demo` after each.
+hardening (the `find_web_dir`/`RES` self-heal in `serve.sh`/`web_smoke.sh`); item 3
+(`Session` dual sink neutralised on web); and item 7 (the web `config_setting` +
+`input/src/PlatformWeb.cpp`, the JS→C bridge — emsdk 7.0.1 ships no WebIDL headers, so the DOM
+reaches C via `EMSCRIPTEN_KEEPALIVE` setters, not the other way). The remaining items
+(1, 2a/2b/2c, 4, 5, 6, 8) are the active port, built incrementally in dependency order — input
+done, then the scene backend and loop, then the padd stubs, `SAKBOX_EXPECT` (a test-only
+gate, a build no-op), the entry wiring and `OnScreenKeyboard` — verifying the native
+`demo:demo` after each.
 
 **Checkpoint policy:** each component is committed to `feat/scratchpadd-web` when it is seen
-as done, with the native `//projects/scratchpadd/demo:demo` kept green at every commit. (The
-machine's `xcode-select` is pointed at a stale CommandLineTools whose libc++ trips `-Werror`;
-until it is reset with `sudo xcode-select -s /Applications/Xcode.app`, a native build needs
-`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`.)
-
-## Future work — un-stubbing the web-hostile padds (deferred, for later)
-
-For v1 the three web-hostile padds are stubbed (item 2a/2b/2c), because their native backends
-can't run in a browser tab. Two of them *can* work on the web later, and the user wants the
-paths recorded so they are not lost:
-
-- **`NetworkPadd` — Emscripten's full POSIX sockets over a WebSocket proxy.** Emscripten can
-  make the POSIX socket API work in the browser by tunneling to a WebSocket proxy
-  (`emscripten.org/docs/porting/networking.html#full-posix-sockets-over-websocket-proxy-server`):
-  `NetworkPadd`'s existing socket code (`Sockets.cpp`, kept whole) would then run, with the
-  proxy bridging the browser to a real TCP endpoint. This would un-stub 2a and let
-  `DebugLog::Session`'s log sink serve over the network again on web, as it does on a
-  desktop.
-- **`StoragePadd` — Emscripten's filesystem.** Emscripten's MEMFS/IndexedDB/`--embed-file`
-  layer backs the C standard library's file API in the browser
-  (`emscripten.org/docs/porting/files/index.html`), so `StoragePadd`'s file writes (its
-  `Runs::WhenIdle` log) could run against a browser-backed filesystem instead of being gated
-  off (2b). The File System Access API / IndexedDB would be the durable browser equivalent.
-
-Both are *future* work, not part of the v1 port. `MidiInputPadd` (2c) has a web equivalent
-(Web MIDI) that is likewise deferred. For v1 all three stay stubbed, gated by the web
-`config_setting` (and, for `NetworkPadd`, by setting `SCRATCHPADD_HAS_NETWORK 0` on web in
-`Sockets.hpp`, the same way `__NDS__` already does — so `Loop.cpp`'s no-network else-stub at
-L319-333 is taken and the POSIX socket path never compiles).
-
-**Checkpoint policy:** each component is committed to `feat/scratchpadd-web` when it is seen
-as done, with the native `//projects/scratchpadd/demo:demo` kept green at every commit. (The
-machine's `xcode-select` is pointed at a stale CommandLineTools whose libc++ trips `-Werror`;
-until it is reset with `sudo xcode-select -s /Applications/Xcode.app`, a native build needs
-`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`.)
+as done, with the native `//projects/scratchpadd/demo:demo` kept green at every commit.
+(`xcode-select` now points at `/Applications/Xcode.app` (Xcode 27.2), so a native build works
+without a `DEVELOPER_DIR` workaround.)
 
 ## Future work — un-stubbing the web-hostile padds (deferred, for later)
 

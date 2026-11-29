@@ -97,6 +97,10 @@ build --color=yes
 # cc_toolchain resolution flag lets the wasm_cc_binary pick the emscripten
 # toolchain via its transition.
 build:web --incompatible_enable_cc_toolchain_resolution
+# Marks the web build for Bazel selects that can't see Emscripten's __EMSCRIPTEN__
+# macro: //tools/web:web matches --define=web=1 (the input platform, the scene
+# backend, the demo entry branch on it; the default arm holds for native).
+build:web --define=web=1
 # The repo's C++26 for its own C++
 build:web --config=gcc_and_clang
 # Emscripten's flags for the web build: WebGL 2, a frame preserved for
