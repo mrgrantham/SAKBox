@@ -13,11 +13,12 @@ namespace CosmicHex::Handheld::App {
 
 // (TablePadd to ScreenPadd, after each move: TableSnapshot.hpp)
 
-// ScreenPadd to TablePadd: start a game (you against three bots, or four
-// bots to watch, on a board from boardChoices() and a play style); pause or
-// go on (watching); the move you chose
+// ScreenPadd to TablePadd: start a game (people and bots in their seats,
+// or bots alone to watch, on a board from boardChoices() and a play style);
+// pause or go on (watching); the move you chose; the console taken by the
+// person it was passed to
 struct StartGame {
-  bool withPerson = false;
+  std::array<Seat, CosmicHex::kMaxPlayers> seats{Seat::Bot, Seat::Bot, Seat::Bot, Seat::Bot};
   int players = 4;
   CosmicHex::Board board = CosmicHex::boardR3(); // (a StartMenu choice)
   bool finishRound = true; // (the round played out, or the first to the target wins)
@@ -43,5 +44,6 @@ struct DiceRolled {
 struct PlayMove {
   CosmicHex::Action move;
 };
+struct TakeConsole {};
 
 } // namespace CosmicHex::Handheld::App

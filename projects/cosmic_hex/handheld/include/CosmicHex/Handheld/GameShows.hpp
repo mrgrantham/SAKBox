@@ -74,6 +74,8 @@ public:
     std::function<void(Art::Face face)> closeUpTile;
     // (a first-time tip just shown: which are seen now, to keep on the card)
     std::function<void(const Tips &tips)> tipsSeen;
+    // (the console passed to the person it waits for: they've taken it)
+    std::function<void()> takeConsole;
   };
 
   // What's drawn over the board now (one at a time: on a DS words are on a
@@ -144,9 +146,9 @@ public:
   double gameNow() const { return gameClock_.seconds(now_); }
   double showsNow() const { return showClock_.seconds(now_); }
 
-  // A game: playing (you're player 0) or watching, its names, and whether
-  // the board is coming down first (holding the game till who goes first
-  // is done)
+  // A game: playing (people at the table: `names` says which seats) or
+  // watching, its names, and whether the board is coming down first
+  // (holding the game till who goes first is done)
   void startGame(bool playing, PlayerNames names, bool comingDown);
   void stopGame();
   // The board has come down: a moment to look at it, then who goes first
@@ -185,6 +187,14 @@ public:
   bool yourRollWaits() const { return latest_ && yourRollWaits(*latest_); }
   void askRoll() { rollAsked_ = true; }
 
+  // The console being passed to another person (pass-and-play): the touch
+  // panel shows no one's cards ("Pass to Lee", PassScreen) until they take
+  // it (a touch, or A), then the game as they see it. Whom it's passed to
+  // (-1: no one)
+  bool passing() const { return latest_ && latest_->passTo >= 0; }
+  int passingTo() const { return latest_ ? latest_->passTo : -1; }
+  void takeConsole();
+
   // Someone's won: their ships fly round above the board, until it's over
   void celebrate(const State &state);
   bool celebrating() const { return celebration_.has_value(); }
@@ -217,6 +227,9 @@ public:
   // For drawing
   const std::optional<TableSnapshot> &latest() const { return latest_; }
   bool playing() const { return playing_; }
+  // The person holding the console, as the screens speak to them (-1: no
+  // one: watching, or the console being passed)
+  int you() const { return playing_ ? you_ : -1; }
   const PlayerNames &names() const { return names_; }
   bool lookingAtBoard() const { return lookingSince_.has_value(); }
   const BoardMotion &motion() const { return motion_; }
@@ -301,8 +314,10 @@ private:
   // The banner's words just placed on its band (started, or after the one
   // sweeping): what comes in after them timed from them
   void afterWords(AfterWords after);
-  // You (player 0) when you're playing; -1 watching
-  int you() const { return playing_ ? 0 : -1; }
+  // The person holding the console now, from a new state (it's passed
+  // round): the names and the touch panel told, any view the last opened
+  // closed
+  void followHolder(const TableSnapshot &snapshot);
   void log();
   // A moment's sound at once (the shows' own, from `show`)
   void sound(SoundMoment moment, SoundAsked asked = {});
@@ -335,6 +350,8 @@ private:
   // time (Gregory 8.4: it stops while the game is held)
   std::optional<TableSnapshot> latest_;
   bool playing_ = false;
+  int you_ = -1;        // (the snapshot's viewer: the person holding the console)
+  bool taking_ = false; // (the console taken, the table told: till its next state)
   PlayerNames names_;
   BoardMotion motion_;
   ScratchPadd::GameClock gameClock_, showClock_;

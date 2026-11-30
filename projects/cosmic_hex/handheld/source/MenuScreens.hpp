@@ -1,7 +1,8 @@
 // MenuScreens.hpp - the app's menus on the touch panel, and what they
 // keep: the title's buttons (Play, How to play, Settings, Quit), the pause
 // menu's (Resume, Restart, Title, Quit), the setup (StartMenu, its board
-// shown on the stage), How to play's pages (HowToPlay), and the settings
+// shown on the stage), who's playing when several people share the console
+// (PeopleScreen), How to play's pages (HowToPlay), and the settings
 // (your name, how much the game animates, the bots' pace, the first-time
 // tips and which have been shown, the sounds' level), each kept on the card. ScreenPadd owns one,
 // and takes each step of its ScreenFlow the menus ask for (Hooks), as they ask.
@@ -13,7 +14,9 @@
 #include <CosmicHex/Handheld/ButtonMenu.hpp>
 #include <CosmicHex/Handheld/HowToPlay.hpp>
 #include <CosmicHex/Handheld/MenuPicture.hpp>
+#include <CosmicHex/Handheld/PeopleScreen.hpp>
 #include <CosmicHex/Handheld/ScreenFlow.hpp>
+#include <CosmicHex/Handheld/Seating.hpp>
 #include <CosmicHex/Handheld/SettingsScreen.hpp>
 #include <CosmicHex/Handheld/StartMenu.hpp>
 #include <CosmicHex/Handheld/Tips.hpp>
@@ -27,6 +30,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace CosmicHex::Handheld::App {
 
@@ -42,7 +46,7 @@ public:
   MenuScreens(const ScreenFlow &flow, Hooks hooks);
 
   // Whether a menu shows on the touch panel (the title, the pause menu, the
-  // setup, How to play, the settings)
+  // setup, who's playing, How to play, the settings)
   bool showing() const;
   // The buttons on a menu screen: the title's and the pause menu's (up,
   // down, Confirm), the setup's (up, down, left, right, L and R for the
@@ -54,18 +58,20 @@ public:
   void tap(int x, int y, double now);
   // The picture of the menu showing, drawn (the settings' into `canvas`)
   std::span<const Scene::Colour> draw(ScratchPadd::Canvas &canvas, double now);
-  // The menus' last picture: the setup's, as a game starts (the touch panel
-  // fades from it to the map)
-  std::span<const Scene::Colour> lastPicture() const { return picture_.pixels(); }
-  // A settings key's glow still fading
-  bool settingsPressing(double now) const { return settings_.pressing(now); }
+  // The menus' last picture: the setup's or who's playing's, as a game
+  // starts (the touch panel fades from it to the map)
+  std::span<const Scene::Colour> lastPicture() const { return lastPicture_; }
+  // A key's glow still fading (the settings', who's playing's)
+  bool pressing(double now) const;
   // Each change of screen: the pause menu's focus back on Resume
   void screenChanged() { pauseMenu_.setFocus(0); }
   // The -watch builds: the setup's Mode row set to watching
   void chooseWatching();
 
-  // The game as the setup has it
+  // The game as the setup has it, and who sits where: the people (you
+  // first, then those named on who's playing) in the first seats, bots after
   const StartMenu &setup() const { return setup_; }
+  Seating seating() const;
   // Your name, as you set it in the settings (or the console's owner's)
   const std::string &yourName() const { return yourName_; }
   // How much the game animates (the user's: Full, Quick or Off)
@@ -97,8 +103,11 @@ private:
   // The settings' answer: your name changed (kept on the card), or back to
   // the title
   void settingsOutcome(SettingsScreen::Outcome outcome);
-  // The setup's menu: Start or Back
+  // The setup's menu: Start (with two people or more, who's playing first)
+  // or Back
   void setupOutcome(StartMenu::Outcome outcome);
+  // Who's playing: Start or Back (to the setup)
+  void peopleOutcome(PeopleScreen::Outcome outcome);
   // The preview, made again; a slide when its board changed (the old one
   // out, the new one in, the way the arrow pointed: slideWay_)
   void updatePreview();
@@ -135,7 +144,10 @@ private:
   SettingsScreen settings_{kTouchWidth, kTouchHeight};
   ButtonMenu pauseMenu_{{"Resume", "Restart", "Title", "Quit"}};
   StartMenu setup_;
+  // Who's playing (the other people's names as they were last typed)
+  PeopleScreen people_{kTouchWidth, kTouchHeight};
   MenuPicture picture_{kTouchWidth, kTouchHeight};
+  std::span<const Scene::Colour> lastPicture_;
   State preview_;
   State previewBefore_; // (the board sliding out)
   bool sliding_ = false;

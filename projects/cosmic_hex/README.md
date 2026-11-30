@@ -75,7 +75,7 @@ The host's device holds the whole game; every other device follows it on its own
 - **A checksum with every move** (`publicChecksum`): 32 bits of what's open to everyone, written field by field in a fixed order (how many cards each holds, never which; the deck's size). The host sends it with each move; a device whose view gives another is out of step. The settings aren't in it: they're agreed when a game starts.
 - **Moves as bytes** (`encodeAction`, `decodeAction`): 13 bytes, the kind then a, b and c as 32-bit little-endian, the same on every device; a kind past the last (`kLastActionKind`) or another length is refused. A move as the host sends it (`NumberedMove`) adds its number in the game and the checksum: 21 bytes.
 - **One rules version for everyone** (`Game::kRulesVersion`, `versionMismatch`): every device applies the moves itself, so a device on another version is refused when it joins ("another version of Cosmic Hex (update both)"). A new kind of action, a field used another way or a change to the bytes is a new version.
-- **Not in the console apps yet:** nothing calls them there, so the DS's program doesn't grow (the linker drops what's unused).
+- **The console apps draw each person's turn from their view:** every state the screens get is the view of the person holding the console (pass-and-play, below), its moves redacted the same way (`redactFor`, by whose turn it was); the codec and the checksum aren't used there yet.
 
 The rules are tuned for the bots' search (measured with the `-watch` builds' search breakdown and the Mac's sampler, every simulated game unchanged), making the simulator 2.4 times as fast:
 
@@ -232,14 +232,34 @@ Touch or the buttons work everywhere. The buttons are ScratchPadd's `Buttons` pa
 
 On the touch screen:
 
-- **Players:** four (you and three bots) or three (you and two).
+- **Players:** four or three.
+- **People:** how many play on this console, passing it round, the rest bots: you and the bots (at first), two people, and so on to every seat a person's, or none (the bots watched). Two people or more go on to who's playing before the game.
 - **Board:** `boardChoices()` for that many players, only boards with as many homes as they need (four homes for four, three for three: `homesFor`), the default first (R3 for four, T4 for three); the four-cluster boards FR1, FR3 and FS1 last, the top screen noting their longer games. Each by a name and its code (`boardTitleOf`: "Ring (R3), default", "Trio (T4)"), on the touch screen and over the board on top.
 - **End:** finish the round, or the first to the target wins at once.
 - **Seat bonus:** R3's (off unless chosen); on a board without one it says so and its arrows are dimmed (`StartMenu::changeable`).
 - **Every label and value fits whole on a DS** in Silkscreen (`StartMenu_test`).
-- **Mode:** you play, or watch the bots.
 
 The top screen shows the chosen board from straight above, lit flat like the map. A new board slides in on the dice's curve (speeding up as the dice's glass does when it's pulled away, then slowing the same way: `slideAcross`, the Motion library's `Pull` curve). L and R change the board whichever row is in focus. Start (bottom right, green) begins the game, Back (bottom left) returns to the title; on the last row left chooses Back and right Start.
+
+### Who's playing
+
+With two people or more on one console, Start goes on to who's playing (`PeopleScreen`), then the game:
+
+- **Each person by name, in their seat's colour:** the first is yours (the settings' name, changed there); each other's is a button that opens the keyboard (the settings' own) to type it. A name not typed is the seat's colour ("Blue", "White", "Yellow"). Two people can't have the same name, whatever its letters' case.
+- **People take the first seats, bots the rest** (`Seating`: the same seating a networked game's lobby will use, its people from other devices); the bots keep their star names, never a person's.
+- **The others' names are kept** for the next game while the app runs.
+- **Start** begins the game (START too); **Back** returns to the setup.
+
+### Passing the console
+
+- **Who goes first is the roll, as ever,** and play goes round the seats.
+- **Each person's turn is drawn from their eyes:** the person holding the console is "you" (their cards on the touch panel and in Show resources, their turn's banners, the trade room's offers to them); everyone else's cards are hidden, as the rules' view of the game for that seat has them (`viewFor`).
+- **Before a person's move, if someone else holds it, the console is passed** (`PassAndPlay`): the touch panel shows only "PASS THE CONSOLE TO" and their name in their colour (`PassScreen`), no one's cards anywhere, until they touch the screen or press A. The game then comes as they see it.
+- **Bots' moves don't pass it:** whoever holds it watches them; the next person's pass comes before their own move. An offer from one person to another passes it to the one answering, and back.
+- **A person's turn banner says their name** with no "thinking...": the console goes to them next.
+- **Stolen cards are named to no one** in the moves' words while several share a console (`Cast::onlookers`); each person sees their own resources.
+- **Once the game is over, everything is shown:** the results turn every hidden Charter over, as with one person.
+- **One person alone never passes it,** and the bots' cards are hidden from them the same way.
 
 ### Starting a game
 
@@ -533,7 +553,7 @@ Whole games played through the app's own code with no screens, player 0 by a scr
 - **By the buttons alone:** `--buttons` (`ScriptedGameSettings::buttonsOnly`) has the player never tap: the D-pad takes the board's pointer to a ship, a marked place or a button by the fewest presses (`BoardFocus::towards`) and A chooses it, and it trades with the bank now and then through the trade room's D-pad. Each game prints its taps and the player's stalls (backing out after the same screen for many inputs, or the pointer unable to get somewhere), both none in a good run; `ScriptedGameButtons_test` plays 12 short games so every run, and checks that between them the player makes every kind of move a game asks of a person (the start's colony and ship, the home's pay, a ship, a colony, a card bought and kept, a ship moved, the blockade moved, a bank trade, the turn ended).
 - **Played as a person plays:** `ScriptedPlayer` reads the touch panel (its mode, its buttons' places, the marked corners and planets, the map's corners) and taps or presses, one input every half second, once what's over the board has played: Roll when the dice wait; Build and down to a buildable row, then a marked place and Confirm; a movable ship touched, a marked corner and Confirm; else End Turn. On a choosing screen it picks, keeps, steals, accepts or declines. Its random choices come from the game's seed, so a run repeats.
 - **Every show logged** (`ShowLog`): each show's start, how long it moved and how much of that was drawn, and why it was cut short: B pressed or the Animations setting (the player's), B skipping one still to come, a new one replacing it, another drawn in its place, first seen part way, or never seen.
-- **Many seeds:** `bazel run //projects/cosmic_hex/handheld:scripted_play -- GAMES [FIRST_SEED]` prints each show cut short unasked, with the moves it came with, and a table of every show by how it ended; `--quick` and `--off` (the Animations setting), `--quick-bots` (Bots' turns Quick), `--ds` (20 frames a second), `--impatient` (B pressed now and then), `--watch` (four bots), `--short` (the short games below), `--shows` (every show, not only those cut short: `-- 1 SEED --shows` to study one seed), `--trace` (each input as the screen stood).
+- **Many seeds:** `bazel run //projects/cosmic_hex/handheld:scripted_play -- GAMES [FIRST_SEED]` prints each show cut short unasked, with the moves it came with, and a table of every show by how it ended; `--quick` and `--off` (the Animations setting), `--quick-bots` (Bots' turns Quick), `--ds` (20 frames a second), `--impatient` (B pressed now and then), `--watch` (four bots), `--people N` (N people passing the console round, the rest bots), `--short` (the short games below), `--shows` (every show, not only those cut short: `-- 1 SEED --shows` to study one seed), `--trace` (each input as the screen stood).
 - **A seed repeats:** a run plays the same game every time from its seed (the dealer, the bots' search by iterations, the dice's throws, the player's choices and B, all seeded; a clock of its own), in any order and in any build, so a seed that fails can be played again and studied (`ScriptedGame_test`'s `ASeedPlaysTheSameGameAgain`). The consoles' own games, `cosmic-hex-ds-scripted` too, don't repeat: their seed is the clock's, and their bots think for a time, not a number of games.
 - **Short games every run:** `ScriptedGame_test` plays 32 seeds and `ScriptedGamePaces_test` 5 at each other pace (Quick, quick bots, a DS's frames, watched, impatient), each a short game: the agreed rules but for a home exhausted at 4 points and the win at 8 (`TableSettings::winPoints` and `exhaustHomesAt`, the rules' own settings: `ScriptedRuns`' `shortGame`), ending through the rules' own win: seeds 1 to 32 played 1,110 s on average, against 2,319 s for the same seeds' full-length games. Each checks every cause it found stays fixed, and that each game ends by the win, celebrated.
 - **Full-length games before merging:** `ScriptedGameLong_test` plays three whole games under the agreed rules (the seeds that first found shows cut short). It's tagged `manual`, so `bazel test //projects/cosmic_hex/...` skips it; run it before merging a change to the shows or the table:
@@ -544,6 +564,7 @@ Whole games played through the app's own code with no screens, player 0 by a scr
 
 - **Seeds once cut short:** the seeds whose shows sweeps of short games once found cut short unasked (the star's choice with a tile turned over before it, salvage's last pick, the roll's prompt over a tile) are played every run by `ScriptedGame_test`'s `ShowsOnceCutShortArePlayedWhole`.
 - **Sweeps before merging a change to the shows:** seeds 1 to 200 of short games at each pace (`-- 200 1 --short`, with `--quick`, `--ds`, `--watch`, `--impatient`) and 50 full-length games, every game finished and no show cut short unasked.
+- **No one's cards shown to another:** every state a scripted game's screens get is checked against who's looking (`secretsIn`: another's cards or the deck known, another's dealt or kept cards known, anything seen while the console is passed, everything seen before the game's over); `scripted_play` prints `pass-and-play: N people, N passes, N secrets shown`, and the full check runs a pace of three people and a bot (`people=3`) and fails on any secret shown.
 - **No choice opens before its show:** each choice the rules ask of the player (the resource picker, the cards to keep) that opens on the touch panel while a show it follows still plays (the dice, a home's die, a find, a card played, the cards dealt, a banner from before) is listed with its time and what it covered (`ScriptedGame::choicesBeforeTheirShows`, worked out apart from the shows' own rule); `scripted_play` prints `the player: … choices before their shows`, and the full check fails on any. Short games' seeds 1 to 20 had 73 before the fix (the star's choice over its die, the cards to keep over their deal) and none after (`ScriptedGame_test`'s `NoChoiceOpensBeforeItsShow`).
 - **The log names each cut by what the player did:** a show B ended is "skip pressed"; the next of its kind starting from its beginning in the frame after is a show of its own (only a show moved on in place, part way, as a banner to its waiting prompt, is the skipped one).
 - **On a DS:** `cosmic-hex-ds-scripted` plays itself with the same player, its taps and presses given to the app as the stylus and pad would; `cosmic-hex-ds-scripted-buttons` by the buttons alone.
@@ -566,6 +587,7 @@ What the app plays and draws is in `handheld/`, tested on the Mac:
 | `HowToPlay`, `Tips` | [How to play](#how-to-play) from the title, and the [first-time tips](#first-time-tips) in a game |
 | `GameSounds`, `GameSoundSamples`, `GameTunes` | [Sound](#sound): the moments' table and its player, the music, the sound log and its check; the sounds as rendered when the game's built; the tunes |
 | `ScriptedPlayer`, `ScriptedGame`, `ShowLog` | [Scripted play](#scripted-play) |
+| `Seating`, `PassAndPlay`, `PeopleScreen`, `PassScreen` | [Who's playing](#whos-playing) and [passing the console](#passing-the-console): the seats (people by name, bots), who holds the console and what the screens may see, who's playing's names, the curtain while it's passed |
 | `PlatformProfile` | Each console's numbers (texture sizes, memory budgets, the dice's step) |
 | `GamePictures` | The pictures the top screen draws with, loaded once at the start; `GamePictures_test` loads them as the DS would, its 256 KB of texture memory emulated, with room left for toon textures (and prints what the 3DS's take) |
 | `CardFace` | Every card drawn one way, in layers: the shapes texture, each card's layers mesh, and the bottom screen's card pixels |

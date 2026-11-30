@@ -36,7 +36,7 @@ std::uint64_t lookOf(const TableSnapshot &snapshot, const BottomScreen &screen) 
   look = look * 31 + static_cast<std::uint64_t>(state.phase);
   look = look * 31 + static_cast<std::uint64_t>(screen.mode());
   look = look * 31 + state.ships.size() * 7 + state.stations.size();
-  for (const int n : state.player[0].resources)
+  for (const int n : state.player[static_cast<std::size_t>(std::max(0, snapshot.viewer))].resources)
     look = look * 31 + static_cast<std::uint64_t>(n);
   if (const auto &focus = screen.boardFocus()) {
     look = look * 31 + static_cast<std::uint64_t>(focus->button) + 1;
@@ -73,6 +73,10 @@ bool ScriptedPlayer::chance(int percent) { return static_cast<int>(random_.below
 
 ScriptedInput ScriptedPlayer::next(const TableSnapshot &snapshot, const BottomScreen &screen,
                                    const BoardPicture &map, bool yourRollWaits) {
+  // (the console passed to the next person: taken, by a touch anywhere or A)
+  if (snapshot.passTo >= 0)
+    return buttonsOnly_ ? press(Key::Confirm)
+                        : tapAt(std::array<int, 2>{map.width() / 2, map.height() / 2});
   // (a first-time tip closed first, whoever's move it is: read, and on)
   if (const auto &tip = screen.tip()) {
     if (buttonsOnly_)

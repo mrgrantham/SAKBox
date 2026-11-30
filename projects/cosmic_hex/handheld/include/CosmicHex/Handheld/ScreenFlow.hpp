@@ -7,6 +7,8 @@
 //   Settings  the title on top; your name below (SettingsScreen)
 //   HowToPlay the title on top; How to play's pages below (HowToPlay)
 //   Setup     the game's settings below (StartMenu), the board on top
+//   People    who's playing, for several people on one console: their
+//             names below (PeopleScreen), the board on top
 //   Game      playing, or watching the bots
 //   Paused    the game held, a menu below: Resume, Restart, Title, Quit
 //   Won       the results below (ResultsScreen), who won over the title on
@@ -14,6 +16,8 @@
 //
 //   Title --Play--> Setup --Start--> Game --someone wins--> Won --any--> Title
 //                   Setup --Back--> Title
+//                   Setup --People--> People --Start--> Game
+//                                     People --Back--> Setup
 //   Title --Settings--> Settings --Back--> Title
 //   Title --HowToPlay--> HowToPlay --Back--> Title
 //   Game --START--> Paused --Resume--> Game
@@ -34,13 +38,14 @@ namespace CosmicHex::Handheld {
 
 class ScreenFlow {
 public:
-  enum class Screen : std::uint8_t { Title, Setup, Game, Paused, Won, Settings, HowToPlay };
+  enum class Screen : std::uint8_t { Title, Setup, People, Game, Paused, Won, Settings, HowToPlay };
   enum class Event : std::uint8_t {
     Play,      // (Title) to the game's setup
     Settings,  // (Title) to the settings
     HowToPlay, // (Title) to How to play
-    Start,     // (Setup) begin the game as set
-    Back,      // (Setup, Settings, HowToPlay) back to the title
+    Start,     // (Setup, People) begin the game as set
+    People,    // (Setup) to who's playing: several people on one console
+    Back,      // (Setup, Settings, HowToPlay) back to the title; (People) the setup
     Pause,     // (Game) START: hold it, with the menu
     Resume,    // (Paused) back to the game
     Restart,   // (Paused) a new game, the same settings

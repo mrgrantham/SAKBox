@@ -41,6 +41,11 @@ TableSettings yourTable(std::uint64_t seed);
 bool playedOnUntil(TableGame &game, const std::function<bool(const TableGame &)> &until,
                    int limit = 400);
 
+// The table as the screens get it (TableSnapshot's snapshotOf), its people
+// holding the console as they would at its start (PassAndPlay)
+TableSnapshot snapshotOf(const TableGame &game, std::size_t playedFrom, bool paused,
+                         std::uint64_t seed);
+
 // `state` as the screens get it with `played` just made: nobody's move,
 // the dice not waiting
 TableSnapshot snapshotWith(State state, std::vector<TableGame::Played> played = {});

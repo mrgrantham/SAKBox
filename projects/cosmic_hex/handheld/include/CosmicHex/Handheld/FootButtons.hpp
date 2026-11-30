@@ -10,6 +10,8 @@
 //   if (FootButtons::backArea(width).contains(x, y)) ...
 #pragma once
 
+#include <CosmicHex/Handheld/Palette.hpp>
+
 #include <ScratchPadd/Buttons/Buttons.hpp>
 
 #include <string>
@@ -24,6 +26,13 @@ using Colour = ScratchPadd::Buttons::Colour;
 // The go-ahead's green, filled and edged
 inline constexpr Colour kGo{42, 90, 58, 255};
 inline constexpr Colour kGoEdge{79, 191, 122, 255};
+
+// The other buttons on the menus' screens (the settings', How to play's,
+// who's playing), in one look
+inline const ScratchPadd::Buttons::Style kMenuButtons{.face = {31, 42, 64, 255},
+                                                      .edge = {58, 74, 106, 255},
+                                                      .words = Palette::kWords,
+                                                      .focus = Palette::kHighlight};
 
 // Where each goes on a screen `width` wide
 Area backArea(int width);

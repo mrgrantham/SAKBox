@@ -28,31 +28,6 @@ Settings rulesFor(const TableSettings &settings) {
   return rules;
 }
 
-FirstRoll rollForFirst(SeededRandom::Generator &random, int players) {
-  FirstRoll roll;
-  std::vector<bool> rolling(static_cast<std::size_t>(players), true);
-  for (;;) {
-    std::vector<int> round(static_cast<std::size_t>(players), 0);
-    int highest = 0;
-    for (int p = 0; p < players; ++p)
-      if (rolling[static_cast<std::size_t>(p)]) {
-        round[static_cast<std::size_t>(p)] = 1 + static_cast<int>(random.below(6));
-        highest = std::max(highest, round[static_cast<std::size_t>(p)]);
-      }
-    roll.rounds.push_back(round);
-    int atHighest = 0;
-    for (int p = 0; p < players; ++p) {
-      rolling[static_cast<std::size_t>(p)] = round[static_cast<std::size_t>(p)] == highest;
-      if (rolling[static_cast<std::size_t>(p)]) {
-        ++atHighest;
-        roll.first = p;
-      }
-    }
-    if (atHighest == 1)
-      return roll;
-  }
-}
-
 namespace {
 FirstRoll firstRollOf(const TableSettings &settings) {
   SeededRandom::Generator random = SeededRandom::Seed::mixedFrom(settings.seed).stream("first");
@@ -78,10 +53,11 @@ TableGame::TableGame(const TableSettings &settings)
   play_.addMeta("bots", "ismcts " + std::to_string(settings.botIterations));
 }
 
-bool TableGame::waitingForPerson() const {
+int TableGame::personToMove() const {
   const int who = Game::currentPlayer(state());
-  return !over() && who != GameBots::kDealer &&
-         settings_.seats[static_cast<std::size_t>(who)] == Seat::Person;
+  const bool person = !over() && who != GameBots::kDealer &&
+                      settings_.seats[static_cast<std::size_t>(who)] == Seat::Person;
+  return person ? who : -1;
 }
 
 bool TableGame::waitingForDice() const {

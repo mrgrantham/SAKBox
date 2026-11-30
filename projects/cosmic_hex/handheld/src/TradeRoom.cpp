@@ -9,7 +9,6 @@ namespace CosmicHex::Handheld {
 
 namespace {
 using Kind = Action::Kind;
-constexpr int kYou = 0; // (the player at the console)
 int total(const Resources &r) { return std::accumulate(r.begin(), r.end(), 0); }
 // "2 Fuel and 1 Water"
 std::string words(const Resources &r) {
@@ -45,12 +44,12 @@ void TradeRoom::update(const State &state, const std::vector<Action> &legal, boo
   answering_ = counterToYours_ = false;
   changed_.clear();
   const TradeOffer &offer = state.offer;
-  if (yourMove && state.phase == Phase::TradeReply && offer.replier == kYou) {
+  if (yourMove && state.phase == Phase::TradeReply && offer.replier == you()) {
     answering_ = true;
     from_ = state.turn;
     theyGive_ = resourcesOf(offer.give);
     theyWant_ = resourcesOf(offer.get);
-  } else if (yourMove && state.phase == Phase::TradeCounter && state.turn == kYou) {
+  } else if (yourMove && state.phase == Phase::TradeCounter && state.turn == you()) {
     answering_ = counterToYours_ = true;
     from_ = offer.replier;
     theyGive_ = resourcesOf(offer.counterGive);
@@ -71,7 +70,7 @@ void TradeRoom::update(const State &state, const std::vector<Action> &legal, boo
 std::vector<int> TradeRoom::partners() const {
   std::vector<int> out{kBank};
   for (int i = 1; i < state_.players; ++i)
-    out.push_back((kYou + i) % state_.players);
+    out.push_back((you() + i) % state_.players);
   return out;
 }
 
@@ -100,10 +99,10 @@ void TradeRoom::choosePartner(int partner) {
 }
 
 const Resources &TradeRoom::held() const {
-  return state_.player[static_cast<std::size_t>(kYou)].resources;
+  return state_.player[static_cast<std::size_t>(you())].resources;
 }
 
-int TradeRoom::rate() const { return tradeRateOf(state_, kYou); }
+int TradeRoom::rate() const { return tradeRateOf(state_, you()); }
 
 void TradeRoom::add(Side side, Resource resource) {
   const auto r = static_cast<std::size_t>(resource);

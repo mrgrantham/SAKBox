@@ -496,6 +496,8 @@ public:
   // The first pay of the home showing (its player's); nothing when none
   const Pay *current() const { return pays_.empty() ? nullptr : &pays_.front(); }
   bool moving(double now) const;
+  // Whether its die has come out (update saw it moving): it has the stage
+  bool out() const { return out_; }
   // When the die showing leaves its place (or will); not before `until`
   // (another show has the stage, or B skipped another: GameShows), unless
   // it's already out

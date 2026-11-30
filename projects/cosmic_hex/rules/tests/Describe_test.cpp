@@ -106,6 +106,11 @@ TEST(DescribeTest, AStealSaysWhoFromWhomAndTheCardOnlyToThem) {
   EXPECT_EQ(describe(state, steal, stars(1)), "Juno steals 1 water from you.");
   // (anyone else sees a card go, not which)
   EXPECT_EQ(describe(state, steal, stars(2)), "Juno steals a card from Vega.");
+  // (people sharing a console, each by name: the words are seen by all of
+  // them, so not which)
+  Cast shared = stars();
+  shared.onlookers = false;
+  EXPECT_EQ(describe(state, steal, shared), "Juno steals a card from Vega.");
 }
 
 TEST(DescribeTest, ABankTradeSaysHowManyAreGiven) {

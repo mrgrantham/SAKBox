@@ -5,6 +5,7 @@
 
 #include "TableMessages.hpp"
 
+#include <CosmicHex/Handheld/PassAndPlay.hpp>
 #include <CosmicHex/Handheld/TableGame.hpp>
 #include <ScratchPadd/ScratchPadd.hpp>
 
@@ -36,7 +37,8 @@ private:
   double secondsBetweenMoves() const;
 
   std::optional<TableGame> game_;
-  std::size_t playedSent_ = 0;                     // (moves already sent in a snapshot)
+  PassAndPlay seats_;          // (who holds the console: whose eyes the snapshots are for)
+  std::size_t playedSent_ = 0; // (moves already sent in a snapshot)
   std::chrono::steady_clock::time_point sentAt_{}; // (the last snapshot's sending)
   std::uint64_t seed_ = 0;
   bool paused_ = false;

@@ -31,7 +31,7 @@ void ScreenPadd::drawStage() {
     return;
   }
   // (L and R don't turn the 3D board: the user's choice)
-  if (screen == ScreenFlow::Screen::Setup) {
+  if (screen == ScreenFlow::Screen::Setup || screen == ScreenFlow::Screen::People) {
     drawSetup();
   } else if (kThisPlatform.holdStillFrames && topIsStill()) {
     // Nothing on the stage has changed: send nothing and let the

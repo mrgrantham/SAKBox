@@ -17,16 +17,22 @@ namespace {
 
 constexpr int kWidth = 256, kHeight = 192; // (a DS's screens)
 
-// The players' names, as the app's (PlayerNames::forGame): the person, if
-// one plays, as "You"
+// Who sits where: the people in the first seats, not named (one: "You";
+// several: by their seats' colours, as the app's unnamed are), bots after
+Seating seatingFor(const ScriptedGameSettings &settings) {
+  return Seating::of(settings.players,
+                     std::vector<std::string>(static_cast<std::size_t>(settings.people)));
+}
+
+// The players' names, as the app's (PlayerNames::forGame)
 PlayerNames namesFor(const ScriptedGameSettings &settings) {
-  return PlayerNames::forGame(settings.players, settings.person ? 0 : -1, "", settings.seed);
+  return PlayerNames::forGame(seatingFor(settings), settings.seed);
 }
 
 TableSettings tableFor(const ScriptedGameSettings &settings) {
-  TableSettings table{.botIterations = settings.botIterations, .seed = settings.seed};
-  if (settings.person)
-    table.seats[0] = Seat::Person;
+  TableSettings table{.seats = seatingFor(settings).seats,
+                      .botIterations = settings.botIterations,
+                      .seed = settings.seed};
   table.players = settings.players;
   table.board = boardChoices(settings.players).front().board; // (the setup's default)
   table.physicsDice = true; // (thrown on the stage, as the app's are)
@@ -63,7 +69,8 @@ std::optional<std::string> stillShowing(const GameShows &shows) {
 } // namespace
 
 ScriptedGame::ScriptedGame(const ScriptedGameSettings &settings)
-    : settings_(settings), table_(tableFor(settings)), shows_(static_cast<float>(kWidth), at(0)),
+    : settings_(settings), table_(tableFor(settings)),
+      seats_(table_.settings().seats, settings.players), shows_(static_cast<float>(kWidth), at(0)),
       screen_(kWidth, kHeight),
       map_(kWidth, kHeight, ScratchPadd::TextureRecipe::Smoothing::Coarse),
       player_(settings.seed, settings.buttonsOnly),
@@ -106,11 +113,21 @@ ScriptedGame::ScriptedGame(const ScriptedGameSettings &settings)
                            sendSnapshot(now_);
                          });
                        },
-                   .closeUpTile = {}});
+                   .closeUpTile = {},
+                   .tipsSeen = {},
+                   .takeConsole =
+                       [this] {
+                         post([this] {
+                           if (!seats_.take(table_))
+                             return;
+                           ++passes_;
+                           sendSnapshot(now_);
+                         });
+                       }});
   // The game starts held, the board come down (the app's descent isn't
   // drawn here): a moment to look at it, then who goes first
   screen_.setNames(namesFor(settings));
-  shows_.startGame(settings.person, namesFor(settings), true);
+  shows_.startGame(settings.people > 0, namesFor(settings), true);
   shows_.boardDown();
   sendSnapshot(0);
   nextMove_ = secondsBetweenMoves();
@@ -133,7 +150,9 @@ void ScriptedGame::post(std::function<void()> message) {
 // The table as it is, on its way to the screens (TablePadd::sendSnapshot)
 void ScriptedGame::sendSnapshot(double arrives) {
   snapshots_.push_back({arrives + settings_.messageSeconds,
-                        snapshotOf(table_, playedSent_, tableHeld_, settings_.seed)});
+                        snapshotOf(table_, playedSent_, tableHeld_, settings_.seed, seats_)});
+  for (const std::string &secret : secretsIn(snapshots_.back().snapshot, settings_.people > 0))
+    secrets_.push_back(std::to_string(now_) + "s " + secret);
   playedSent_ = table_.played().size();
   // (TablePadd: its own next move a move's time after any state it sends)
   nextMove_ = std::max(nextMove_, arrives + secondsBetweenMoves());
@@ -162,6 +181,15 @@ void ScriptedGame::runTable() {
 
 void ScriptedGame::apply(const ScriptedInput &input) {
   ++inputs_;
+  // (the console passed to the next person: the touch, or A, takes it)
+  if (shows_.passing() &&
+      (input.kind == ScriptedInput::Kind::Tap ||
+       (input.kind == ScriptedInput::Kind::Press && input.key == BottomScreen::Key::Confirm))) {
+    taps_ += input.kind == ScriptedInput::Kind::Tap ? 1 : 0;
+    shows_.answerTouch();
+    shows_.takeConsole();
+    return;
+  }
   if (input.kind == ScriptedInput::Kind::Tap) {
     ++taps_;
     // (a tip showing: the touch closes it, and does nothing else)
@@ -229,7 +257,8 @@ bool ScriptedGame::frame() {
     onFrame_(*this);
   // The player: B now and then while something animates (when impatient),
   // and a touch or a button every so often on their move
-  if (settings_.person && settings_.impatience > 0 && now_ >= nextInput_ && shows_.skippable() &&
+  if (settings_.people > 0 && settings_.impatience > 0 && now_ >= nextInput_ &&
+      shows_.skippable() &&
       impatient_.below(100) < static_cast<std::uint64_t>(settings_.impatience)) {
     apply({.kind = ScriptedInput::Kind::Press, .key = BottomScreen::Key::Back});
     nextInput_ = now_ + settings_.tapSeconds;
@@ -239,7 +268,7 @@ bool ScriptedGame::frame() {
   // still to open)
   const bool waitForShows =
       (shows_.showsPlaying() && !shows_.dealt().on()) || shows_.yourChoiceWaits();
-  if (settings_.person && shows_.latest() && now_ >= nextInput_ && !waitForShows) {
+  if (settings_.people > 0 && shows_.latest() && now_ >= nextInput_ && !waitForShows) {
     const ScriptedInput input =
         player_.next(*shows_.latest(), screen_, map_, shows_.yourRollWaits());
     if (input.kind != ScriptedInput::Kind::None) {

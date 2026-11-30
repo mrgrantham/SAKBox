@@ -1,9 +1,12 @@
 // PlayerNames.hpp - who's who at the table, by name rather than seat
 // number (the user's: a roll for who goes first means something when you
-// see that Josh became the second to play). The person playing is named
-// as their console's owner (ScratchPadd::OwnerName), or "You"; the bots
-// take short star names, a different few each game, never the person's.
-// Each player keeps their seat's colour.
+// see that Josh became the second to play). A person playing alone is
+// named as their console's owner (ScratchPadd::OwnerName), or "You";
+// people sharing the console (pass-and-play) as they're named at the
+// setup, or by their seat's colour. The bots take short star names, a
+// different few each game, never a person's. Each player keeps their
+// seat's colour. "You" is the person holding the console: the one the
+// screens speak to (setPerson as it's passed round).
 //
 //   const PlayerNames names = PlayerNames::forGame(4, 0, "James", seed);
 //   names[2]          // "Orion"
@@ -11,6 +14,7 @@
 #pragma once
 
 #include <CosmicHex/Describe.hpp>
+#include <CosmicHex/Handheld/Seating.hpp>
 #include <CosmicHex/Rules.hpp>
 
 #include <array>
@@ -26,6 +30,13 @@ public:
   // `person`: the seat played by a person (-1: all bots), named `yours`
   // ("You" when empty); the others from the stars, chosen by `seed`
   static PlayerNames forGame(int players, int person, std::string_view yours, std::uint64_t seed);
+  // A table's seating: each person by the name given (none: "You" alone,
+  // else their seat's colour), holding the console the first person
+  static PlayerNames forGame(const Seating &seating, std::uint64_t seed);
+  // A seat's colour as a name ("Blue"), for a person not named otherwise
+  static std::string_view seatName(int seat);
+  // Whether two names are the same, whatever their letters' case
+  static bool sameName(std::string_view a, std::string_view b);
 
   const std::string &operator[](int player) const;
   // As many letters as fit a narrow place (a tab): kShortLetters
@@ -36,10 +47,17 @@ public:
   // The fewest letters from the start of each name that tell the players
   // apart, upper case ("V", "AL" beside "AT"): the points bars' rows
   std::string initialsOf(int player) const;
-  // The seat a person plays (-1: all bots)
+  // The person holding the console, spoken to as "you" (-1: no one: all
+  // bots, or the console being passed)
   int person() const { return person_; }
+  void setPerson(int seat) { person_ = isPerson(seat) ? seat : -1; }
+  // Whether a seat is a person's (else a bot's), and whether several share
+  // the console
+  bool isPerson(int seat) const;
+  bool shared() const { return people_ > 1; }
   // As the rules' words take them (describe): these names, the person as
-  // "you"
+  // "you"; people sharing the console each by name (the words are seen by
+  // all of them)
   Cast cast() const;
   // Who won, in words, as the cast names them (you: the person's seat):
   // "Vega wins!", "You win!"; a tie on points shared (the rules' winners,
@@ -49,6 +67,8 @@ public:
 
 private:
   std::array<std::string, kMaxPlayers> names_;
+  std::array<bool, kMaxPlayers> isPerson_{};
+  int people_ = 0; // (how many)
   int person_ = -1;
 };
 

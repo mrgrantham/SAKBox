@@ -36,6 +36,9 @@ State viewFor(const State &state, int player);
 // other action is open to all (a card's id is told when it's played or
 // revealed). Applied to the player's view, it keeps the view in step.
 Action redactFor(const State &before, const Action &action, int player);
+// ...by whose turn it was before it (all it needs of that state): as the
+// console's moves keep them (TableGame::Played)
+Action redactFor(int turn, const Action &action, int player);
 
 // A checksum of what's open to everyone (no one's cards, only how many
 // each holds; the deck's size), written field by field in a fixed order:

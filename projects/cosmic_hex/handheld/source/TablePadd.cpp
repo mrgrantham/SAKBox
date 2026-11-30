@@ -28,6 +28,10 @@ TablePadd::TablePadd(ScratchPadd::System *system) : Base(system) {
     game_->playDraws();
     sendSnapshot(*game_);
   });
+  receive<TakeConsole>([this](const TakeConsole &) {
+    if (game_ && seats_.take(*game_))
+      sendSnapshot(*game_);
+  });
   receive<PlayMove>([this](const PlayMove &chosen) {
     if (!game_ || !game_->play(chosen.move))
       return;
@@ -41,11 +45,10 @@ void TablePadd::start(const StartGame &start) {
   // PlatformProfile::botIterations); Bots Quick, the less, and the table's
   // time between moves too
   botsRate_ = rateOf(start.bots);
-  TableSettings settings{.botIterations = kThisPlatform.botIterations,
+  TableSettings settings{.seats = start.seats,
+                         .botIterations = kThisPlatform.botIterations,
                          .botSeconds = kSecondsABotThinks / botsRate_,
                          .seed = startingSeed()};
-  if (start.withPerson)
-    settings.seats[0] = Seat::Person; // (you're player 1)
   settings.players = start.players;
   settings.board = start.board;
   settings.finishRound = start.finishRound;
@@ -58,6 +61,7 @@ void TablePadd::start(const StartGame &start) {
   settings.botArithmetic = kThisPlatform.botArithmetic;
   settings.measureSearch = kWatchAtStart; // (the -watch builds show it)
   seed_ = settings.seed;
+  seats_ = PassAndPlay(settings.seats, settings.players);
   playedSent_ = 0;
   paused_ = start.held;
   sendSnapshot(game_.emplace(settings));
@@ -93,7 +97,7 @@ void TablePadd::sendSnapshot(const TableGame &game) {
   const std::size_t from = playedSent_;
   playedSent_ = game.played().size();
   sentAt_ = Clock::now();
-  sendMade<TableSnapshot>([&] { return snapshotOf(game, from, paused_, seed_); });
+  sendMade<TableSnapshot>([&] { return snapshotOf(game, from, paused_, seed_, seats_); });
 }
 
 } // namespace CosmicHex::Handheld::App

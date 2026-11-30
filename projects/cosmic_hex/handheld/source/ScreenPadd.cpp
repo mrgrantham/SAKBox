@@ -218,7 +218,7 @@ void ScreenPadd::zoomMap(const Input::Edges &pressed, bool zooming) {
 // A pressed button's glow (drawn again while it fades), and a tapped
 // button's message, for a second and a half
 void ScreenPadd::followTouchPanel() {
-  if (flow_.screen() == ScreenFlow::Screen::Settings && menus_.settingsPressing(now()))
+  if (menus_.pressing(now()))
     touchDirty_ = true; // (a key's glow fading)
   if (flow_.screen() == ScreenFlow::Screen::Won && results_.moving(now()))
     touchDirty_ = true; // (the hidden Charters turning over, Title's glow)
@@ -283,8 +283,8 @@ void ScreenPadd::applySettings() {
 void ScreenPadd::playMusic() {
   using Screen = ScreenFlow::Screen;
   const Screen screen = flow_.screen();
-  if (screen == Screen::Title || screen == Screen::Setup || screen == Screen::Settings ||
-      screen == Screen::HowToPlay)
+  if (screen == Screen::Title || screen == Screen::Setup || screen == Screen::People ||
+      screen == Screen::Settings || screen == Screen::HowToPlay)
     sounds_.playMusic(Tune::Title);
 }
 

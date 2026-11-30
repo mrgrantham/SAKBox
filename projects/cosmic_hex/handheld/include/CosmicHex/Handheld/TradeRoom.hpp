@@ -18,6 +18,7 @@
 #include <CosmicHex/Handheld/PlayerNames.hpp>
 #include <CosmicHex/Rules.hpp>
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <vector>
@@ -33,7 +34,8 @@ public:
   void setNames(PlayerNames names) { names_ = std::move(names); }
   const PlayerNames &names() const { return names_; }
 
-  // A new look at the game (your move: `yourMove`, as player 0)
+  // A new look at the game (your move: `yourMove`, as the person holding
+  // the console: names().person())
   void update(const State &state, const std::vector<Action> &legal, bool yourMove);
 
   // The partners in tab order: the bank, then the other players
@@ -101,6 +103,8 @@ private:
   Resources theyGive_{}, theyWant_{};
   std::vector<Resource> changed_;
   int rate() const;
+  // The person holding the console (watching: the first seat, as ever)
+  int you() const { return std::max(0, names_.person()); }
 };
 
 } // namespace CosmicHex::Handheld

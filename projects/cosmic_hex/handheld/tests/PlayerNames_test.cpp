@@ -9,6 +9,7 @@
 #include <string>
 
 using CosmicHex::Handheld::PlayerNames;
+using CosmicHex::Handheld::Seating;
 
 TEST(PlayerNamesTest, YoursAndTheBotsAllDifferent) {
   const PlayerNames names = PlayerNames::forGame(4, 0, "Vega", 7);
@@ -64,6 +65,36 @@ TEST(PlayerNamesTest, TheCastNamesThePersonYou) {
   const PlayerNames watching = PlayerNames::forGame(4, -1, "", 7);
   EXPECT_EQ(watching.person(), -1);
   EXPECT_EQ(watching.cast().nameOf(0), watching[0]);
+}
+
+// People sharing the console (pass-and-play): each as named, or by their
+// seat's colour; the bots' stars never a person's name; "you" whoever
+// holds the console, and the moves' words naming everyone (they're seen
+// by all of them, a stolen card's kind unsaid)
+TEST(PlayerNamesTest, PeopleSharingTheConsole) {
+  const PlayerNames names = PlayerNames::forGame(Seating::of(4, {"Vega", "", "Lyra"}), 7);
+  EXPECT_EQ(names[0], "Vega");
+  EXPECT_EQ(names[1], "Blue");
+  EXPECT_EQ(names[2], "Lyra");
+  EXPECT_NE(names[3], "Vega");
+  EXPECT_NE(names[3], "Lyra");
+  EXPECT_TRUE(names.isPerson(1));
+  EXPECT_FALSE(names.isPerson(3));
+  EXPECT_TRUE(names.shared());
+  EXPECT_EQ(names.person(), 0); // (the first holds it at first)
+  PlayerNames passed = names;
+  passed.setPerson(2);
+  EXPECT_EQ(passed.person(), 2);
+  passed.setPerson(3); // (a bot never holds it)
+  EXPECT_EQ(passed.person(), -1);
+  const CosmicHex::Cast cast = names.cast();
+  EXPECT_EQ(cast.you, -1);
+  EXPECT_FALSE(cast.onlookers);
+  EXPECT_EQ(names.winLine({2}), "Lyra wins!");
+  EXPECT_TRUE(PlayerNames::sameName("lyra", "LYRA"));
+  EXPECT_EQ(PlayerNames::seatName(3), "Yellow");
+  // (one person alone, unnamed: "You", as ever)
+  EXPECT_EQ(PlayerNames::forGame(Seating::of(4, {""}), 7)[0], "You");
 }
 
 // Who won, in words, as the cast names them: one winner, you or a bot; a

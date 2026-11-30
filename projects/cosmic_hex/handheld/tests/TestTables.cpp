@@ -84,6 +84,12 @@ bool playedOnUntil(TableGame &game, const std::function<bool(const TableGame &)>
   return until(game);
 }
 
+TableSnapshot snapshotOf(const TableGame &game, std::size_t playedFrom, bool paused,
+                         std::uint64_t seed) {
+  return Handheld::snapshotOf(game, playedFrom, paused, seed,
+                              PassAndPlay(game.settings().seats, game.settings().players));
+}
+
 TableSnapshot snapshotWith(State state, std::vector<TableGame::Played> played) {
   return TableSnapshot{.state = std::move(state), .played = std::move(played)};
 }

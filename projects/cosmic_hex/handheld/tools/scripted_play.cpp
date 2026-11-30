@@ -1,5 +1,5 @@
 // scripted_play - whole games of Cosmic Hex played through the handheld
-// app's own shows and touch panel, player 0 by the scripted player
+// app's own shows and touch panel, the people by the scripted player
 // (ScriptedGame), over many seeds: a table of every show by how it ended,
 // and each one cut short or skipped without the player asking, with what
 // the game was doing when it started; and the sounds each game played (as
@@ -8,6 +8,10 @@
 //
 //   bazel run //projects/cosmic_hex/handheld:scripted_play -- GAMES [FIRST_SEED] [options]
 //     --watch       four bots, watched (no player)
+//     --people N    N people passing the console round (pass-and-play), the
+//                   rest bots: each pass counted, and every state the
+//                   screens got checked for another's cards (none in a
+//                   good run)
 //     --quick       Animations Quick       --off   Animations Off
 //     --quick-bots  Bots Quick (the bots' turns quicker)
 //     --quieter-bots the bots' shows quieter
@@ -105,7 +109,9 @@ int main(int argc, char **argv) {
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
     if (arg == "--watch")
-      settings.person = false;
+      settings.people = 0;
+    else if (arg == "--people" && i + 1 < argc)
+      settings.people = static_cast<int>(std::strtol(argv[++i], nullptr, 10));
     else if (arg == "--quick")
       settings.animations = CosmicHex::Handheld::Animations::Quick;
     else if (arg == "--off")
@@ -140,7 +146,8 @@ int main(int argc, char **argv) {
   }
   ShowLog all(false);
   std::size_t shows = 0, cut = 0, finished = 0;
-  int taps = 0, stalls = 0;
+  int taps = 0, stalls = 0, passes = 0;
+  std::size_t secrets = 0;
   std::size_t earlyChoices = 0;
   std::size_t sounds = 0, heldBack = 0, outOfLine = 0;
   std::array<std::size_t, CosmicHex::Handheld::kSoundMoments> eachSound{};
@@ -205,6 +212,13 @@ int main(int argc, char **argv) {
     }
     taps += game.taps();
     stalls += game.stalls();
+    passes += game.passes();
+    for (const std::string &line : game.secretsShown()) {
+      ++secrets;
+      if (!quiet)
+        std::printf("seed %llu secret shown: %s\n", static_cast<unsigned long long>(settings.seed),
+                    line.c_str());
+    }
     for (const std::string &line : game.choicesBeforeTheirShows()) {
       ++earlyChoices;
       if (!quiet)
@@ -234,6 +248,8 @@ int main(int argc, char **argv) {
               earlyChoices);
   std::printf("sounds: %zu played, %zu held back, %zu out of line with their shows\n", sounds,
               heldBack, outOfLine);
+  std::printf("pass-and-play: %d people, %d passes, %zu secrets shown\n", settings.people, passes,
+              secrets);
   for (std::size_t m = 0; m < eachSound.size(); ++m)
     std::printf("  %-12s %zu\n",
                 std::string(CosmicHex::Handheld::nameOf(static_cast<SoundMoment>(m))).c_str(),

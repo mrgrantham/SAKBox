@@ -70,13 +70,13 @@ void BottomScreen::follow(const State &state, const std::vector<Action> &legal, 
   situation_.turnsLogged = !turns_.empty();
   // (before the roll too: each row then says it waits for the roll)
   rows_ = yourMove ? buildRows(state) : std::vector<BuildRow>{};
-  // (the other players, as everyone sees them: from player 1, yours)
+  // (the other players, as everyone sees them: from the one after you)
   others_.clear();
-  for (const int p : othersOf(state, 0))
+  for (const int p : othersOf(state, you()))
     others_.push_back(viewOf(state, p));
   trade_.update(state, legal, yourMove);
-  // (your cards: player 1's, the one you play; on your move the turn's)
-  held_ = heldCards(state, legal, yourMove ? state.turn : 0, yourMove);
+  // (your cards: those of the person holding the console)
+  held_ = heldCards(state, legal, you(), yourMove);
   if (heldChosen_ >= static_cast<int>(held_.size()))
     heldChosen_ = -1;
   if (!yourMove) {
@@ -589,6 +589,13 @@ std::optional<Action> BottomScreen::nextQueued() {
 void BottomScreen::closeView() {
   mode_ = Mode::Board;
   info_ = Info::None;
+}
+
+void BottomScreen::lookAway() {
+  if (looking())
+    mode_ = Mode::Board;
+  info_ = Info::None; // (Show resources, theirs, put away too)
+  heldChosen_ = -1;
 }
 
 BottomScreen::Outcome BottomScreen::useChosenCard() {

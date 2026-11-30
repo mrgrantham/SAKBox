@@ -34,6 +34,23 @@ TEST(ScreenFlowTest, SetupGoesBack) {
   EXPECT_EQ(flow.screen(), Screen::Title);
 }
 
+// Several people on one console: the setup on to who's playing, then the
+// game; Back from who's playing to the setup
+TEST(ScreenFlowTest, WhosPlayingBetweenTheSetupAndTheGame) {
+  ScreenFlow flow;
+  EXPECT_FALSE(flow.on(Event::People).changed); // (not from the title)
+  flow.on(Event::Play);
+  EXPECT_TRUE(flow.on(Event::People).changed);
+  EXPECT_EQ(flow.screen(), Screen::People);
+  EXPECT_FALSE(flow.on(Event::People).changed);
+  flow.on(Event::Back);
+  EXPECT_EQ(flow.screen(), Screen::Setup);
+  flow.on(Event::People);
+  const auto start = flow.on(Event::Start);
+  EXPECT_TRUE(start.startGame);
+  EXPECT_EQ(flow.screen(), Screen::Game);
+}
+
 TEST(ScreenFlowTest, ThePauseMenu) {
   ScreenFlow flow;
   flow.on(Event::Play);

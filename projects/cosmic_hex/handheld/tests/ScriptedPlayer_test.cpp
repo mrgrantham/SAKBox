@@ -106,7 +106,7 @@ TEST(ScriptedPlayerTest, RollsWhenTheDiceWait) {
   TableGame game(TestTables::yourTable(3));
   ASSERT_TRUE(TestTables::playedOnUntil(
       game, [](const TableGame &g) { return g.waitingForDice() && g.state().turn == 0; }));
-  const TableSnapshot snapshot = snapshotOf(game, 0, false, 3);
+  const TableSnapshot snapshot = TestTables::snapshotOf(game, 0, false, 3);
   Panel panel;
   panel.screen.update(snapshot.state, snapshot.moves, snapshot.yourMove, true);
   const auto roll = panel.screen.buttonAt(Button::Roll);
@@ -123,7 +123,7 @@ TEST(ScriptedPlayerTest, PlacesOnAMarkedCornerThenConfirms) {
   ASSERT_TRUE(TestTables::playedOnUntil(game, [](const TableGame &g) {
     return g.waitingForPerson() && g.state().phase == Phase::PlaceColony;
   }));
-  const TableSnapshot snapshot = snapshotOf(game, 0, false, 4);
+  const TableSnapshot snapshot = TestTables::snapshotOf(game, 0, false, 4);
   Panel panel;
   panel.screen.update(snapshot.state, snapshot.moves, true);
   ASSERT_EQ(panel.screen.mode(), Mode::Placing);
@@ -280,7 +280,7 @@ TEST(ScriptedPlayerTest, ButtonsOnlyPlacesByTheDPad) {
   ASSERT_TRUE(TestTables::playedOnUntil(game, [](const TableGame &g) {
     return g.waitingForPerson() && g.state().phase == Phase::PlaceColony;
   }));
-  const TableSnapshot snapshot = snapshotOf(game, 0, false, 4);
+  const TableSnapshot snapshot = TestTables::snapshotOf(game, 0, false, 4);
   Panel panel;
   panel.screen.update(snapshot.state, snapshot.moves, true);
   ScriptedPlayer player(4, true);
@@ -315,7 +315,7 @@ TEST(ScriptedPlayerTest, ButtonsOnlyRollsWithA) {
   TableGame game(TestTables::yourTable(3));
   ASSERT_TRUE(TestTables::playedOnUntil(
       game, [](const TableGame &g) { return g.waitingForDice() && g.state().turn == 0; }));
-  const TableSnapshot snapshot = snapshotOf(game, 0, false, 3);
+  const TableSnapshot snapshot = TestTables::snapshotOf(game, 0, false, 3);
   Panel panel;
   panel.screen.update(snapshot.state, snapshot.moves, snapshot.yourMove, true);
   ScriptedPlayer player(3, true);

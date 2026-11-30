@@ -1,6 +1,7 @@
 // Short whole games (ScriptedGame_test's) at the other paces: Quick
-// animations, quick bots, a DS's slower frames, four bots watched, and an impatient
-// player pressing B while things animate. Every show is seen whole unless
+// animations, quick bots, a DS's slower frames, four bots watched, three
+// people passing the console round, and an impatient player pressing B
+// while things animate. Every show is seen whole unless
 // the player skipped it, and B never skips a show still to come (the
 // README's "Scripted play"); every sound in line with its show, and with
 // Animations Off only the results and the touches sound (the README's
@@ -62,7 +63,21 @@ TEST(ScriptedGamePacesTest, ADSsSlowerFrames) {
 }
 
 // Four bots, watched: no player's moves to wait for
-TEST(ScriptedGamePacesTest, Watched) { expectSeenWhole(playedAt(11, {.person = false})); }
+TEST(ScriptedGamePacesTest, Watched) { expectSeenWhole(playedAt(11, {.people = 0})); }
+
+// Pass-and-play: three people passing the console round, a bot in the last
+// seat. The console passed before each person's move but never for the
+// bot's, no state the screens got showing another's cards, and every show
+// seen whole and no stall as in a game of one
+TEST(ScriptedGamePacesTest, ThreePeoplePassingTheConsole) {
+  const std::vector<PlayedGame> runs = playedAt(36, {.people = 3});
+  expectSeenWhole(runs);
+  for (const PlayedGame &run : runs) {
+    EXPECT_GT(run.game->passes(), 10) << nameOf(run.settings);
+    EXPECT_EQ(run.game->secretsShown(), std::vector<std::string>{}) << nameOf(run.settings);
+    EXPECT_EQ(run.game->stalls(), 0) << nameOf(run.settings);
+  }
+}
 
 // B jumped the shows' clock past every show's end, so a home's pay
 // waiting for the banner B skipped was skipped too, its die never seen.
@@ -92,8 +107,8 @@ TEST(ScriptedGamePacesTest, AnimationsOffSoundsOnlyResults) {
 // Quieter bots: a watched game (every turn a bot's) sounds as it does
 // without, the same sounds at the same moments, its shows' softer
 TEST(ScriptedGamePacesTest, QuieterBotsSoundSofter) {
-  const std::vector<PlayedGame> loud = playedAt(31, {.person = false});
-  const std::vector<PlayedGame> quiet = playedAt(31, {.person = false, .quieterBots = true});
+  const std::vector<PlayedGame> loud = playedAt(31, {.people = 0});
+  const std::vector<PlayedGame> quiet = playedAt(31, {.people = 0, .quieterBots = true});
   for (std::size_t g = 0; g < loud.size(); ++g) {
     const auto &a = loud[g].game->sounds().entries(), &b = quiet[g].game->sounds().entries();
     ASSERT_EQ(a.size(), b.size()) << nameOf(quiet[g].settings);

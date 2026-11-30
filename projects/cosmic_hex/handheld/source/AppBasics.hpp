@@ -22,7 +22,7 @@ constexpr bool kWatchAtStart = false;
 #endif
 
 // The build that plays itself (COSMIC_HEX_SCRIPTED_PLAY: the -scripted
-// app): player 0's taps and buttons from the scripted player
+// app): the person's taps and buttons from the scripted player
 // (ScriptedPlayer), as the Mac's scripted runs make them, game after game
 #if defined(COSMIC_HEX_SCRIPTED_PLAY)
 constexpr bool kScriptedPlay = true;

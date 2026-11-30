@@ -1,5 +1,6 @@
-// ScriptedPlayer.hpp - player 0's moves made through the touch panel, as a
-// person makes them: what the bottom screen shows read (its mode, its
+// ScriptedPlayer.hpp - a person's moves made through the touch panel (each
+// person's, when they pass the console round: taking it as it's passed to
+// them), as a person makes them: what the bottom screen shows read (its mode, its
 // buttons, the places it marks), and a touch or a button chosen from it,
 // one at a time. A choice of where is random (by its seed), the rest
 // sensible: roll when the dice wait, build what can be built, move a ship,

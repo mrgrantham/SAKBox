@@ -30,7 +30,10 @@ namespace {
 constexpr double kFrame = 1.0 / 60;
 constexpr std::uint64_t kSeed = 1;
 
-PlayerNames namesOf() { return PlayerNames::forGame(4, -1, "", kSeed); }
+// (playing: you in seat 0; else four bots)
+PlayerNames namesOf(bool playing = false) {
+  return PlayerNames::forGame(4, playing ? 0 : -1, "", kSeed);
+}
 
 // A game in its main part, `turn`'s turn, as the screens get it
 State mainPart(int turn) {
@@ -44,7 +47,7 @@ State mainPart(int turn) {
 // each time the table is told to hold or go on kept
 class Stage {
 public:
-  explicit Stage(bool playing = false) : shows(256, timeAt(0)) {
+  explicit Stage(bool playing = false) : shows(256, timeAt(0)), playing(playing) {
     shows.setLog(&log);
     sounds.setLog(&soundLog);
     shows.setSounds(&sounds);
@@ -53,13 +56,17 @@ public:
          .play = [this](const Action &move) { played.push_back(move); },
          .diceRolled = [this](int first, int second) { rolled.emplace_back(first, second); },
          .closeUpTile = {}});
-    shows.startGame(playing, namesOf(), false);
+    shows.startGame(playing, namesOf(playing), false);
   }
   // (its hooks hold on to it: it stays where it's made)
   Stage(const Stage &) = delete;
   Stage &operator=(const Stage &) = delete;
 
-  void arrive(const TableSnapshot &snapshot) {
+  // (playing, as your eyes see it: the table's snapshots are for the person
+  // holding the console, you in seat 0)
+  void arrive(TableSnapshot snapshot) {
+    if (playing && snapshot.passTo < 0)
+      snapshot.viewer = 0;
     shows.setNow(timeAt(now));
     shows.arrive(snapshot);
   }
@@ -106,6 +113,7 @@ public:
   std::vector<Action> played;
   std::vector<std::pair<int, int>> rolled;
   double now = 0;
+  bool playing;
 
 private:
   static GameShows::RealClock::time_point timeAt(double seconds) {

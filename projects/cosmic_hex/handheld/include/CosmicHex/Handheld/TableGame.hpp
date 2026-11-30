@@ -16,6 +16,7 @@
 #pragma once
 
 #include <CosmicHex/Describe.hpp>
+#include <CosmicHex/Handheld/Seating.hpp>
 #include <CosmicHex/Handheld/TurnLog.hpp>
 #include <CosmicHex/Rules.hpp>
 
@@ -30,8 +31,6 @@
 #include <vector>
 
 namespace CosmicHex::Handheld {
-
-enum class Seat : std::uint8_t { Person, Bot };
 
 struct TableSettings {
   std::array<Seat, kMaxPlayers> seats{Seat::Bot, Seat::Bot, Seat::Bot, Seat::Bot};
@@ -74,27 +73,21 @@ struct TableSettings {
 // The agreed rules for a table: its board, players and play style
 Settings rulesFor(const TableSettings &settings);
 
-// Who goes first: each player rolls a die, and those tied for the highest
-// roll again until one is highest. `rounds` holds each round's rolls by
-// player (0: not rolling that round), for the start of a game to show
-struct FirstRoll {
-  int first = 0;
-  std::vector<std::vector<int>> rounds;
-};
-FirstRoll rollForFirst(SeededRandom::Generator &random, int players);
-
 class TableGame {
 public:
   explicit TableGame(const TableSettings &settings);
 
   const State &state() const { return play_.state(); }
+  const TableSettings &settings() const { return settings_; }
   // The roll that chose who goes first
   const FirstRoll &firstRoll() const { return firstRoll_; }
   const ActionLog::Log<Game> &log() const { return play_.log(); }
   bool over() const { return Game::isOver(state()); }
 
-  // Whether it's a person's move (theirs is the current player)
-  bool waitingForPerson() const;
+  // Whether it's a person's move (theirs is the current player), and whose
+  // (-1: none: a bot's, the dealer's, or the game over)
+  bool waitingForPerson() const { return personToMove() >= 0; }
+  int personToMove() const;
   // Whether the game waits for the dice to be thrown (physicsDice)
   bool waitingForDice() const;
   // The dice's faces once they've settled (1 to 6 each): false if the game

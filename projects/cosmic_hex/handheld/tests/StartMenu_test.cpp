@@ -1,5 +1,5 @@
 // The start menu: the rows by buttons and by touch, three players
-// with their own boards, Play and Watch; and its picture (written out to
+// with their own boards, how many people play (or none: watch); and its picture (written out to
 // look at, as the board's is)
 #include <CosmicHex/Handheld/FootButtons.hpp>
 #include <CosmicHex/Handheld/MenuPicture.hpp>
@@ -46,6 +46,9 @@ TEST(StartMenuTest, ButtonsMoveAndChange) {
   EXPECT_EQ(menu.press(Key::Right), Outcome::None); // (players: 3)
   EXPECT_EQ(menu.players(), 3);
   EXPECT_EQ(menu.boardName(), "T4"); // (three players' default)
+  menu.press(Key::Down);             // (the people: you, at first)
+  EXPECT_EQ(menu.focus(), Row::People);
+  EXPECT_EQ(menu.people(), 1);
   menu.press(Key::Down);
   menu.press(Key::Right);
   EXPECT_EQ(menu.boardName(), "T5");
@@ -59,11 +62,6 @@ TEST(StartMenuTest, ButtonsMoveAndChange) {
   menu.press(Key::Right);
   EXPECT_EQ(menu.seatBonus(), (std::array<int, kMaxPlayers>{}));
   EXPECT_EQ(menu.value(Row::SeatBonus), "not on this board");
-  menu.press(Key::Down); // (the mode: you play, or watch)
-  EXPECT_EQ(menu.focus(), Row::Mode);
-  EXPECT_FALSE(menu.watching());
-  menu.press(Key::Right);
-  EXPECT_TRUE(menu.watching());
   menu.press(Key::Down); // (the last row: Back at the left, Start at the right)
   EXPECT_EQ(menu.focus(), Row::Start);
   menu.press(Key::Left);
@@ -82,6 +80,37 @@ TEST(StartMenuTest, ButtonsMoveAndChange) {
   menu.press(Key::Left);
   EXPECT_EQ(menu.players(), 4);
   EXPECT_EQ(menu.boardName(), "R3");
+}
+
+// People: from you and the bots, one more at each press to every seat a
+// person's, then none (the bots watched), and round again; no more than
+// the seats when the players are fewer
+TEST(StartMenuTest, PeopleFromYouToEverySeatThenNone) {
+  StartMenu menu;
+  menu.press(Key::Down);
+  ASSERT_EQ(menu.focus(), Row::People);
+  EXPECT_EQ(menu.label(Row::People), "People");
+  EXPECT_EQ(menu.value(Row::People), "you + 3 bots");
+  menu.press(Key::Right);
+  EXPECT_EQ(menu.people(), 2);
+  EXPECT_EQ(menu.value(Row::People), "2 people + 2 bots");
+  menu.press(Key::Right);
+  EXPECT_EQ(menu.value(Row::People), "3 people + 1 bot");
+  menu.press(Key::Right);
+  EXPECT_EQ(menu.value(Row::People), "4 people");
+  menu.press(Key::Right);
+  EXPECT_TRUE(menu.watching());
+  EXPECT_EQ(menu.value(Row::People), "none: watch bots");
+  menu.press(Key::Right);
+  EXPECT_EQ(menu.people(), 1);
+  menu.press(Key::Left);
+  EXPECT_TRUE(menu.watching()); // (and back the other way)
+  menu.setPeople(4);
+  menu.press(Key::Up);
+  menu.press(Key::Right); // (three players: three people at most)
+  EXPECT_EQ(menu.players(), 3);
+  EXPECT_EQ(menu.people(), 3);
+  EXPECT_EQ(menu.value(Row::Players), "3 players");
 }
 
 // The shoulder buttons change the board whichever row is in focus (the
@@ -166,6 +195,19 @@ TEST(StartMenuTest, ThePictureDraws) {
     menu.press(Key::Down);
   big.draw(menu);
   writeOut(big, "menu_3ds_three_players.ppm");
+  // (two people passing the console round, and a bot: the setup that goes
+  // on to who's playing)
+  StartMenu shared;
+  shared.setPeople(2);
+  shared.press(Key::Down);
+  {
+    const TestPictures::AsConsole asDs(256);
+    MenuPicture small(256, 192);
+    small.draw(shared);
+    writeOut(small, "menu_ds_two_people.ppm");
+  }
+  big.draw(shared);
+  writeOut(big, "menu_3ds_two_people.ppm");
   // Something's drawn in the chosen colour (the focused row's words)
   bool amber = false;
   for (const auto &c : big.pixels())
@@ -179,7 +221,7 @@ TEST(StartMenuTest, R3sSeatBonusIsAChoice) {
   StartMenu menu;
   EXPECT_EQ(menu.boardName(), "R3");
   EXPECT_EQ(menu.seatBonus(), (std::array<int, kMaxPlayers>{})); // (off at first)
-  for (int i = 0; i < 3; ++i)
+  for (int i = 0; i < 4; ++i)
     menu.press(Key::Down);
   ASSERT_EQ(menu.focus(), Row::SeatBonus);
   EXPECT_EQ(menu.value(Row::SeatBonus), "off");
@@ -247,13 +289,15 @@ TEST(StartMenuTest, EveryWordFitsOnADS) {
     if (players == 3)
       menu.press(Key::Right);
     for (std::size_t b = 0; b < boardChoices(players).size(); ++b, menu.press(Key::NextBoard))
-      for (int r = 0; r < static_cast<int>(Row::Start); ++r) {
-        const auto row = static_cast<Row>(r);
-        const StartMenu::Area value = menu.valueArea(row, 256, 192);
-        // (the left arrow just before the value)
-        const float arrow = value.x - StartMenu::kArrowWidth * 256;
-        EXPECT_LE(256 * 0.05f + width(menu.label(row)), arrow - 2) << menu.label(row);
-        EXPECT_LE(width(menu.value(row)), value.width - 14) << menu.value(row);
-      }
+      for (int r = 0; r < static_cast<int>(Row::Start); ++r)
+        for (int people = 0; people <= players; ++people) {
+          menu.setPeople(people);
+          const auto row = static_cast<Row>(r);
+          const StartMenu::Area value = menu.valueArea(row, 256, 192);
+          // (the left arrow just before the value)
+          const float arrow = value.x - StartMenu::kArrowWidth * 256;
+          EXPECT_LE(256 * 0.05f + width(menu.label(row)), arrow - 2) << menu.label(row);
+          EXPECT_LE(width(menu.value(row)), value.width - 14) << menu.value(row);
+        }
   }
 }

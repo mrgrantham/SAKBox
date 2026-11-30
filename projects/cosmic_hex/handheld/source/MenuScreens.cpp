@@ -23,7 +23,13 @@ MenuScreens::MenuScreens(const ScreenFlow &flow, Hooks hooks)
 bool MenuScreens::showing() const {
   const Screen screen = flow_.screen();
   return screen == Screen::Title || screen == Screen::Paused || screen == Screen::Setup ||
-         screen == Screen::Settings || screen == Screen::HowToPlay;
+         screen == Screen::People || screen == Screen::Settings || screen == Screen::HowToPlay;
+}
+
+bool MenuScreens::pressing(double now) const {
+  const Screen screen = flow_.screen();
+  return (screen == Screen::Settings && settings_.pressing(now)) ||
+         (screen == Screen::People && people_.pressing(now));
 }
 
 bool MenuScreens::press(const Input::Edges &pressed, Input::Button confirm, Input::Button back,
@@ -66,15 +72,21 @@ bool MenuScreens::press(const Input::Edges &pressed, Input::Button confirm, Inpu
     setupOutcome(outcome);
     break;
   }
-  case Screen::Settings: {
-    using Key = SettingsScreen::Key;
+  case Screen::Settings:
+  case Screen::People: {
+    // (the keyboard's keys: the settings' and who's playing's both type on it)
+    using Key = ScratchPadd::OnScreenKeyboard::Key;
+    const Screen showing = flow_.screen();
     for (const auto &[button, key] :
          {std::pair{Button::Up, Key::Up}, std::pair{Button::Down, Key::Down},
           std::pair{Button::Left, Key::Left}, std::pair{Button::Right, Key::Right},
           std::pair{confirm, Key::Confirm}, std::pair{back, Key::Back},
           std::pair{Button::Start, Key::Done}})
-      if (pressed.pressed(button)) {
-        settingsOutcome(settings_.press(key, now));
+      if (pressed.pressed(button) && flow_.screen() == showing) {
+        if (showing == Screen::Settings)
+          settingsOutcome(settings_.press(key, now));
+        else
+          peopleOutcome(people_.press(key, now));
         changed = true;
       }
     break;
@@ -107,6 +119,8 @@ void MenuScreens::tap(int x, int y, double now) {
     updatePreview();
   } else if (screen == Screen::Settings) {
     settingsOutcome(settings_.touch(x, y, now));
+  } else if (screen == Screen::People) {
+    peopleOutcome(people_.touch(x, y, now));
   } else if (screen == Screen::HowToPlay) {
     if (howToPlay_.touch(x, y) == HowToPlay::Outcome::Back)
       hooks_.step(ScreenFlow::Event::Back);
@@ -121,24 +135,31 @@ std::span<const Scene::Colour> MenuScreens::draw(ScratchPadd::Canvas &canvas, do
   const Screen screen = flow_.screen();
   if (screen == Screen::Title || screen == Screen::Paused) {
     picture_.draw(screen == Screen::Title ? titleMenu_ : pauseMenu_);
-    return picture_.pixels();
-  }
-  if (screen == Screen::Setup) {
+    lastPicture_ = picture_.pixels();
+  } else if (screen == Screen::Setup) {
     picture_.draw(setup_);
-    return picture_.pixels();
+    lastPicture_ = picture_.pixels();
+  } else {
+    if (screen == Screen::HowToPlay)
+      howToPlay_.draw(canvas);
+    else if (screen == Screen::People)
+      people_.draw(canvas, now);
+    else
+      settings_.draw(canvas, now);
+    lastPicture_ = canvas.pixels();
   }
-  if (screen == Screen::HowToPlay) {
-    howToPlay_.draw(canvas);
-    return canvas.pixels();
-  }
-  settings_.draw(canvas, now);
-  return canvas.pixels();
+  return lastPicture_;
 }
 
-void MenuScreens::chooseWatching() {
-  for (int i = 0; i < 4; ++i) // (down to the Mode row: watch)
-    setup_.press(StartMenu::Key::Down);
-  setup_.press(StartMenu::Key::Right);
+void MenuScreens::chooseWatching() { setup_.setPeople(0); }
+
+Seating MenuScreens::seating() const {
+  std::vector<std::string> names;
+  if (setup_.people() == 1)
+    names.push_back(yourName_);
+  else if (setup_.people() > 1)
+    names.assign(people_.names().begin(), people_.names().end()); // (who's playing's)
+  return Seating::of(setup_.players(), names);
 }
 
 // (the setup's board slides on the dice's curve: slideAcross)
@@ -197,10 +218,22 @@ void MenuScreens::settingsOutcome(SettingsScreen::Outcome outcome) {
 }
 
 void MenuScreens::setupOutcome(StartMenu::Outcome outcome) {
-  if (outcome == StartMenu::Outcome::Start)
+  if (outcome == StartMenu::Outcome::Start && setup_.people() > 1) {
+    people_.open(yourName_, setup_.people());
+    hooks_.step(ScreenFlow::Event::People);
+  } else if (outcome == StartMenu::Outcome::Start) {
     hooks_.step(ScreenFlow::Event::Start);
-  else if (outcome == StartMenu::Outcome::Back)
+  } else if (outcome == StartMenu::Outcome::Back) {
     hooks_.step(ScreenFlow::Event::Back);
+  }
+}
+
+void MenuScreens::peopleOutcome(PeopleScreen::Outcome outcome) {
+  if (outcome == PeopleScreen::Outcome::Start) {
+    hooks_.step(ScreenFlow::Event::Start);
+  } else if (outcome == PeopleScreen::Outcome::Back) {
+    hooks_.step(ScreenFlow::Event::Back);
+  }
 }
 
 void MenuScreens::updatePreview() {

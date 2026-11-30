@@ -5,6 +5,7 @@
 #include "ScreenPadd.hpp"
 
 #include <CosmicHex/Handheld/MoveSpots.hpp>
+#include <CosmicHex/Handheld/PassScreen.hpp>
 
 #include <algorithm>
 #include <array>
@@ -120,6 +121,14 @@ void ScreenPadd::pressInGame(const Input::Edges &pressed, bool zooming, Input::B
                              Input::Button back) {
   using Input::Button;
   using Key = BottomScreen::Key;
+  // (A while the console's passed: taken, the game as they see it next)
+  if (shows_.passing()) {
+    if (pressed.pressed(confirm)) {
+      shows_.answerTouch();
+      shows_.takeConsole();
+    }
+    return;
+  }
   // (A while a first-time tip shows: it's closed, and nothing else)
   if (pressed.pressed(confirm) && shows_.closeTip()) {
     shows_.answerTouch();
@@ -268,6 +277,13 @@ void ScreenPadd::handleTouch(const Input::Touch &touch) {
 // (its buttons, its choosing screens, a place for what's being built);
 // what it doesn't use selects a corner
 void ScreenPadd::tapBoard() {
+  // (the console being passed: the tap takes it, and does nothing else)
+  if (shows_.passing()) {
+    shows_.answerTouch();
+    shows_.takeConsole();
+    touchDirty_ = true;
+    return;
+  }
   // (a first-time tip showing: the tap closes it, and does nothing else)
   if (shows_.closeTip()) {
     shows_.answerTouch();
@@ -386,7 +402,8 @@ bool ScreenPadd::onTheBoard() const {
 bool ScreenPadd::onAMenuScreen() const {
   const ScreenFlow::Screen screen = flow_.screen();
   return screen == ScreenFlow::Screen::Title || screen == ScreenFlow::Screen::Setup ||
-         screen == ScreenFlow::Screen::Settings || screen == ScreenFlow::Screen::HowToPlay;
+         screen == ScreenFlow::Screen::People || screen == ScreenFlow::Screen::Settings ||
+         screen == ScreenFlow::Screen::HowToPlay;
 }
 
 // The touch panel, drawn again: its picture, then on to the screen
@@ -411,6 +428,12 @@ std::optional<std::span<const Scene::Colour>> ScreenPadd::drawTouchPicture(bool 
   }
   if (!shows_.latest())
     return std::nullopt;
+  // (the console being passed: no one's cards, whom to pass it to)
+  if (shows_.passing()) {
+    const int to = shows_.passingTo();
+    drawPassScreen(*touchCanvas_, shows_.names()[to], Palette::player(to));
+    return touchCanvas_->pixels();
+  }
   if (bottomScreen_->coversBoard()) {
     bottomScreen_->draw(*touchCanvas_);
     return touchCanvas_->pixels();

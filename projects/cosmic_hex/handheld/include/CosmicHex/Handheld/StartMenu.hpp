@@ -1,19 +1,22 @@
 // StartMenu.hpp - the game's settings: on the touch screen as buttons,
 // worked by touch or by the console's buttons. Rows, top to bottom:
 //
-//   Players     < 4 >                 4: you and three bots; 3: you and two
+//   Players     < 4 players >         or 3
+//   People      < you + 3 bots >      how many play on this console, passing
+//                                     it round (up to every seat), the rest
+//                                     bots; or none: watch the bots play
 //   Board       < Ring (R3) >         boardChoices(players), the default first,
 //                                     each by its name and code (boardTitleOf)
 //   End         < finish the round >  or the first to the target wins
 //   Seat bonus  < off >               the board's, if it has one (R3); its
 //                                     arrows dimmed when it hasn't
-//   Mode        < you play >          or watch the bots play
 //   [ Back ]               [ Start ]   (where every screen has them: FootButtons)
 //
 // Up and down move between rows; left and right change a row's value (or,
 // on the last row, choose Back or Start); A starts the game from any row
 // (or, on the last row, does what's chosen); B goes back. A touch on a
-// row's arrows changes it, on Start or Back does it.
+// row's arrows changes it, on Start or Back does it. With two people or
+// more, Start goes on to who's playing (PeopleScreen) before the game.
 //
 //   StartMenu menu;
 //   if (menu.press(StartMenu::Key::Confirm) == StartMenu::Outcome::Play) ...
@@ -36,7 +39,7 @@ std::string_view boardTitleOf(std::string_view code);
 
 class StartMenu {
 public:
-  enum class Row : std::uint8_t { Players, Board, End, SeatBonus, Mode, Start };
+  enum class Row : std::uint8_t { Players, People, Board, End, SeatBonus, Start };
   // (PreviousBoard and NextBoard: the shoulder buttons, the board changed
   // whichever row is in focus)
   enum class Key : std::uint8_t { Up, Down, Left, Right, Confirm, Back, PreviousBoard, NextBoard };
@@ -56,8 +59,11 @@ public:
   // The board's seat bonus, if it has one and it's chosen; else all 0
   std::array<int, kMaxPlayers> seatBonus() const;
   Row focus() const { return focus_; }
-  bool backChosen() const { return back_; }   // (on the last row: Back, not Start)
-  bool watching() const { return watching_; } // (Mode: watch the bots, not play)
+  bool backChosen() const { return back_; } // (on the last row: Back, not Start)
+  // How many people play on this console (0: none, the bots watched)
+  int people() const { return people_; }
+  bool watching() const { return people_ == 0; }
+  void setPeople(int people);
 
   // A row's words: its label and its value as shown ("4: you and three bots")
   std::string label(Row row) const;
@@ -98,8 +104,8 @@ private:
   bool finishRound_ = true;
   bool seatBonus_ = false; // (off unless chosen)
   Row focus_ = Row::Players;
-  bool back_ = false;     // (the last row's choice)
-  bool watching_ = false; // (Mode)
+  bool back_ = false; // (the last row's choice)
+  int people_ = 1;    // (you, at first)
 };
 
 } // namespace CosmicHex::Handheld

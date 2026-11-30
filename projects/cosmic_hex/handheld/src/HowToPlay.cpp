@@ -24,10 +24,7 @@ using Colour = ScratchPadd::Canvas::Colour;
 using Kind = HowToPlay::Picture::Kind;
 using Piece = HowToPlay::Piece;
 constexpr Colour kBackground = Palette::kScreen;
-const ScratchPadd::Buttons::Style kButtons{.face = {31, 42, 64, 255},
-                                           .edge = {58, 74, 106, 255},
-                                           .words = Palette::kWords,
-                                           .focus = Palette::kHighlight};
+const ScratchPadd::Buttons::Style &kButtons = FootButtons::kMenuButtons;
 
 // A DS's pixels, in proportion on a wider screen
 float scaleOf(int width) { return static_cast<float>(width) / 256; }

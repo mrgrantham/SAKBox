@@ -66,6 +66,9 @@ cc_library(
         "src/MenuPicture.cpp",
         "src/MoveSpots.cpp",
         "src/OtherPlayers.cpp",
+        "src/PassAndPlay.cpp",
+        "src/PassScreen.cpp",
+        "src/PeopleScreen.cpp",
         "src/Pickers.cpp",
         "src/PlayerNames.cpp",
         "src/PointsBars.cpp",
@@ -75,6 +78,7 @@ cc_library(
         "src/ScorePops.cpp",
         "src/ScriptedGame.cpp",
         "src/ScriptedPlayer.cpp",
+        "src/Seating.cpp",
         "src/SettingsScreen.cpp",
         "src/ShowLog.cpp",
         "src/StartMenu.cpp",
@@ -116,6 +120,9 @@ cc_library(
         "include/CosmicHex/Handheld/MoveSpots.hpp",
         "include/CosmicHex/Handheld/Pickers.hpp",
         "include/CosmicHex/Handheld/OtherPlayers.hpp",
+        "include/CosmicHex/Handheld/PassAndPlay.hpp",
+        "include/CosmicHex/Handheld/PassScreen.hpp",
+        "include/CosmicHex/Handheld/PeopleScreen.hpp",
         "include/CosmicHex/Handheld/PlayerNames.hpp",
         "include/CosmicHex/Handheld/Palette.hpp",
         "include/CosmicHex/Handheld/PointsBars.hpp",
@@ -130,6 +137,7 @@ cc_library(
         "include/CosmicHex/Handheld/ScorePops.hpp",
         "include/CosmicHex/Handheld/ScriptedGame.hpp",
         "include/CosmicHex/Handheld/ScriptedPlayer.hpp",
+        "include/CosmicHex/Handheld/Seating.hpp",
         "include/CosmicHex/Handheld/SettingsScreen.hpp",
         "include/CosmicHex/Handheld/ShowLog.hpp",
         "include/CosmicHex/Handheld/ShowTimes.hpp",
@@ -525,6 +533,39 @@ cc_test(
     srcs = ["tests/Discovery_test.cpp"],
     deps = [
         ":handheld",
+        "@gtest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "Seating_test",
+    size = "small",
+    srcs = ["tests/Seating_test.cpp"],
+    deps = [
+        ":handheld",
+        "@gtest//:gtest_main",
+    ],
+)
+
+# A whole game of people passing the console round, every state the
+# screens would get checked for another's cards
+cc_test(
+    name = "PassAndPlay_test",
+    size = "medium",
+    srcs = ["tests/PassAndPlay_test.cpp"],
+    deps = [
+        ":handheld",
+        "@gtest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "PeopleScreen_test",
+    size = "small",
+    srcs = ["tests/PeopleScreen_test.cpp"],
+    deps = [
+        ":handheld",
+        ":test_pictures",
         "@gtest//:gtest_main",
     ],
 )

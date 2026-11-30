@@ -33,14 +33,14 @@ void ScreenPadd::drawShowsOverBoard(const TopFrame &frame) {
     return;
   }
   const State &state = latest->state;
-  const int you = shows_.playing() ? 0 : -1;
+  const int you = shows_.you();
   // (a roll's pay, over the board, the HUD's words still showing: the
   // bots' cards fly to their rows of the points bars)
   if (shows_.rollPay().moving(t))
     drawRollPay(frame, shows_.rollPay(), state, you);
   // (your cards gained, as Show resources shows them)
-  if (shows_.hand().showing(t) && !shows_.cards().showing(t))
-    drawGained(frame, state.player[0].resources, shows_.hand());
+  if (you >= 0 && shows_.hand().showing(t) && !shows_.cards().showing(t))
+    drawGained(frame, state.player[static_cast<std::size_t>(you)].resources, shows_.hand());
   // (Show resources, over the board, under the views below)
   if (shows_.cards().showing(t))
     drawResources(frame, state.player[static_cast<std::size_t>(infoPlayer(state))], shows_.cards());
@@ -73,7 +73,7 @@ void ScreenPadd::drawShowsOverBoard(const TopFrame &frame) {
     break;
   case GameShows::OverBoard::HomePay:
     drawHomePay(frame, shows_.homePay(), state,
-                shows_.playing() && shows_.homePay().current()->player == 0);
+                you >= 0 && shows_.homePay().current()->player == you);
     // (its die waiting out for the game: the banner over it, the picker's
     // CHOOSE A RESOURCE as the star's choice opens)
     if (shows_.homePay().waitingForGame(t))
@@ -121,7 +121,7 @@ void ScreenPadd::drawHudLayer(const TopFrame &frame) {
       !shows_.cards().showing(t) && !shows_.others().showing(t) && !shows_.hand().showing(t);
   drawHud(frame, state,
           {.outlineRow = shows_.outlineRow(),
-           .badgesOf = shows_.playing() ? 0 : state.turn,
+           .badgesOf = shows_.you() >= 0 ? shows_.you() : state.turn,
            .pops = &shows_.scorePops(),
            .names = &shows_.names(),
            .lastMove = lastMoveShows ? std::string_view(shows_.latest()->lastMoves.back())
@@ -205,7 +205,9 @@ void ScreenPadd::drawHeldTag(Scene::Overlay &overlay) {
 
 // Whose cards an info view shows: yours when playing, the turn's when
 // watching
-int ScreenPadd::infoPlayer(const State &state) const { return shows_.playing() ? 0 : state.turn; }
+int ScreenPadd::infoPlayer(const State &state) const {
+  return shows_.you() >= 0 ? shows_.you() : state.turn;
+}
 
 std::string ScreenPadd::winLine(const State &state) const {
   return shows_.names().winLine(state.winners.empty() ? std::vector<int>{state.winner}

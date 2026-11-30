@@ -12,10 +12,7 @@
 namespace CosmicHex::Handheld {
 
 namespace {
-const ScratchPadd::Buttons::Style kButtons{.face = {31, 42, 64, 255},
-                                           .edge = {58, 74, 106, 255},
-                                           .words = Palette::kWords,
-                                           .focus = Palette::kHighlight};
+const ScratchPadd::Buttons::Style &kButtons = FootButtons::kMenuButtons;
 constexpr std::array<std::string_view, 3> kAnimationWords{"Full", "Quick", "Off"};
 constexpr std::array<std::string_view, 2> kBotsWords{"Normal", "Quick"};
 // The settings' rows, a DS's pixels down: the first's top, and from one

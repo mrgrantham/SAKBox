@@ -27,6 +27,11 @@ inline constexpr std::array<std::string_view, kFinds> kFindShown = {
 struct Cast {
   std::array<std::string, kMaxPlayers> names{};
   int you = -1;
+  // With no one as "you": whether the words are for onlookers, who see
+  // every card (the balance lab, a game of bots watched), or for people
+  // sharing one console, who each see only their own (a stolen card's kind
+  // then unsaid)
+  bool onlookers = true;
 
   // How `player` is named: "Lyra", "Player 2", "You" (`opening`: at the
   // start of a sentence; else "you")

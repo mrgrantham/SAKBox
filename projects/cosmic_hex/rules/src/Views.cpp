@@ -60,7 +60,11 @@ State viewFor(const State &state, int player) {
 }
 
 Action redactFor(const State &before, const Action &action, int player) {
-  if (before.turn == player)
+  return redactFor(before.turn, action, player);
+}
+
+Action redactFor(int turn, const Action &action, int player) {
+  if (turn == player)
     return action; // (the cards dealt to them, and the one they keep, are theirs to see)
   Action seen = action;
   switch (action.kind) {

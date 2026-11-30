@@ -37,6 +37,7 @@
 #include <ScratchPadd/Buttons/Buttons.hpp>
 #include <ScratchPadd/Canvas/Canvas.hpp>
 
+#include <algorithm>
 #include <array>
 #include <optional>
 #include <string>
@@ -200,8 +201,12 @@ public:
     now_ = now;
     showsNow_ = shows;
   }
-  // Who's who at the table (the tabs and the trade room say names)
+  // Who's who at the table (the tabs and the trade room say names), and
+  // who holds the console ("you": PlayerNames::person)
   void setNames(PlayerNames names) { trade_.setNames(std::move(names)); }
+  // The screens to look at closed (your cards, the other players, the log):
+  // the console passed to another person
+  void lookAway();
   // Whether to draw again soon: a button glowing from a press, or fading in
   // or out (BoardButtons::Fades)
   bool pressing() const {
@@ -334,6 +339,9 @@ private:
   ChoiceScreens::Press actionPress_;
   ChoiceScreens::Press actionPress() const; // (as it shows now)
   Outcome useChosenCard();                  // (the cards screen's Play or Reveal)
+  // Whose eyes it's for: the person holding the console (watching, or
+  // while it's passed, the first seat's place, as ever)
+  int you() const { return std::max(0, trade_.names().person()); }
   // (update's work: the screen following the game)
   void follow(const State &state, const std::vector<Action> &legal, bool yourMove,
               bool yourRollWaits);

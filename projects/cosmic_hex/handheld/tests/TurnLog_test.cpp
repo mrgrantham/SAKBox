@@ -101,7 +101,7 @@ TEST(TurnLogTest, EveryTurnAtATableIsLogged) {
   for (std::size_t i = 1; i < kept.size(); ++i)
     EXPECT_EQ(kept[i].player, (kept[i - 1].player + 1) % game.state().players);
   // (and on to the screens, with how many have ended)
-  const TableSnapshot snapshot = snapshotOf(game, 0, false, 1);
+  const TableSnapshot snapshot = TestTables::snapshotOf(game, 0, false, 1);
   EXPECT_EQ(snapshot.turns, kept);
   EXPECT_EQ(snapshot.turnsEnded, turnsSeen);
 }

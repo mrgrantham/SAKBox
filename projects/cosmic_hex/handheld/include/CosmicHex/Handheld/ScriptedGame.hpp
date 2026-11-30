@@ -2,13 +2,14 @@
 // it: the table (TableGame, paced as TablePadd paces it: a move each
 // kSecondsAMove, a bot's search taking time on its thread, held while the
 // shows hold it, its messages answered between moves), the shows
-// (GameShows: the app's own), the touch panel (BottomScreen) and player
-// 0's touches and buttons (ScriptedPlayer), on a clock of its own, a frame
-// at a time. Every show is logged (ShowLog), so the runs find the shows cut
-// short or skipped without the player asking (ScriptedGame_test, and the
-// scripted_play tool's many seeds), and every sound (SoundLog: the shows'
-// and the touches', as the app plays them), so the runs check the sounds
-// line up with the shows (soundsOutOfLine).
+// (GameShows: the app's own), the touch panel (BottomScreen) and the
+// people's touches and buttons (ScriptedPlayer: one person, or several
+// passing the console round, each taking it as it's passed: PassAndPlay),
+// on a clock of its own, a frame at a time. Every show is logged (ShowLog), so the runs find the
+// shows cut short or skipped without the player asking (ScriptedGame_test, and the scripted_play
+// tool's many seeds), and every sound (SoundLog: the shows' and the touches', as the app plays
+// them), so the runs check the sounds line up with the shows (soundsOutOfLine), and every state the
+// screens get, so the runs check no one's cards reach another's eyes (secretsIn).
 //
 //   ScriptedGame game({.seed = 7});
 //   game.run();
@@ -19,6 +20,7 @@
 #include <CosmicHex/Handheld/BottomScreen.hpp>
 #include <CosmicHex/Handheld/GameShows.hpp>
 #include <CosmicHex/Handheld/GameSounds.hpp>
+#include <CosmicHex/Handheld/PassAndPlay.hpp>
 #include <CosmicHex/Handheld/ScriptedPlayer.hpp>
 #include <CosmicHex/Handheld/SettingsScreen.hpp>
 #include <CosmicHex/Handheld/ShowLog.hpp>
@@ -38,7 +40,9 @@ namespace CosmicHex::Handheld {
 struct ScriptedGameSettings {
   std::uint64_t seed = 1;
   int players = 4;
-  bool person = true; // (player 0 played by the script; else four bots, watched)
+  // How many people play, by the script, in the first seats (the rest
+  // bots): one, several passing the console round, or none (bots watched)
+  int people = 1;
   Animations animations = Animations::Full;
   Bots bots = Bots::Normal;       // (Quick: the bots' turns quicker, as the setting has them)
   double frameSeconds = 1.0 / 60; // (the app's frames: a DS's are often slower)
@@ -82,6 +86,11 @@ public:
   int taps() const { return taps_; } // (of the inputs, the taps: none, buttons only)
   // The player's stalls (ScriptedPlayer::stalls): none in a good run
   int stalls() const { return player_.stalls(); }
+  // The console passed from one person to another, and what the screens
+  // got that their viewer mayn't see (secretsIn), each in a line: none in
+  // a good run
+  int passes() const { return passes_; }
+  const std::vector<std::string> &secretsShown() const { return secrets_; }
   // The choices the rules asked of the player (the resource picker, the
   // cards to keep) that opened on the touch panel while a show they follow
   // still played (the dice, a home's die, a find, a card played, the cards
@@ -118,6 +127,7 @@ private:
   ScriptedGameSettings settings_;
   double now_ = 0;
   TableGame table_;
+  PassAndPlay seats_;
   GameShows shows_;
   BottomScreen screen_;
   BoardPicture map_;
@@ -142,7 +152,8 @@ private:
   };
   std::deque<OnItsWay> snapshots_;
   double nextInput_ = 0;
-  int inputs_ = 0, taps_ = 0;
+  int inputs_ = 0, taps_ = 0, passes_ = 0;
+  std::vector<std::string> secrets_;
   // The touch panel's screen as last seen, and the choices that opened early
   BottomScreen::Mode modeSeen_ = BottomScreen::Mode::Board;
   std::vector<std::string> choicesEarly_;

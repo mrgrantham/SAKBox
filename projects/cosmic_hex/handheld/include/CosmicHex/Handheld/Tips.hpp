@@ -68,7 +68,7 @@ private:
   std::uint8_t seen_ = 0;
 };
 
-// The moments a new state brings you, playing (player 0), but the trade
+// The moments a new state brings you, playing (the person holding the console), but the trade
 // room's (the touch panel's own): your roll waiting, something to build on
 // your move, a find turned over, a card played or a Charter revealed
 std::vector<Tip> tipMoments(const TableSnapshot &snapshot, bool yourRollWaits);

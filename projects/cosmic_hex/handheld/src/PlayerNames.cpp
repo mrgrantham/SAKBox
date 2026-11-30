@@ -13,33 +13,62 @@ namespace {
 constexpr std::array<std::string_view, 12> kStars{"Vega",   "Orion", "Lyra",   "Rigel",
                                                   "Nova",   "Atlas", "Juno",   "Cygnus",
                                                   "Altair", "Mira",  "Sirius", "Draco"};
+} // namespace
 
-bool sameName(std::string_view a, std::string_view b) {
+bool PlayerNames::sameName(std::string_view a, std::string_view b) {
   return std::ranges::equal(a, b, [](char x, char y) {
     return std::tolower(static_cast<unsigned char>(x)) ==
            std::tolower(static_cast<unsigned char>(y));
   });
 }
-} // namespace
 
 PlayerNames PlayerNames::forGame(int players, int person, std::string_view yours,
                                  std::uint64_t seed) {
+  Seating seating;
+  seating.players = players;
+  if (person >= 0 && person < players && person < kMaxPlayers) {
+    seating.seats[static_cast<std::size_t>(person)] = Seat::Person;
+    seating.names[static_cast<std::size_t>(person)] = yours;
+  }
+  return forGame(seating, seed);
+}
+
+PlayerNames PlayerNames::forGame(const Seating &seating, std::uint64_t seed) {
   PlayerNames out;
+  out.people_ = seating.people();
+  out.person_ = seating.firstPerson();
+  // (the stars not a person's name, shuffled by the game's seed: a
+  // different few each game)
   std::vector<std::string_view> stars;
   for (const std::string_view star : kStars)
-    if (!sameName(star, yours))
+    if (std::ranges::none_of(seating.names,
+                             [&](const std::string &name) { return sameName(star, name); }))
       stars.push_back(star);
-  // (a shuffle by the game's seed: a different few each game)
   SeededRandom::Generator random(seed);
   for (std::size_t i = stars.size(); i > 1; --i)
     std::swap(stars[i - 1], stars[random.below(static_cast<std::uint32_t>(i))]);
-  out.person_ = person >= 0 && person < players ? person : -1;
   std::size_t next = 0;
-  for (int p = 0; p < players && p < kMaxPlayers; ++p)
-    out.names_[static_cast<std::size_t>(p)] =
-        p == person ? (yours.empty() ? std::string("You") : std::string(yours))
-                    : std::string(stars[next++]);
+  for (int p = 0; p < seating.players && p < kMaxPlayers; ++p) {
+    const auto seat = static_cast<std::size_t>(p);
+    out.isPerson_[seat] = seating.isPerson(p);
+    const std::string &given = seating.names[seat];
+    out.names_[seat] = !out.isPerson_[seat] ? std::string(stars[next++])
+                       : !given.empty()     ? given
+                       : out.people_ == 1   ? std::string("You")
+                                            : std::string(seatName(p));
+  }
   return out;
+}
+
+std::string_view PlayerNames::seatName(int seat) {
+  // (as Palette::kPlayers: red, blue, white, yellow)
+  static constexpr std::array<std::string_view, kMaxPlayers> kColours{"Red", "Blue", "White",
+                                                                      "Yellow"};
+  return kColours[static_cast<std::size_t>(seat) % kColours.size()];
+}
+
+bool PlayerNames::isPerson(int seat) const {
+  return seat >= 0 && seat < kMaxPlayers && isPerson_[static_cast<std::size_t>(seat)];
 }
 
 const std::string &PlayerNames::operator[](int player) const {
@@ -92,6 +121,10 @@ std::string PlayerNames::initialsOf(int player) const {
   return upper.substr(0, letters);
 }
 
-Cast PlayerNames::cast() const { return {.names = names_, .you = person_}; }
+Cast PlayerNames::cast() const {
+  if (shared())
+    return {.names = names_, .you = -1, .onlookers = false};
+  return {.names = names_, .you = person_};
+}
 
 } // namespace CosmicHex::Handheld

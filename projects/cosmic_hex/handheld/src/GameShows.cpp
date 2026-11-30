@@ -35,7 +35,7 @@ void GameShows::pace(int turn) {
   pacedTurn_ = turn;
   // (the start's who goes first is everyone's: at your pace)
   const bool starting = comingDown_ || lookingSince_.has_value() || firstRoll_.on();
-  const bool botsTurn = !starting && (!playing_ || turn != 0);
+  const bool botsTurn = !starting && !names_.isPerson(turn);
   botsTurn_ = botsTurn;
   const double rate = rateOf(animations_) * (botsTurn ? rateOf(bots_) : 1);
   gameClock_.setRate(rate, now_);
@@ -48,6 +48,7 @@ void GameShows::startGame(bool playing, PlayerNames names, bool comingDown) {
   stopGame();
   playing_ = playing;
   names_ = std::move(names);
+  you_ = names_.person();
   comingDown_ = comingDown;
   pace(0);
   holds_ = comingDown ? static_cast<std::uint8_t>(Hold::Start) : 0;
@@ -92,6 +93,7 @@ void GameShows::stopGame() {
     bottomScreen_->setTip(std::nullopt);
   holds_ = 0;
   youPaused_ = false;
+  taking_ = false;
 }
 
 void GameShows::boardDown() {
@@ -143,6 +145,7 @@ void GameShows::arrive(const TableSnapshot &snapshot) {
   idleSince_.reset(); // (a new state: the hint's wait starts again)
   if (log_)
     log_->setContext(movesOf(snapshot));
+  followHolder(snapshot);
   // (whose turn it is now: the shows it brings at their pace)
   if (snapshot.state.turn != pacedTurn_)
     pace(snapshot.state.turn);
@@ -222,10 +225,11 @@ void GameShows::startBanners(const TableSnapshot &snapshot) {
 // promptForYourRoll)
 void GameShows::startTurnBanner(const State &state) {
   const int turn = state.turn;
-  const bool yours = playing_ && turn == 0;
+  const bool yours = you() >= 0 && turn == you();
   const std::string turnWords = state.finalRound ? "LAST TURN" : "TURN";
+  // (another person's: the console passed to them, not thought over)
   showBanner(yours ? "YOUR " + turnWords : names_.upperOf(turn) + "'S " + turnWords,
-             yours ? "" : "thinking...", BoardColours::ofPlayer(turn),
+             yours || names_.isPerson(turn) ? "" : "thinking...", BoardColours::ofPlayer(turn),
              yours ? AfterWords::YourTurn : AfterWords::Nothing);
 }
 
@@ -239,9 +243,9 @@ void GameShows::announceFinalRound(const State &state) {
     return;
   if (sounds_)
     sounds_->playMusic(Tune::FinalRound);
-  const bool you = playing_ && reached == 0;
+  const bool yours = you() >= 0 && reached == you();
   showBanner("FINAL ROUND",
-             (you ? std::string("You") : names_[reached]) + " reached " +
+             (yours ? std::string("You") : names_[reached]) + " reached " +
                  std::to_string(CosmicHex::points(state, reached)) + " points",
              Palette::kHighlight);
 }
@@ -249,8 +253,12 @@ void GameShows::announceFinalRound(const State &state) {
 // The shows a move brings: a home's pay, a roll's, a card played, your
 // cards dealt, the points bars' outline moving
 void GameShows::startShows(const TableSnapshot &snapshot) {
-  // A home's pay on its die: after the turn's banner (HomePayShow)
-  homePay_.saw(snapshot.played, snapshot.state, you(), showsNow() + banner_.remaining(gameNow()));
+  // A home's pay on its die: after the turn's banner (HomePayShow); a
+  // person's in full whoever holds the console (the next person's, the
+  // console passed to them meanwhile: its pace the same throughout)
+  const int turn = snapshot.state.turn;
+  homePay_.saw(snapshot.played, snapshot.state, names_.isPerson(turn) ? turn : you(),
+               showsNow() + banner_.remaining(gameNow()));
   // A roll's pay: once the dice are pulled away (RollPayShow)
   if (latest_)
     rollPay_.saw(snapshot.played, latest_->state, showsNow());
@@ -275,12 +283,14 @@ void GameShows::startShows(const TableSnapshot &snapshot) {
 // Your cards gained (your hand shown, the new ones dropping in: HandShow),
 // and points and badges won (popping in: ScorePops)
 void GameShows::showGains(const TableSnapshot &snapshot) {
-  if (latest_ && playing_) {
+  // (yours: not across the console being passed, from one person's to another's)
+  if (latest_ && you() >= 0 && latest_->viewer == snapshot.viewer) {
+    const auto yours = static_cast<std::size_t>(you());
     Resources added{};
     bool any = false;
     for (std::size_t r = 0; r < added.size(); ++r) {
-      added[r] = std::max(0, snapshot.state.player[0].resources[r] -
-                                 latest_->state.player[0].resources[r]);
+      added[r] = std::max(0, snapshot.state.player[yours].resources[r] -
+                                 latest_->state.player[yours].resources[r]);
       any = any || added[r] > 0;
     }
     if (any)
@@ -383,7 +393,7 @@ void GameShows::announceTradeAnswer() {
 void GameShows::startPlacingBanner(const State &state) {
   const bool ship = state.phase == Phase::PlaceShip, moving = state.phase == Phase::StartMove;
   const int turn = state.turn;
-  if (playing_ && turn == 0)
+  if (you() >= 0 && turn == you())
     showBanner(moving ? "YOUR SHIP'S FIRST MOVE"
                : ship ? "YOUR SHIP"
                       : "YOUR HOME COLONY",
@@ -395,7 +405,7 @@ void GameShows::startPlacingBanner(const State &state) {
     showBanner(names_.upperOf(turn) + (moving ? " MOVES THEIR SHIP"
                                        : ship ? " PLACES A SHIP"
                                               : " CHOOSES A HOME"),
-               "thinking...", BoardColours::ofPlayer(turn));
+               names_.isPerson(turn) ? "" : "thinking...", BoardColours::ofPlayer(turn));
 }
 
 // --------------------------------------------------------------- The dice
@@ -403,8 +413,8 @@ void GameShows::startPlacingBanner(const State &state) {
 // Whether the dice wait for you to throw them: your turn's roll, when
 // you're playing (the user's: never thrown for you)
 bool GameShows::yourRollWaits(const TableSnapshot &snapshot) const {
-  return playing_ && snapshot.waitingForDice && snapshot.state.turn == 0 &&
-         snapshot.diceSeed != thrownSeed_;
+  return playing_ && snapshot.waitingForDice && snapshot.viewer >= 0 &&
+         snapshot.state.turn == snapshot.viewer && snapshot.diceSeed != thrownSeed_;
 }
 
 // Your roll waiting: the banner says ROLL THE DICE, on the turn's band if
@@ -417,7 +427,7 @@ void GameShows::promptForYourRoll() {
   const bool showsFirst = homePay_.current() || discovery_.waiting() || cardPlay_.current();
   if (waits && !rollPrompted_ && !showsFirst && !bannerWaiting_ && !stageTaken()) {
     banner_.then(gameNow(), {"ROLL THE DICE", "touch Roll, or press A", true},
-                 BoardColours::ofPlayer(0));
+                 BoardColours::ofPlayer(you()));
     rollPrompted_ = true;
   } else if (!waits && rollPrompted_) {
     banner_.release(gameNow());
@@ -717,7 +727,7 @@ bool GameShows::onStage(ShowKind kind) const {
   case ShowKind::Discovery:
     return discovery_.moving(t) || salvage_.onStage(t);
   case ShowKind::HomePay:
-    return homePay_.moving(t);
+    return homePay_.moving(t) && homePay_.out(); // (due, not out yet: it can still wait)
   case ShowKind::CardPlay:
     return cardPlay_.moving(t);
   default:
@@ -748,10 +758,17 @@ void GameShows::takeTurn(ShowKind kind) {
                                             ShowKind::CardPlay};
   const bool another = std::ranges::any_of(
       kOverTheBoard, [&](ShowKind other) { return other != kind && onStage(other); });
+  // (a home's pay waits for a find still to come, from the last turn's
+  // moves: else its die took the stage first, and its star's choice opened
+  // over the find still to show. They come in one state when one person's
+  // turn ends and the next person's starts, the console passed between)
+  const double now = showsNow();
+  const bool findFirst =
+      kind == ShowKind::HomePay && discovery_.waiting() && !discovery_.waitingForChoice(now);
   // (the dice too: thrown, they're seen till they've gone)
-  if (!another && !banner_.moving(gameNow()) && roll_.idle())
+  if (!another && !findFirst && !banner_.moving(gameNow()) && roll_.idle())
     return;
-  const double soon = showsNow() + 1e-6; // (not this frame)
+  const double soon = now + 1e-6; // (not this frame)
   switch (kind) {
   case ShowKind::Discovery:
     discovery_.waitFor(soon);
@@ -836,6 +853,27 @@ void GameShows::sendYourMove() {
   if (hooks_.play)
     hooks_.play(*moveWaiting_);
   moveWaiting_.reset();
+}
+
+void GameShows::takeConsole() {
+  if (!passing() || taking_)
+    return;
+  taking_ = true; // (the curtain stays till the game comes as they see it)
+  if (hooks_.takeConsole)
+    hooks_.takeConsole();
+}
+
+void GameShows::followHolder(const TableSnapshot &snapshot) {
+  taking_ = false;
+  if (snapshot.viewer == you_)
+    return;
+  you_ = snapshot.viewer;
+  names_.setPerson(you_);
+  touchChanged_ = true;
+  if (!bottomScreen_)
+    return;
+  bottomScreen_->lookAway();
+  bottomScreen_->setNames(names_);
 }
 
 bool GameShows::use(const BottomScreen::Outcome &outcome) {
@@ -971,7 +1009,7 @@ void GameShows::noteTurnEnded(const TableSnapshot &snapshot) {
   if (!ended || Game::isOver(snapshot.state))
     return;
   const TurnLog::Turn &turn = snapshot.turns.back();
-  if (playing_ && turn.player == 0)
+  if (you() >= 0 && turn.player == you())
     return;
   turnLine_ = turn;
   turnLineAt_ = gameNow();

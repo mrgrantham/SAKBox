@@ -161,7 +161,8 @@ hot_in_itcm.stamp	:	$(OFILES)
 # lma9, 2.5 MB), the self-playing builds within a few hundred bytes of it.
 #---------------------------------------------------------------------------------
 FOR_SIZE	:=	HowToPlay.o StartMenu.o MenuPicture.o SettingsScreen.o ResultsScreen.o \
-				ScriptedPlayer.o
+				PeopleScreen.o PassScreen.o MenuScreens.o PlayerNames.o Seating.o \
+				TableSnapshot.o ScriptedPlayer.o
 $(FOR_SIZE)	:	CXXFLAGS += -Os
 
 #---------------------------------------------------------------------------------

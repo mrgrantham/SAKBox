@@ -21,11 +21,14 @@ ScreenFlow::Step ScreenFlow::on(Event event) {
       step.quit = true;
     break;
   case Screen::Setup:
+  case Screen::People:
     if (event == Event::Start) {
       go(Screen::Game);
       step.startGame = true;
+    } else if (event == Event::People && screen_ == Screen::Setup) {
+      go(Screen::People);
     } else if (event == Event::Back) {
-      go(Screen::Title);
+      go(screen_ == Screen::People ? Screen::Setup : Screen::Title);
     }
     break;
   case Screen::Game:

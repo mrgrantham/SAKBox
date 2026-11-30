@@ -1,6 +1,8 @@
 #include <CosmicHex/Handheld/FootButtons.hpp>
 #include <CosmicHex/Handheld/StartMenu.hpp>
 
+#include <algorithm>
+
 namespace CosmicHex::Handheld {
 
 namespace {
@@ -51,14 +53,14 @@ std::string StartMenu::label(Row row) const {
   switch (row) {
   case Row::Players:
     return "Players";
+  case Row::People:
+    return "People";
   case Row::Board:
     return "Board";
   case Row::End:
     return "End";
   case Row::SeatBonus:
     return "Seat bonus";
-  case Row::Mode:
-    return "Mode";
   case Row::Start:
     return "";
   }
@@ -68,7 +70,16 @@ std::string StartMenu::label(Row row) const {
 std::string StartMenu::value(Row row) const {
   switch (row) {
   case Row::Players:
-    return players_ == 4 ? "4: you + 3 bots" : "3: you + 2 bots";
+    return std::to_string(players_) + " players";
+  case Row::People: {
+    const int bots = players_ - people_;
+    const std::string botsWords = std::to_string(bots) + (bots == 1 ? " bot" : " bots");
+    if (people_ == 0)
+      return "none: watch bots";
+    if (people_ == 1)
+      return "you + " + botsWords;
+    return std::to_string(people_) + " people" + (bots > 0 ? " + " + botsWords : "");
+  }
   case Row::Board: {
     std::string title(boardTitle());
     if (board_ == 0)
@@ -81,20 +92,25 @@ std::string StartMenu::value(Row row) const {
     if (!boards_[board_].hasSeatBonus())
       return "not on this board";
     return seatBonus_ ? "later seats +1" : "off";
-  case Row::Mode:
-    return watching_ ? "watch the bots" : "you play";
   case Row::Start:
     return "";
   }
   return "";
 }
 
+void StartMenu::setPeople(int people) { people_ = std::clamp(people, 0, players_); }
+
 void StartMenu::change(Row row, int step) {
   switch (row) {
   case Row::Players:
     players_ = players_ == 4 ? 3 : 4;
     boards_ = boardChoices(players_);
-    board_ = 0; // (the new count's default)
+    board_ = 0;         // (the new count's default)
+    setPeople(people_); // (no more people than seats)
+    break;
+  case Row::People:
+    // (round from every seat a person's to none, the bots watched)
+    setPeople((people_ + step + players_ + 1) % (players_ + 1));
     break;
   case Row::Board: {
     const std::size_t count = boards_.size();
@@ -107,9 +123,6 @@ void StartMenu::change(Row row, int step) {
   case Row::SeatBonus:
     if (boards_[board_].hasSeatBonus())
       seatBonus_ = !seatBonus_;
-    break;
-  case Row::Mode:
-    watching_ = !watching_;
     break;
   case Row::Start:
     back_ = step < 0; // (Back at the left, Start at the right)

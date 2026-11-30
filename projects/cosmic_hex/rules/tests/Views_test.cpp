@@ -243,6 +243,9 @@ TEST(ViewsTest, OnlyAnothersDealtAndKeptCardsAreRedacted) {
   for (const Action open : {Action{Kind::RevealContract, 21}, Action{Kind::PlayEnforcer},
                             Action{Kind::Steal, 2}, Action{Kind::Roll, 3, 4}})
     EXPECT_EQ(redactFor(state, open, 0), open);
+  // (by whose turn it was alone, as the console's moves keep them: the same)
+  EXPECT_EQ(redactFor(1, deal, 0), redactFor(state, deal, 0));
+  EXPECT_EQ(redactFor(1, deal, 1), deal);
 }
 
 // The checksum covers what's open and nothing hidden

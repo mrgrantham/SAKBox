@@ -69,9 +69,10 @@ std::string describe(const State &before, const Action &action, const Cast &cast
            (action.b >= 0 ? " and steals from " + cast.nameOf(action.b, false) + "." : ".");
   case Kind::Steal: {
     // (the card is seen only by the two players: named to them, or to
-    // everyone when no one's playing)
+    // onlookers when no one's playing)
     const int victim = before.victims.empty() ? -1 : before.victims.front();
-    const bool seen = cast.you < 0 || cast.you == turn || cast.you == victim;
+    const bool seen = (cast.you < 0 && cast.onlookers) ||
+                      (cast.you >= 0 && (cast.you == turn || cast.you == victim));
     const bool thiefIsYou = turn >= 0 && turn == cast.you;
     return cast.nameOf(turn) + (thiefIsYou ? " steal " : " steals ") +
            (seen ? "1 " + resource(action.a) : std::string("a card")) +
