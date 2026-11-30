@@ -14,6 +14,8 @@
 //     --impatient   B pressed now and then while something animates
 //     --buttons     the player's moves by the buttons alone (no taps): each
 //                   game's taps and stalls shown, both none in a good run
+// Every pace: each choice that opened on the touch panel while a show it
+// follows still played (choicesBeforeTheirShows), none in a good run.
 //     --short       short games: a home exhausted at 4 points, the win at 8
 //     --quiet       the table only
 //     --shows       every show of every game, not only those cut short (to
@@ -74,6 +76,7 @@ int main(int argc, char **argv) {
   ShowLog all(false);
   std::size_t shows = 0, cut = 0, finished = 0;
   int taps = 0, stalls = 0;
+  std::size_t earlyChoices = 0;
   std::size_t sounds = 0, heldBack = 0, outOfLine = 0;
   std::array<std::size_t, CosmicHex::Handheld::kSoundMoments> eachSound{};
   // (each game's own log; the counts summed into one table)
@@ -127,6 +130,11 @@ int main(int argc, char **argv) {
     }
     taps += game.taps();
     stalls += game.stalls();
+    for (const std::string &line : game.choicesBeforeTheirShows()) {
+      ++earlyChoices;
+      if (!quiet)
+        std::printf("seed %llu %s\n", static_cast<unsigned long long>(settings.seed), line.c_str());
+    }
     // (the sounds: each in line with its show, give or take two frames)
     for (std::size_t m = 0; m < eachSound.size(); ++m) {
       const auto moment = static_cast<SoundMoment>(m);
@@ -147,7 +155,8 @@ int main(int argc, char **argv) {
   }
   std::printf("\n%d games (%zu finished), %zu shows, %zu cut short or skipped unasked\n", games,
               finished, shows, cut);
-  std::printf("the player: %d taps, %d stalls\n", taps, stalls);
+  std::printf("the player: %d taps, %d stalls, %zu choices before their shows\n", taps, stalls,
+              earlyChoices);
   std::printf("sounds: %zu played, %zu held back, %zu out of line with their shows\n", sounds,
               heldBack, outOfLine);
   for (std::size_t m = 0; m < eachSound.size(); ++m)

@@ -9,8 +9,8 @@
 #   1. bazel test //...                                   tests.log
 #   2. the DS and 3DS apps built                          consoles.log
 #   3. scripted play, optimised, the paces in parallel    play-<pace>.log
-#      (each pace: no show cut short unasked, no stalls, and every sound in
-#      line with its show)
+#      (each pace: no show cut short unasked, no stalls, no choice opened
+#      before the show it follows, and every sound in line with its show)
 # Exit 0 only when every step passed.
 #
 # Settings by environment: JOBS (bazel jobs, default 4), GAMES (short games a
@@ -58,9 +58,11 @@ if bazel build -c opt --jobs="$JOBS" "$target" >"$OUT/play-build.log" 2>&1; then
     line=$(grep -m1 'cut short' "$OUT/play-$pace.log")
     stalls=$(grep -m1 'stalls' "$OUT/play-$pace.log")
     sounds=$(grep -m1 '^sounds:' "$OUT/play-$pace.log")
-    note "play $pace: $line${stalls:+; $stalls}${sounds:+; $sounds}"
+    early=$(grep -m1 'choices before their shows' "$OUT/play-$pace.log")
+    note "play $pace: $line${stalls:+; $stalls}${early:+; $early}${sounds:+; $sounds}"
     echo "$line" | grep -q ', 0 cut short' || status=1
     [ -n "$stalls" ] && ! echo "$stalls" | grep -q ' 0 stalls' && status=1
+    echo "$early" | grep -q ' 0 choices before their shows' || status=1
     echo "$sounds" | grep -q ' 0 out of line' || status=1
   done
 else

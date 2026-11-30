@@ -100,7 +100,7 @@ void BottomScreen::follow(const State &state, const std::vector<Action> &legal, 
   if (auto choice = Pickers::resourceChoiceOf(state, legal)) {
     // (the rest of a choice made already, queued: sent next, nothing to
     // open; and while what brings it still shows on the top screen, it waits)
-    if (queuedReady() || (pickerWaits_ && mode_ != Mode::Resources))
+    if (queuedReady() || (choiceWaits_ && mode_ != Mode::Resources))
       return;
     // (each choice its own: the next of two in a row opens afresh)
     if (mode_ != Mode::Resources || !resources_ || !resources_->sameAs(*choice))
@@ -109,9 +109,10 @@ void BottomScreen::follow(const State &state, const std::vector<Action> &legal, 
   }
   if (mode_ == Mode::Resources && !resourcesCanGoBack_)
     mode_ = Mode::Board; // (that choice made)
-  // After buying: the two cards dealt, to keep one of, by itself
+  // After buying: the two cards dealt, to keep one of, by itself (once
+  // they've been dealt on the top screen)
   if (auto keep = keepChoiceOf(state, legal)) {
-    if (mode_ != Mode::Keep) {
+    if (mode_ != Mode::Keep && !choiceWaits_) {
       keep_ = std::move(keep);
       keepChosen_ = -1;
       mode_ = Mode::Keep;
@@ -1101,10 +1102,10 @@ const std::vector<Resource> &BottomScreen::resourcesPicked() const {
   return mode_ == Mode::Resources ? picked_ : kNone;
 }
 
-bool BottomScreen::setPickerWaits(bool waits) {
-  if (waits == pickerWaits_)
+bool BottomScreen::setChoiceWaits(bool waits) {
+  if (waits == choiceWaits_)
     return false;
-  pickerWaits_ = waits;
+  choiceWaits_ = waits;
   // (let go: the game followed again, as it is, so a choice waiting opens)
   if (!waits) {
     const State state = state_;

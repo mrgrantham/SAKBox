@@ -119,11 +119,14 @@ public:
   // The cards picked on it so far, in the order picked (salvage's two shown
   // on the top screen as they're picked); nothing when it isn't open
   const std::vector<Resource> &resourcesPicked() const;
-  // While the top screen still shows what brings a choice of resources (a
-  // find turning over, its words not in yet), the picker waits to open;
-  // let go, it opens, its cards coming up into place (ScreenPadd says)
-  // (true if the screen changed: draw it again)
-  bool setPickerWaits(bool waits);
+  // While the top screen still shows what brings a choice (a find turning
+  // over, its words not in yet; a home's die not landed on its star; the
+  // cards dealt still turning over) or anything else still plays over the
+  // board, the choice the rules ask for waits to open (the resource picker,
+  // the cards to keep: GameShows::choiceWaits); let go, it opens, the
+  // picker's cards coming up into place (true if the screen changed: draw
+  // it again)
+  bool setChoiceWaits(bool waits);
 
   // What's shown on the top screen for looking at, any time (// the user's: they pause the game
   // while open): your resources and cards (Show resources); another tap closes it
@@ -293,7 +296,7 @@ private:
   Outcome takePicked();   // (Take, or A once enough are picked: their moves)
   CardsShow resourcesIn_; // (the picker's cards coming up as it opens)
   bool pickerArriving() const;
-  bool pickerWaits_ = false;   // (setPickerWaits)
+  bool choiceWaits_ = false;   // (setChoiceWaits)
   bool yourRollWaits_ = false; // (as last followed)
   bool queuedReady() const;    // (a queued move the rules allow now: sent next)
   std::vector<HeldCard> held_; // (the cards screen: your cards)

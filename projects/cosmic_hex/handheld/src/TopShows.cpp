@@ -174,6 +174,10 @@ std::vector<SoundMark> DealtShow::soundMarks() const {
   return marks;
 }
 
+bool DealtShow::dealing(double now) const {
+  return on() && !cards_.empty() && turned(cards_.size() - 1, now) < 1;
+}
+
 float DealtShow::turned(std::size_t i, double now) const {
   const auto since = static_cast<float>(shown_.seconds(now));
   return std::clamp((since - kSecondsThrow - kTurnAfter - kTurnStagger * static_cast<float>(i)) /
@@ -671,6 +675,15 @@ bool HomePayShow::waitingForChoice(double now) const {
     if (!spin.cardAt)
       return now >= spin.at + kSecondsSpin;
   return false;
+}
+
+// (a pay with no resource yet is a star's; the game waits for its choice,
+// so it's the last queued, and its home's die shows once those before it
+// are done)
+bool HomePayShow::choiceStillToShow(double now) const {
+  const bool starToChoose =
+      std::ranges::any_of(pays_, [](const Pay &pay) { return !pay.resource.has_value(); });
+  return starToChoose && !waitingForChoice(now);
 }
 
 // ---------------------------------------------------------------- Salvage

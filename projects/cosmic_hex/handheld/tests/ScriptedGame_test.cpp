@@ -158,6 +158,20 @@ TEST(ShortGamesKnownTest, ShowsOnceCutShortArePlayedWhole) {
     EXPECT_EQ(unasked(*run.game), "") << nameOf(run.settings);
 }
 
+// A choice the rules ask of the player (the star's resource, salvage's,
+// the cards to keep) opens on the touch panel only once the shows it
+// follows have played (the user's: the star's choice came up while the
+// home's die still spun to it), and the choices did open
+TEST_F(ShortGamesTest, NoChoiceOpensBeforeItsShow) {
+  int opened = 0;
+  for (const PlayedGame &run : runs_) {
+    opened += run.game->choicesOpened();
+    EXPECT_EQ(run.game->choicesBeforeTheirShows(), std::vector<std::string>{})
+        << nameOf(run.settings);
+  }
+  EXPECT_GT(opened, kSeeds);
+}
+
 // A seed plays the same game every time (a failing seed reproduces): the
 // table's moves, the player's inputs and every show's timing
 TEST_F(ShortGamesTest, ASeedPlaysTheSameGameAgain) {

@@ -147,11 +147,11 @@ TEST(BottomScreenTest, ThePickerWaitsForTheFindThenComesUp) {
   state.salvageLeft = 2;
   BottomScreen screen(kWidth, kHeight);
   screen.setTime(0, 10);
-  EXPECT_TRUE(screen.setPickerWaits(true));
+  EXPECT_TRUE(screen.setChoiceWaits(true));
   screen.update(state, Game::legalActions(state), true);
   EXPECT_EQ(screen.mode(), Mode::Board);
-  EXPECT_TRUE(screen.setPickerWaits(false));
-  EXPECT_FALSE(screen.setPickerWaits(false)); // (no change)
+  EXPECT_TRUE(screen.setChoiceWaits(false));
+  EXPECT_FALSE(screen.setChoiceWaits(false)); // (no change)
   EXPECT_EQ(screen.mode(), Mode::Resources);
   EXPECT_TRUE(screen.pressing()); // (its cards on their way up)
   screen.setTime(0, 10 + 1);
@@ -559,6 +559,19 @@ TEST(BottomScreenTest, AfterBuyingOneOfTwoIsKept) {
   if (kept.play) {
     EXPECT_EQ(kept.play->kind, Kind::KeepContract);
   }
+}
+
+// While the cards dealt still turn over on the top screen, the cards to
+// keep wait; let go, they open
+TEST(BottomScreenTest, TheCardsToKeepWaitForTheirDeal) {
+  const State state =
+      TestTables::playedBuyingUntil([](const State &s) { return s.phase == Phase::KeepContract; });
+  BottomScreen screen(kWidth, kHeight);
+  EXPECT_TRUE(screen.setChoiceWaits(true));
+  screen.update(state, Game::legalActions(state), true);
+  EXPECT_EQ(screen.mode(), Mode::Board);
+  EXPECT_TRUE(screen.setChoiceWaits(false));
+  EXPECT_EQ(screen.mode(), Mode::Keep);
 }
 
 // The cards screen: Cards opens it; a card chosen and Play plays it (an

@@ -192,6 +192,14 @@ public:
   // discovery, a home's pay (not while it waits for the game), cards
   // flying, a card played, the cards dealt, who goes first
   bool showsPlaying() const;
+  // Whether a choice the rules ask of you waits to open on the touch panel
+  // (the resource picker, the cards to keep): until what brings it has
+  // shown it (a find's words in, a home's die landed on its star, the
+  // cards dealt turned over) and nothing else plays over the board or
+  // sweeps across it (the dice, the pieces, a show, a banner); and whether
+  // one is due and waits so now (a person waits for it to open)
+  bool choiceWaits() const;
+  bool yourChoiceWaits() const;
   // Anything the stage shows moving (the shows, banners, the views
   // opening, the points' outline, scores popping, your hand)
   bool moving() const;
@@ -270,6 +278,8 @@ private:
   void updateHomePay();
   void updateDiscovery();
   void updateSalvage();
+  void followChoiceWaits();
+  bool showsPlayingButTheDeal() const;
   void sendHold();
   void sendYourMove();
   void updateHolds();

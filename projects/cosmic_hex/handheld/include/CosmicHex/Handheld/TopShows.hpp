@@ -239,6 +239,8 @@ public:
   float turned(std::size_t i, double now) const;
   // Card i's words fading in once it's turned over (0 to 1)
   float words(std::size_t i, double now) const;
+  // Still being dealt: the last card not turned over yet
+  bool dealing(double now) const;
   // Its sounds (GameSounds): each card flipped as it starts to turn over
   std::vector<SoundMark> soundMarks() const;
 
@@ -493,6 +495,9 @@ public:
   std::optional<Card> card(double now) const;
   // The star landed and the player's choice not made yet
   bool waitingForChoice(double now) const;
+  // A star still to choose for, its die not landed on it yet (still to
+  // come out, or spinning): the choice waits for it (GameShows::choiceWaits)
+  bool choiceStillToShow(double now) const;
 
   // Where a spin from `from` (radians) ends for side `face`: past at
   // least a whole turn, the way it turns (towards negative, as

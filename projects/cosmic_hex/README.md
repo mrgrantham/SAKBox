@@ -283,7 +283,7 @@ The choosing screens (`ChoiceScreens`, drawn on a `Canvas`) take the board's pla
   - **The top screen:** the CHOOSE A RESOURCE banner first, for each choice; once it's gone, the card in focus big, sliding in from the side you moved to, its name fading in, with what you could build with it, dimmed if even with it you couldn't (`PickShow`, `drawPick`).
   - **Its cards come up as it opens,** one after another from below the screen, on the shows' clock (`CardsShow`), so Quick, B and Animations Off pace them as every show.
 - **Salvage** (a find giving resources of your choice, `Settings::salvageResources` of them):
-  - The find's discovery shows as any find's; the picker waits until its words are in, then comes up (`DiscoveryShow::choiceStillToShow`, `BottomScreen::setPickerWaits`).
+  - The find's discovery shows as any find's; the picker waits until its words are in, then comes up (`DiscoveryShow::choiceStillToShow`, `BottomScreen::setChoiceWaits`).
   - Every resource is picked on one screen, the same one more than once if wanted (tap it again); nothing is picked to start, and Take stays dimmed until all are.
   - Take sends a `TakeSalvage` for each card, in the order picked: the first at once, the rest as the rules allow each (`ResourceChoice::movePerPick`, `movesFor`, `BottomScreen::nextQueued`).
   - On the top screen each card picked comes up from the bottom over the find's tile, side by side, drawn as every card is at 2:3, as large as fit between the find's name and what it gives (`salvageCardWidth`, `salvageCardMiddles`), the find's words dimming so the cards can be seen; changing a pick changes its card. Once taken, a moment to see them, then they fly to your hand (`CardPlaces`), one after the other (`SalvageShow`, `drawSalvage`).
@@ -291,7 +291,7 @@ The choosing screens (`ChoiceScreens`, drawn on a `Canvas`) take the board's pla
   - A bot's salvage plays the same, its cards coming as its moves do, a little faster (`SalvageShow::kBotPace`); "Choosing..." shows until its first pick.
   - B, Quick and Animations Off act on it as on every show (the shows' clock).
 - **The player picker:** whom to steal from, when the blockade stands by more than one player.
-- **Keeping a card:** after buying, the two cards dealt are thrown onto the top screen and turned over one after the other, their words on them, and the choice opens by itself.
+- **Keeping a card:** after buying, the two cards dealt are thrown onto the top screen and turned over one after the other, their words on them, and the choice opens by itself once both have turned over.
 - **The cards screen and the keep screen show whole cards** (`cardsLayout`, from the screen's size and the font's lines): the heading at the top, the chosen card's words over the buttons (why it can't be used, its title, three lines of what it does), and the cards between in as many rows as make them biggest: a DS's 56 wide for up to four (67 on a 3DS, its font's taller lines), 27 on a DS for eight in two rows. A card's short title is on its band as it fits (`CardFace::titleToFit`, every card view: whole, or cut short with a "." as "Cryst.", or none on the smallest cards), so no title runs past a card's edge.
 - **Shipyard Surplus** is played by touching a colony.
 
@@ -401,6 +401,11 @@ Every show is seen whole unless you skip it (`GameShows`; the scripted runs chec
 - **The game's own clock stops only when you pause** (A while watching, the pause menu, a view you opened), never because a show holds the table: a banner never freezes half across.
 - **Your move waits for the pieces:** made while the last move's pieces still fly, it's sent once they've landed.
 - **The star's choice opens once the home die has landed on it,** its CHOOSE A RESOURCE banner over the die; the choice made, the banner goes.
+- **A choice the rules ask of you opens on the touch panel only once the stage is still** (`GameShows::choiceWaits`, `BottomScreen::setChoiceWaits`):
+  - what brings it has shown it: a find's words are in (salvage), a home's die has landed on its star (`HomePayShow::choiceStillToShow`), the cards dealt after buying have turned over (`DealtShow::dealing`);
+  - nothing else plays over the board (the dice, the pieces, a show) and no banner from before sweeps across; the choice's own banner, CHOOSE A RESOURCE, starts as it opens;
+  - it covers the resource picker (the star's choice, salvage) and the cards to keep; the pickers you open yourself (the Cartel, the Supply drop) open at once;
+  - a person, and the scripted player, wait for it to open (`GameShows::yourChoiceWaits`); a bot's choices are the table's and never wait for the screen.
 - **A show keeps the stage until it's done, pauses and all:** a home's die waiting for the star's choice or the next roll, a find waiting for salvage's picks, salvage's cards between picks; nothing else starts over the board meanwhile, and a banner (the turn's, the next placer's, the roll's prompt) waits for it, but for a banner over a home's die waiting for the game (`GameShows::onStage`).
 - **What's still to come behind a show paused for a move doesn't hold the table,** so the move it waits for (a bot's choice, the dealer's roll of the home die) is made (`GameShows::stageWaitsForGame`).
 - **B ends what's animating, not what's to come:** a show not yet seen moving in a frame (a home's pay after the banner B skipped, another home's pay after the one B skipped, one due the moment B is pressed) starts afresh after it.
@@ -511,6 +516,7 @@ Whole games played through the app's own code with no screens, player 0 by a scr
 
 - **Seeds once cut short:** the seeds whose shows sweeps of short games once found cut short unasked (the star's choice with a tile turned over before it, salvage's last pick, the roll's prompt over a tile) are played every run by `ScriptedGame_test`'s `ShowsOnceCutShortArePlayedWhole`.
 - **Sweeps before merging a change to the shows:** seeds 1 to 200 of short games at each pace (`-- 200 1 --short`, with `--quick`, `--ds`, `--watch`, `--impatient`) and 50 full-length games, every game finished and no show cut short unasked.
+- **No choice opens before its show:** each choice the rules ask of the player (the resource picker, the cards to keep) that opens on the touch panel while a show it follows still plays (the dice, a home's die, a find, a card played, the cards dealt, a banner from before) is listed with its time and what it covered (`ScriptedGame::choicesBeforeTheirShows`, worked out apart from the shows' own rule); `scripted_play` prints `the player: … choices before their shows`, and the full check fails on any. Short games' seeds 1 to 20 had 73 before the fix (the star's choice over its die, the cards to keep over their deal) and none after (`ScriptedGame_test`'s `NoChoiceOpensBeforeItsShow`).
 - **The log names each cut by what the player did:** a show B ended is "skip pressed"; the next of its kind starting from its beginning in the frame after is a show of its own (only a show moved on in place, part way, as a banner to its waiting prompt, is the skipped one).
 - **On a DS:** `cosmic-hex-ds-scripted` plays itself with the same player, its taps and presses given to the app as the stylus and pad would; `cosmic-hex-ds-scripted-buttons` by the buttons alone.
 

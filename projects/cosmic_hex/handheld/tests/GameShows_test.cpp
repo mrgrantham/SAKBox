@@ -686,6 +686,68 @@ TEST(GameShowsTest, EachTipShowsOnceAtItsMoment) {
 }
 
 namespace {
+// A game played on until `phase`, as yours to move on (the moves the
+// rules allow sent with it), `played` just made
+TableSnapshot yourChoiceAt(Phase phase, std::vector<TableGame::Played> played = {}) {
+  const State state =
+      TestTables::playedBuyingUntil([&](const State &s) { return s.phase == phase; });
+  TableSnapshot snapshot = TestTables::snapshotWith(state, std::move(played));
+  snapshot.yourMove = true;
+  snapshot.moves = Game::legalActions(state);
+  return snapshot;
+}
+} // namespace
+
+// The star's choice (the user's: it came up on the touch panel while the
+// home's die still spun): the picker waits while the turn's banner sweeps
+// and the die comes out and spins, and opens as it lands on the star
+TEST(GameShowsTest, TheStarsChoiceOpensOnceTheDieHasLanded) {
+  Stage stage(true);
+  BottomScreen screen(256, 192);
+  stage.shows.setBottomScreen(&screen);
+  TableSnapshot choosing = yourChoiceAt(Phase::HomeIncome);
+  const int turn = choosing.state.turn;
+  choosing.played = {{turn, {Kind::RollHomeDie, kResources}}};
+  stage.arrive(TestTables::snapshotWith(mainPart((turn + 3) % 4)));
+  stage.frame();
+  stage.arrive(choosing); // (a new turn: its banner, then the die)
+  ASSERT_TRUE(stage.shows.banner().moving(stage.shows.gameNow()));
+  bool dieSeen = false;
+  ASSERT_TRUE(stage.framesUntil([&] {
+    const double t = stage.shows.showsNow();
+    const bool landed = stage.shows.homePay().waitingForChoice(t);
+    dieSeen = dieSeen || stage.shows.homePay().moving(t);
+    if (!landed) {
+      EXPECT_NE(screen.mode(), BottomScreen::Mode::Resources) << "at " << stage.now;
+      EXPECT_TRUE(stage.shows.yourChoiceWaits()) << "at " << stage.now;
+    }
+    return landed;
+  }));
+  EXPECT_TRUE(dieSeen);
+  stage.frame(); // (opened in the frame it landed in, or the next)
+  EXPECT_EQ(screen.mode(), BottomScreen::Mode::Resources);
+  EXPECT_FALSE(stage.shows.yourChoiceWaits());
+}
+
+// The cards to keep after buying wait for the cards dealt to be thrown
+// onto the stage and turned over, then open
+TEST(GameShowsTest, TheCardsToKeepOpenOnceDealt) {
+  Stage stage(true);
+  BottomScreen screen(256, 192);
+  stage.shows.setBottomScreen(&screen);
+  stage.arrive(yourChoiceAt(Phase::KeepContract));
+  ASSERT_TRUE(stage.shows.dealt().on());
+  ASSERT_TRUE(stage.framesUntil([&] {
+    const bool dealing = stage.shows.dealt().dealing(stage.shows.showsNow());
+    if (dealing)
+      EXPECT_NE(screen.mode(), BottomScreen::Mode::Keep) << "at " << stage.now;
+    return !dealing;
+  }));
+  stage.frame();
+  EXPECT_EQ(screen.mode(), BottomScreen::Mode::Keep);
+}
+
+namespace {
 // The dice thrown on a bot's turn, on `stage`
 void throwTheDice(Stage &stage) {
   stage.arrive(TestTables::snapshotWith(mainPart(1)));

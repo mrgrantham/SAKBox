@@ -290,9 +290,9 @@ void GameShows::showGains(const TableSnapshot &snapshot) {
 void GameShows::followOnTouchPanel(const TableSnapshot &snapshot) {
   if (!bottomScreen_)
     return;
-  // (a find bringing a choice, just turned over: the picker waits for the
-  // top screen to show it, from this snapshot on: updateSalvage)
-  bottomScreen_->setPickerWaits(discovery_.choiceStillToShow(showsNow()));
+  // (a choice this brings waits for its show, from this snapshot on:
+  // followChoiceWaits)
+  bottomScreen_->setChoiceWaits(choiceWaits());
   bottomScreen_->setTurns(snapshot.turns);
   bottomScreen_->update(snapshot.state, snapshot.moves, playing_ && snapshot.yourMove,
                         yourRollWaits(snapshot));
@@ -460,6 +460,7 @@ void GameShows::frame() {
   updateRollPay();
   takeTurn(ShowKind::CardPlay);
   updateCardPlay();
+  followChoiceWaits();
   updatePick();
   updateHand();
   if (bannerWaiting_ && !stageTaken()) {
@@ -544,7 +545,7 @@ void GameShows::updateRollPay() {
 void GameShows::updatePick() {
   // (a home's star: once the die has landed on it, not while it's still
   // to come out or spinning, as the picker's banner then swept by under it)
-  const bool dieLanded = !homePay_.current() || homePay_.waitingForChoice(showsNow());
+  const bool dieLanded = !homePay_.choiceStillToShow(showsNow());
   const std::optional<Pickers::ResourceChoice> open =
       bottomScreen_ ? bottomScreen_->resourceChoice() : std::nullopt;
   // (not salvage's: its picks show over its find, SalvageShow)
@@ -591,16 +592,13 @@ void GameShows::updateDiscovery() {
     touchChanged_ = true;
 }
 
-// Salvage over its find's tile (SalvageShow): the picker waits until the
-// find's words are in, and the show begins then; your picks followed as
-// you make them; once its cards have landed, the find's tile let go back
-// down
+// Salvage over its find's tile (SalvageShow): the show begins once the
+// find's words are in (the picker with it: choiceWaits); your picks
+// followed as you make them; once its cards have landed, the find's tile
+// let go back down
 void GameShows::updateSalvage() {
   const double t = showsNow();
-  const bool findToCome = discovery_.choiceStillToShow(t);
-  if (bottomScreen_ && bottomScreen_->setPickerWaits(findToCome))
-    touchChanged_ = true;
-  if (!findToCome)
+  if (!discovery_.choiceStillToShow(t))
     salvage_.begin(t);
   if (bottomScreen_ && bottomScreen_->mode() == BottomScreen::Mode::Resources &&
       bottomScreen_->resourceChoice() && bottomScreen_->resourceChoice()->movePerPick)
@@ -608,6 +606,32 @@ void GameShows::updateSalvage() {
   salvage_.update(t);
   if (!salvage_.on())
     discovery_.release(t);
+}
+
+// A choice the rules ask of you opens on the touch panel only once its
+// show has shown it and the stage is still (choiceWaits): the user's, the
+// star's choice came up on the touch panel while the home's die still
+// spun to it, and salvage's while its find turned over
+void GameShows::followChoiceWaits() {
+  if (bottomScreen_ && bottomScreen_->setChoiceWaits(choiceWaits()))
+    touchChanged_ = true;
+}
+
+bool GameShows::choiceWaits() const {
+  const double t = showsNow();
+  const bool stillToShow =
+      discovery_.choiceStillToShow(t) || homePay_.choiceStillToShow(t) || dealt_.dealing(t);
+  // (a banner from before: not the choice's own, CHOOSE A RESOURCE)
+  const bool bannerBefore = banner_.moving(gameNow()) && !bannerFor_;
+  return stillToShow || showsPlayingButTheDeal() || bannerBefore;
+}
+
+bool GameShows::yourChoiceWaits() const {
+  if (!playing_ || !latest_ || !latest_->yourMove || !choiceWaits())
+    return false;
+  const State &state = latest_->state;
+  return Pickers::resourceChoiceOf(state, latest_->moves).has_value() ||
+         keepChoiceOf(state, latest_->moves).has_value();
 }
 
 // ------------------------------------------------------------ Holding
@@ -795,9 +819,7 @@ bool GameShows::skippable() const {
       tradeArrival_.moving(gameNow()))
     return true;
   const double t = showsNow();
-  const bool dealing =
-      dealt_.on() && !dealt_.cards().empty() && dealt_.turned(dealt_.cards().size() - 1, t) < 1;
-  return dealing || discovery_.moving(t) || salvage_.moving(t) || homePay_.moving(t) ||
+  return dealt_.dealing(t) || discovery_.moving(t) || salvage_.moving(t) || homePay_.moving(t) ||
          rollPay_.moving(t) || cardPlay_.moving(t);
 }
 
@@ -874,13 +896,16 @@ GameShows::OverBoard GameShows::overBoard() const {
   return OverBoard::Hud;
 }
 
-bool GameShows::showsPlaying() const {
+bool GameShows::showsPlaying() const { return showsPlayingButTheDeal() || dealt_.on(); }
+
+// (the cards dealt wait for your choice: on till it's made)
+bool GameShows::showsPlayingButTheDeal() const {
   const double t = showsNow();
   const bool homePay = homePay_.moving(t) && !homePay_.waitingForGame(t);
   // (a find waiting for its choice: the game goes on, for it to be made)
   const bool discovery = discovery_.moving(t) && !discovery_.waitingForChoice(t);
   return !roll_.idle() || piecesMoving() || discovery || salvage_.moving(t) || homePay ||
-         rollPay_.moving(t) || cardPlay_.moving(t) || dealt_.on() || firstRoll_.on();
+         rollPay_.moving(t) || cardPlay_.moving(t) || firstRoll_.on();
 }
 
 bool GameShows::moving() const {

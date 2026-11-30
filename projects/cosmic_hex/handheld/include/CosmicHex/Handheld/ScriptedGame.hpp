@@ -30,6 +30,8 @@
 #include <deque>
 #include <functional>
 #include <optional>
+#include <string>
+#include <vector>
 
 namespace CosmicHex::Handheld {
 
@@ -78,6 +80,13 @@ public:
   int taps() const { return taps_; } // (of the inputs, the taps: none, buttons only)
   // The player's stalls (ScriptedPlayer::stalls): none in a good run
   int stalls() const { return player_.stalls(); }
+  // The choices the rules asked of the player (the resource picker, the
+  // cards to keep) that opened on the touch panel while a show they follow
+  // still played (the dice, a home's die, a find, a card played, the cards
+  // dealt, a banner from before), each in a line: when, which, over what.
+  // None in a good run
+  const std::vector<std::string> &choicesBeforeTheirShows() const { return choicesEarly_; }
+  int choicesOpened() const { return choicesOpened_; } // (early or not)
   const ShowLog &log() const { return log_; }
   const SoundLog &sounds() const { return soundLog_; }
   const TableGame &table() const { return table_; }
@@ -129,6 +138,11 @@ private:
   std::deque<OnItsWay> snapshots_;
   double nextInput_ = 0;
   int inputs_ = 0, taps_ = 0;
+  // The touch panel's screen as last seen, and the choices that opened early
+  BottomScreen::Mode modeSeen_ = BottomScreen::Mode::Board;
+  std::vector<std::string> choicesEarly_;
+  int choicesOpened_ = 0;
+  void noteChoiceOpening();
   bool over_ = false;
   std::function<void(ScriptedGame &)> onFrame_;
 };

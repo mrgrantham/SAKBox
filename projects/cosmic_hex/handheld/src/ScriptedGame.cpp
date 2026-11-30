@@ -6,7 +6,10 @@
 #include <SeededRandom/Seed.hpp>
 
 #include <chrono>
+#include <optional>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace CosmicHex::Handheld {
 
@@ -31,6 +34,30 @@ TableSettings tableFor(const ScriptedGameSettings &settings) {
   table.exhaustHomesAt = settings.exhaustHomesAt;
   table.cast = namesFor(settings).cast();
   return table;
+}
+
+// What a choice opening on the touch panel now would cover, still showing
+// on the top screen (nothing: the stage is still), told apart from the
+// shows' own rule (GameShows::choiceWaits), so a change there that let a
+// choice open early is caught
+std::optional<std::string> stillShowing(const GameShows &shows) {
+  const double t = shows.showsNow(), g = shows.gameNow();
+  if (!shows.roll().idle())
+    return "the dice";
+  if (shows.homePay().current() && !shows.homePay().waitingForGame(t))
+    return "a home's die";
+  if (shows.discovery().waiting() && !shows.discovery().waitingForChoice(t))
+    return "a find";
+  if (shows.cardPlay().moving(t))
+    return "a card played";
+  const std::vector<Art::Card> &dealt = shows.dealt().cards();
+  if (shows.dealt().on() && !dealt.empty() && shows.dealt().turned(dealt.size() - 1, t) < 1)
+    return "the cards dealt";
+  // (a banner from before: the choice's own starts as it opens)
+  const std::optional<double> banner = shows.banner().startedAt();
+  if (shows.banner().moving(g) && banner && *banner < g)
+    return "a banner";
+  return std::nullopt;
 }
 
 } // namespace
@@ -191,6 +218,7 @@ bool ScriptedGame::frame() {
     }
   }
   screen_.setTime(now_, shows_.showsNow());
+  noteChoiceOpening();
   if (onFrame_)
     onFrame_(*this);
   // The player: B now and then while something animates (when impatient),
@@ -201,8 +229,10 @@ bool ScriptedGame::frame() {
     nextInput_ = now_ + settings_.tapSeconds;
   }
   // (a person waits for what's playing over the board to finish, but for
-  // the cards dealt, which wait for them to keep one)
-  const bool waitForShows = shows_.showsPlaying() && !shows_.dealt().on();
+  // the cards dealt, which wait for them to keep one; and for a choice
+  // still to open)
+  const bool waitForShows =
+      (shows_.showsPlaying() && !shows_.dealt().on()) || shows_.yourChoiceWaits();
   if (settings_.person && shows_.latest() && now_ >= nextInput_ && !waitForShows) {
     const ScriptedInput input =
         player_.next(*shows_.latest(), screen_, map_, shows_.yourRollWaits());
@@ -211,7 +241,9 @@ bool ScriptedGame::frame() {
       nextInput_ = now_ + settings_.tapSeconds;
     }
   }
+  modeSeen_ = screen_.mode(); // (what the player's input opened: theirs)
   shows_.frame();
+  noteChoiceOpening();
   if (shows_.celebrationOver()) {
     shows_.endCelebration();
     over_ = true;
@@ -221,6 +253,23 @@ bool ScriptedGame::frame() {
   if (over_)
     log_.finish(now_);
   return !over_;
+}
+
+// A choice the rules ask for (not one the player opened: the cards'
+// pickers) just opened on the touch panel: early if a show it follows
+// still plays
+void ScriptedGame::noteChoiceOpening() {
+  using Mode = BottomScreen::Mode;
+  const Mode mode = screen_.mode();
+  const bool opened = mode != modeSeen_ && (mode == Mode::Resources || mode == Mode::Keep);
+  modeSeen_ = mode;
+  if (!opened)
+    return;
+  ++choicesOpened_;
+  if (const auto under = stillShowing(shows_))
+    choicesEarly_.push_back(std::to_string(now_) + "s " +
+                            (mode == Mode::Keep ? "the cards to keep" : "the resource picker") +
+                            " opened over " + *under);
 }
 
 void ScriptedGame::run() {

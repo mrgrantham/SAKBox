@@ -344,7 +344,7 @@ void ScreenPadd::playScripted(Input::Gamepad &pad) {
     pad.touch = scriptedTouch_;
     return;
   }
-  const bool waiting = shows_.showsPlaying() && !shows_.dealt().on();
+  const bool waiting = (shows_.showsPlaying() && !shows_.dealt().on()) || shows_.yourChoiceWaits();
   if (flow_.screen() != ScreenFlow::Screen::Game || !shows_.latest() || !bottomScreen_ ||
       !picture_ || waiting || now() < nextScripted_)
     return;
