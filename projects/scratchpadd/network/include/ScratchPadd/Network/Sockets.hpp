@@ -15,7 +15,10 @@
 #include <string>
 #include <vector>
 
-#if defined(__NDS__)
+// No sockets on a DS (a DS Lite can't join a WPA2 network), or on the web
+// (emscripten has no POSIX sockets; the log's network serve and the remote
+// controls are off there, as on a DS).
+#if defined(__NDS__) || defined(__EMSCRIPTEN__)
 #define SCRATCHPADD_HAS_NETWORK 0
 #else
 #define SCRATCHPADD_HAS_NETWORK 1
