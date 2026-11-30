@@ -9,6 +9,10 @@ cc_library(
     name = "desktop",
     visibility = ["//visibility:public"],
     deps = select({
+        # The web: WebGL 2, chosen by //tools/web:web (build:web's --define=web=1).
+        # It's not one of the backend's values: the web is its own toolchain, so
+        # it's selected by the web define, not the backend flag
+        "//tools/web:web": ["//projects/scratchpadd/scene/webgl"],
         ":metal": ["//projects/scratchpadd/scene/metal"],
         ":vulkan": ["//projects/scratchpadd/scene/vulkan"],
         "//conditions:default": ["//projects/scratchpadd/scene/gl"],
@@ -74,9 +78,18 @@ selects.config_setting_group(
 # (//projects/scratchpadd/scene/overlay_text, shared with the 3DS)
 cc_library(
     name = "window",
-    srcs = ["src/Display.cpp"],
+    # The desktop's Display (its GLFW window and input). On the web there's no
+    # GLFW: the window's Display is the WebGL backend's (//projects/scratchpadd/
+    # scene/webgl), so this library is header-only there, exposing Display.hpp
+    # and WindowBackend.hpp for it
+    srcs = select({
+        "//tools/web:web": [],
+        "//conditions:default": ["src/Display.cpp"],
+    }),
     hdrs = glob(["include/**/*.hpp"]),
     linkopts = select({
+        # The web links no desktop frameworks: WebGL is Emscripten's runtime
+        "//tools/web:web": [],
         "@platforms//os:windows": [
             "-DEFAULTLIB:user32.lib",
             "-DEFAULTLIB:gdi32.lib",
@@ -96,8 +109,11 @@ cc_library(
         "//projects/scratchpadd/input",
         "//projects/scratchpadd/scene",
         "//projects/scratchpadd/scene/overlay_text",
-        "@glfw",
-    ],
+    ] + select({
+        # No GLFW on the web: the window's hooks come from the WebGL backend
+        "//tools/web:web": [],
+        "//conditions:default": ["@glfw"],
+    }),
 )
 
 # Each backend drawing scenes into a hidden window, its pixels read back, so
