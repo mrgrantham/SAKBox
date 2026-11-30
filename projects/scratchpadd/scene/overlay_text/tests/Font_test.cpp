@@ -219,3 +219,21 @@ TEST(FontTest, PixelRectanglesAreThePiecesUnscaled) {
   kOrbitron.pixelRectangles("Rock", runs);
   EXPECT_TRUE(runs.empty());
 }
+
+// A test can take the platform's font as another's while it draws a
+// console's screen (a DS's, in Silkscreen, on a desktop): the overlay's
+// measures follow, nested, and each puts back the one before
+TEST(FontTest, ThePlatformsFontCanBeTakenAsAnother) {
+  const Font &own = Font::platform();
+  {
+    const Font::PlatformAs asDs(kSilkscreen);
+    EXPECT_EQ(&Font::platform(), &kSilkscreen);
+    EXPECT_FLOAT_EQ(Overlay::textWidth("Build"), kSilkscreen.width("Build"));
+    {
+      const Font::PlatformAs as3ds(kOrbitron);
+      EXPECT_EQ(&Font::platform(), &kOrbitron);
+    }
+    EXPECT_EQ(&Font::platform(), &kSilkscreen);
+  }
+  EXPECT_EQ(&Font::platform(), &own);
+}

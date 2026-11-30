@@ -10,6 +10,7 @@
 #include <CosmicHex/Handheld/ResultsScreen.hpp>
 #include <CosmicHex/Handheld/TopShows.hpp>
 
+#include "TestPictures.hpp"
 #include "TestTables.hpp"
 
 #include <gtest/gtest.h>
@@ -17,8 +18,6 @@
 #include <ScratchPadd/Scene/Font.hpp>
 
 #include <algorithm>
-#include <cstdlib>
-#include <fstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -26,19 +25,10 @@
 
 using namespace CosmicHex;
 using namespace CosmicHex::Handheld;
+using TestPictures::writeOut;
 using Key = ResultsScreen::Key;
 
 namespace {
-
-void writeOut(const Canvas &canvas, const std::string &name) {
-  const char *dir = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR");
-  if (!dir)
-    return;
-  std::ofstream out(std::string(dir) + "/" + name, std::ios::binary);
-  out << "P6\n" << canvas.width() << " " << canvas.height() << "\n255\n";
-  for (const auto &c : canvas.pixels())
-    out.put(static_cast<char>(c.r)).put(static_cast<char>(c.g)).put(static_cast<char>(c.b));
-}
 
 // A short game of bots played to its win (to 7 points), then each of two
 // players given a Charter or two to hold hidden (those with drawings:
@@ -117,6 +107,7 @@ TEST(ResultsScreenTest, TheHiddenChartersTurnOverOneAfterAnother) {
 // the rows' size, every line inside the screen
 TEST(ResultsScreenTest, TheWinsLineFitsAcross) {
   for (const int w : {256, 320}) {
+    const TestPictures::AsConsole asConsole(w);
     const auto shortLine = ChoiceScreens::headlineToFit(w, "Vega wins!");
     EXPECT_EQ(shortLine.lines.size(), 1u);
     const auto shared =
@@ -200,6 +191,7 @@ TEST(ResultsScreenTest, AHiddenCharterIsChosenAndSaidInWords) {
 TEST(ResultsScreenTest, LaidOutInsideTheScreenOnEachConsole) {
   const State state = aWonGame();
   for (const auto [w, h] : {std::pair{256, 192}, std::pair{320, 240}}) {
+    const TestPictures::AsConsole asConsole(w);
     const ChoiceScreens::ResultsLayout l = ChoiceScreens::resultsLayout(w, h, 4, 2);
     EXPECT_LE(l.columnLeft + 4 * l.columnWidth, static_cast<float>(w));
     EXPECT_GT(l.rows.front().top, l.names.bottom);

@@ -529,17 +529,20 @@ std::vector<std::pair<std::string, std::string>> bannersUntilLetGo(Stage &stage)
 } // namespace
 
 // Someone reaching the target starts the final round (the round plays
-// out): a banner says so, who and with how many, and each turn after it is
-// that player's last (the user's review: the end came unannounced)
+// out): a banner says so, who and with how many, its music begins, and
+// each turn after it is that player's last (the user's review: the end
+// came unannounced)
 TEST(GameShowsTest, TheFinalRoundIsAnnounced) {
   Stage stage;
   const PlayerNames names = namesOf();
   State before = mainPart(1);
   stage.arrive(TestTables::snapshotWith(before));
   stage.framesFor(0.1);
+  EXPECT_EQ(stage.sounds.tunePlaying(), Tune::Game);
   State reached = before;
   reached.finalRound = true;
   stage.arrive(TestTables::snapshotWith(reached));
+  EXPECT_EQ(stage.sounds.tunePlaying(), Tune::FinalRound);
   const auto first = bannersUntilLetGo(stage);
   ASSERT_EQ(first.size(), 1u);
   EXPECT_EQ(first[0].first, "FINAL ROUND");
@@ -566,6 +569,7 @@ TEST(GameShowsTest, NoFinalRoundWithNoTurnsLeftInIt) {
   stage.arrive(TestTables::snapshotWith(reached));
   stage.frame();
   EXPECT_FALSE(stage.shows.banner().at(stage.shows.gameNow()).has_value());
+  EXPECT_EQ(stage.sounds.tunePlaying(), Tune::Game);
 }
 
 // The HUD fades out as a show takes the stage and back in once it has

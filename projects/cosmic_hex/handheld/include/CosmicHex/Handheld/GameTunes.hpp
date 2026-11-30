@@ -2,9 +2,10 @@
 // instrument (AudioPadd's MIDI: on the DS its note, rendered when the
 // program is built; on the 3DS the built-in instrument's vibraphone), as
 // MIDI sequences. The title's and a game's loop, quietly, under the sounds
-// (one note a beat and a bass note a bar: on the DS each note rings out
-// on a hardware channel of its own, so they leave the sounds most of the
-// sixteen); the win's fanfare plays once.
+// (one note a beat or so over a bass note a bar: on the DS each note rings
+// out on a hardware channel of its own, so they leave the sounds most of
+// the sixteen). A game's is phrases that follow each other, and the final
+// round has its own, faster; the win's fanfare plays once.
 //
 //   sendTo(audio, PlayMidiSequence{.name = std::string(nameOf(Tune::Title)),
 //                                  .sequence = sequenceOf(Tune::Title),
@@ -13,13 +14,15 @@
 
 #include <ScratchPadd/Audio/MidiSequence.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string_view>
 
 namespace CosmicHex::Handheld {
 
-enum class Tune : std::uint8_t { Title, Game, Fanfare };
+enum class Tune : std::uint8_t { Title, Game, FinalRound, Fanfare };
+inline constexpr std::size_t kTunes = 4;
 std::string_view nameOf(Tune tune);
 
 // A tune's sequence, its events timed in kTuneTicksPerSecond; whether it

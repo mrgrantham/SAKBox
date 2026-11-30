@@ -104,6 +104,22 @@ public:
   // The font this platform's overlay and Canvas draw: Silkscreen on the
   // DS, Orbitron elsewhere
   static const Font &platform();
+  // While one lives, platform() is `font`: a test on a desktop laying out
+  // and drawing a DS's screen as the DS does, in Silkscreen (the overlay's
+  // measures, the layouts made with them and a Canvas made meanwhile all
+  // follow). They nest; each puts back the one before.
+  class PlatformAs {
+  public:
+    explicit PlatformAs(const Font &font);
+    ~PlatformAs();
+    PlatformAs(const PlatformAs &) = delete;
+    PlatformAs &operator=(const PlatformAs &) = delete;
+    PlatformAs(PlatformAs &&) = delete;
+    PlatformAs &operator=(PlatformAs &&) = delete;
+
+  private:
+    const Font *before_;
+  };
 
   // How tall a line is, and how wide `text`'s widest line, in points at
   // `scale` ('\n' starts a line)

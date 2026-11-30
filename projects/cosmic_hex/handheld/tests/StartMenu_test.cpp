@@ -5,31 +5,23 @@
 #include <CosmicHex/Handheld/MenuPicture.hpp>
 #include <CosmicHex/Handheld/StartMenu.hpp>
 
+#include "TestPictures.hpp"
+
 #include <gtest/gtest.h>
 
 #include <ScratchPadd/Scene/Font.hpp>
 
-#include <cstdlib>
-#include <fstream>
 #include <optional>
 #include <string>
 
 using namespace CosmicHex;
 using namespace CosmicHex::Handheld;
+using TestPictures::writeOut;
 using Key = StartMenu::Key;
 using Outcome = StartMenu::Outcome;
 using Row = StartMenu::Row;
 
 namespace {
-void writeOut(const MenuPicture &picture, const char *name) {
-  const char *folder = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR");
-  if (!folder)
-    return;
-  std::ofstream file(std::string(folder) + "/" + name, std::ios::binary);
-  file << "P6\n" << picture.width() << " " << picture.height() << "\n255\n";
-  for (const auto &c : picture.pixels())
-    file.put(static_cast<char>(c.r)).put(static_cast<char>(c.g)).put(static_cast<char>(c.b));
-}
 // The middle of the first button for this row and step (or Play/Watch)
 std::pair<int, int> middleOf(const StartMenu &menu, Row row, int step, Outcome starts, int w,
                              int h) {
@@ -160,11 +152,15 @@ TEST(StartMenuTest, BackAndStartAreWhereEveryScreenHasThem) {
 
 TEST(StartMenuTest, ThePictureDraws) {
   StartMenu menu;
-  MenuPicture big(320, 240), small(256, 192);
+  MenuPicture big(320, 240);
   big.draw(menu);
-  small.draw(menu);
+  {
+    const TestPictures::AsConsole asDs(256);
+    MenuPicture small(256, 192);
+    small.draw(menu);
+    writeOut(small, "menu_ds.ppm");
+  }
   writeOut(big, "menu_3ds.ppm");
-  writeOut(small, "menu_ds.ppm");
   menu.press(Key::Right);
   for (int i = 0; i < 5; ++i)
     menu.press(Key::Down);

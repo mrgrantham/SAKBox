@@ -289,6 +289,7 @@ cc_test(
     srcs = ["tests/BoardPicture_test.cpp"],
     deps = [
         ":handheld",
+        ":test_pictures",
         "//projects/scratchpadd/memory_stats:counting_allocator",  # (heap budgets)
         "@gtest//:gtest_main",
     ],
@@ -310,6 +311,7 @@ cc_test(
     srcs = ["tests/StartMenu_test.cpp"],
     deps = [
         ":handheld",
+        ":test_pictures",
         "@gtest//:gtest_main",
     ],
 )
@@ -430,6 +432,7 @@ cc_test(
     srcs = ["tests/ChoiceScreens_test.cpp"],
     deps = [
         ":handheld",
+        ":test_pictures",
         ":test_tables",
         "//projects/scratchpadd/scene/overlay_text",
         "@gtest//:gtest_main",
@@ -454,6 +457,7 @@ cc_test(
     srcs = ["tests/BottomScreen_test.cpp"],
     deps = [
         ":handheld",
+        ":test_pictures",
         ":test_tables",
         "//projects/game_bots",
         "//projects/seeded_random",
@@ -559,6 +563,16 @@ cc_library(
         "//projects/game_bots",
         "//projects/seeded_random",
     ],
+)
+
+# The pictures the handheld's tests draw for a person to look at: written
+# out, and each console's screen in its own font (tests/TestPictures.hpp)
+cc_library(
+    name = "test_pictures",
+    testonly = True,
+    srcs = ["tests/TestPictures.cpp"],
+    hdrs = ["tests/TestPictures.hpp"],
+    deps = ["//projects/scratchpadd/scene/overlay_text"],
 )
 
 # The stage's shows driven with snapshots on the test's own clock: the
@@ -707,6 +721,7 @@ cc_test(
     tags = ["display"],
     deps = [
         ":handheld",
+        ":test_pictures",
         "//projects/expected_capabilities",
         "//projects/scratchpadd/canvas",
         "//projects/scratchpadd/scene/desktop",
@@ -751,6 +766,7 @@ cc_test(
     srcs = ["tests/SettingsScreen_test.cpp"],
     deps = [
         ":handheld",
+        ":test_pictures",
         "@gtest//:gtest_main",
     ],
 )
@@ -847,6 +863,7 @@ cc_test(
     srcs = ["tests/ResultsScreen_test.cpp"],
     deps = [
         ":handheld",
+        ":test_pictures",
         ":test_tables",
         "@gtest//:gtest_main",
     ],
@@ -860,6 +877,7 @@ cc_test(
     srcs = ["tests/Tips_test.cpp"],
     deps = [
         ":handheld",
+        ":test_pictures",
         ":test_tables",
         "//projects/scratchpadd/scene/overlay_text",
         "@gtest//:gtest_main",
@@ -874,6 +892,7 @@ cc_test(
     srcs = ["tests/HowToPlay_test.cpp"],
     deps = [
         ":handheld",
+        ":test_pictures",
         "//projects/scratchpadd/scene/overlay_text",
         "@gtest//:gtest_main",
     ],

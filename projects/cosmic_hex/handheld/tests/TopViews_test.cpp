@@ -15,12 +15,13 @@
 #include <ScratchPadd/Scene/Primitives.hpp>
 #include <ScratchPadd/Scene/TextWrap.hpp>
 
+#include "TestPictures.hpp"
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
-#include <fstream>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -123,8 +124,7 @@ namespace {
 // alpha, then the words), over space with a few bright shapes for the
 // board's pieces, for a person to look at: written as `name` into the
 // test's outputs
-void overlayPicture(const Scene::Overlay &overlay, int width, int height, const Scene::Font &font,
-                    const std::string &name) {
+void overlayPicture(const Scene::Overlay &overlay, int width, int height, const std::string &name) {
   const char *dir = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR");
   if (!dir)
     return;
@@ -153,13 +153,9 @@ void overlayPicture(const Scene::Overlay &overlay, int width, int height, const 
                            static_cast<float>(v[i].colour.a) / 255);
       }
   }
-  canvas.useFont(font);
   for (const Scene::Overlay::Text &t : overlay.texts())
     canvas.text(t.x, t.y, t.text, t.colour, t.scale);
-  std::ofstream out(std::string(dir) + "/" + name, std::ios::binary);
-  out << "P6\n" << width << " " << height << "\n255\n";
-  for (const auto &c : canvas.pixels())
-    out.put(static_cast<char>(c.r)).put(static_cast<char>(c.g)).put(static_cast<char>(c.b));
+  TestPictures::writeOut(canvas, name);
 }
 } // namespace
 
@@ -176,9 +172,9 @@ TEST_F(TopViewsTest, HudPictures) {
   State last = mid;
   last.finalRound = true;
   const std::string move = "Vega steals 1 water from you.";
-  for (const auto &[width, height, font, tag] :
-       {std::tuple{256, 192, &Scene::Font::silkscreen(), "ds"},
-        std::tuple{400, 240, &Scene::Font::orbitron(), "3ds"}}) {
+  for (const auto &[width, height, tag] :
+       {std::tuple{256, 192, "ds"}, std::tuple{400, 240, "3ds"}}) {
+    const TestPictures::AsConsole asConsole(width);
     const auto picture = [&](const State &s, float shown, const std::string &name,
                              std::optional<HudTurnLine> line = std::nullopt) {
       renderer->beginFrame(camera, {});
@@ -191,8 +187,7 @@ TEST_F(TopViewsTest, HudPictures) {
                        names,
                        0};
       drawHud(f, s, {.names = &names, .lastMove = move, .turnLine = line, .shown = shown});
-      overlayPicture(f.overlay, width, height, *font,
-                     std::string("hud_") + tag + "_" + name + ".ppm");
+      overlayPicture(f.overlay, width, height, std::string("hud_") + tag + "_" + name + ".ppm");
       renderer->endFrame();
     };
     picture(mid, 1, "mid");

@@ -9,15 +9,16 @@
 
 #include <ScratchPadd/Scene/Font.hpp>
 
+#include "TestPictures.hpp"
+
 #include <gtest/gtest.h>
 
-#include <cstdlib>
-#include <fstream>
 #include <string>
 #include <string_view>
 
 using namespace CosmicHex;
 using namespace CosmicHex::Handheld;
+using TestPictures::writeOut;
 namespace Scene = ScratchPadd::Scene;
 using Key = HowToPlay::Key;
 using Outcome = HowToPlay::Outcome;
@@ -56,16 +57,6 @@ std::string allWords(const HowToPlay::Page &page) {
   for (const HowToPlay::Line &line : page.lines)
     words += " | " + line.words;
   return words;
-}
-
-void writeOut(const ScratchPadd::Canvas &canvas, const std::string &name) {
-  const char *dir = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR");
-  if (!dir)
-    return;
-  std::ofstream out(std::string(dir) + "/" + name, std::ios::binary);
-  out << "P6\n" << canvas.width() << " " << canvas.height() << "\n255\n";
-  for (const auto &c : canvas.pixels())
-    out.put(static_cast<char>(c.r)).put(static_cast<char>(c.g)).put(static_cast<char>(c.b));
 }
 
 } // namespace

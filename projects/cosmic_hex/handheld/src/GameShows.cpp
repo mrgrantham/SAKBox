@@ -231,11 +231,14 @@ void GameShows::startTurnBanner(const State &state) {
 
 // Someone has reached the target and the round plays out (finishRound):
 // the final round announced, in the moments' amber (the user's review: the
-// game's end came unannounced), unless no one has a turn left in it
+// game's end came unannounced), and its music begun, unless no one has a
+// turn left in it
 void GameShows::announceFinalRound(const State &state) {
   const int reached = state.turn;
   if (state.winner >= 0 || (reached + 1) % state.players == state.first)
     return;
+  if (sounds_)
+    sounds_->playMusic(Tune::FinalRound);
   const bool you = playing_ && reached == 0;
   showBanner("FINAL ROUND",
              (you ? std::string("You") : names_[reached]) + " reached " +

@@ -12,30 +12,21 @@
 
 #include <ScratchPadd/MemoryStats.hpp>
 
+#include "TestPictures.hpp"
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
-#include <fstream>
 
 using namespace CosmicHex;
 using namespace CosmicHex::Handheld;
+using TestPictures::writeOut;
 namespace Scene = ScratchPadd::Scene;
 
 namespace {
 State aGame() { return newGame(4, agreedRules(boardR3())); }
 
-// A PPM of the picture, in the test's outputs (TEST_UNDECLARED_OUTPUTS_DIR)
-void writeOut(const BoardPicture &picture, const char *name) {
-  const char *folder = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR");
-  if (!folder)
-    return;
-  std::ofstream file(std::string(folder) + "/" + name, std::ios::binary);
-  file << "P6\n" << picture.width() << " " << picture.height() << "\n255\n";
-  for (const auto &c : picture.pixels()) // (the bytes themselves: PPM's binary form)
-    file.put(static_cast<char>(c.r)).put(static_cast<char>(c.g)).put(static_cast<char>(c.b));
-}
 } // namespace
 
 TEST(BoardPictureTest, TheWholeBoardFitsAndTouchesFindTheirHex) {

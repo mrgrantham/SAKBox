@@ -7,18 +7,19 @@
 #include <CosmicHex/Handheld/FootButtons.hpp>
 #include <CosmicHex/Handheld/SettingsScreen.hpp>
 
+#include "TestPictures.hpp"
+
 #include <gtest/gtest.h>
 
 #include <ScratchPadd/Scene/Font.hpp>
 
 #include <algorithm>
-#include <cstdlib>
-#include <fstream>
 #include <string>
 #include <string_view>
 #include <tuple>
 
 using namespace CosmicHex::Handheld;
+using TestPictures::writeOut;
 using Key = SettingsScreen::Key;
 using Outcome = SettingsScreen::Outcome;
 
@@ -48,22 +49,11 @@ TEST(SettingsScreenTest, AnEmptyNameIsKeptAndBackLeaves) {
   EXPECT_EQ(settings.press(Key::Back, 0), Outcome::Back);
 }
 
-namespace {
-void writeOut(const ScratchPadd::Canvas &canvas, const std::string &name) {
-  const char *dir = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR");
-  if (!dir)
-    return;
-  std::ofstream out(std::string(dir) + "/" + name, std::ios::binary);
-  out << "P6\n" << canvas.width() << " " << canvas.height() << "\n255\n";
-  for (const auto &c : canvas.pixels())
-    out.put(static_cast<char>(c.r)).put(static_cast<char>(c.g)).put(static_cast<char>(c.b));
-}
-} // namespace
-
 // On both consoles' screens (pictures in the test's outputs), the keyboard
 // too; Back where every screen has it
 TEST(SettingsScreenTest, ItDraws) {
   for (const auto [w, h] : {std::pair{256, 192}, std::pair{320, 240}}) {
+    const TestPictures::AsConsole asConsole(w);
     SettingsScreen settings(w, h);
     settings.open("James", true, Animations::Full, Bots::Quick);
     ScratchPadd::Canvas canvas(w, h);
@@ -139,6 +129,7 @@ TEST(SettingsScreenTest, TipsGoRound) {
 // row's (a touch there changes it)
 TEST(SettingsScreenTest, TheRowsAreApartAboveTheFoot) {
   for (const auto [w, h] : {std::pair{256, 192}, std::pair{320, 240}}) {
+    const TestPictures::AsConsole asConsole(w);
     const float k = static_cast<float>(w) / 256;
     const FootButtons::Area back = FootButtons::backArea(w);
     for (const auto &[y, outcome] :

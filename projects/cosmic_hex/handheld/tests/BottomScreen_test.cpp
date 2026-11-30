@@ -8,6 +8,7 @@
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/PlayerNames.hpp>
 
+#include "TestPictures.hpp"
 #include "TestTables.hpp"
 
 #include <GameBots/Bots.hpp>
@@ -18,8 +19,6 @@
 #include <ScratchPadd/Scene/Font.hpp>
 
 #include <algorithm>
-#include <cstdlib>
-#include <fstream>
 #include <string>
 
 using namespace CosmicHex;
@@ -237,6 +236,7 @@ TEST(BottomScreenTest, TheBoardsOwnTapsAndOthersTurns) {
 // colour (the user's review: the touch screen looked the same whoever's
 // turn it was); on yours, nothing there
 TEST(BottomScreenTest, TheFootSaysWhoseTurnItIs) {
+  const TestPictures::AsConsole asDs(kWidth);
   State state = TestTables::playedUntil([](const State &s) { return s.phase == Phase::Main; });
   BottomScreen screen(kWidth, kHeight);
   const PlayerNames names = PlayerNames::forGame(state.players, 0, "", 3);
@@ -249,12 +249,7 @@ TEST(BottomScreenTest, TheFootSaysWhoseTurnItIs) {
   Canvas canvas = Canvas::over(board, kWidth, kHeight);
   screen.drawOverBoard(canvas);
   // (a picture for a person to look at, in the test's outputs)
-  if (const char *dir = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR")) {
-    std::ofstream out(std::string(dir) + "/whose_turn_256.ppm", std::ios::binary);
-    out << "P6\n" << kWidth << " " << kHeight << "\n255\n";
-    for (const auto &c : canvas.pixels())
-      out.put(static_cast<char>(c.r)).put(static_cast<char>(c.g)).put(static_cast<char>(c.b));
-  }
+  TestPictures::writeOut(canvas, "whose_turn_256.ppm");
   // (its band, and their name in their colour on it, mid-screen at the foot)
   EXPECT_EQ(canvas.at(40, kHeight - 2), Palette::kBand);
   bool theirColour = false;
@@ -277,6 +272,7 @@ TEST(BottomScreenTest, TheFootSaysWhoseTurnItIs) {
 // in the band at the foot of what to do next, in soft words, fitting the
 // band on a DS; not on another's turn, nor over a tip or a choosing screen
 TEST(BottomScreenTest, AnIdleTurnsHintIsAtTheFoot) {
+  const TestPictures::AsConsole asDs(kWidth);
   const State state =
       TestTables::playedUntil([](const State &s) { return s.phase == Phase::Main; });
   BottomScreen screen(kWidth, kHeight);
@@ -288,12 +284,7 @@ TEST(BottomScreenTest, AnIdleTurnsHintIsAtTheFoot) {
   std::vector<Canvas::Colour> board(static_cast<std::size_t>(kWidth * kHeight), {24, 32, 48, 255});
   Canvas canvas = Canvas::over(board, kWidth, kHeight);
   screen.drawOverBoard(canvas);
-  if (const char *dir = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR")) {
-    std::ofstream out(std::string(dir) + "/idle_hint_256.ppm", std::ios::binary);
-    out << "P6\n" << kWidth << " " << kHeight << "\n255\n";
-    for (const auto &c : canvas.pixels())
-      out.put(static_cast<char>(c.r)).put(static_cast<char>(c.g)).put(static_cast<char>(c.b));
-  }
+  TestPictures::writeOut(canvas, "idle_hint_256.ppm");
   bool soft = false;
   for (int x = 40; x < kWidth - 40; ++x)
     for (int y = kHeight - 14; y < kHeight - 2; ++y)

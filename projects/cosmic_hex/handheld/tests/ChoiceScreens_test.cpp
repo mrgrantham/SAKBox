@@ -7,6 +7,7 @@
 #include <CosmicHex/Handheld/FootButtons.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 
+#include "TestPictures.hpp"
 #include "TestTables.hpp"
 
 #include <gtest/gtest.h>
@@ -15,31 +16,40 @@
 
 #include <array>
 #include <cstdio>
-#include <cstdlib>
-#include <fstream>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 using namespace CosmicHex;
 using namespace CosmicHex::Handheld;
+using TestPictures::writeOut;
 using What = ChoiceScreens::Touch::What;
+namespace Scene = ScratchPadd::Scene;
 
-namespace {
-void writeOut(const Canvas &canvas, const std::string &name) {
-  const char *dir = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR");
-  if (!dir)
-    return;
-  std::ofstream out(std::string(dir) + "/" + name, std::ios::binary);
-  out << "P6\n" << canvas.width() << " " << canvas.height() << "\n255\n";
-  for (const auto &c : canvas.pixels())
-    out.put(static_cast<char>(c.r)).put(static_cast<char>(c.g)).put(static_cast<char>(c.b));
+// A picture of a DS's screen is drawn in the DS's own font, as the DS
+// draws it (the second polish review: drawn in a desktop's, the pictures
+// looked roomier than a DS's screen), and a 3DS's in the 3DS's
+TEST(ChoiceScreensTest, EachConsolesPicturesAreInItsFont) {
+  for (const int w : {256, 320}) {
+    const auto wordsIn = [w](const Scene::Font *font) {
+      Canvas canvas(w, w * 3 / 4);
+      if (font)
+        canvas.useFont(*font);
+      canvas.text(4, 4, "Water, Crystals", Palette::kWords);
+      return std::vector<Canvas::Colour>(canvas.pixels().begin(), canvas.pixels().end());
+    };
+    const TestPictures::AsConsole asConsole(w);
+    EXPECT_EQ(&Scene::Font::platform(), &TestPictures::consoleFont(w)) << w;
+    EXPECT_EQ(wordsIn(nullptr), wordsIn(&TestPictures::consoleFont(w))) << w;
+  }
+  EXPECT_EQ(&TestPictures::consoleFont(256), &Scene::Font::silkscreen());
+  EXPECT_EQ(&TestPictures::consoleFont(320), &Scene::Font::orbitron());
 }
-
-} // namespace
 
 TEST(ChoiceScreensTest, TheBuildScreen) {
   for (const auto [w, h] : {std::pair{256, 192}, std::pair{320, 240}}) {
+    const TestPictures::AsConsole asConsole(w);
     State state = TestTables::atFirstMain();
     state.player[static_cast<std::size_t>(state.turn)].resources = {2, 2, 1, 1, 1};
     const auto rows = buildRows(state);
@@ -90,6 +100,7 @@ TEST(ChoiceScreensTest, TheLogOfTurns) {
                                         : "built a ship, moved a ship x2, traded 4 fuel for 1 "
                                           "water, bought a card, revealed Occupier"});
   for (const auto [w, h] : {std::pair{256, 192}, std::pair{320, 240}}) {
+    const TestPictures::AsConsole asConsole(w);
     const ChoiceScreens::LogLayout l = ChoiceScreens::logLayout(w, h, turns, 0);
     ASSERT_FALSE(l.lines.empty());
     EXPECT_TRUE(l.lines.front().startsTurn);
@@ -130,6 +141,7 @@ TEST(ChoiceScreensTest, TheResourcePicker) {
     legal.push_back({Action::Kind::ChooseHome, r});
   const Pickers::ResourceChoice choice{"Your home pays 1", "Choose which resource", 1, legal};
   for (const int w : {256, 320}) {
+    const TestPictures::AsConsole asConsole(w);
     Canvas canvas(w, w * 3 / 4);
     CardSprites cards(pickerCardWidth(w));
     while (!cards.prepare()) {
@@ -155,6 +167,7 @@ TEST(ChoiceScreensTest, ThePlayerPicker) {
   State state = newGame(4);
   Pickers::PlayerChoice choice{
       3, {{1, 5, {Action::Kind::MoveBlockade, 3, 1}}, {3, 9, {Action::Kind::MoveBlockade, 3, 3}}}};
+  const TestPictures::AsConsole asDs(256);
   Canvas canvas(256, 192);
   CardSprites cards(pickerCardWidth(256));
   const PlayerNames names = PlayerNames::forGame(4, 0, "James", 7);
@@ -186,6 +199,7 @@ TEST(ChoiceScreensTest, TheStealScreenNamesThePlayers) {
   PlayerNames others = names;
   for (std::uint64_t seed = 8; others[1] == names[1]; ++seed)
     others = PlayerNames::forGame(4, 0, "James", seed);
+  const TestPictures::AsConsole asDs(256);
   Canvas one(256, 192), other(256, 192);
   ChoiceScreens::drawPlayers(one, choice, names, 0, 0, Art::CardBack::Rings, cards);
   ChoiceScreens::drawPlayers(other, choice, others, 0, 0, Art::CardBack::Rings, cards);
@@ -225,6 +239,7 @@ TEST(ChoiceScreensTest, TheCardsScreens) {
                                     .kind = Action::Kind::PlayShipyard,
                                     .playable = true}};
   for (const int w : {256, 320}) {
+    const TestPictures::AsConsole asConsole(w);
     Canvas canvas(w, w * 3 / 4);
     CardSprites sprites(1); // (resized to the screen's cards as it's drawn)
     ChoiceScreens::drawCards(canvas, held, 0, sprites);
@@ -254,10 +269,12 @@ TEST(ChoiceScreensTest, TheTradeRoom) {
   state.player[0].resources = {5, 1, 2, 0, 1};
   state.phase = Phase::Trading;
   TradeRoom room;
+  room.setNames(PlayerNames::forGame(4, 0, "James", 7));
   room.update(state, Game::legalActions(state), true);
   room.add(TradeRoom::Side::Give, Resource::Minerals);
   room.add(TradeRoom::Side::Get, Resource::Food);
   for (const int w : {256, 320}) {
+    const TestPictures::AsConsole asConsole(w);
     const int h = w * 3 / 4;
     Canvas canvas(w, h);
     CardSprites cards(1); // (resized to the trade room's cards as it's drawn)
@@ -298,7 +315,6 @@ TEST(ChoiceScreensTest, TheTradeRoom) {
 }
 
 namespace {
-namespace Scene = ScratchPadd::Scene;
 float silkscreenLine(float scale) { return Scene::Font::silkscreen().lineHeight(scale); }
 float silkscreenWidth(std::string_view text, float scale) {
   return Scene::Font::silkscreen().width(text, scale);
@@ -428,6 +444,7 @@ TEST(ChoiceScreensTest, TheBuildScreenShowsWhatYouLackAndWhatEachGives) {
   EXPECT_STREQ(givesOf(Buildable::Station), "+1 point");
   for (const auto &[w, measure] : {std::pair{256, TextMeasure{silkscreenLine, silkscreenWidth}},
                                    std::pair{320, TextMeasure{}}}) {
+    const TestPictures::AsConsole asConsole(w);
     for (std::size_t i = 0; i < rows.size(); ++i) {
       const auto l = ChoiceScreens::buildRowLayout(w, i, rows[i], measure);
       const float right = l.cost.empty() ? l.name.x + l.name.w : l.cost.back().x + l.cost.back().w;

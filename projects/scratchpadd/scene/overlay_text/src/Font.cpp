@@ -28,6 +28,13 @@ template <typename Line> void forEachLine(std::string_view text, Line line) {
     from = end + 1;
   }
 }
+
+// The font platform() is instead, while a PlatformAs lives (none: the
+// platform's own)
+const Font *&platformInstead() {
+  static const Font *instead = nullptr;
+  return instead;
+}
 } // namespace
 
 std::size_t glyphIndex(char c) {
@@ -37,12 +44,20 @@ std::size_t glyphIndex(char c) {
 }
 
 const Font &Font::platform() {
+  if (const Font *instead = platformInstead())
+    return *instead;
 #if defined(__NDS__)
   return silkscreen();
 #else
   return orbitron();
 #endif
 }
+
+Font::PlatformAs::PlatformAs(const Font &font) : before_(platformInstead()) {
+  platformInstead() = &font;
+}
+
+Font::PlatformAs::~PlatformAs() { platformInstead() = before_; }
 
 int Font::pixelHalves(float scale) const {
   // (a sixteenth's leeway, for a scale worked out as 1.9999)
