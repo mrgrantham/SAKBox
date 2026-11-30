@@ -9,7 +9,8 @@
 // or its limit say not, and logged (SoundLog: the scripted runs check the
 // sounds line up with the shows). And the music: the title's tune and a
 // game's, looping on the instrument (GameTunes), at the Music setting's
-// level.
+// level. Each setting a step from Off to kLoudest; the sounds a little
+// under the loudest at first, the music quiet.
 //
 // Touches are answered at once, at the top priority (Schell's "sound maps
 // to touch"). The shows' moments come from the shows themselves, each
@@ -71,19 +72,32 @@ struct SoundCue {
 };
 const SoundCue &cueOf(SoundMoment moment);
 
-// The Sounds setting: off, quiet, or on (saved on the card as its word)
-enum class SoundLevel : std::uint8_t { Off, Quiet, On };
+// The Sounds or the Music setting: Off, or a step from 1 (the softest) to
+// kLoudest, each kStepDecibels louder than the one below, the loudest at
+// full volume (saved on the card as its word: "Off", "1" to "5")
+struct SoundLevel {
+  static constexpr int kLoudest = 5;
+  int step = 0; // (0: Off)
+  bool off() const { return step == 0; }
+  // The next step up, the loudest round to Off (a press of its button)
+  SoundLevel louder() const { return {step >= kLoudest ? 0 : step + 1}; }
+  bool operator==(const SoundLevel &) const = default;
+};
+inline constexpr float kStepDecibels = 4;
+inline constexpr SoundLevel kSoundsAtFirst{4}, kMusicAtFirst{2};
 std::string_view wordOf(SoundLevel level);
+// (nothing for a word that isn't one: the first settings' Quiet and On too)
 std::optional<SoundLevel> soundLevelFrom(std::string_view word);
 float volumeOf(SoundLevel level);
 
 // How much softer a bot's shows sound with quieter bots
 inline constexpr float kQuieterBots = 0.45f;
 
-// The sound settings: the sounds' level, the music's, and the bots' shows
-// as loud as yours or quieter (the user's: as loud, at first)
+// The sound settings: the sounds' level, the music's (quiet at first: the
+// user's), and the bots' shows as loud as yours or quieter (the user's: as
+// loud, at first)
 struct SoundSettings {
-  SoundLevel sounds = SoundLevel::On, music = SoundLevel::On;
+  SoundLevel sounds = kSoundsAtFirst, music = kMusicAtFirst;
   bool quieterBots = false;
   bool operator==(const SoundSettings &) const = default;
 };
@@ -159,7 +173,7 @@ private:
   Send send_;
   SendTune sendTune_;
   SoundLog *log_ = nullptr;
-  SoundLevel level_ = SoundLevel::On, musicLevel_ = SoundLevel::On;
+  SoundLevel level_ = kSoundsAtFirst, musicLevel_ = kMusicAtFirst;
   bool quieterBots_ = false;
   std::optional<Tune> tune_; // (the music's, or the fanfare's, sent last)
   SeededRandom::Generator random_;

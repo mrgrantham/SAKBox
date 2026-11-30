@@ -20,7 +20,8 @@ std::vector<float> knock(std::uint32_t sampleRate);
 // about 2 s
 std::vector<float> blast(std::uint32_t sampleRate);
 
-// A note: C5 (523 Hz), a bright attack ringing down over 1.5 s, like a
+// A note: C5 (523 Hz), a soft attack, brighter for its first tenth of a
+// second, ringing down over 1.5 s and fading out at its end, like a
 // vibraphone. The DS's AudioPadd plays it at each MIDI note's pitch, as its
 // instrument.
 std::vector<float> note(std::uint32_t sampleRate);
@@ -43,32 +44,33 @@ std::vector<float> whoosh(std::uint32_t sampleRate);
 std::vector<float> crackle(std::uint32_t sampleRate);
 
 // A game's answers to a touch, and its small sounds (Cosmic Hex's: short,
-// so a DS keeps them in little memory)
+// so a DS keeps them in little memory; and soft: each rises over a
+// millisecond or more and fades out by its end, with little above 3 kHz)
 
-// A touch's tap: a short, soft click with a high ring (0.03 s)
+// A touch's tap: a short, soft tick with a ring (0.03 s)
 std::vector<float> tap(std::uint32_t sampleRate);
 
-// "No": two low, buzzing pulses, the second lower (0.16 s), for a touch
+// "No": two low, humming pulses, the second lower (0.16 s), for a touch
 // that can't do anything now
 std::vector<float> refusal(std::uint32_t sampleRate);
 
-// Dice rattled and thrown: a few quick clicks over a soft rush (0.18 s)
+// Dice rattled and thrown: a few quick ticks over a soft rush (0.18 s)
 std::vector<float> rattle(std::uint32_t sampleRate);
 
-// A die hitting glass: a bright click and a short ring (0.07 s). Played
-// louder for a harder hit, a little higher or lower each time.
+// A die hitting glass: a tick and a short ring (0.07 s). Played louder
+// for a harder hit, a little higher or lower each time.
 std::vector<float> clack(std::uint32_t sampleRate);
 
 // A card flicked over: a papery snap (0.09 s)
 std::vector<float> flick(std::uint32_t sampleRate);
 
-// A result: two bright bell notes, the second a fifth higher (0.3 s)
+// A result: two soft bell notes, the second a fifth higher (0.3 s)
 std::vector<float> ping(std::uint32_t sampleRate);
 
 // A card landing: a soft, low pat (0.06 s)
 std::vector<float> land(std::uint32_t sampleRate);
 
-// A piece set down on a board: a hollow wooden knock with a bright tick
+// A piece set down on a board: a hollow wooden knock with a soft tick
 // (0.14 s)
 std::vector<float> place(std::uint32_t sampleRate);
 

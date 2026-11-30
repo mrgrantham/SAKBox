@@ -1,6 +1,7 @@
 // Sounds made in code: each the length it says, peaking at 0.9, starting
 // without a click, and the same every time; loops running on from their end
-// into their start without a click.
+// into their start without a click; a game's small sounds and the
+// instrument's note soft (rising gently, little above 3 kHz).
 #include <ScratchPadd/Audio/MadeSounds.hpp>
 
 #include <gtest/gtest.h>
@@ -8,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -36,6 +38,41 @@ const std::vector<Made> kLoops = {
     {"engine", MadeSounds::engine, 1.0f},
     {"wind", MadeSounds::wind, 2.0f},
 };
+
+// How much of a sound's energy is above `hertz` (0 to 1): its spectrum
+// worked out directly, each frequency's sum turned by a rotation
+float energyAbove(const std::vector<float> &samples, std::uint32_t rate, float hertz) {
+  const std::size_t n = samples.size();
+  double above = 0, all = 0;
+  for (std::size_t k = 0; k <= n / 2; ++k) {
+    const double angle = 2 * 3.14159265358979 * static_cast<double>(k) / static_cast<double>(n);
+    const double turnCos = std::cos(angle), turnSin = std::sin(angle);
+    double re = 0, im = 0, c = 1, s = 0;
+    for (const float sample : samples) {
+      re += sample * c;
+      im -= sample * s;
+      const double nextC = c * turnCos - s * turnSin;
+      s = s * turnCos + c * turnSin;
+      c = nextC;
+    }
+    const double power = re * re + im * im;
+    all += power;
+    if (static_cast<double>(k) * rate / static_cast<double>(n) >= hertz)
+      above += power;
+  }
+  return all > 0 ? static_cast<float>(above / all) : 0;
+}
+
+// The loudest of a sound's first `seconds`, of its peak
+float loudestOfFirst(const std::vector<float> &samples, std::uint32_t rate, float seconds) {
+  float peak = 0, first = 0;
+  for (std::size_t i = 0; i < samples.size(); ++i) {
+    peak = std::max(peak, std::abs(samples[i]));
+    if (static_cast<float>(i) < seconds * static_cast<float>(rate))
+      first = std::max(first, std::abs(samples[i]));
+  }
+  return first / peak;
+}
 
 // The biggest step from one sample to the next
 float biggestStep(const std::vector<float> &samples) {
@@ -89,4 +126,27 @@ TEST(MadeSoundsTest, LoopsJoinWithoutAClick) {
     EXPECT_EQ(samples, loop.make(48000)) << loop.name;
     EXPECT_LE(std::abs(samples.front() - samples.back()), biggestStep(samples)) << loop.name;
   }
+}
+
+// A game's small sounds (Cosmic Hex's, at its rate) and the instrument's
+// note (its first quarter second, at the DS's rate) are soft: none at more
+// than a quarter of its peak in its first half millisecond (no click to
+// start), and under an eighth of its energy above 3 kHz (the edge the
+// first ones had: a card's flick 80%, a banner's sweep 63%, the dice's
+// rattle 20%)
+TEST(MadeSoundsTest, AGamesSoundsAreSoft) {
+  constexpr std::uint32_t kGameRate = 12000, kNoteRate = 16384;
+  const std::set<std::string> games{"tap",  "refusal", "rattle", "clack", "flick",
+                                    "ping", "land",    "place",  "sweep"};
+  for (const Made &sound : kSounds) {
+    if (!games.contains(sound.name))
+      continue;
+    const std::vector<float> samples = sound.make(kGameRate);
+    EXPECT_LT(loudestOfFirst(samples, kGameRate, 0.0005f), 0.25f) << sound.name;
+    EXPECT_LT(energyAbove(samples, kGameRate, 3000), 0.125f) << sound.name;
+  }
+  std::vector<float> note = MadeSounds::note(kNoteRate);
+  EXPECT_LT(loudestOfFirst(note, kNoteRate, 0.0005f), 0.25f);
+  note.resize(kNoteRate / 4);
+  EXPECT_LT(energyAbove(note, kNoteRate, 3000), 0.125f);
 }

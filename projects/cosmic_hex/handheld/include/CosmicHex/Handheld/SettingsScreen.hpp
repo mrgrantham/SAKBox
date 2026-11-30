@@ -5,8 +5,9 @@
 // through quickly); the bots' pace (Bots: Normal or Quick, their turns
 // faster and yours as they are) and their sounds (Same as yours, or
 // Softer), side by side; the first-time tips (Tips: On or Off, on again
-// bringing every one back); the game's sounds and its music (each Off,
-// Quiet or On), side by side; and Back.
+// bringing every one back); the game's sounds and its music (each Off or
+// a step from 1 to 5, a press one louder and the loudest round to Off),
+// side by side; and Back.
 //
 //   SettingsScreen settings(256, 192);
 //   settings.open("James", true, Animations::Full, Bots::Normal, true); // (the console's)

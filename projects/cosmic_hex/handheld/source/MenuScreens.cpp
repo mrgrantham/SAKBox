@@ -254,12 +254,14 @@ Tips MenuScreens::savedTips() {
 }
 
 SoundSettings MenuScreens::savedSound() {
-  const auto level = [](const char *file) {
+  // (a word that isn't a level, the first settings' Quiet or On: the level
+  // at first)
+  const auto level = [](const char *file, SoundLevel atFirst) {
     const auto word = savedWord(file);
-    return word ? soundLevelFrom(*word).value_or(SoundLevel::On) : SoundLevel::On;
+    return word ? soundLevelFrom(*word).value_or(atFirst) : atFirst;
   };
-  return {.sounds = level(kSoundsFile),
-          .music = level(kMusicFile),
+  return {.sounds = level(kSoundsFile, kSoundsAtFirst),
+          .music = level(kMusicFile, kMusicAtFirst),
           .quieterBots = savedWord(kBotSoundsFile) == "Softer"};
 }
 

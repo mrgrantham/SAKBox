@@ -111,133 +111,169 @@ std::vector<float> blast(std::uint32_t sampleRate) {
   });
 }
 
-std::vector<float> tap(std::uint32_t sampleRate) {
-  Noise noise;
-  float previous = 0;
-  return make(sampleRate, 0.03f, [&](float t) {
-    const float hiss = noise.next();
-    const float click = (hiss - previous) * 0.5f * std::exp(-t / 0.0015f);
-    previous = hiss;
-    const float ring = std::exp(-t / 0.004f) * std::sin(kTwoPi * 1500.0f * t);
-    return fadeIn(t, 0.0005f) * (ring + 0.3f * click);
+// The game's small sounds are soft (the user's: the first ones had an edge):
+// no clicks of raw noise, every one rising over a few milliseconds and
+// falling to nothing by its end, their rings below 2.5 kHz, and through a
+// gentle low-pass (makeSoft)
+namespace {
+// A gentle low-pass: two one-pole filters in a row, falling 12 dB an
+// octave above `cutoff` Hz, the same at any rate
+class LowPass {
+public:
+  LowPass(float cutoff, std::uint32_t sampleRate)
+      : pull_(1 - std::exp(-kTwoPi * cutoff / static_cast<float>(sampleRate))) {}
+  float operator()(float in) {
+    first_ += pull_ * (in - first_);
+    second_ += pull_ * (first_ - second_);
+    return second_;
+  }
+
+private:
+  float pull_, first_ = 0, second_ = 0;
+};
+
+// Falls from 1 to 0 over the last `seconds` before `length`, so a sound
+// doesn't stop with a click
+float fadeOut(float t, float length, float seconds) {
+  return std::clamp((length - t) / seconds, 0.0f, 1.0f);
+}
+
+// A soft sound: `seconds` of `sample(t)` through the low-pass at
+// `cutoff` Hz, rising over `attack` seconds and fading out over its last
+// few milliseconds; peaking at 0.9, as every made sound
+template <typename Sample>
+std::vector<float> makeSoft(std::uint32_t sampleRate, float seconds, float cutoff, float attack,
+                            Sample sample) {
+  constexpr float kRelease = 0.006f;
+  LowPass lowPass(cutoff, sampleRate);
+  return make(sampleRate, seconds, [&](float t) {
+    return fadeIn(t, attack) * fadeOut(t, seconds, kRelease) * lowPass(sample(t));
   });
 }
 
-namespace {
-// A pulse of `length` seconds from `start`: in quickly, then dying to
-// nothing by its end
+// A pulse of `length` seconds from `start`: rising over 8 ms, then dying
+// to nothing by its end
 float pulse(float t, float start, float length) {
   const float into = t - start;
   if (into < 0 || into > length) {
     return 0;
   }
   const float left = 1 - into / length;
-  return fadeIn(into, 0.004f) * left * left;
+  return fadeIn(into, 0.008f) * left * left;
 }
 
-// A buzzing tone (odd harmonics, like a square wave's) at `frequency`
-float buzz(float t, float frequency) {
+// A low hum at `frequency`: a sine with a little of its third harmonic
+// (rounder than a square wave's buzz)
+float hum(float t, float frequency) {
   const float phase = kTwoPi * frequency * t;
-  return std::sin(phase) + 0.5f * std::sin(3 * phase) + 0.25f * std::sin(5 * phase);
+  return std::sin(phase) + 0.2f * std::sin(3 * phase);
 }
 
-// A short ring at `frequency` from `start`, dying away over `decay`
-// seconds (nothing before it starts)
-float ringFrom(float t, float start, float frequency, float decay) {
+// A short ring at `frequency` from `start`, rising over `attack` and
+// dying away over `decay` seconds (nothing before it starts)
+float ringFrom(float t, float start, float frequency, float decay, float attack = 0.0015f) {
   const float into = t - start;
   if (into < 0) {
     return 0;
   }
-  return fadeIn(into, 0.0005f) * std::exp(-into / decay) * std::sin(kTwoPi * frequency * into);
+  return fadeIn(into, attack) * std::exp(-into / decay) * std::sin(kTwoPi * frequency * into);
 }
+
+// Noise with its highs taken out (a one-pole filter at `cutoff` Hz): a
+// soft rush or tick in place of a click
+class SoftNoise {
+public:
+  SoftNoise(float cutoff, std::uint32_t sampleRate)
+      : pull_(1 - std::exp(-kTwoPi * cutoff / static_cast<float>(sampleRate))) {}
+  float next() {
+    low_ += pull_ * (noise_.next() - low_);
+    return low_;
+  }
+
+private:
+  Noise noise_;
+  float pull_, low_ = 0;
+};
 } // namespace
 
+std::vector<float> tap(std::uint32_t sampleRate) {
+  SoftNoise tick(1800, sampleRate);
+  return makeSoft(sampleRate, 0.03f, 2500, 0.0015f, [&](float t) {
+    const float ring = std::exp(-t / 0.006f) * std::sin(kTwoPi * 1200.0f * t);
+    return ring + 0.4f * std::exp(-t / 0.003f) * tick.next();
+  });
+}
+
 std::vector<float> refusal(std::uint32_t sampleRate) {
-  return make(sampleRate, 0.16f, [](float t) {
-    return pulse(t, 0, 0.065f) * buzz(t, 196.0f) + pulse(t, 0.08f, 0.07f) * buzz(t, 165.0f);
+  return makeSoft(sampleRate, 0.16f, 1500, 0.008f, [](float t) {
+    return pulse(t, 0, 0.065f) * hum(t, 196.0f) + pulse(t, 0.08f, 0.07f) * hum(t, 165.0f);
   });
 }
 
 std::vector<float> rattle(std::uint32_t sampleRate) {
-  Noise noise;
-  float previous = 0, rush = 0;
+  SoftNoise snap(2000, sampleRate), rush(600, sampleRate);
   // (the clicks: when, how high, how loud)
-  constexpr std::array<std::array<float, 3>, 6> kClicks{{{0.0f, 2600, 1.0f},
-                                                         {0.024f, 3100, 0.7f},
-                                                         {0.047f, 2300, 0.9f},
-                                                         {0.079f, 2900, 0.6f},
-                                                         {0.101f, 2500, 0.8f},
-                                                         {0.133f, 3300, 0.5f}}};
-  return make(sampleRate, 0.18f, [&](float t) {
-    const float hiss = noise.next();
+  constexpr std::array<std::array<float, 3>, 6> kClicks{{{0.0f, 1500, 1.0f},
+                                                         {0.024f, 1800, 0.7f},
+                                                         {0.047f, 1350, 0.9f},
+                                                         {0.079f, 1650, 0.6f},
+                                                         {0.101f, 1450, 0.8f},
+                                                         {0.133f, 1900, 0.5f}}};
+  return makeSoft(sampleRate, 0.18f, 2500, 0.001f, [&](float t) {
+    const float hiss = snap.next();
     float clicks = 0;
     for (const auto &[at, frequency, loudness] : kClicks) {
-      const float snap = t >= at ? (hiss - previous) * std::exp(-(t - at) / 0.0015f) : 0;
-      clicks += loudness * (ringFrom(t, at, frequency, 0.006f) + 0.4f * snap);
+      const float tick = t >= at ? hiss * std::exp(-(t - at) / 0.003f) : 0;
+      clicks += loudness * (ringFrom(t, at, frequency, 0.008f) + 0.8f * tick);
     }
-    previous = hiss;
-    // (a soft rush under them: low-passed noise, swelling and gone)
-    rush += 0.08f * (hiss - rush);
+    // (a soft rush under them, swelling and gone)
     const float swell = std::sin(3.14159265f * t / 0.18f);
-    return fadeIn(t, 0.0005f) * (clicks + 1.5f * rush * swell * swell);
+    return clicks + 1.2f * rush.next() * swell * swell;
   });
 }
 
 std::vector<float> clack(std::uint32_t sampleRate) {
-  Noise noise;
-  float previous = 0;
-  return make(sampleRate, 0.07f, [&](float t) {
-    const float hiss = noise.next();
-    const float click = (hiss - previous) * std::exp(-t / 0.0015f);
-    previous = hiss;
-    return fadeIn(t, 0.0003f) * (0.5f * click + ringFrom(t, 0, 2900.0f, 0.010f) +
-                                 0.6f * ringFrom(t, 0, 1100.0f, 0.015f));
+  SoftNoise tick(2000, sampleRate);
+  return makeSoft(sampleRate, 0.07f, 3000, 0.001f, [&](float t) {
+    return 0.8f * std::exp(-t / 0.003f) * tick.next() + ringFrom(t, 0, 2200.0f, 0.010f) +
+           0.8f * ringFrom(t, 0, 950.0f, 0.016f);
   });
 }
 
 std::vector<float> flick(std::uint32_t sampleRate) {
-  Noise noise;
-  float previous = 0, swish = 0;
-  return make(sampleRate, 0.09f, [&](float t) {
-    const float hiss = noise.next();
-    const float snap = hiss - previous; // (the lows taken out: papery)
-    previous = hiss;
-    swish += 0.25f * (hiss - swish); // (and a softer, lower rush with it)
-    return fadeIn(t, 0.003f) * std::exp(-t / 0.018f) * (snap + 0.8f * swish);
+  // (papery: noise between about 500 Hz and 2 kHz, what passes one filter
+  // but not a lower one)
+  SoftNoise rush(2000, sampleRate), low(500, sampleRate);
+  return makeSoft(sampleRate, 0.09f, 2000, 0.004f, [&](float t) {
+    return std::exp(-t / 0.02f) * (rush.next() - 0.6f * low.next());
   });
 }
 
 std::vector<float> ping(std::uint32_t sampleRate) {
-  // C6, then the G6 above it, each a bell (with a quiet partial at 2.76
-  // times, as the chime's)
+  // C6, then the G6 above it, each a soft bell (with a quiet octave above,
+  // dying first)
   const auto bell = [](float t, float start, float frequency) {
-    return ringFrom(t, start, frequency, 0.05f) +
-           0.15f * ringFrom(t, start, 2.76f * frequency, 0.03f);
+    return ringFrom(t, start, frequency, 0.06f, 0.004f) +
+           0.08f * ringFrom(t, start, 2 * frequency, 0.025f, 0.004f);
   };
-  return make(sampleRate, 0.3f,
-              [&](float t) { return bell(t, 0, 1046.5f) + 0.9f * bell(t, 0.07f, 1568.0f); });
+  return makeSoft(sampleRate, 0.3f, 2500, 0.004f,
+                  [&](float t) { return bell(t, 0, 1046.5f) + 0.9f * bell(t, 0.07f, 1568.0f); });
 }
 
 std::vector<float> land(std::uint32_t sampleRate) {
-  Noise noise;
-  float low = 0;
-  return make(sampleRate, 0.06f, [&](float t) {
-    low += 0.1f * (noise.next() - low); // (muffled: only the noise's lows)
-    return fadeIn(t, 0.002f) * std::exp(-t / 0.012f) *
-           (2.5f * low + 0.6f * std::sin(kTwoPi * 180.0f * t));
+  SoftNoise low(190, sampleRate); // (muffled: only the noise's lows)
+  return makeSoft(sampleRate, 0.06f, 2000, 0.003f, [&](float t) {
+    return std::exp(-t / 0.012f) * (2.5f * low.next() + 0.6f * std::sin(kTwoPi * 180.0f * t));
   });
 }
 
 std::vector<float> place(std::uint32_t sampleRate) {
-  Noise noise;
-  float previous = 0;
-  return make(sampleRate, 0.14f, [&](float t) {
-    const float hiss = noise.next();
-    const float tick = (hiss - previous) * std::exp(-t / 0.001f);
-    previous = hiss;
-    // (a hollow body: two low partials, the higher dying first)
-    return fadeIn(t, 0.0005f) *
-           (0.3f * tick + ringFrom(t, 0, 420.0f, 0.03f) + 0.5f * ringFrom(t, 0, 1130.0f, 0.012f));
+  SoftNoise tick(2000, sampleRate);
+  return makeSoft(sampleRate, 0.14f, 2500, 0.001f, [&](float t) {
+    // (a hollow body: two low partials, the higher dying first, and a soft
+    // tick as it touches)
+    return 0.5f * std::exp(-t / 0.002f) * tick.next() + ringFrom(t, 0, 420.0f, 0.03f) +
+           0.35f * ringFrom(t, 0, 1130.0f, 0.012f);
   });
 }
 
@@ -245,9 +281,10 @@ std::vector<float> sweep(std::uint32_t sampleRate) {
   Noise noise;
   float low = 0, band = 0;
   const float rate = static_cast<float>(sampleRate);
-  return make(sampleRate, 0.22f, [&](float t) {
-    // (noise through a band rising from 600 Hz to 3 kHz, swelling and gone)
-    const float centre = 600.0f + 2400.0f * t / 0.22f;
+  return makeSoft(sampleRate, 0.22f, 1600, 0.004f, [&](float t) {
+    // (noise through a band rising from 400 Hz to 1.8 kHz, swelling and
+    // gone)
+    const float centre = 400.0f + 1400.0f * t / 0.22f;
     const float pull = std::min(1.0f, kTwoPi * centre / rate);
     low += pull * (noise.next() - low);
     band += pull * (low - band);
@@ -257,11 +294,15 @@ std::vector<float> sweep(std::uint32_t sampleRate) {
 }
 
 std::vector<float> note(std::uint32_t sampleRate) {
+  // (its overtone, two octaves up, bright at the attack and gone in about
+  // a tenth of a second: the note rings round; and it fades out over its
+  // last tenth, so it never stops with a click)
   const float frequency = 440.0f * std::pow(2.0f, static_cast<float>(kNoteKey - 69) / 12.0f);
-  return make(sampleRate, 1.5f, [=](float t) {
+  constexpr float kSeconds = 1.5f;
+  return make(sampleRate, kSeconds, [=](float t) {
     const float phase = kTwoPi * frequency * t;
-    return fadeIn(t, 0.002f) * std::exp(-2.5f * t) *
-           (std::sin(phase) + 0.25f * std::sin(4 * phase));
+    return fadeIn(t, 0.005f) * fadeOut(t, kSeconds, 0.1f) * std::exp(-2.5f * t) *
+           (std::sin(phase) + 0.15f * std::exp(-t / 0.1f) * std::sin(4 * phase));
   });
 }
 

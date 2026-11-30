@@ -1,5 +1,6 @@
 // The game's sounds (GameSounds): one table, every moment's sound made and
-// rendered, the touches' answers above everything, the Sounds setting, the
+// rendered, the touches' answers above everything, the Sounds setting (its
+// steps, the music's too), the
 // limit on how many sound at once, each pitch a little different (the same
 // each run of a seed), the shows' marks played once as their clock passes
 // them (after B only the ending's), the check that the sounds line up with
@@ -12,6 +13,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <optional>
 #include <vector>
 
@@ -71,21 +73,22 @@ TEST(GameSoundsTest, TheSoundsAreSmall) {
     EXPECT_LE(GameSoundSamples::seconds(sound), 0.35) << sound.name; // (short: each)
 }
 
-// Off is silent; Quiet the same sounds, softer; a moment's priority sent
-// with it
+// Off is silent; a step the same sounds, softer, the loudest at the
+// table's loudness; a moment's priority sent with it
 TEST(GameSoundsTest, TheSoundsSetting) {
   GameSounds sounds;
   Heard heard(sounds);
-  sounds.setLevel(SoundLevel::Off);
+  EXPECT_EQ(sounds.level(), kSoundsAtFirst);
+  sounds.setLevel({});
   EXPECT_FALSE(sounds.play(SoundMoment::Tap, 0));
-  sounds.setLevel(SoundLevel::Quiet);
+  sounds.setLevel({2});
   EXPECT_TRUE(sounds.play(SoundMoment::RollResult, 1));
-  sounds.setLevel(SoundLevel::On);
+  sounds.setLevel({SoundLevel::kLoudest});
   EXPECT_TRUE(sounds.play(SoundMoment::RollResult, 2));
   ASSERT_EQ(heard.plays.size(), 2u);
   EXPECT_EQ(heard.plays[0].name, "ping");
   EXPECT_FLOAT_EQ(heard.plays[0].settings.volume,
-                  cueOf(SoundMoment::RollResult).volume * volumeOf(SoundLevel::Quiet));
+                  cueOf(SoundMoment::RollResult).volume * volumeOf(SoundLevel{2}));
   EXPECT_FLOAT_EQ(heard.plays[1].settings.volume, cueOf(SoundMoment::RollResult).volume);
   EXPECT_EQ(heard.plays[1].settings.priority, cueOf(SoundMoment::RollResult).priority);
 }
@@ -194,7 +197,7 @@ TEST(GameSoundsTest, TheFanfareIsATune) {
   EXPECT_FALSE(tunes.tunes[0]->settings.loop);
   EXPECT_GT(tunes.tunes[0]->settings.priority, cueOf(SoundMoment::CardFlip).priority);
   EXPECT_EQ(log.count(SoundMoment::Fanfare), 1u);
-  sounds.setLevel(SoundLevel::Off);
+  sounds.setLevel({});
   EXPECT_FALSE(sounds.play(SoundMoment::Fanfare, 10));
   EXPECT_EQ(tunes.tunes.size(), 1u);
 }
@@ -210,25 +213,52 @@ TEST(GameSoundsTest, TheMusic) {
   ASSERT_EQ(tunes.tunes.size(), 1u);
   EXPECT_EQ(tunes.tunes[0]->name, "title");
   EXPECT_TRUE(tunes.tunes[0]->settings.loop);
-  EXPECT_FLOAT_EQ(tunes.tunes[0]->settings.volume, volumeOf(Tune::Title));
+  EXPECT_FLOAT_EQ(tunes.tunes[0]->settings.volume,
+                  volumeOf(Tune::Title) * volumeOf(kMusicAtFirst)); // (quiet, at first)
   for (const SoundMoment moment : kMoments)
     EXPECT_LT(tunes.tunes[0]->settings.priority, cueOf(moment).priority) << nameOf(moment);
   sounds.playMusic(Tune::Game);
   ASSERT_EQ(tunes.tunes.size(), 2u);
   EXPECT_EQ(tunes.tunes[1]->name, "game");
-  sounds.setSettings({.music = SoundLevel::Quiet});
+  sounds.setSettings({.music = {SoundLevel::kLoudest}});
   ASSERT_EQ(tunes.tunes.size(), 3u);
-  EXPECT_FLOAT_EQ(tunes.tunes[2]->settings.volume,
-                  volumeOf(Tune::Game) * volumeOf(SoundLevel::Quiet));
-  sounds.setSettings({.music = SoundLevel::Off});
+  EXPECT_FLOAT_EQ(tunes.tunes[2]->settings.volume, volumeOf(Tune::Game));
+  sounds.setSettings({.music = {}});
   ASSERT_EQ(tunes.tunes.size(), 4u);
   EXPECT_FALSE(tunes.tunes[3].has_value());
-  sounds.setSettings({.music = SoundLevel::On});
+  sounds.setSettings({.music = {1}});
   ASSERT_EQ(tunes.tunes.size(), 5u);
   EXPECT_EQ(tunes.tunes[4]->name, "game");
+  EXPECT_FLOAT_EQ(tunes.tunes[4]->settings.volume, volumeOf(Tune::Game) * volumeOf(SoundLevel{1}));
   TunesHeard later(sounds);
   ASSERT_EQ(later.tunes.size(), 1u);
   EXPECT_EQ(later.tunes[0]->name, "game");
+}
+
+// The levels: Off silent, each step kStepDecibels louder than the one
+// below, the loudest at full volume, and a press of the loudest round to
+// Off; the sounds a step under the loudest at first and the music quiet,
+// under them; each one's word read back, the first settings' words not
+TEST(GameSoundsTest, TheLevelsGoUpInSteps) {
+  EXPECT_EQ(volumeOf(SoundLevel{}), 0);
+  EXPECT_FLOAT_EQ(volumeOf(SoundLevel{SoundLevel::kLoudest}), 1);
+  for (int step = 1; step < SoundLevel::kLoudest; ++step)
+    EXPECT_NEAR(20 * std::log10(volumeOf(SoundLevel{step + 1}) / volumeOf(SoundLevel{step})),
+                kStepDecibels, 1e-3)
+        << step;
+  EXPECT_EQ(SoundLevel{SoundLevel::kLoudest}.louder(), SoundLevel{});
+  EXPECT_EQ(SoundLevel{}.louder(), SoundLevel{1});
+  EXPECT_EQ(kSoundsAtFirst.step, SoundLevel::kLoudest - 1);
+  EXPECT_LT(volumeOf(kMusicAtFirst), volumeOf(kSoundsAtFirst));
+  EXPECT_FALSE(kMusicAtFirst.off());
+  EXPECT_EQ(SoundSettings{}.sounds, kSoundsAtFirst);
+  EXPECT_EQ(SoundSettings{}.music, kMusicAtFirst);
+  for (int step = 0; step <= SoundLevel::kLoudest; ++step)
+    EXPECT_EQ(soundLevelFrom(wordOf(SoundLevel{step})), SoundLevel{step});
+  EXPECT_EQ(wordOf(SoundLevel{}), "Off");
+  EXPECT_EQ(wordOf(SoundLevel{3}), "3");
+  for (const char *word : {"Quiet", "On", "Loud", "6"})
+    EXPECT_FALSE(soundLevelFrom(word).has_value()) << word;
 }
 
 // Quieter bots: a bot's shows kQuieterBots as loud, yours as they are; as

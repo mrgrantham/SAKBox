@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstddef>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -36,15 +37,13 @@ std::string_view botsWords(Bots bots, bool quieter) {
   return quieter ? "as long as yours, softer" : "as long as yours";
 }
 
-// What the sounds' and music's row means, both together
-std::string_view soundWords(const SoundSettings &sound) {
-  constexpr std::array<std::array<std::string_view, 3>, 3> kWords{{
-      // (by the music: Off, Quiet, On; and in each, by the sounds)
-      {"silent", "softly", "every tap and roll"},
-      {"soft music only", "all softly", "taps, rolls, soft music"},
-      {"music only", "soft, with music", "taps, rolls, music"},
-  }};
-  return kWords[static_cast<std::size_t>(sound.music)][static_cast<std::size_t>(sound.sounds)];
+// What the sounds' and music's row means, both together: silent, or how
+// their buttons' steps go (each button its step, or Off; short enough to
+// end before them on a DS)
+std::string soundWords(const SoundSettings &sound) {
+  if (sound.sounds.off() && sound.music.off())
+    return "silent";
+  return "1 quiet to " + std::to_string(SoundLevel::kLoudest) + " loud";
 }
 } // namespace
 
@@ -143,13 +142,8 @@ SettingsScreen::Outcome SettingsScreen::press(Key key, double now) {
       if (*focused == IdBack)
         return Outcome::Back;
       if (*focused != IdChange) {
-        // (Full, Quick, Off; Normal, Quick; Same, Softer; On, Off; On, Off,
-        // Quiet; and round again)
-        const auto nextLevel = [](SoundLevel level) {
-          return level == SoundLevel::On    ? SoundLevel::Off
-                 : level == SoundLevel::Off ? SoundLevel::Quiet
-                                            : SoundLevel::On;
-        };
+        // (Full, Quick, Off; Normal, Quick; Same, Softer; On, Off; a step
+        // louder, the loudest to Off; and round again)
         Outcome changed = Outcome::SoundsChanged;
         if (*focused == IdAnimations) {
           animations_ = static_cast<Animations>((static_cast<int>(animations_) + 1) % 3);
@@ -160,9 +154,9 @@ SettingsScreen::Outcome SettingsScreen::press(Key key, double now) {
         } else if (*focused == IdBotSounds) {
           sound_.quieterBots = !sound_.quieterBots;
         } else if (*focused == IdSounds) {
-          sound_.sounds = nextLevel(sound_.sounds);
+          sound_.sounds = sound_.sounds.louder();
         } else if (*focused == IdMusic) {
-          sound_.music = nextLevel(sound_.music);
+          sound_.music = sound_.music.louder();
         } else {
           tips_ = !tips_;
           changed = Outcome::TipsChanged;
@@ -209,11 +203,11 @@ void SettingsScreen::draw(ScratchPadd::Canvas &canvas, double now) {
   if (fromConsole_)
     canvas.text(144 * k, 30 * k, "from the console", Palette::kDimWords);
   // Each setting's row: its label, what its choice means under it
-  const std::array<std::pair<std::string_view, std::string_view>, 4> rows{{
+  const std::array<std::pair<std::string_view, std::string>, 4> rows{{
       {"Animations", animations_ == Animations::Full    ? "every flourish"
                      : animations_ == Animations::Quick ? "twice as fast"
                                                         : "straight to the end"},
-      {"Bots' turns", botsWords(bots_, sound_.quieterBots)},
+      {"Bots' turns", std::string(botsWords(bots_, sound_.quieterBots))},
       {"Tips", tips_ ? "a note the first time" : "none"},
       {"Sounds, music", soundWords(sound_)},
   }};

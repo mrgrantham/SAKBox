@@ -17,7 +17,8 @@ using ScratchPadd::Audio::kTopPriority;
 
 // The table: each moment's sound, loudness, pitch's spread, priority (a
 // touch's answer above all; the results above the shows' small sounds, the
-// knocks lowest: there are many) and most at once
+// knocks lowest: there are many) and most at once; the loudnesses keep the
+// softened sounds about as loud, each to the others, as the first ones were
 constexpr std::array<SoundCue, kSoundMoments> kCues{{
     {.sound = "tap",
      .volume = 0.6f,
@@ -26,13 +27,13 @@ constexpr std::array<SoundCue, kSoundMoments> kCues{{
      .mostAtOnce = 2,
      .role = SoundRole::Touch},
     {.sound = "refusal",
-     .volume = 0.7f,
+     .volume = 0.55f,
      .pitchSpread = 0,
      .priority = kTopPriority,
      .mostAtOnce = 1,
      .role = SoundRole::Touch},
     {.sound = "rattle",
-     .volume = 0.8f,
+     .volume = 0.65f,
      .pitchSpread = 0.05f,
      .priority = 170,
      .mostAtOnce = 1,
@@ -50,7 +51,7 @@ constexpr std::array<SoundCue, kSoundMoments> kCues{{
      .mostAtOnce = 3,
      .role = SoundRole::Show},
     {.sound = "ping",
-     .volume = 0.7f,
+     .volume = 0.6f,
      .pitchSpread = 0,
      .priority = 200,
      .mostAtOnce = 1,
@@ -62,13 +63,13 @@ constexpr std::array<SoundCue, kSoundMoments> kCues{{
      .mostAtOnce = 3,
      .role = SoundRole::Show},
     {.sound = "place",
-     .volume = 0.75f,
+     .volume = 0.7f,
      .pitchSpread = 0.03f,
      .priority = 160,
      .mostAtOnce = 2,
      .role = SoundRole::Show},
     {.sound = "sweep",
-     .volume = 0.4f,
+     .volume = 0.35f,
      .pitchSpread = 0,
      .priority = 140,
      .mostAtOnce = 1,
@@ -88,7 +89,8 @@ constexpr std::uint8_t kMusicPriority = 40;
 constexpr std::array<std::string_view, kSoundMoments> kMomentNames{
     "tap",         "no",        "dice throw", "dice knock", "card flip",
     "roll result", "card land", "build",      "banner",     "fanfare"};
-constexpr std::array<std::string_view, 3> kLevelWords{"Off", "Quiet", "On"};
+constexpr std::array<std::string_view, SoundLevel::kLoudest + 1> kLevelWords{"Off", "1", "2",
+                                                                             "3",   "4", "5"};
 
 } // namespace
 
@@ -98,25 +100,22 @@ std::string_view nameOf(SoundMoment moment) {
 
 const SoundCue &cueOf(SoundMoment moment) { return kCues[static_cast<std::size_t>(moment)]; }
 
-std::string_view wordOf(SoundLevel level) { return kLevelWords[static_cast<std::size_t>(level)]; }
+std::string_view wordOf(SoundLevel level) {
+  return kLevelWords[static_cast<std::size_t>(std::clamp(level.step, 0, SoundLevel::kLoudest))];
+}
 
 std::optional<SoundLevel> soundLevelFrom(std::string_view word) {
   for (std::size_t i = 0; i < kLevelWords.size(); ++i)
     if (word == kLevelWords[i])
-      return static_cast<SoundLevel>(i);
+      return SoundLevel{static_cast<int>(i)};
   return std::nullopt;
 }
 
 float volumeOf(SoundLevel level) {
-  switch (level) {
-  case SoundLevel::Off:
+  if (level.off())
     return 0;
-  case SoundLevel::Quiet:
-    return 0.35f;
-  case SoundLevel::On:
-    return 1;
-  }
-  return 1;
+  const int below = SoundLevel::kLoudest - std::clamp(level.step, 1, SoundLevel::kLoudest);
+  return std::pow(10.0f, -kStepDecibels * static_cast<float>(below) / 20);
 }
 
 std::size_t SoundLog::count(SoundMoment moment) const {
@@ -130,7 +129,7 @@ GameSounds::GameSounds(std::uint64_t seed)
 
 bool GameSounds::play(SoundMoment moment, double now, const SoundAsked &asked) {
   const SoundCue &cue = cueOf(moment);
-  if (level_ == SoundLevel::Off)
+  if (level_.off())
     return false;
   // (its limit: those still sounding counted)
   std::vector<double> &sounding = sounding_[static_cast<std::size_t>(moment)];
@@ -201,7 +200,7 @@ void GameSounds::playMusic(std::optional<Tune> tune) {
 void GameSounds::sendTune() {
   if (!sendTune_)
     return;
-  if (!tune_ || musicLevel_ == SoundLevel::Off) {
+  if (!tune_ || musicLevel_.off()) {
     sendTune_(std::nullopt);
     return;
   }

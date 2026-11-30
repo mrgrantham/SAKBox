@@ -1,6 +1,7 @@
 // The settings: Change opens the keyboard, Done gives the new name, Back
 // leaves; an empty or unchanged name is kept; Animations, Bots, Tips and
-// Sounds go round their choices, their words kept on the card read back; every
+// Sounds go round their choices, their words kept on the card read back; the
+// sounds' and music's steps on the D-pad's way too; every
 // button inside the screen, above the foot's Back, none overlapping
 #include <CosmicHex/Handheld/FootButtons.hpp>
 #include <CosmicHex/Handheld/SettingsScreen.hpp>
@@ -146,35 +147,32 @@ TEST(SettingsScreenTest, TheRowsAreApartAboveTheFoot) {
   }
 }
 
-// Sounds: On, Off, Quiet and round again, by touch or A, the last row's
-// left;
-// its words on the card read back, Off silent and Quiet softer
-TEST(SettingsScreenTest, SoundsGoRound) {
+// Sounds: a step louder each press, by touch or A, the last row's left,
+// the loudest round to Off and up again; a little under the loudest at
+// first (GameSounds_test: the steps' loudness and words)
+TEST(SettingsScreenTest, SoundsGoUpAndRound) {
   SettingsScreen settings(256, 192);
-  settings.open("James", true, Animations::Full, Bots::Normal, true, {.sounds = SoundLevel::On});
+  settings.open("James", true, Animations::Full, Bots::Normal, true);
+  EXPECT_EQ(settings.sounds(), kSoundsAtFirst);
   EXPECT_EQ(settings.touch(167, 154, 0), Outcome::SoundsChanged);
-  EXPECT_EQ(settings.sounds(), SoundLevel::Off);
+  EXPECT_EQ(settings.sounds(), SoundLevel{SoundLevel::kLoudest});
   EXPECT_EQ(settings.press(Key::Confirm, 0), Outcome::SoundsChanged); // (still focused)
-  EXPECT_EQ(settings.sounds(), SoundLevel::Quiet);
+  EXPECT_TRUE(settings.sounds().off());
   settings.press(Key::Confirm, 0);
-  EXPECT_EQ(settings.sounds(), SoundLevel::On);
+  EXPECT_EQ(settings.sounds(), SoundLevel{1});
   EXPECT_TRUE(settings.tips()); // (the others left as they were)
+  EXPECT_EQ(settings.sound().music, kMusicAtFirst);
   // (from Change, down: Animations, Bots, Tips, then Sounds)
-  settings.open("James", true, Animations::Full, Bots::Normal, true, {.sounds = SoundLevel::Quiet});
+  settings.open("James", true, Animations::Full, Bots::Normal, true, {.sounds = {2}});
   for (int i = 0; i < 4; ++i)
     settings.press(Key::Down, 0);
   EXPECT_EQ(settings.press(Key::Confirm, 0), Outcome::SoundsChanged);
-  EXPECT_EQ(settings.sounds(), SoundLevel::On);
-  for (const SoundLevel level : {SoundLevel::Off, SoundLevel::Quiet, SoundLevel::On})
-    EXPECT_EQ(soundLevelFrom(wordOf(level)), level);
-  EXPECT_FALSE(soundLevelFrom("Loud").has_value());
-  EXPECT_EQ(volumeOf(SoundLevel::Off), 0);
-  EXPECT_LT(volumeOf(SoundLevel::Quiet), volumeOf(SoundLevel::On));
+  EXPECT_EQ(settings.sounds(), SoundLevel{3});
 }
 
 // Beside the bots' pace their sounds, Same or Softer; beside the sounds the
-// music, On, Off, Quiet: by touch, or the D-pad's way right along the row;
-// the others left as they were
+// music, quiet at first and a step louder each press: by touch, or the
+// D-pad's way right along the row; the others left as they were
 TEST(SettingsScreenTest, BotsSoundsAndMusicBesideTheirRows) {
   SettingsScreen settings(256, 192);
   settings.open("James", true, Animations::Full, Bots::Quick, true);
@@ -182,13 +180,14 @@ TEST(SettingsScreenTest, BotsSoundsAndMusicBesideTheirRows) {
   EXPECT_EQ(settings.touch(219, 106, 0), Outcome::SoundsChanged);
   EXPECT_TRUE(settings.sound().quieterBots);
   EXPECT_EQ(settings.bots(), Bots::Quick);
+  EXPECT_EQ(settings.sound().music, kMusicAtFirst);
   EXPECT_EQ(settings.touch(219, 154, 0), Outcome::SoundsChanged);
-  EXPECT_EQ(settings.sound().music, SoundLevel::Off);
-  EXPECT_EQ(settings.sounds(), SoundLevel::On);
+  EXPECT_EQ(settings.sound().music, kMusicAtFirst.louder());
+  EXPECT_EQ(settings.sounds(), kSoundsAtFirst);
   // (from the sounds, right: the music)
   settings.touch(167, 154, 0);
   settings.press(Key::Right, 0);
   EXPECT_EQ(settings.press(Key::Confirm, 0), Outcome::SoundsChanged);
-  EXPECT_EQ(settings.sound().music, SoundLevel::Quiet);
-  EXPECT_EQ(settings.sounds(), SoundLevel::Off); // (the touch before)
+  EXPECT_EQ(settings.sound().music, kMusicAtFirst.louder().louder());
+  EXPECT_EQ(settings.sounds(), kSoundsAtFirst.louder()); // (the touch before)
 }
