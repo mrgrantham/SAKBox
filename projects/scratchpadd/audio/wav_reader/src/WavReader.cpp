@@ -1,5 +1,7 @@
 #include <ScratchPadd/Audio/WavReader.hpp>
 
+#include <ScratchPadd/Audio/ImaAdpcm.hpp>
+
 #include <algorithm>
 #include <cstring>
 
@@ -13,16 +15,6 @@ constexpr std::uint16_t kImaAdpcm = 0x11;
 // block's 4-byte header holds the first sample, then two samples a byte
 constexpr std::uint16_t kAdpcmBlockBytes = 256;
 constexpr std::uint16_t kAdpcmBlockFrames = 1 + (kAdpcmBlockBytes - 4) * 2;
-
-constexpr int kStepSizes[89] = {
-    7,     8,     9,     10,    11,    12,    13,    14,    16,    17,    19,   21,    23,
-    25,    28,    31,    34,    37,    41,    45,    50,    55,    60,    66,   73,    80,
-    88,    97,    107,   118,   130,   143,   157,   173,   190,   209,   230,  253,   279,
-    307,   337,   371,   408,   449,   494,   544,   598,   658,   724,   796,  876,   963,
-    1060,  1166,  1282,  1411,  1552,  1707,  1878,  2066,  2272,  2499,  2749, 3024,  3327,
-    3660,  4026,  4428,  4871,  5358,  5894,  6484,  7132,  7845,  8630,  9493, 10442, 11487,
-    12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767};
-constexpr int kIndexChanges[16] = {-1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8};
 
 std::uint16_t u16(const std::uint8_t *p) { return static_cast<std::uint16_t>(p[0] | (p[1] << 8)); }
 std::uint32_t u32(const std::uint8_t *p) {
@@ -38,50 +30,6 @@ void put32(std::vector<std::uint8_t> &out, std::uint32_t value) {
   put16(out, value >> 16);
 }
 
-// One IMA-ADPCM step: the next sample from `nibble`, updating the state
-struct AdpcmState {
-  int predicted = 0;
-  int index = 0;
-
-  std::int16_t decode(int nibble) {
-    const int step = kStepSizes[index];
-    int difference = step >> 3;
-    if (nibble & 4)
-      difference += step;
-    if (nibble & 2)
-      difference += step >> 1;
-    if (nibble & 1)
-      difference += step >> 2;
-    predicted = std::clamp(predicted + ((nibble & 8) ? -difference : difference), -32768, 32767);
-    index = std::clamp(index + kIndexChanges[nibble], 0, 88);
-    return static_cast<std::int16_t>(predicted);
-  }
-
-  // The nibble that comes nearest `sample`, decoding it as the reader will
-  int encode(int sample) {
-    const int step = kStepSizes[index];
-    int difference = sample - predicted;
-    int nibble = 0;
-    if (difference < 0) {
-      nibble = 8;
-      difference = -difference;
-    }
-    if (difference >= step) {
-      nibble |= 4;
-      difference -= step;
-    }
-    if (difference >= step >> 1) {
-      nibble |= 2;
-      difference -= step >> 1;
-    }
-    if (difference >= step >> 2) {
-      nibble |= 1;
-    }
-    decode(nibble);
-    return nibble;
-  }
-};
-
 bool readImaAdpcm(const std::uint8_t *data, std::uint32_t size, std::uint16_t channels,
                   std::uint16_t blockAlign, Sound &sound, std::string &error) {
   if (channels != 1 || blockAlign < 5) {
@@ -91,8 +39,8 @@ bool readImaAdpcm(const std::uint8_t *data, std::uint32_t size, std::uint16_t ch
   sound.bits = 16;
   for (std::uint32_t block = 0; block + 4 <= size; block += blockAlign) {
     const std::uint32_t end = std::min<std::uint32_t>(block + blockAlign, size);
-    AdpcmState state{.predicted = static_cast<std::int16_t>(u16(data + block)),
-                     .index = std::min<int>(data[block + 2], 88)};
+    ImaAdpcm::State state{.predicted = static_cast<std::int16_t>(u16(data + block)),
+                          .index = std::min<int>(data[block + 2], 88)};
     sound.samples16.push_back(static_cast<std::int16_t>(state.predicted));
     for (std::uint32_t i = block + 4; i < end; ++i) {
       sound.samples16.push_back(state.decode(data[i] & 0x0F));
@@ -207,7 +155,7 @@ std::vector<std::uint8_t> write8(const std::vector<std::int8_t> &interleaved, st
 
 std::vector<std::uint8_t> writeImaAdpcm(const std::vector<std::int16_t> &mono, std::uint32_t rate) {
   std::vector<std::uint8_t> blocks;
-  AdpcmState state;
+  ImaAdpcm::State state;
   for (std::size_t start = 0; start < mono.size(); start += kAdpcmBlockFrames) {
     // Each block starts from its first sample, as it is
     state.predicted = mono[start];

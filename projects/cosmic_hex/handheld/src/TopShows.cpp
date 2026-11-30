@@ -978,6 +978,11 @@ std::vector<SoundMark> RollPayShow::soundMarks() const {
     return marks;
   for (const Card &card : cards_)
     marks.push_back({.at = card.at + kSecondsPop, .moment = SoundMoment::CardFlip});
+  // (each landing where it flew, the last its show's end)
+  for (std::size_t i = 0; i < cards_.size(); ++i)
+    marks.push_back({.at = cards_[i].at + kSecondsPop + kSecondsFly,
+                     .moment = SoundMoment::CardLand,
+                     .ending = i + 1 == cards_.size()});
   return marks;
 }
 

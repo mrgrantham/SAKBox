@@ -2,16 +2,16 @@ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("//tools/embed_file:embed_file.bzl", "embed_file")
 
 # The game's sounds, made in code (ScratchPadd's MadeSounds) and rendered as
-# it's built: 16-bit mono at 12000 a second (GameSoundSamples.hpp's kRate),
-# compiled in (GameSoundSamples.cpp)
-GAME_SOUNDS = ["tap", "refusal", "rattle", "clack", "flick", "ping"]
+# it's built: IMA-ADPCM in the DS's layout (ImaAdpcm.hpp), mono at 12000 a
+# second (GameSoundSamples.hpp's kRate), compiled in (GameSoundSamples.cpp)
+GAME_SOUNDS = ["tap", "refusal", "rattle", "clack", "flick", "ping", "land", "place", "sweep"]
 
 genrule(
     name = "game_sounds_rendered",
-    outs = ["sounds/%s.pcm16" % sound for sound in GAME_SOUNDS],
-    cmd = "$(location //projects/scratchpadd/audio/made_sounds_pcm16:render_made_sounds) 12000 " +
+    outs = ["sounds/%s.ima" % sound for sound in GAME_SOUNDS],
+    cmd = "$(location //projects/scratchpadd/audio/made_sounds_pcm16:render_made_sounds) 12000 --ima-adpcm " +
           " ".join([
-              "%s=$(location sounds/%s.pcm16)" % (sound, sound)
+              "%s=$(location sounds/%s.ima)" % (sound, sound)
               for sound in GAME_SOUNDS
           ]),
     tools = ["//projects/scratchpadd/audio/made_sounds_pcm16:render_made_sounds"],
@@ -19,7 +19,7 @@ genrule(
 
 [embed_file(
     name = "game_sound_" + sound,
-    src = "sounds/%s.pcm16" % sound,
+    src = "sounds/%s.ima" % sound,
     namespace = "CosmicHex::Handheld::GameSoundSamples::Bytes",
     symbol = "k" + sound.capitalize(),
 ) for sound in GAME_SOUNDS]
@@ -61,6 +61,7 @@ cc_library(
         "src/GameShows.cpp",
         "src/GameSoundSamples.cpp",
         "src/GameSounds.cpp",
+        "src/GameTunes.cpp",
         "src/HowToPlay.cpp",
         "src/MenuPicture.cpp",
         "src/MoveSpots.cpp",
@@ -109,6 +110,7 @@ cc_library(
         "include/CosmicHex/Handheld/GameShows.hpp",
         "include/CosmicHex/Handheld/GameSoundSamples.hpp",
         "include/CosmicHex/Handheld/GameSounds.hpp",
+        "include/CosmicHex/Handheld/GameTunes.hpp",
         "include/CosmicHex/Handheld/HowToPlay.hpp",
         "include/CosmicHex/Handheld/MenuPicture.hpp",
         "include/CosmicHex/Handheld/MoveSpots.hpp",
@@ -166,6 +168,7 @@ cc_library(
         "@stb",
         "//projects/scratchpadd/texture_recipe",
         "//projects/seeded_random",
+        "//projects/scratchpadd/audio/wav_reader",
     ] + [":game_sound_" + sound for sound in GAME_SOUNDS],
 )
 
@@ -561,6 +564,18 @@ cc_test(
 )
 
 cc_test(
+    name = "GameTunes_test",
+    size = "small",
+    srcs = ["tests/GameTunes_test.cpp"],
+    deps = [
+        ":handheld",
+        "//projects/scratchpadd/audio:audio_made_sounds",
+        "//projects/scratchpadd/audio:audio_midi_event",
+        "@gtest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "GameSounds_test",
     size = "small",
     srcs = ["tests/GameSounds_test.cpp"],
@@ -580,6 +595,7 @@ cc_test(
     deps = [
         ":handheld",
         "//projects/scratchpadd/audio:hardware_channels_audio_padd",
+        "//projects/scratchpadd/audio/made_sounds_pcm16:made_sounds_ima_adpcm",
         "//projects/scratchpadd/basis",
         "//projects/scratchpadd/memory_stats:counting_allocator",
         "@gtest//:gtest_main",
@@ -794,7 +810,11 @@ cc_test(
 cc_binary(
     name = "scripted_play",
     srcs = ["tools/scripted_play.cpp"],
-    deps = [":handheld"],
+    deps = [
+        ":handheld",
+        "//projects/scratchpadd/audio:hardware_channels_audio_padd",
+        "//projects/scratchpadd/audio/wav_reader",
+    ],
 )
 
 cc_test(

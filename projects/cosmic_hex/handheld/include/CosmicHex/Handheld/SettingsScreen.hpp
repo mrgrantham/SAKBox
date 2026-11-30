@@ -3,9 +3,10 @@
 // type another on a keyboard (ScratchPadd::OnScreenKeyboard); how much the
 // game animates (Animations: Full, Quick or Off, the user's: for playing
 // through quickly); the bots' pace (Bots: Normal or Quick, their turns
-// faster and yours as they are); the first-time tips (Tips: On or Off, on
-// again bringing every one back); the game's sounds (Sounds: Off, Quiet or
-// On); and Back.
+// faster and yours as they are) and their sounds (Same as yours, or
+// Softer), side by side; the first-time tips (Tips: On or Off, on again
+// bringing every one back); the game's sounds and its music (each Off,
+// Quiet or On), side by side; and Back.
 //
 //   SettingsScreen settings(256, 192);
 //   settings.open("James", true, Animations::Full, Bots::Normal, true); // (the console's)
@@ -14,7 +15,7 @@
 //   if (outcome == Outcome::AnimationsChanged) save settings.animations()
 //   if (outcome == Outcome::BotsChanged) save settings.bots()
 //   if (outcome == Outcome::TipsChanged) save settings.tips()
-//   if (outcome == Outcome::SoundsChanged) save settings.sounds()
+//   if (outcome == Outcome::SoundsChanged) save settings.sound() (the sounds, music, bots')
 //   settings.draw(canvas, now);
 //
 // Drawing and touches only: the app keeps the settings (on the card).
@@ -57,12 +58,13 @@ public:
 
   // Shown, with `name`, which is the console's own when `fromConsole`
   void open(std::string name, bool fromConsole, Animations animations, Bots bots, bool tips = true,
-            SoundLevel sounds = SoundLevel::On);
+            SoundSettings sound = {});
   const std::string &name() const { return name_; }
   Animations animations() const { return animations_; }
   Bots bots() const { return bots_; }
   bool tips() const { return tips_; }
-  SoundLevel sounds() const { return sounds_; }
+  SoundLevel sounds() const { return sound_.sounds; }
+  const SoundSettings &sound() const { return sound_; }
   bool typing() const { return keyboard_.has_value(); }
 
   using Key = ScratchPadd::OnScreenKeyboard::Key;
@@ -85,7 +87,16 @@ public:
   static constexpr std::size_t kLongestName = 10; // (a DS's own allows 10)
 
 private:
-  enum Id : int { IdChange = 1, IdAnimations, IdBots, IdTips, IdSounds, IdBack };
+  enum Id : int {
+    IdChange = 1,
+    IdAnimations,
+    IdBots,
+    IdBotSounds,
+    IdTips,
+    IdSounds,
+    IdMusic,
+    IdBack
+  };
   void setButtons();
   Outcome typed(); // (after a key on the keyboard: done typing?)
 
@@ -95,7 +106,7 @@ private:
   Animations animations_ = Animations::Full;
   Bots bots_ = Bots::Normal;
   bool tips_ = true;
-  SoundLevel sounds_ = SoundLevel::On;
+  SoundSettings sound_;
   ScratchPadd::Buttons::Panel buttons_;
   std::optional<ScratchPadd::OnScreenKeyboard> keyboard_;
 };

@@ -8,10 +8,12 @@
 // asked, so a padd that asks twice can tell its answers apart.
 
 #include <ScratchPadd/Audio/MidiEvent.hpp>
+#include <ScratchPadd/Audio/MidiSequence.hpp>
 #include <ScratchPadd/Audio/Voice.hpp>
 
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -42,6 +44,18 @@ struct LoadSoundPcm16 {
   std::shared_ptr<const std::vector<std::int16_t>> samples;
   std::uint32_t rate = 48000;
   std::uint32_t channels = 1;
+};
+
+// The same in IMA-ADPCM (4 bits a sample), in the DS's layout (ImaAdpcm.hpp,
+// mono, `rate` frames a second), such as sounds rendered when the program
+// is built: a quarter of 16-bit's memory. The DS's hardware plays them
+// from where they are, never copied, so the bytes must last as long as the
+// sound is loaded (compiled in, as they are); the mixing AudioPadd decodes
+// them as they load. Answered with SoundLoaded.
+struct LoadSoundImaAdpcm {
+  std::string name;
+  std::span<const std::uint8_t> bytes;
+  std::uint32_t rate = 48000;
 };
 
 struct SoundLoaded {
@@ -118,6 +132,17 @@ struct PlayMidiEvent {
 // PlaySound, with the path as the name.
 struct PlayMidi {
   std::string path;
+  VoiceSettings settings;
+};
+
+// Plays a sequence made in code on the instrument, as PlayMidi plays a
+// file (one at a time, in the Music group, pitch is speed): its events'
+// frames counted at `rate` a second. Shared, so sending it copies nothing.
+// Answered like PlaySound, with `name`.
+struct PlayMidiSequence {
+  std::string name;
+  std::shared_ptr<const MidiSequence> sequence;
+  std::uint32_t rate = 1000;
   VoiceSettings settings;
 };
 

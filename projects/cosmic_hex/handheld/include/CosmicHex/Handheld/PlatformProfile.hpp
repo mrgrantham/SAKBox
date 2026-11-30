@@ -63,10 +63,11 @@ struct PlatformProfile {
   // cards need no close-ups of their own
   int cardIconWidth;
 
-  // The most main memory the game's sounds may keep (GameSoundSamples, as
-  // AudioPadd holds them to play: on the DS, 16-bit mono at its rate, a
-  // hardware channel reading them; on the 3DS, mixed in float, stereo at
-  // the DSP's rate)
+  // The most main memory the game's sounds may take (GameSoundSamples and
+  // the instrument's, as AudioPadd holds them to play: on the DS,
+  // IMA-ADPCM compiled into the program, a hardware channel reading them
+  // there, and what AudioPadd keeps beside; on the 3DS, mixed in float,
+  // stereo at the DSP's rate)
   std::size_t soundBytes;
 
   // The dice's physics: its fixed step (each proved fair by

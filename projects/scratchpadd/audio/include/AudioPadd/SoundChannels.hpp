@@ -15,13 +15,17 @@ class SoundChannels {
 public:
   static constexpr int kChannels = 16; // (a DS's)
 
-  // Samples in memory to play on a channel: 16-bit or 8-bit mono, at
-  // `rate` Hz, `volume` 0 to 127 and `pan` 0 (left) to 127 (64 the
-  // middle)
+  // How a sound's samples are kept: 16-bit, 8-bit, or IMA-ADPCM in the
+  // DS's layout (ImaAdpcm.hpp), all mono, all played by the hardware as
+  // they are
+  enum class Format : std::uint8_t { Pcm16, Pcm8, ImaAdpcm };
+
+  // Samples in memory to play on a channel, at `rate` Hz, `volume` 0 to
+  // 127 and `pan` 0 (left) to 127 (64 the middle)
   struct Sample {
     const void *data = nullptr;
     std::size_t bytes = 0;
-    bool eightBit = false;
+    Format format = Format::Pcm16;
     std::uint16_t rate = 0;
     std::uint8_t volume = 0;
     std::uint8_t pan = 64;

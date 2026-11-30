@@ -218,6 +218,44 @@ std::vector<float> ping(std::uint32_t sampleRate) {
               [&](float t) { return bell(t, 0, 1046.5f) + 0.9f * bell(t, 0.07f, 1568.0f); });
 }
 
+std::vector<float> land(std::uint32_t sampleRate) {
+  Noise noise;
+  float low = 0;
+  return make(sampleRate, 0.06f, [&](float t) {
+    low += 0.1f * (noise.next() - low); // (muffled: only the noise's lows)
+    return fadeIn(t, 0.002f) * std::exp(-t / 0.012f) *
+           (2.5f * low + 0.6f * std::sin(kTwoPi * 180.0f * t));
+  });
+}
+
+std::vector<float> place(std::uint32_t sampleRate) {
+  Noise noise;
+  float previous = 0;
+  return make(sampleRate, 0.14f, [&](float t) {
+    const float hiss = noise.next();
+    const float tick = (hiss - previous) * std::exp(-t / 0.001f);
+    previous = hiss;
+    // (a hollow body: two low partials, the higher dying first)
+    return fadeIn(t, 0.0005f) *
+           (0.3f * tick + ringFrom(t, 0, 420.0f, 0.03f) + 0.5f * ringFrom(t, 0, 1130.0f, 0.012f));
+  });
+}
+
+std::vector<float> sweep(std::uint32_t sampleRate) {
+  Noise noise;
+  float low = 0, band = 0;
+  const float rate = static_cast<float>(sampleRate);
+  return make(sampleRate, 0.22f, [&](float t) {
+    // (noise through a band rising from 600 Hz to 3 kHz, swelling and gone)
+    const float centre = 600.0f + 2400.0f * t / 0.22f;
+    const float pull = std::min(1.0f, kTwoPi * centre / rate);
+    low += pull * (noise.next() - low);
+    band += pull * (low - band);
+    const float swell = std::sin(3.14159265f * t / 0.22f);
+    return (low - band) * swell * swell;
+  });
+}
+
 std::vector<float> note(std::uint32_t sampleRate) {
   const float frequency = 440.0f * std::pow(2.0f, static_cast<float>(kNoteKey - 69) / 12.0f);
   return make(sampleRate, 1.5f, [=](float t) {

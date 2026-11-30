@@ -44,6 +44,7 @@ SOURCES = {
     # AudioPadd mixing through the 3DS's DSP, and the game's sounds
     "//projects/scratchpadd/audio:audio_padd_sources": "scratchpadd_audio",
     "//projects/scratchpadd/audio:audio_core_sources": "scratchpadd_audio",
+    "//projects/scratchpadd/audio/wav_reader:sources": "scratchpadd_audio_wav", # (IMA-ADPCM)
     "//projects/scratchpadd/audio/3ds/output:ndsp_output_sources": "scratchpadd_audio_3ds/output",
     "@miniaudio//:sources": "third_party/miniaudio",
     "@tinysoundfont//:sources": "third_party/tinysoundfont",

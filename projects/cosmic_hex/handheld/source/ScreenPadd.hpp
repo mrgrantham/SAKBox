@@ -124,6 +124,7 @@ private:
   void save(const char *file, std::string_view bytes);
   // The settings as the menus have them: the shows' pace, the sounds' level
   void applySettings();
+  void playMusic();
   // The app's real clock, in seconds (menus, buttons)
   double now() const { return secondsSince(startedAt_); }
   // The shows' clock and the game's (GameShows)

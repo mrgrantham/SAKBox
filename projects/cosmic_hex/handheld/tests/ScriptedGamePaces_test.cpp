@@ -88,3 +88,21 @@ TEST(ScriptedGamePacesTest, AnimationsOffSoundsOnlyResults) {
           << nameOf(entry.moment) << " at " << entry.at << ", " << nameOf(run.settings);
   }
 }
+
+// Quieter bots: a watched game (every turn a bot's) sounds as it does
+// without, the same sounds at the same moments, its shows' softer
+TEST(ScriptedGamePacesTest, QuieterBotsSoundSofter) {
+  const std::vector<PlayedGame> loud = playedAt(31, {.person = false});
+  const std::vector<PlayedGame> quiet = playedAt(31, {.person = false, .quieterBots = true});
+  for (std::size_t g = 0; g < loud.size(); ++g) {
+    const auto &a = loud[g].game->sounds().entries(), &b = quiet[g].game->sounds().entries();
+    ASSERT_EQ(a.size(), b.size()) << nameOf(quiet[g].settings);
+    std::size_t softer = 0;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+      EXPECT_EQ(a[i].moment, b[i].moment);
+      EXPECT_LE(b[i].volume, a[i].volume + 1e-6f);
+      softer += b[i].volume < a[i].volume * (kQuieterBots + 0.01f) ? 1 : 0;
+    }
+    EXPECT_GT(softer, a.size() * 9 / 10) << nameOf(quiet[g].settings); // (all but the start's)
+  }
+}

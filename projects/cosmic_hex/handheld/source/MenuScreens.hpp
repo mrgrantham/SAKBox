@@ -72,8 +72,9 @@ public:
   Animations animations() const { return animations_; }
   // The bots' pace (Normal, or Quick: their turns faster)
   Bots bots() const { return bots_; }
-  // The sounds (Off, Quiet or On)
-  SoundLevel sounds() const { return sounds_; }
+  // The sounds and the music (each Off, Quiet or On), and the bots' sounds
+  // (as loud as yours, or quieter)
+  const SoundSettings &sound() const { return sound_; }
   // The first-time tips: on or off, and which have been shown; a game's
   // shown tips kept (on the card) as they're shown
   const Tips &tips() const { return tips_; }
@@ -106,7 +107,7 @@ private:
   static std::optional<std::string> savedWord(const char *file); // (a setting's, on the card)
   static Animations savedAnimations();
   static Bots savedBots();
-  static SoundLevel savedSounds();
+  static SoundSettings savedSound();
   static Tips savedTips();
 
   static constexpr const char *kNameFile = "name.txt";
@@ -114,6 +115,8 @@ private:
   static constexpr const char *kBotsFile = "bots.txt";
   static constexpr const char *kTipsFile = "tips.txt";
   static constexpr const char *kSoundsFile = "sounds.txt";
+  static constexpr const char *kMusicFile = "music.txt";
+  static constexpr const char *kBotSoundsFile = "bot_sounds.txt";
 
   const ScreenFlow &flow_;
   Hooks hooks_;
@@ -124,7 +127,7 @@ private:
   Animations animations_;
   Bots bots_;
   Tips tips_;
-  SoundLevel sounds_;
+  SoundSettings sound_;
   ButtonMenu titleMenu_{{"Play", "How to play", "Settings", "Quit"}};
   // How to play (from the title), its numbers the setup's game's
   HowToPlay howToPlay_{kTouchWidth, kTouchHeight};

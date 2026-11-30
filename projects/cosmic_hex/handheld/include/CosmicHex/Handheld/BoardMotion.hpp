@@ -83,6 +83,8 @@ public:
   // turning over, or ships coming or going (a snapshot that changes none
   // of them shouldn't restart what's moving)
   bool anything() const;
+  // Whether a building lands (a station built, or one become a colony)
+  bool builds() const;
 
   // Ship `ship` (of `after`) at `t` (0: where it was, 1: where it is). A
   // new ship, or one when ships came or went (one settled), is where it is

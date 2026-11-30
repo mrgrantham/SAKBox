@@ -301,7 +301,11 @@ private:
   GameSounds *sounds_ = nullptr;
   // The shows that mark their sounds on their clocks, each followed
   SoundTimeline flightSounds_{ShowKind::CardFlights}, cardPlaySounds_{ShowKind::CardPlay},
-      dealtSounds_{ShowKind::Dealt};
+      dealtSounds_{ShowKind::Dealt}, bannerSounds_{ShowKind::Banner},
+      buildSounds_{ShowKind::Pieces};
+  // When the board's pieces last started moving with a building landing
+  // among them (the game's clock), for its sound
+  std::optional<double> buildStarted_;
   RealClock::time_point now_, lastFrame_;
   Animations animations_ = Animations::Full;
   Bots bots_ = Bots::Normal;
@@ -310,6 +314,7 @@ private:
   // bot's, at the Bots setting's too)
   void pace(int turn);
   int pacedTurn_ = 0;
+  bool botsTurn_ = false; // (the turn paced: a bot's, its shows' sounds softer if quieter)
 
   // The game as last sent, and how it's shown moving, on the game's own
   // time (Gregory 8.4: it stops while the game is held)

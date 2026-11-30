@@ -72,7 +72,8 @@ ScriptedGame::ScriptedGame(const ScriptedGameSettings &settings)
   screen_.setMap(&map_);
   shows_.setBottomScreen(&screen_);
   shows_.setLog(&log_);
-  sounds_.setLog(&soundLog_); // (no AudioPadd: only logged)
+  sounds_.setLog(&soundLog_); // (no AudioPadd: logged, and heard if listened to)
+  sounds_.setSettings({.quieterBots = settings.quieterBots});
   shows_.setSounds(&sounds_);
   shows_.setAnimations(settings.animations);
   shows_.setBots(settings.bots);
@@ -113,6 +114,11 @@ ScriptedGame::ScriptedGame(const ScriptedGameSettings &settings)
   shows_.boardDown();
   sendSnapshot(0);
   nextMove_ = secondsBetweenMoves();
+}
+
+void ScriptedGame::listen(GameSounds::Send send, GameSounds::SendTune sendTune) {
+  sounds_.setSend(std::move(send));
+  sounds_.setSendTune(std::move(sendTune));
 }
 
 ScriptedGame::Time ScriptedGame::at(double seconds) const {

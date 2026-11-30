@@ -65,6 +65,17 @@ std::vector<float> flick(std::uint32_t sampleRate);
 // A result: two bright bell notes, the second a fifth higher (0.3 s)
 std::vector<float> ping(std::uint32_t sampleRate);
 
+// A card landing: a soft, low pat (0.06 s)
+std::vector<float> land(std::uint32_t sampleRate);
+
+// A piece set down on a board: a hollow wooden knock with a bright tick
+// (0.14 s)
+std::vector<float> place(std::uint32_t sampleRate);
+
+// Something sweeping in (a banner): a short rush of noise, its pitch
+// rising (0.22 s)
+std::vector<float> sweep(std::uint32_t sampleRate);
+
 // Loops, to play with VoiceSettings::loop: the end runs on into the start
 // with no click, so they play seamlessly for as long as they're wanted.
 // Played faster, they sound faster (an engine revving up).

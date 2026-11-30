@@ -16,7 +16,7 @@ namespace {
 using ScratchPadd::Audio::kTopPriority;
 
 // The table: each moment's sound, loudness, pitch's spread, priority (a
-// touch's answer above all; the result above the show's small sounds, the
+// touch's answer above all; the results above the shows' small sounds, the
 // knocks lowest: there are many) and most at once
 constexpr std::array<SoundCue, kSoundMoments> kCues{{
     {.sound = "tap",
@@ -55,10 +55,39 @@ constexpr std::array<SoundCue, kSoundMoments> kCues{{
      .priority = 200,
      .mostAtOnce = 1,
      .role = SoundRole::Result},
+    {.sound = "land",
+     .volume = 0.5f,
+     .pitchSpread = 0.06f,
+     .priority = 120,
+     .mostAtOnce = 3,
+     .role = SoundRole::Show},
+    {.sound = "place",
+     .volume = 0.75f,
+     .pitchSpread = 0.03f,
+     .priority = 160,
+     .mostAtOnce = 2,
+     .role = SoundRole::Show},
+    {.sound = "sweep",
+     .volume = 0.4f,
+     .pitchSpread = 0,
+     .priority = 140,
+     .mostAtOnce = 1,
+     .role = SoundRole::Show},
+    {.sound = "fanfare", // (GameTunes': on the instrument)
+     .volume = 1,
+     .pitchSpread = 0,
+     .priority = 210,
+     .mostAtOnce = 1,
+     .role = SoundRole::Result},
 }};
 
+// The music's notes: below every sound, so on the DS a note gives way to
+// any sound wanting its channel
+constexpr std::uint8_t kMusicPriority = 40;
+
 constexpr std::array<std::string_view, kSoundMoments> kMomentNames{
-    "tap", "no", "dice throw", "dice knock", "card flip", "roll result"};
+    "tap",         "no",        "dice throw", "dice knock", "card flip",
+    "roll result", "card land", "build",      "banner",     "fanfare"};
 constexpr std::array<std::string_view, 3> kLevelWords{"Off", "Quiet", "On"};
 
 } // namespace
@@ -116,24 +145,77 @@ bool GameSounds::play(SoundMoment moment, double now, const SoundAsked &asked) {
   const float varied =
       (static_cast<float>(random_.below(2 * kSteps + 1)) / kSteps - 1) * cue.pitchSpread;
   const float pitch = asked.pitch * (1 + varied);
-  const float volume = cue.volume * asked.loudness * volumeOf(level_);
-  const GameSoundSamples::Rendered *sound = GameSoundSamples::find(cue.sound);
-  sounding.push_back(now + (sound ? GameSoundSamples::seconds(*sound) : 0) / pitch);
-  if (send_)
-    send_({.name = std::string(cue.sound),
-           .settings = {.volume = volume,
-                        .pan = asked.pan,
-                        .pitch = pitch,
-                        .loop = false,
-                        .priority = cue.priority}});
+  const float volume = cue.volume * asked.loudness * volumeOf(level_) *
+                       (asked.bot && quieterBots_ ? kQuieterBots : 1);
+  if (moment == SoundMoment::Fanfare) {
+    // (a tune, in place of the music: the game's is over)
+    sounding.push_back(now + secondsOf(Tune::Fanfare));
+    tune_ = Tune::Fanfare;
+    if (sendTune_)
+      sendTune_(ScratchPadd::Audio::PlayMidiSequence{
+          .name = std::string(nameOf(Tune::Fanfare)),
+          .sequence = sequenceOf(Tune::Fanfare),
+          .rate = kTuneTicksPerSecond,
+          .settings = {.volume = volume * volumeOf(Tune::Fanfare), .priority = cue.priority}});
+  } else {
+    const GameSoundSamples::Rendered *sound = GameSoundSamples::find(cue.sound);
+    sounding.push_back(now + (sound ? GameSoundSamples::seconds(*sound) : 0) / pitch);
+    if (send_)
+      send_({.name = std::string(cue.sound),
+             .settings = {.volume = volume,
+                          .pan = asked.pan,
+                          .pitch = pitch,
+                          .loop = false,
+                          .priority = cue.priority}});
+  }
   if (log_)
     log_->played(
         {.at = now, .moment = moment, .show = asked.show, .volume = volume, .pitch = pitch});
   return true;
 }
 
+void GameSounds::setSettings(const SoundSettings &settings) {
+  level_ = settings.sounds;
+  quieterBots_ = settings.quieterBots;
+  if (settings.music == musicLevel_)
+    return;
+  musicLevel_ = settings.music;
+  if (tune_ && *tune_ != Tune::Fanfare)
+    sendTune();
+}
+
+void GameSounds::setSendTune(SendTune send) {
+  sendTune_ = std::move(send);
+  if (tune_ && *tune_ != Tune::Fanfare)
+    sendTune();
+}
+
+void GameSounds::playMusic(std::optional<Tune> tune) {
+  if (tune == tune_)
+    return;
+  tune_ = tune;
+  sendTune();
+}
+
+// (the music as it stands: its tune at the Music setting's level, or none)
+void GameSounds::sendTune() {
+  if (!sendTune_)
+    return;
+  if (!tune_ || musicLevel_ == SoundLevel::Off) {
+    sendTune_(std::nullopt);
+    return;
+  }
+  sendTune_(ScratchPadd::Audio::PlayMidiSequence{
+      .name = std::string(nameOf(*tune_)),
+      .sequence = sequenceOf(*tune_),
+      .rate = kTuneTicksPerSecond,
+      .settings = {.volume = volumeOf(*tune_) * volumeOf(musicLevel_),
+                   .loop = loops(*tune_),
+                   .priority = kMusicPriority}});
+}
+
 void SoundTimeline::follow(std::optional<double> key, std::span<const SoundMark> marks,
-                           double showNow, GameSounds &sounds, double now) {
+                           double showNow, GameSounds &sounds, double now, bool bot) {
   if (key != key_) {
     key_ = key;
     playedTo_ = -std::numeric_limits<double>::infinity();
@@ -147,12 +229,12 @@ void SoundTimeline::follow(std::optional<double> key, std::span<const SoundMark>
     if (mark.at <= playedTo_ || mark.at > showNow)
       continue;
     if (!skipped_)
-      sounds.play(mark.moment, now, {.loudness = mark.loudness, .show = show_});
+      sounds.play(mark.moment, now, {.loudness = mark.loudness, .show = show_, .bot = bot});
     else if (mark.ending)
       ending = &mark;
   }
   if (ending)
-    sounds.play(ending->moment, now, {.loudness = ending->loudness, .show = show_});
+    sounds.play(ending->moment, now, {.loudness = ending->loudness, .show = show_, .bot = bot});
   playedTo_ = std::max(playedTo_, showNow);
   skipped_ = false;
 }
@@ -200,6 +282,8 @@ std::vector<std::string> soundsOutOfLine(const ShowLog &shows, const SoundLog &s
                        show.kind == ShowKind::Dealt;
     if (cards && !has(show, SoundMoment::CardFlip, false))
       out.push_back(line("%8.2fs %s without a card flip", show.startedAt, nameOf(show.kind)));
+    if (show.kind == ShowKind::Celebration && !has(show, SoundMoment::Fanfare, false))
+      out.push_back(line("%8.2fs %s without its fanfare", show.startedAt, nameOf(show.kind)));
   }
   return out;
 }

@@ -36,6 +36,7 @@ void GameShows::pace(int turn) {
   // (the start's who goes first is everyone's: at your pace)
   const bool starting = comingDown_ || lookingSince_.has_value() || firstRoll_.on();
   const bool botsTurn = !starting && (!playing_ || turn != 0);
+  botsTurn_ = botsTurn;
   const double rate = rateOf(animations_) * (botsTurn ? rateOf(bots_) : 1);
   gameClock_.setRate(rate, now_);
   showClock_.setRate(rate, now_);
@@ -50,6 +51,8 @@ void GameShows::startGame(bool playing, PlayerNames names, bool comingDown) {
   comingDown_ = comingDown;
   pace(0);
   holds_ = comingDown ? static_cast<std::uint8_t>(Hold::Start) : 0;
+  if (sounds_)
+    sounds_->playMusic(Tune::Game);
 }
 
 // (every show and hold of the last game gone: a new game starts clean)
@@ -57,6 +60,7 @@ void GameShows::stopGame() {
   latest_.reset();
   motion_ = BoardMotion();
   motionStarted_ = -1e9;
+  buildStarted_.reset();
   roll_.stop();
   rollAsked_ = rollPrompted_ = false;
   comingDown_ = false;
@@ -150,8 +154,11 @@ void GameShows::arrive(const TableSnapshot &snapshot) {
   takeTurn(ShowKind::Discovery);
   takeTurn(ShowKind::HomePay);
   takeTurn(ShowKind::CardPlay);
-  if (moved)
+  if (moved) {
     motionStarted_ = gameNow();
+    if (motion_.builds())
+      buildStarted_ = motionStarted_;
+  }
   showGains(snapshot);
   noteTurnEnded(snapshot);
   latest_ = snapshot;
@@ -854,7 +861,7 @@ void GameShows::skip(bool pressed) {
   roll_.skip(gameNow());
   // (only the ending's sound of what was cut short: the roll)
   soundDice(wasRolling);
-  for (SoundTimeline *timeline : {&flightSounds_, &cardPlaySounds_, &dealtSounds_})
+  for (SoundTimeline *timeline : {&flightSounds_, &cardPlaySounds_, &dealtSounds_, &buildSounds_})
     timeline->skipped();
 }
 
@@ -869,6 +876,7 @@ void GameShows::celebrate(const State &state) {
     if (station.owner == state.winner && station.colony)
       colonies.push_back(BoardPieces::at(station.at));
   celebration_.emplace(ships, colonies, showsNow());
+  sound(SoundMoment::Fanfare, {.show = ShowKind::Celebration});
 }
 
 bool GameShows::celebrationOver() const { return celebration_ && celebration_->over(showsNow()); }
@@ -975,15 +983,19 @@ bool GameShows::takeTouchChanged() { return std::exchange(touchChanged_, false);
 
 void GameShows::answerTouch(bool refused) { sound(refused ? SoundMoment::No : SoundMoment::Tap); }
 
-// (Animations Off: only the results, and touches, sound)
+// (Animations Off: only the results, and touches, sound; a bot's turn's
+// shows as a bot's)
 void GameShows::sound(SoundMoment moment, SoundAsked asked) {
   if (!sounds_ || (animations_ == Animations::Off && cueOf(moment).role == SoundRole::Show))
     return;
+  asked.bot = cueOf(moment).role != SoundRole::Touch && botsTurn_;
   sounds_->play(moment, std::chrono::duration<double>(now_.time_since_epoch()).count(), asked);
 }
 
 // The shows' marks passed on their clock this frame: the cards flicked off
-// as they fly, an action card turned over, the cards dealt turned over
+// as they fly and landing, an action card turned over, the cards dealt
+// turned over; and on the game's clock a banner sweeping in, a building
+// landing on the board
 void GameShows::soundShows() {
   if (!sounds_)
     return;
@@ -992,13 +1004,30 @@ void GameShows::soundShows() {
   const bool off = animations_ == Animations::Off; // (no show's sounds, only results)
   const auto follow = [&](SoundTimeline &timeline, std::optional<double> key,
                           const std::vector<SoundMark> &marks) {
-    timeline.follow(key, off ? std::vector<SoundMark>{} : marks, t, *sounds_, now);
+    timeline.follow(key, off ? std::vector<SoundMark>{} : marks, t, *sounds_, now, botsTurn_);
   };
   follow(flightSounds_, rollPay_.waiting() ? std::nullopt : std::optional(rollPay_.startAt()),
          rollPay_.soundMarks());
   follow(cardPlaySounds_, cardPlay_.startedAt(), cardPlay_.soundMarks());
   follow(dealtSounds_, dealt_.on() ? std::optional(dealt_.thrownAt()) : std::nullopt,
          dealt_.soundMarks());
+  // (a banner as it shows: one replaced before it showed is never heard)
+  const double g = gameNow();
+  const std::optional<double> banner =
+      banner_.showing(g) ? banner_.startedAt() : std::optional<double>();
+  std::vector<SoundMark> sweep;
+  if (banner)
+    sweep.push_back({.at = *banner, .moment = SoundMoment::Banner});
+  bannerSounds_.follow(banner, off ? std::vector<SoundMark>{} : sweep, g, *sounds_, now, botsTurn_);
+  std::vector<SoundMark> landing;
+  if (buildStarted_)
+    landing.push_back({.at = *buildStarted_ + BoardMotion::kLanded * kSecondsAnimating,
+                       .moment = SoundMoment::Build});
+  // (heard only while its pieces move: B, or the next move's pieces in
+  // their place, takes the landing with them)
+  const bool building = buildStarted_ && *buildStarted_ == motionStarted_ && piecesMoving();
+  buildSounds_.follow(building ? buildStarted_ : std::nullopt,
+                      off ? std::vector<SoundMark>{} : landing, g, *sounds_, now, botsTurn_);
 }
 
 // --------------------------------------------------------- The log

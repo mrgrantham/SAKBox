@@ -1,25 +1,31 @@
 #include <CosmicHex/Handheld/GameSoundSamples.hpp>
 
+#include <ScratchPadd/Audio/ImaAdpcm.hpp>
+
 #include <array>
-#include <cstring>
 
 // The rendered sounds, compiled in (BUILD: embed_file)
 namespace CosmicHex::Handheld::GameSoundSamples::Bytes {
-extern const unsigned char kTap[], kRefusal[], kRattle[], kClack[], kFlick[], kPing[];
-extern const std::size_t kTapSize, kRefusalSize, kRattleSize, kClackSize, kFlickSize, kPingSize;
+extern const unsigned char kTap[], kRefusal[], kRattle[], kClack[], kFlick[], kPing[], kLand[],
+    kPlace[], kSweep[];
+extern const std::size_t kTapSize, kRefusalSize, kRattleSize, kClackSize, kFlickSize, kPingSize,
+    kLandSize, kPlaceSize, kSweepSize;
 } // namespace CosmicHex::Handheld::GameSoundSamples::Bytes
 
 namespace CosmicHex::Handheld::GameSoundSamples {
 
 namespace {
-const std::array<Rendered, 6> &rendered() {
-  static const std::array<Rendered, 6> kSounds{{
+const std::array<Rendered, 9> &rendered() {
+  static const std::array<Rendered, 9> kSounds{{
       {"tap", {Bytes::kTap, Bytes::kTapSize}},
       {"refusal", {Bytes::kRefusal, Bytes::kRefusalSize}},
       {"rattle", {Bytes::kRattle, Bytes::kRattleSize}},
       {"clack", {Bytes::kClack, Bytes::kClackSize}},
       {"flick", {Bytes::kFlick, Bytes::kFlickSize}},
       {"ping", {Bytes::kPing, Bytes::kPingSize}},
+      {"land", {Bytes::kLand, Bytes::kLandSize}},
+      {"place", {Bytes::kPlace, Bytes::kPlaceSize}},
+      {"sweep", {Bytes::kSweep, Bytes::kSweepSize}},
   }};
   return kSounds;
 }
@@ -35,14 +41,11 @@ const Rendered *find(std::string_view name) {
 }
 
 std::vector<std::int16_t> samples(const Rendered &sound) {
-  std::vector<std::int16_t> result(sound.bytes.size() / sizeof(std::int16_t));
-  std::memcpy(result.data(), sound.bytes.data(), result.size() * sizeof(std::int16_t));
-  return result;
+  return ScratchPadd::Audio::ImaAdpcm::fromDs(sound.bytes);
 }
 
 double seconds(const Rendered &sound) {
-  const std::size_t samples = sound.bytes.size() / sizeof(std::int16_t);
-  return static_cast<double>(samples) / kRate;
+  return static_cast<double>(ScratchPadd::Audio::ImaAdpcm::dsFrames(sound.bytes.size())) / kRate;
 }
 
 std::size_t bytes() {

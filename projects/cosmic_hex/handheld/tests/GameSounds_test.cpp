@@ -3,22 +3,27 @@
 // limit on how many sound at once, each pitch a little different (the same
 // each run of a seed), the shows' marks played once as their clock passes
 // them (after B only the ending's), the check that the sounds line up with
-// the shows, and the sounds within a DS's memory
+// the shows, and the sounds within a DS's memory; the win's fanfare and
+// the music, tunes on the instrument at their settings' levels; a bot's
+// shows softer with quieter bots
 #include <CosmicHex/Handheld/GameSoundSamples.hpp>
 #include <CosmicHex/Handheld/GameSounds.hpp>
 #include <CosmicHex/Handheld/PlatformProfile.hpp>
 
 #include <gtest/gtest.h>
 
+#include <optional>
 #include <vector>
 
 using namespace CosmicHex::Handheld;
 using ScratchPadd::Audio::PlaySound;
 
 namespace {
-constexpr std::array<SoundMoment, kSoundMoments> kMoments{
+// (each played as a sound: all but the fanfare, a tune)
+constexpr std::array<SoundMoment, kSoundMoments - 1> kMoments{
     SoundMoment::Tap,       SoundMoment::No,       SoundMoment::DiceThrow,
-    SoundMoment::DiceKnock, SoundMoment::CardFlip, SoundMoment::RollResult};
+    SoundMoment::DiceKnock, SoundMoment::CardFlip, SoundMoment::RollResult,
+    SoundMoment::CardLand,  SoundMoment::Build,    SoundMoment::Banner};
 
 // The sounds sent, kept
 struct Heard {
@@ -26,6 +31,16 @@ struct Heard {
     sounds.setSend([this](const PlaySound &play) { plays.push_back(play); });
   }
   std::vector<PlaySound> plays;
+};
+
+// The tunes sent (nothing: the music stopped), kept
+struct TunesHeard {
+  explicit TunesHeard(GameSounds &sounds) {
+    sounds.setSendTune([this](const std::optional<ScratchPadd::Audio::PlayMidiSequence> &play) {
+      tunes.push_back(play);
+    });
+  }
+  std::vector<std::optional<ScratchPadd::Audio::PlayMidiSequence>> tunes;
 };
 } // namespace
 
@@ -160,4 +175,72 @@ TEST(GameSoundsTest, SoundsOutOfLineAreFound) {
   EXPECT_EQ(soundsOutOfLine(shows, sounds, 0.05).size(), 1u);
   SoundLog silent;
   EXPECT_EQ(soundsOutOfLine(shows, silent, 0.05).size(), 2u); // (no throw, no result)
+}
+
+// The win's fanfare: a tune on the instrument, once, at the sounds' level
+// (Off: none), above the shows' sounds; logged as a moment
+TEST(GameSoundsTest, TheFanfareIsATune) {
+  GameSounds sounds;
+  SoundLog log;
+  sounds.setLog(&log);
+  Heard heard(sounds);
+  TunesHeard tunes(sounds);
+  EXPECT_TRUE(sounds.play(SoundMoment::Fanfare, 0, {.show = ShowKind::Celebration}));
+  EXPECT_TRUE(heard.plays.empty());
+  ASSERT_EQ(tunes.tunes.size(), 1u);
+  ASSERT_TRUE(tunes.tunes[0].has_value());
+  EXPECT_EQ(tunes.tunes[0]->name, "fanfare");
+  EXPECT_EQ(tunes.tunes[0]->sequence, sequenceOf(Tune::Fanfare));
+  EXPECT_FALSE(tunes.tunes[0]->settings.loop);
+  EXPECT_GT(tunes.tunes[0]->settings.priority, cueOf(SoundMoment::CardFlip).priority);
+  EXPECT_EQ(log.count(SoundMoment::Fanfare), 1u);
+  sounds.setLevel(SoundLevel::Off);
+  EXPECT_FALSE(sounds.play(SoundMoment::Fanfare, 10));
+  EXPECT_EQ(tunes.tunes.size(), 1u);
+}
+
+// The music: a tune looping, sent once (asked again, it plays on), another
+// in its place; the Music setting's level, Off stopping it and On bringing
+// it back; below every sound; the tune playing sent to a new listener
+TEST(GameSoundsTest, TheMusic) {
+  GameSounds sounds;
+  TunesHeard tunes(sounds);
+  sounds.playMusic(Tune::Title);
+  sounds.playMusic(Tune::Title);
+  ASSERT_EQ(tunes.tunes.size(), 1u);
+  EXPECT_EQ(tunes.tunes[0]->name, "title");
+  EXPECT_TRUE(tunes.tunes[0]->settings.loop);
+  EXPECT_FLOAT_EQ(tunes.tunes[0]->settings.volume, volumeOf(Tune::Title));
+  for (const SoundMoment moment : kMoments)
+    EXPECT_LT(tunes.tunes[0]->settings.priority, cueOf(moment).priority) << nameOf(moment);
+  sounds.playMusic(Tune::Game);
+  ASSERT_EQ(tunes.tunes.size(), 2u);
+  EXPECT_EQ(tunes.tunes[1]->name, "game");
+  sounds.setSettings({.music = SoundLevel::Quiet});
+  ASSERT_EQ(tunes.tunes.size(), 3u);
+  EXPECT_FLOAT_EQ(tunes.tunes[2]->settings.volume,
+                  volumeOf(Tune::Game) * volumeOf(SoundLevel::Quiet));
+  sounds.setSettings({.music = SoundLevel::Off});
+  ASSERT_EQ(tunes.tunes.size(), 4u);
+  EXPECT_FALSE(tunes.tunes[3].has_value());
+  sounds.setSettings({.music = SoundLevel::On});
+  ASSERT_EQ(tunes.tunes.size(), 5u);
+  EXPECT_EQ(tunes.tunes[4]->name, "game");
+  TunesHeard later(sounds);
+  ASSERT_EQ(later.tunes.size(), 1u);
+  EXPECT_EQ(later.tunes[0]->name, "game");
+}
+
+// Quieter bots: a bot's shows kQuieterBots as loud, yours as they are; as
+// loud as yours unless set
+TEST(GameSoundsTest, QuieterBots) {
+  GameSounds sounds;
+  Heard heard(sounds);
+  sounds.play(SoundMoment::CardFlip, 0, {.bot = true});
+  sounds.setSettings({.quieterBots = true});
+  sounds.play(SoundMoment::CardFlip, 1, {.bot = true});
+  sounds.play(SoundMoment::CardFlip, 2, {.bot = false});
+  ASSERT_EQ(heard.plays.size(), 3u);
+  EXPECT_NEAR(heard.plays[1].settings.volume, heard.plays[0].settings.volume * kQuieterBots, 0.001);
+  EXPECT_NEAR(heard.plays[2].settings.volume, heard.plays[0].settings.volume, 0.001);
 }

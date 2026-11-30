@@ -136,6 +136,10 @@ std::optional<ShipPose> BoardMotion::blockade(float t) const {
   return blockade_->pose(t, blockadeHeading_);
 }
 
+bool BoardMotion::builds() const {
+  return std::find(stationBuilt_.begin(), stationBuilt_.end(), true) != stationBuilt_.end();
+}
+
 bool BoardMotion::anything() const {
   if (shipsCameOrWent_ || blockadeMoves_)
     return true;

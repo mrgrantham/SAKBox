@@ -54,10 +54,6 @@ CFLAGS	+=	$(SAKBOX_DEFINES)
 # hardware, so float was all done in software; fixed point is integer
 # arithmetic, with the DS's hardware divider and square root
 CFLAGS	+=	-DCYCLONE_FLEX_POINT16
-# AudioPadd without its MIDI instrument (its note and knock, 59 KB of
-# samples compiled in): the game plays no MIDI yet, and its program only
-# just fits the DS's memory
-CFLAGS	+=	-DSCRATCHPADD_AUDIO_NO_INSTRUMENT
 
 # ScratchPadd needs RTTI (each message's type) and exceptions (a control of
 # the wrong type), so unlike devkitPro's template this keeps both

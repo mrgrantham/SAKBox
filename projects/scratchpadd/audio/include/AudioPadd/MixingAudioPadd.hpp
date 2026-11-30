@@ -6,6 +6,7 @@
 #include <AudioPadd/AudioPaddControls.hpp>
 #include <AudioPadd/ControlPreview.hpp>
 #include <ScratchPadd/Audio/Engine.hpp>
+#include <ScratchPadd/Audio/ImaAdpcm.hpp>
 #include <ScratchPadd/Audio/MadeSounds.hpp>
 #include <ScratchPadd/Audio/Messages.hpp>
 #include <ScratchPadd/Base.hpp>
@@ -73,6 +74,20 @@ public:
           from, load.name,
           engine_.loadSamples(load.name, samples.data(), samples.size(), load.rate, load.channels));
     });
+    // (decoded as they're loaded: the engine mixes floats)
+    receive<LoadSoundImaAdpcm>(
+        [this](const LoadSoundImaAdpcm &load, ScratchPadd::PaddAddress from) {
+          const std::vector<std::int16_t> decoded = ImaAdpcm::fromDs(load.bytes);
+          if (decoded.empty()) {
+            answerLoad(from, load.name, LoadResult{.error = "no samples"});
+            return;
+          }
+          std::vector<float> samples(decoded.size());
+          std::transform(decoded.begin(), decoded.end(), samples.begin(),
+                         [](std::int16_t sample) { return sample / 32767.0f; });
+          answerLoad(from, load.name,
+                     engine_.loadSamples(load.name, samples.data(), samples.size(), load.rate, 1));
+        });
     receive<UnloadSound>([this](const UnloadSound &unload) { engine_.unload(unload.name); });
     receive<PlaySound>([this](const PlaySound &play, ScratchPadd::PaddAddress from) {
       std::optional<VoiceId> voice;
@@ -101,6 +116,18 @@ public:
         voice = engine_.playMidi(play.path, play.settings, error);
       }
       answerPlay(from, play.path, voice, error, /*music=*/true);
+    });
+    receive<PlayMidiSequence>([this](const PlayMidiSequence &play, ScratchPadd::PaddAddress from) {
+      std::optional<VoiceId> voice;
+      std::string error = outputError_;
+      if (error.empty() && (!play.sequence || play.rate == 0)) {
+        error = "no sequence";
+      }
+      if (error.empty()) {
+        voice = engine_.playMidi(retimed(*play.sequence, play.rate, engine_.sampleRate()),
+                                 play.settings, error);
+      }
+      answerPlay(from, play.name, voice, error, /*music=*/true);
     });
     receive<PlayMidiEvent>([this](const PlayMidiEvent &play) { engine_.midi(play.event); });
     receive<LoadSoundFont>([this](const LoadSoundFont &load, ScratchPadd::PaddAddress from) {

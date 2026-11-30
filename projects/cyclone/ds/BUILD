@@ -23,6 +23,7 @@ RAGDOLL_SOURCES = {
     "//projects/scratchpadd/audio:audio_padd_sources": "scratchpadd_audio",
     "//projects/scratchpadd/audio:audio_core_without_engine_sources": "scratchpadd_audio",
     "//projects/scratchpadd/audio/wav_reader:sources": "scratchpadd_audio_wav",
+    "//projects/scratchpadd/audio/made_sounds_pcm16:ima_adpcm_sources": "scratchpadd_audio_ima_adpcm",
     "@tinysoundfont//:sources": "third_party/tinysoundfont",
     "@spdlog//:sources": "third_party/spdlog",
 }

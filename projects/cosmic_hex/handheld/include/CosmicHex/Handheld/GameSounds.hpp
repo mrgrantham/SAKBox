@@ -1,12 +1,15 @@
 // GameSounds.hpp - what the game sounds like: one table of its moments (a
 // touch's tap, a touch that can't do anything's "no", the dice thrown and
-// knocking, a card flipped, the roll's result), each with its sound, its
-// loudness and how much its pitch varies, its priority when every voice is
-// in use (AudioPadd: Voice.hpp's whichGivesWay) and how many may sound at
-// once; and the player of them: each moment asked for, played (sent to
-// AudioPadd as PlaySound) unless the settings or its limit say not, and
-// logged (SoundLog: the scripted runs check the sounds line up with the
-// shows).
+// knocking, a card flipped and landing, a piece built, a banner, the roll's
+// result, the win's fanfare), each with its sound, its loudness and how
+// much its pitch varies, its priority when every voice is in use
+// (AudioPadd: Voice.hpp's whichGivesWay) and how many may sound at once;
+// and the player of them: each moment asked for, played (sent to AudioPadd
+// as PlaySound, the fanfare a tune on the instrument) unless the settings
+// or its limit say not, and logged (SoundLog: the scripted runs check the
+// sounds line up with the shows). And the music: the title's tune and a
+// game's, looping on the instrument (GameTunes), at the Music setting's
+// level.
 //
 // Touches are answered at once, at the top priority (Schell's "sound maps
 // to touch"). The shows' moments come from the shows themselves, each
@@ -20,6 +23,7 @@
 //   sounds.play(SoundMoment::Tap, now);
 #pragma once
 
+#include <CosmicHex/Handheld/GameTunes.hpp>
 #include <CosmicHex/Handheld/ShowLog.hpp>
 #include <ScratchPadd/Audio/Messages.hpp>
 #include <SeededRandom/Generator.hpp>
@@ -44,8 +48,12 @@ enum class SoundMoment : std::uint8_t {
   DiceKnock,  // a die hitting the glass or the other (the dice's physics: ImpactKnocks)
   CardFlip,   // a card flicked off on its way, or turned over
   RollResult, // the dice settled: the roll
+  CardLand,   // a card landing where it flew
+  Build,      // a station or colony built, landing on the board
+  Banner,     // a banner sweeping in (the turn's, a prompt's)
+  Fanfare,    // the win (a tune on the instrument: GameTunes)
 };
-inline constexpr std::size_t kSoundMoments = 6;
+inline constexpr std::size_t kSoundMoments = 10;
 std::string_view nameOf(SoundMoment moment);
 
 // What a moment is to the settings: a touch's answer (always, at once), a
@@ -54,7 +62,7 @@ enum class SoundRole : std::uint8_t { Touch, Show, Result };
 
 // A moment's entry in the table
 struct SoundCue {
-  std::string_view sound; // (GameSoundSamples' name)
+  std::string_view sound; // (GameSoundSamples' name; the fanfare's: its tune's)
   float volume;
   float pitchSpread; // (each play a little higher or lower: up to this either way)
   std::uint8_t priority;
@@ -69,11 +77,24 @@ std::string_view wordOf(SoundLevel level);
 std::optional<SoundLevel> soundLevelFrom(std::string_view word);
 float volumeOf(SoundLevel level);
 
+// How much softer a bot's shows sound with quieter bots
+inline constexpr float kQuieterBots = 0.45f;
+
+// The sound settings: the sounds' level, the music's, and the bots' shows
+// as loud as yours or quieter (the user's: as loud, at first)
+struct SoundSettings {
+  SoundLevel sounds = SoundLevel::On, music = SoundLevel::On;
+  bool quieterBots = false;
+  bool operator==(const SoundSettings &) const = default;
+};
+
 // One play of a moment: how loud (times its cue's volume), where, how high
-// (times its own varied pitch), and the show it's part of (nothing: a touch)
+// (times its own varied pitch), the show it's part of (nothing: a touch),
+// and whether it's a bot's (its turn's)
 struct SoundAsked {
   float loudness = 1, pan = 0, pitch = 1;
   std::optional<ShowKind> show;
+  bool bot = false;
 };
 
 // Every sound a run played, and those its limit held back (a run on the
@@ -102,24 +123,45 @@ private:
 class GameSounds {
 public:
   using Send = std::function<void(const ScratchPadd::Audio::PlaySound &play)>;
+  // A tune to play on the instrument, in place of any playing; nothing: the
+  // music stopped
+  using SendTune =
+      std::function<void(const std::optional<ScratchPadd::Audio::PlayMidiSequence> &play)>;
   // `seed`: the pitches' variation (the same each run of a seed)
   explicit GameSounds(std::uint64_t seed = 1);
 
   // Where each play goes (AudioPadd), and where it's logged (nothing: not)
   void setSend(Send send) { send_ = std::move(send); }
+  // (the tune playing, if it's music, sent to it at once)
+  void setSendTune(SendTune send);
   void setLog(SoundLog *log) { log_ = log; }
   // The Sounds setting
   void setLevel(SoundLevel level) { level_ = level; }
   SoundLevel level() const { return level_; }
+  // All three settings: the sounds' level, the music's (the tune playing
+  // at its new level, or stopped), and quieter bots (a bot's shows
+  // kQuieterBots as loud)
+  void setSettings(const SoundSettings &settings);
+  SoundSettings settings() const { return {level_, musicLevel_, quieterBots_}; }
 
   // A moment, at `now` (real seconds): played, unless the settings or its
   // limit say not (true if it was)
   bool play(SoundMoment moment, double now, const SoundAsked &asked = {});
 
+  // The music: the title's tune or a game's, looping (nothing: none); a
+  // tune already playing plays on
+  void playMusic(std::optional<Tune> tune);
+  std::optional<Tune> tunePlaying() const { return tune_; }
+
 private:
+  void sendTune();
+
   Send send_;
+  SendTune sendTune_;
   SoundLog *log_ = nullptr;
-  SoundLevel level_ = SoundLevel::On;
+  SoundLevel level_ = SoundLevel::On, musicLevel_ = SoundLevel::On;
+  bool quieterBots_ = false;
+  std::optional<Tune> tune_; // (the music's, or the fanfare's, sent last)
   SeededRandom::Generator random_;
   // Each moment's sounds still sounding: when each ends (real seconds)
   std::array<std::vector<double>, kSoundMoments> sounding_;
@@ -143,8 +185,9 @@ public:
   // Each frame: which show it is now (`key`; nothing: none showing), its
   // marks, and its clock's time: the marks passed since the last frame,
   // played at `now` (real seconds); after skipped(), only an ending's
+  // (`bot`: a bot's show)
   void follow(std::optional<double> key, std::span<const SoundMark> marks, double showNow,
-              GameSounds &sounds, double now);
+              GameSounds &sounds, double now, bool bot = false);
   // B, or Animations Off, took the show to its end
   void skipped() { skipped_ = true; }
 
@@ -158,7 +201,8 @@ private:
 // The sounds out of line with the shows a run saw, each in a line (none in
 // a good run): a show's sound outside every show of its kind (give or take
 // `slack` seconds); a dice show seen whole without its throw at its start
-// and its result within it; a card's show seen whole without a flip
+// and its result within it; a card's show seen whole without a flip; the
+// winner's celebration seen whole without its fanfare
 std::vector<std::string> soundsOutOfLine(const ShowLog &shows, const SoundLog &sounds,
                                          double slack);
 

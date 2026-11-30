@@ -40,11 +40,12 @@ SOURCES = {
     "@stb//:stb_easy_font.h": "third_party/stb",
     "//projects/scratchpadd/utilities:sources": "scratchpadd/utilities",
     "//projects/scratchpadd/ds/platform:sources": "scratchpadd_ds/platform",
-    # AudioPadd on the DS's hardware channels (without its MIDI instrument:
-    # the Makefile's SCRATCHPADD_AUDIO_NO_INSTRUMENT), and the game's sounds
+    # AudioPadd on the DS's hardware channels, its instrument (IMA-ADPCM),
+    # and the game's sounds
     "//projects/scratchpadd/audio:audio_padd_sources": "scratchpadd_audio",
     "//projects/scratchpadd/audio:audio_core_without_engine_sources": "scratchpadd_audio",
     "//projects/scratchpadd/audio/wav_reader:sources": "scratchpadd_audio_wav",
+    "//projects/scratchpadd/audio/made_sounds_pcm16:ima_adpcm_sources": "scratchpadd_audio_ima_adpcm",
     "@tinysoundfont//:sources": "third_party/tinysoundfont",
     "//projects/cosmic_hex/handheld:sound_sources": "cosmic_hex/sounds",
     "@spdlog//:sources": "third_party/spdlog",

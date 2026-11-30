@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -35,23 +36,28 @@ ScreenPadd::ScreenPadd(ScratchPadd::System *system) : Base(system) {
     if (audio_)
       sendTo(audio_, play);
   });
+  sounds_.setSendTune([this](const std::optional<ScratchPadd::Audio::PlayMidiSequence> &play) {
+    if (!audio_)
+      return;
+    if (play)
+      sendTo(audio_, *play);
+    else
+      sendTo(audio_, ScratchPadd::Audio::StopMusic{});
+  });
   receive<TableSnapshot>([this](const TableSnapshot &snapshot) { onSnapshot(snapshot); });
 }
 
 // The game's sounds, made in code and rendered when it was built
-// (GameSoundSamples), given to AudioPadd: 16-bit samples, so a DS loads
-// them with no float work
+// (GameSoundSamples), given to AudioPadd: IMA-ADPCM, compiled in, which a
+// DS plays from where it is (no float work, no copy)
 void ScreenPadd::prepare() {
   audio_ = addressOf("AudioPadd");
   if (!audio_)
     return;
   for (const GameSoundSamples::Rendered &sound : GameSoundSamples::all())
-    sendTo(audio_, ScratchPadd::Audio::LoadSoundPcm16{
-                       .name = std::string(sound.name),
-                       .samples = std::make_shared<const std::vector<std::int16_t>>(
-                           GameSoundSamples::samples(sound)),
-                       .rate = GameSoundSamples::kRate,
-                       .channels = 1});
+    sendTo(audio_, ScratchPadd::Audio::LoadSoundImaAdpcm{.name = std::string(sound.name),
+                                                         .bytes = sound.bytes,
+                                                         .rate = GameSoundSamples::kRate});
 }
 
 void ScreenPadd::starting() {
@@ -154,6 +160,7 @@ void ScreenPadd::frame() {
   }
   shows_.setNow(Clock::now());
   shows_.setInGame(flow_.screen() == ScreenFlow::Screen::Game);
+  playMusic();
   Input::Gamepad pad = currentState<Input::Gamepad>().value;
   if (kScriptedPlay)
     playScripted(pad);
@@ -269,7 +276,17 @@ void ScreenPadd::applySettings() {
   shows_.setNow(Clock::now());
   shows_.setAnimations(menus_.animations());
   shows_.setBots(menus_.bots());
-  sounds_.setLevel(menus_.sounds());
+  sounds_.setSettings(menus_.sound());
+}
+
+// The title's tune on the title and the screens it leads to (a game's own
+// starts with the game, GameShows; the win's fanfare plays on to its end)
+void ScreenPadd::playMusic() {
+  using Screen = ScreenFlow::Screen;
+  const Screen screen = flow_.screen();
+  if (screen == Screen::Title || screen == Screen::Setup || screen == Screen::Settings ||
+      screen == Screen::HowToPlay)
+    sounds_.playMusic(Tune::Title);
 }
 
 } // namespace CosmicHex::Handheld::App

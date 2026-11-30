@@ -422,26 +422,25 @@ The game's sounds play through ScratchPadd's AudioPadd (`projects/scratchpadd/au
 
 What it does now:
 
-- **One table of moments** (`GameSounds.hpp`): each moment (a touch's tap, a touch that can't do anything's "no", the dice thrown, a die knocking, a card flipped, the roll's result) has its sound, loudness, how much its pitch varies, its priority and how many may sound at once. Every sound comes from it.
-- **One rule for which sound gives way**, on every platform: when every voice (on the DS, every channel) is in use, the sound that matters least stops for the new one: the lowest priority, then the quietest, then the oldest (`whichGivesWay`, Voice.hpp). A new sound that matters less than all of them isn't played. Music is never taken over.
+- **One table of moments** (`GameSounds.hpp`): each moment (a touch's tap, a touch that can't do anything's "no", the dice thrown, a die knocking, a card flipped, a card landing, a building landing, a banner sweeping in, the roll's result, the win's fanfare) has its sound, loudness, how much its pitch varies, its priority and how many may sound at once. Every sound comes from it.
+- **One rule for which sound gives way**, on every platform: when every voice (on the DS, every channel) is in use, the sound that matters least stops for the new one: the lowest priority, then the quietest, then the oldest (`whichGivesWay`, Voice.hpp). A new sound that matters less than all of them isn't played. Music files are never taken over; the music's notes are below every sound, so on the DS they give way first.
 - **Touches are answered at once, at the top priority**: every tap on the touch panel and every button that does something taps; a button that can't do anything now (it says why, as "Trade: after your roll") says "no" (`BottomScreen::Outcome::refused`).
-- **Each show marks its moments on its own clock** (`soundMarks`, `SoundTimeline`), so a sound stays with its picture: a card flicked off as it leaves its pop, an action card flipped as it turns over, the cards dealt flipped as each turns. At Animations Quick they come at the quicker times.
+- **Each show marks its moments on its own clock** (`soundMarks`, `SoundTimeline`), so a sound stays with its picture: a card flicked off as it leaves its pop and landing where it flew, an action card flipped as it turns over, the cards dealt flipped as each turns; on the game's clock a banner sweeping in as it shows and a station or colony landing as it touches down (one B or the next move takes away isn't heard later). At Animations Quick they come at the quicker times.
 - **The dice knock from their physics**: each hit the dice tray's contacts find (Cyclone's `ImpactKnocks`), as loud as it was hard and panned to where across the screen; thrown as they're thrown, the roll's result as they settle.
-- **B plays only the skipped show's ending**: the dice taken to their roll sound only the result, none of the knocks skipped. **Animations Off plays only results** (the roll) and touches.
-- **The bots' turns sound the same** as yours.
-- **Sounds made in code, no new libraries**: `MadeSounds`' tap, refusal, rattle, clack, flick and ping, rendered when the game is built at 12000 samples a second and compiled in (`GameSoundSamples`), loaded as 16-bit samples (no float work on a DS).
-- **The Sounds setting**: Off, Quiet or On, kept on the card.
-- **A sound log in scripted games** (`SoundLog`, beside the show log): every sound a game played and the show it belongs to. `scripted_play` prints a line, `sounds: N played, N held back, N out of line with their shows`, and the full check fails on any out of line (`soundsOutOfLine`: a show's sound outside every show of its kind; a dice show seen whole without its throw or its result; a card's show without a flip).
-- **A DS budget**: the game's sounds, as the DS's AudioPadd keeps them, within 24 KB of main memory (`PlatformProfile::soundBytes`, held by `GameSoundsMemory_test` with the counting allocator). Today: 19,920 bytes of samples, 23,472 bytes kept as the Mac's allocator counts them; the samples are in the program too (compiled in), and while loading they're in memory twice. The DS build leaves AudioPadd's MIDI instrument out (`SCRATCHPADD_AUDIO_NO_INSTRUMENT`): its note and knock are 59 KB of samples compiled in, and with them the program no longer fit the DS's memory (by 11,564 bytes); the game plays no MIDI yet.
+- **B plays only the skipped show's ending**: the dice taken to their roll sound only the result, none of the knocks skipped; cards taken to their places, the last landing. **Animations Off plays only results** (the roll, the win's fanfare) and touches.
+- **The win's fanfare**, a tune on the instrument (up a C major arpeggio and its chord held, about a second and a half), in place of the game's music, at the Sounds setting's level.
+- **Music**: a tune for the title (and the setup, settings and How to play) and one for a game, short loops on the instrument (`GameTunes`: MIDI sequences made in code, `PlayMidiSequence`): on the DS its note, on the 3DS the built-in instrument's vibraphone. A note a beat and a bass note a bar, the game's slower and quieter, so on the DS, where each note rings out on a channel of its own, they leave the sounds most of the sixteen (`GameTunes_test`: at most five at once).
+- **The bots' turns sound the same** as yours, or quieter: a bot's shows at less than half the loudness (`kQuieterBots`), your touches as ever.
+- **Sounds made in code, no new libraries**: `MadeSounds`' tap, refusal, rattle, clack, flick, ping, land, place and sweep, rendered when the game is built at 12000 samples a second as IMA-ADPCM (our own encoder, `ImaAdpcm`: 4 bits a sample, in the DS's layout) and compiled in (`GameSoundSamples`). The DS's hardware plays them from the program as they are (`LoadSoundImaAdpcm`: no float work, no copy); the 3DS decodes them as they load.
+- **The settings**: Sounds and Music, each Off, Quiet or On, side by side in one row; beside the bots' pace their sounds, Same or Softer (as loud as yours at first). Each kept on the card.
+- **A sound log in scripted games** (`SoundLog`, beside the show log): every sound a game played and the show it belongs to. `scripted_play` prints a line, `sounds: N played, N held back, N out of line with their shows`, and the full check fails on any out of line (`soundsOutOfLine`: a show's sound outside every show of its kind; a dice show seen whole without its throw or its result; a card's show without a flip; the winner's celebration without its fanfare).
+- **A game heard on the Mac**: `scripted_play 1 SEED --listen OUT.wav` plays the first game's sounds and music through the DS's AudioPadd's own player (`HardwareChannelsPlayer`) on the game's clock, its channels a recording (`RecordingChannels`), and mixes the recording down to a stereo WAV as the DS's channels would play it; `--for SECONDS` stops the game there.
+- **A DS budget**: the game's sounds and the instrument's, compiled into the program, and what the DS's AudioPadd keeps for them, within 24 KB of main memory (`PlatformProfile::soundBytes`, held by `GameSoundsMemory_test` with the counting allocator). Today: 7,536 bytes of the game's samples (the six of the first part were 19,920 bytes as 16-bit, 5,004 as IMA-ADPCM), 14,756 of the instrument's (58,982 as 16-bit), and AudioPadd keeps 1,856 bytes (23,472 before): 24,148 bytes in all. The instrument is back in the DS's program: its MIDI plays the music.
 
-Still to come (the plan's next part):
+Still to come:
 
-- IMA-ADPCM on the DS, a quarter of the memory, played from the program without copying.
-- The rest of the effects: card landing, build, banner, the win's fanfare on the note instrument.
-- Music, MIDI on the note instrument first (on the DS, once ADPCM makes room for the instrument in the program), and the Settings row Music (Off, Quiet, On).
-- Bots: quieter, an option for the bots' turns.
-- `scripted_play --listen`: a game's sounds rendered to a WAV on the Mac.
 - Recorded sounds as well as made ones (made in code first: smaller).
+- Music on the DS from files (IMA-ADPCM WAVs played whole, or MIDI), and more tunes.
 
 ### Settings
 
@@ -450,10 +449,11 @@ From the title, kept on the card:
 - **Your name** (`name.txt`): your console's owner name at first; Change types another on ScratchPadd's `OnScreenKeyboard`.
 - **Animations** (`animations.txt`): Full, Quick (twice as fast) or Off (each straight to its end).
 - **Tips** (`tips.txt`): On or Off, and which first-time tips have been shown ([below](#first-time-tips)); turning them on again brings every one back.
-- **Sounds** (`sounds.txt`): On, Off or Quiet (the same sounds, softer: `volumeOf`); see [Sound](#sound).
+- **Sounds, music** (`sounds.txt`, `music.txt`): each On, Off or Quiet (the same, softer: `volumeOf`), side by side; see [Sound](#sound).
+- Beside **Bots' turns**, the bots' sounds (`bot_sounds.txt`): Same as yours, or Softer.
 - **Bots' turns** (`bots.txt`): Normal, or Quick: a bot's turn twice as fast (`kQuickBotsRate`): its shows, pieces, dice and banners on both clocks (`GameShows::setBots`), its thinking and the table's time between its moves (`TablePadd`); your own turn, and who goes first, as they are. On top of Animations (Quick and Quick: four times as fast). Watching, every turn is a bot's.
 
-Each setting is a row: its label and what its choice means at the left, its button at the right, the four rows above the foot's Back on both consoles.
+Each setting is a row: its label and what its choice means at the left, its button at the right, the four rows above the foot's Back on both consoles; two share a row, their buttons side by side (the bots' pace and their sounds; the sounds and the music), the first a little wider so the D-pad comes down the rows onto it, and left and right move between them.
 
 ### How to play
 
@@ -536,7 +536,7 @@ What the app plays and draws is in `handheld/`, tested on the Mac:
 | `GameShows` | The shows a game brings, as its states arrive: started, moved on each frame, taking turns over the board, holding the table, skipped; and what's drawn over the board |
 | `TableSnapshot`, `ShowTimes` | The game as the screens get it; how long things take on the stage |
 | `HowToPlay`, `Tips` | [How to play](#how-to-play) from the title, and the [first-time tips](#first-time-tips) in a game |
-| `GameSounds`, `GameSoundSamples` | [Sound](#sound): the moments' table and its player, the sound log and its check; the sounds as rendered when the game's built |
+| `GameSounds`, `GameSoundSamples`, `GameTunes` | [Sound](#sound): the moments' table and its player, the music, the sound log and its check; the sounds as rendered when the game's built; the tunes |
 | `ScriptedPlayer`, `ScriptedGame`, `ShowLog` | [Scripted play](#scripted-play) |
 | `PlatformProfile` | Each console's numbers (texture sizes, memory budgets, the dice's step) |
 | `GamePictures` | The pictures the top screen draws with, loaded once at the start; `GamePictures_test` loads them as the DS would, its 256 KB of texture memory emulated, with room left for toon textures (and prints what the 3DS's take) |
@@ -630,7 +630,7 @@ Coverage:
 - **Read:** `python3 tools/coverage/lcov_table.py bazel-out/_coverage/_coverage_report.dat projects/cosmic_hex` prints each file's lines run, worst first, and the total.
 - **What it counts:** lines run by any test, the whole games' too, so a file well covered may still have no tests of its own; the console app's own files (`handheld/source`) aren't built into any test.
 
-`handheld/`'s tests check what the app plays and draws, each part on its own (`BoardPicture_test`, `BottomScreen_test`, `TopViews_test` and the rest; `DiscoveryLayout_test` lays out a discovery on the DS's screen in Silkscreen and the 3DS's in Orbitron, and checks its words and tile don't overlap or leave the screen, and its backdrop stays behind the tile; `OtherPlayerLayout_test` lays out another player's panel on both handhelds' screens and on screens of other shapes, for hands from none to a thousand cards and up to forty planets, and checks no two parts overlap and all stay on the screen; `CardPlaces_test` checks every card flying to another player lands on their row of the points bars, for 2 to 4 players on both screens; `Hud_test` that a badge's star is inside its hexagon). `GameShows_test`, `ScriptedPlayer_test`, `TableSnapshot_test`, `CardChoices_test`, `BoardButtons_test` and `ButtonMenu_test` check the shows' flow, the scripted player and the touch panel's logic directly, a few moves at a time (`handheld/tests/TestTables.hpp` builds their tables). `GameSounds_test` checks the sounds' table, its limits and the shows' marks; `GameShows_test` that the dice and cards sound with their shows, at Quick's times, B and Animations Off playing only results; `GameSoundsMemory_test` holds the game's sounds, in the DS's AudioPadd, to the DS's budget for them.
+`handheld/`'s tests check what the app plays and draws, each part on its own (`BoardPicture_test`, `BottomScreen_test`, `TopViews_test` and the rest; `DiscoveryLayout_test` lays out a discovery on the DS's screen in Silkscreen and the 3DS's in Orbitron, and checks its words and tile don't overlap or leave the screen, and its backdrop stays behind the tile; `OtherPlayerLayout_test` lays out another player's panel on both handhelds' screens and on screens of other shapes, for hands from none to a thousand cards and up to forty planets, and checks no two parts overlap and all stay on the screen; `CardPlaces_test` checks every card flying to another player lands on their row of the points bars, for 2 to 4 players on both screens; `Hud_test` that a badge's star is inside its hexagon). `GameShows_test`, `ScriptedPlayer_test`, `TableSnapshot_test`, `CardChoices_test`, `BoardButtons_test` and `ButtonMenu_test` check the shows' flow, the scripted player and the touch panel's logic directly, a few moves at a time (`handheld/tests/TestTables.hpp` builds their tables). `GameSounds_test` checks the sounds' table, its limits and the shows' marks, the fanfare, the music and quieter bots; `GameTunes_test` the tunes, and that the music leaves the DS's channels to the sounds; `GameShows_test` that the dice and cards sound with their shows, at Quick's times, B and Animations Off playing only results; `GameSoundsMemory_test` holds the game's sounds, in the DS's AudioPadd, to the DS's budget for them.
 
 ## Dice
 

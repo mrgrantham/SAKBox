@@ -29,6 +29,23 @@ std::optional<Setting> settingFrom(const std::array<std::string_view, N> &words,
       return static_cast<Setting>(i);
   return std::nullopt;
 }
+// What the bots' row means: their pace, and softer if they are
+std::string_view botsWords(Bots bots, bool quieter) {
+  if (bots == Bots::Quick)
+    return quieter ? "twice as fast, softer" : "twice as fast";
+  return quieter ? "as long as yours, softer" : "as long as yours";
+}
+
+// What the sounds' and music's row means, both together
+std::string_view soundWords(const SoundSettings &sound) {
+  constexpr std::array<std::array<std::string_view, 3>, 3> kWords{{
+      // (by the music: Off, Quiet, On; and in each, by the sounds)
+      {"silent", "softly", "every tap and roll"},
+      {"soft music only", "all softly", "taps, rolls, soft music"},
+      {"music only", "soft, with music", "taps, rolls, music"},
+  }};
+  return kWords[static_cast<std::size_t>(sound.music)][static_cast<std::size_t>(sound.sounds)];
+}
 } // namespace
 
 std::string_view wordOf(Animations animations) {
@@ -52,13 +69,13 @@ SettingsScreen::SettingsScreen(int width, int height) : width_(width), height_(h
 }
 
 void SettingsScreen::open(std::string name, bool fromConsole, Animations animations, Bots bots,
-                          bool tips, SoundLevel sounds) {
+                          bool tips, SoundSettings sound) {
   name_ = std::move(name);
   fromConsole_ = fromConsole;
   animations_ = animations;
   bots_ = bots;
   tips_ = tips;
-  sounds_ = sounds;
+  sound_ = sound;
   keyboard_.reset();
   setButtons();
   buttons_.setFocus(IdChange);
@@ -67,18 +84,25 @@ void SettingsScreen::open(std::string name, bool fromConsole, Animations animati
 void SettingsScreen::setButtons() {
   const float k = static_cast<float>(width_) / 256;
   // (Change beside your name; a setting's button at the right of its row,
-  // its label and what it means at the left; Back where every screen has
-  // it: FootButtons)
-  const auto row = [k](int r) {
-    return ScratchPadd::Buttons::Area{144 * k, kFirstRow * k + kRowStep * k * static_cast<float>(r),
-                                      96 * k, 20 * k};
+  // its label and what it means at the left, two settings in a row side by
+  // side, the first a little wider: the D-pad comes down the rows onto it;
+  // Back where every screen has it: FootButtons)
+  const auto row = [k](int r, int half = -1) {
+    const float top = kFirstRow * k + kRowStep * k * static_cast<float>(r);
+    if (half < 0)
+      return ScratchPadd::Buttons::Area{144 * k, top, 96 * k, 20 * k};
+    return half == 0 ? ScratchPadd::Buttons::Area{144 * k, top, 50 * k, 20 * k}
+                     : ScratchPadd::Buttons::Area{198 * k, top, 42 * k, 20 * k};
   };
-  buttons_.set({{.id = IdChange, .area = {144 * k, 40 * k, 96 * k, 24 * k}, .label = "Change"},
-                {.id = IdAnimations, .area = row(0), .label = std::string(wordOf(animations_))},
-                {.id = IdBots, .area = row(1), .label = std::string(wordOf(bots_))},
-                {.id = IdTips, .area = row(2), .label = tips_ ? "On" : "Off"},
-                {.id = IdSounds, .area = row(3), .label = std::string(wordOf(sounds_))},
-                FootButtons::back(width_, IdBack)});
+  buttons_.set(
+      {{.id = IdChange, .area = {144 * k, 40 * k, 96 * k, 24 * k}, .label = "Change"},
+       {.id = IdAnimations, .area = row(0), .label = std::string(wordOf(animations_))},
+       {.id = IdBots, .area = row(1, 0), .label = std::string(wordOf(bots_))},
+       {.id = IdBotSounds, .area = row(1, 1), .label = sound_.quieterBots ? "Softer" : "Same"},
+       {.id = IdTips, .area = row(2), .label = tips_ ? "On" : "Off"},
+       {.id = IdSounds, .area = row(3, 0), .label = std::string(wordOf(sound_.sounds))},
+       {.id = IdMusic, .area = row(3, 1), .label = std::string(wordOf(sound_.music))},
+       FootButtons::back(width_, IdBack)});
 }
 
 SettingsScreen::Outcome SettingsScreen::typed() {
@@ -105,6 +129,12 @@ SettingsScreen::Outcome SettingsScreen::press(Key key, double now) {
   case Key::Down:
     buttons_.move(ScratchPadd::Buttons::Direction::Down);
     break;
+  case Key::Left:
+    buttons_.move(ScratchPadd::Buttons::Direction::Left);
+    break;
+  case Key::Right:
+    buttons_.move(ScratchPadd::Buttons::Direction::Right);
+    break;
   case Key::Back:
     return Outcome::Back;
   case Key::Confirm:
@@ -112,24 +142,30 @@ SettingsScreen::Outcome SettingsScreen::press(Key key, double now) {
       buttons_.press(*focused, now);
       if (*focused == IdBack)
         return Outcome::Back;
-      if (*focused == IdAnimations || *focused == IdBots || *focused == IdTips ||
-          *focused == IdSounds) {
-        // (Full, Quick, Off; Normal, Quick; On, Off; On, Off, Quiet; and
-        // round again)
-        Outcome changed = Outcome::TipsChanged;
+      if (*focused != IdChange) {
+        // (Full, Quick, Off; Normal, Quick; Same, Softer; On, Off; On, Off,
+        // Quiet; and round again)
+        const auto nextLevel = [](SoundLevel level) {
+          return level == SoundLevel::On    ? SoundLevel::Off
+                 : level == SoundLevel::Off ? SoundLevel::Quiet
+                                            : SoundLevel::On;
+        };
+        Outcome changed = Outcome::SoundsChanged;
         if (*focused == IdAnimations) {
           animations_ = static_cast<Animations>((static_cast<int>(animations_) + 1) % 3);
           changed = Outcome::AnimationsChanged;
         } else if (*focused == IdBots) {
           bots_ = bots_ == Bots::Normal ? Bots::Quick : Bots::Normal;
           changed = Outcome::BotsChanged;
+        } else if (*focused == IdBotSounds) {
+          sound_.quieterBots = !sound_.quieterBots;
         } else if (*focused == IdSounds) {
-          sounds_ = sounds_ == SoundLevel::On    ? SoundLevel::Off
-                    : sounds_ == SoundLevel::Off ? SoundLevel::Quiet
-                                                 : SoundLevel::On;
-          changed = Outcome::SoundsChanged;
+          sound_.sounds = nextLevel(sound_.sounds);
+        } else if (*focused == IdMusic) {
+          sound_.music = nextLevel(sound_.music);
         } else {
           tips_ = !tips_;
+          changed = Outcome::TipsChanged;
         }
         setButtons();
         buttons_.setFocus(focused);
@@ -177,11 +213,9 @@ void SettingsScreen::draw(ScratchPadd::Canvas &canvas, double now) {
       {"Animations", animations_ == Animations::Full    ? "every flourish"
                      : animations_ == Animations::Quick ? "twice as fast"
                                                         : "straight to the end"},
-      {"Bots' turns", bots_ == Bots::Quick ? "twice as fast" : "as long as yours"},
+      {"Bots' turns", botsWords(bots_, sound_.quieterBots)},
       {"Tips", tips_ ? "a note the first time" : "none"},
-      {"Sounds", sounds_ == SoundLevel::On      ? "every tap and roll"
-                 : sounds_ == SoundLevel::Quiet ? "softly"
-                                                : "silent"},
+      {"Sounds, music", soundWords(sound_)},
   }};
   for (std::size_t r = 0; r < rows.size(); ++r) {
     const float top = (kFirstRow + kRowStep * static_cast<float>(r)) * k;

@@ -9,7 +9,10 @@ cc_binary(
     name = "render_made_sounds",
     srcs = ["tools/RenderMadeSounds.cpp"],
     visibility = ["//visibility:public"],  # (Cosmic Hex renders its own)
-    deps = ["//projects/scratchpadd/audio:audio_made_sounds"],
+    deps = [
+        "//projects/scratchpadd/audio:audio_made_sounds",
+        "//projects/scratchpadd/audio/wav_reader",
+    ],
 )
 
 SOUNDS = ["chime", "knock", "blast", "note"]
@@ -45,7 +48,53 @@ cc_library(
 # for builds outside Bazel's C++ rules (the DS and 3DS apps)
 filegroup(
     name = "sources",
-    srcs = glob(["include/**", "src/**"]) + [":%s_pcm16_source" % sound for sound in SOUNDS],
+    srcs = glob(
+        ["include/**", "src/**"],
+        exclude = ["**/MadeSoundsImaAdpcm.*"],
+    ) + [":%s_pcm16_source" % sound for sound in SOUNDS],
+    visibility = ["//visibility:public"],
+)
+
+# The instrument's sounds (the DS AudioPadd's note and knock) as IMA-ADPCM in
+# the DS's layout (ImaAdpcm.hpp), compiled in: a quarter of their 16-bit
+# size, and played by the DS's hardware from the program, never copied
+# (see include/ScratchPadd/Audio/MadeSoundsImaAdpcm.hpp)
+IMA_ADPCM_SOUNDS = ["note", "knock"]
+
+genrule(
+    name = "rendered_ima_adpcm",
+    outs = [sound + ".ima" for sound in IMA_ADPCM_SOUNDS],
+    # (kRate in MadeSoundsImaAdpcm.hpp)
+    cmd = "$(location :render_made_sounds) 16384 --ima-adpcm " + " ".join([
+        "%s=$(location %s.ima)" % (sound, sound)
+        for sound in IMA_ADPCM_SOUNDS
+    ]),
+    tools = [":render_made_sounds"],
+)
+
+[embed_file(
+    name = sound + "_ima_adpcm",
+    src = sound + ".ima",
+    namespace = "ScratchPadd::Audio::MadeSoundsImaAdpcm::Bytes",
+    symbol = "k" + sound.capitalize(),
+) for sound in IMA_ADPCM_SOUNDS]
+
+cc_library(
+    name = "made_sounds_ima_adpcm",
+    srcs = ["src/MadeSoundsImaAdpcm.cpp"],
+    hdrs = ["include/ScratchPadd/Audio/MadeSoundsImaAdpcm.hpp"],
+    strip_include_prefix = "include",
+    visibility = ["//visibility:public"],
+    deps = [":%s_ima_adpcm" % sound for sound in IMA_ADPCM_SOUNDS],
+)
+
+# The same as sources, for the DS apps' Makefile builds
+filegroup(
+    name = "ima_adpcm_sources",
+    srcs = [
+        "include/ScratchPadd/Audio/MadeSoundsImaAdpcm.hpp",
+        "src/MadeSoundsImaAdpcm.cpp",
+    ] + [":%s_ima_adpcm_source" % sound for sound in IMA_ADPCM_SOUNDS],
     visibility = ["//visibility:public"],
 )
 
@@ -54,7 +103,9 @@ cc_test(
     size = "small",
     srcs = ["tests/MadeSoundsPcm16_test.cpp"],
     deps = [
+        ":made_sounds_ima_adpcm",
         ":made_sounds_pcm16",
+        "//projects/scratchpadd/audio/wav_reader",
         "//projects/scratchpadd/audio:audio_made_sounds",
         "@gtest//:gtest_main",
     ],

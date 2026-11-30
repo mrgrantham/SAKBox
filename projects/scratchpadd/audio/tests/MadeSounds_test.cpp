@@ -28,7 +28,8 @@ const std::vector<Made> kSounds = {
     {"crackle", MadeSounds::crackle, 1.2f},  {"tap", MadeSounds::tap, 0.03f},
     {"refusal", MadeSounds::refusal, 0.16f}, {"rattle", MadeSounds::rattle, 0.18f},
     {"clack", MadeSounds::clack, 0.07f},     {"flick", MadeSounds::flick, 0.09f},
-    {"ping", MadeSounds::ping, 0.3f},
+    {"ping", MadeSounds::ping, 0.3f},        {"land", MadeSounds::land, 0.06f},
+    {"place", MadeSounds::place, 0.14f},     {"sweep", MadeSounds::sweep, 0.22f},
 };
 
 const std::vector<Made> kLoops = {

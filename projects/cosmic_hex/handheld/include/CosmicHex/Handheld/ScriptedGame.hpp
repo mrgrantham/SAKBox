@@ -55,6 +55,8 @@ struct ScriptedGameSettings {
   // The first-time tips, as the settings have them (on: each shown, and
   // closed by the player, at its moment)
   bool tips = true;
+  // The bots' shows quieter, as the setting has them (off: as loud as yours)
+  bool quieterBots = false;
   double mostSeconds = 3 * 3600; // (a game stopped there if it hasn't ended)
   // The points to win and where a home is exhausted, if not the agreed
   // rules' (TableSettings': the short games)
@@ -89,6 +91,9 @@ public:
   int choicesOpened() const { return choicesOpened_; } // (early or not)
   const ShowLog &log() const { return log_; }
   const SoundLog &sounds() const { return soundLog_; }
+  // Where the game's sounds and music go, as well as the log (an AudioPadd
+  // as the app's: scripted_play --listen hears them)
+  void listen(GameSounds::Send send, GameSounds::SendTune sendTune);
   const TableGame &table() const { return table_; }
   const GameShows &shows() const { return shows_; }
   const BottomScreen &screen() const { return screen_; }

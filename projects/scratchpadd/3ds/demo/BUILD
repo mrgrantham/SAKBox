@@ -23,6 +23,7 @@ load("//tools/devkitpro:defs.bzl", "devkitpro_3ds_app")
         "//projects/scratchpadd/audio/made_sounds_pcm16:sources": "scratchpadd_audio_pcm16",
         "//projects/scratchpadd/audio:audio_padd_sources": "scratchpadd_audio",
         "//projects/scratchpadd/audio:audio_core_sources": "scratchpadd_audio",
+        "//projects/scratchpadd/audio/wav_reader:sources": "scratchpadd_audio_wav", # (IMA-ADPCM)
         "//projects/scratchpadd/audio/3ds/output:ndsp_output_sources": "scratchpadd_audio_3ds/output",
         "@miniaudio//:sources": "third_party/miniaudio",
         "@tinysoundfont//:sources": "third_party/tinysoundfont",

@@ -17,7 +17,7 @@ using Screen = ScreenFlow::Screen;
 MenuScreens::MenuScreens(const ScreenFlow &flow, Hooks hooks)
     : flow_(flow), hooks_(std::move(hooks)), consoleName_(ScratchPadd::OwnerName::get()),
       yourName_(savedName().value_or(consoleName_)), animations_(savedAnimations()),
-      bots_(savedBots()), tips_(savedTips()), sounds_(savedSounds()), preview_(previewOf(setup_)),
+      bots_(savedBots()), tips_(savedTips()), sound_(savedSound()), preview_(previewOf(setup_)),
       previewBefore_(preview_) {}
 
 bool MenuScreens::showing() const {
@@ -158,7 +158,7 @@ void MenuScreens::choose(std::size_t button) {
       hooks_.step(kTitle[button]);
     if (flow_.screen() == Screen::Settings)
       settings_.open(yourName_, yourName_ == consoleName_ && !consoleName_.empty(), animations_,
-                     bots_, tips_.on(), sounds_);
+                     bots_, tips_.on(), sound_);
     if (flow_.screen() == Screen::HowToPlay)
       howToPlay_.open(preview_.settings); // (the setup's game's numbers)
     updatePreview();
@@ -186,9 +186,11 @@ void MenuScreens::settingsOutcome(SettingsScreen::Outcome outcome) {
     tips_.setOn(settings_.tips()); // (on again: every tip back)
     hooks_.save(kTipsFile, tips_.word());
   } else if (outcome == SettingsScreen::Outcome::SoundsChanged) {
-    sounds_ = settings_.sounds();
+    sound_ = settings_.sound();
     hooks_.settingsChanged();
-    hooks_.save(kSoundsFile, wordOf(sounds_));
+    hooks_.save(kSoundsFile, wordOf(sound_.sounds));
+    hooks_.save(kMusicFile, wordOf(sound_.music));
+    hooks_.save(kBotSoundsFile, sound_.quieterBots ? "Softer" : "Same");
   } else if (outcome == SettingsScreen::Outcome::Back) {
     hooks_.step(ScreenFlow::Event::Back);
   }
@@ -251,9 +253,14 @@ Tips MenuScreens::savedTips() {
   return word ? Tips::from(*word) : Tips{};
 }
 
-SoundLevel MenuScreens::savedSounds() {
-  const auto word = savedWord(kSoundsFile);
-  return word ? soundLevelFrom(*word).value_or(SoundLevel::On) : SoundLevel::On;
+SoundSettings MenuScreens::savedSound() {
+  const auto level = [](const char *file) {
+    const auto word = savedWord(file);
+    return word ? soundLevelFrom(*word).value_or(SoundLevel::On) : SoundLevel::On;
+  };
+  return {.sounds = level(kSoundsFile),
+          .music = level(kMusicFile),
+          .quieterBots = savedWord(kBotSoundsFile) == "Softer"};
 }
 
 Bots MenuScreens::savedBots() {

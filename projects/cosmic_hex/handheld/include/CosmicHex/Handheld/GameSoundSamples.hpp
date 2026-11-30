@@ -1,12 +1,14 @@
 // GameSoundSamples.hpp - Cosmic Hex's sounds, made in code (ScratchPadd's
 // MadeSounds: no sound files) and rendered when the game is built, compiled
-// in as 16-bit mono samples at kRate: a DS loads them with no float work
-// (AudioPadd's LoadSoundPcm16), and keeps them in little memory (short, and
-// at a low rate: PlatformProfile::soundBytes). Which moment plays which is
-// GameSounds' table.
+// in as IMA-ADPCM (4 bits a sample, in the DS's layout: ImaAdpcm.hpp), mono
+// at kRate: a DS plays them from the program as they are, with no float
+// work and no copy (AudioPadd's LoadSoundImaAdpcm), and they're small
+// (short, at a low rate, a quarter of 16-bit's size:
+// PlatformProfile::soundBytes). Which moment plays which is GameSounds'
+// table.
 //
 //   for (const GameSoundSamples::Rendered &sound : GameSoundSamples::all())
-//     send(LoadSoundPcm16{.name = std::string(sound.name), .samples = ..samples(sound)..});
+//     send(LoadSoundImaAdpcm{.name = std::string(sound.name), .bytes = sound.bytes, ...});
 #pragma once
 
 #include <cstddef>
@@ -21,7 +23,7 @@ namespace CosmicHex::Handheld::GameSoundSamples {
 inline constexpr std::uint32_t kRate = 12000;
 
 // A sound as rendered: its name (MadeSounds' own) and its bytes,
-// little-endian 16-bit samples
+// IMA-ADPCM in the DS's layout
 struct Rendered {
   std::string_view name;
   std::span<const unsigned char> bytes;
@@ -31,7 +33,8 @@ struct Rendered {
 std::span<const Rendered> all();
 const Rendered *find(std::string_view name);
 
-// A sound's samples, its length in seconds (at kRate), and the bytes of all
+// A sound's samples (decoded, as a DS plays them), its length in seconds
+// (at kRate), and the bytes of all
 std::vector<std::int16_t> samples(const Rendered &sound);
 double seconds(const Rendered &sound);
 std::size_t bytes();

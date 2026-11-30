@@ -2,8 +2,12 @@
 // (RecordingChannels): what it would play on a DS, on which channel, at what
 // rate, volume and pan; which sound gives way when all sixteen are busy (the
 // same rule as the mixing AudioPadd's voices: Voice.hpp's whichGivesWay);
-// music never taken over; the instrument loaded only once a note plays.
+// music never taken over; IMA-ADPCM played from where it is, the
+// instrument's too.
 #include <AudioPadd/HardwareChannelsAudioPadd.hpp>
+#include <ScratchPadd/Audio/ImaAdpcm.hpp>
+#include <ScratchPadd/Audio/MadeSounds.hpp>
+#include <ScratchPadd/Audio/MadeSoundsImaAdpcm.hpp>
 #include <ScratchPadd/ScratchPadd.hpp>
 #include <ScratchPadd/Testing.hpp>
 
@@ -123,7 +127,7 @@ TEST(HardwareChannelsAudioPaddTest, PlaysOnAChannel) {
   const std::vector<Call> played = running.channels->played();
   ASSERT_EQ(played.size(), 1u);
   EXPECT_EQ(played[0].sample.rate, 24000);
-  EXPECT_FALSE(played[0].sample.eightBit);
+  EXPECT_EQ(played[0].sample.format, SoundChannels::Format::Pcm16);
   EXPECT_EQ(played[0].sample.bytes, 12000u * 2);
   EXPECT_EQ(played[0].sample.pan, 1);     // (all the way left)
   EXPECT_EQ(played[0].sample.volume, 63); // (half of 127)
@@ -190,19 +194,32 @@ TEST(HardwareChannelsAudioPaddTest, MusicIsNeverTakenOver) {
     EXPECT_FALSE(call.kind == Call::Kind::Kill && call.channel == musicChannel);
 }
 
-// The instrument's sounds aren't loaded until a note plays: a program
-// playing no MIDI keeps their memory
-TEST(HardwareChannelsAudioPaddTest, TheInstrumentLoadsWithTheFirstNote) {
+// IMA-ADPCM (compiled in) is played from where it is, never copied: the
+// hardware reads it there
+TEST(HardwareChannelsAudioPaddTest, ImaAdpcmPlaysFromWhereItIs) {
   Running running;
+  static const std::vector<std::uint8_t> kPacked =
+      ImaAdpcm::forDs(std::vector<std::int16_t>(1201, std::int16_t{1000}));
+  running.asker().ask(LoadSoundImaAdpcm{.name = "ping", .bytes = kPacked, .rate = 12000});
+  running.asker().ask(PlaySound{.name = "ping"});
   ASSERT_TRUE(running.settles());
-  const auto flushes = [&] {
-    const std::vector<Call> calls = running.channels->calls();
-    return std::count_if(calls.begin(), calls.end(),
-                         [](const Call &call) { return call.kind == Call::Kind::Flush; });
-  };
-  EXPECT_EQ(flushes(), 0);
-  running.asker().ask(PlayMidiEvent{.event = MidiEvent::noteOn(0, 72, 100)});
+  ASSERT_TRUE(running.lastAnswers(1)[0].ok);
+  const std::vector<Call> played = running.channels->played();
+  ASSERT_EQ(played.size(), 1u);
+  EXPECT_EQ(played[0].sample.format, SoundChannels::Format::ImaAdpcm);
+  EXPECT_EQ(played[0].sample.data, kPacked.data());
+  EXPECT_EQ(played[0].sample.bytes, kPacked.size());
+}
+
+// The instrument's note is IMA-ADPCM in the program, played from there at
+// each note's pitch
+TEST(HardwareChannelsAudioPaddTest, TheInstrumentPlaysFromTheProgram) {
+  Running running;
+  running.asker().ask(PlayMidiEvent{.event = MidiEvent::noteOn(0, MadeSounds::kNoteKey + 12, 100)});
   ASSERT_TRUE(running.settles());
-  EXPECT_EQ(flushes(), 2); // (the note and the knock)
-  ASSERT_EQ(running.channels->played().size(), 1u);
+  const std::vector<Call> played = running.channels->played();
+  ASSERT_EQ(played.size(), 1u);
+  EXPECT_EQ(played[0].sample.format, SoundChannels::Format::ImaAdpcm);
+  EXPECT_EQ(played[0].sample.data, MadeSoundsImaAdpcm::note().data());
+  EXPECT_EQ(played[0].sample.rate, 2 * MadeSoundsImaAdpcm::kRate); // (an octave up)
 }

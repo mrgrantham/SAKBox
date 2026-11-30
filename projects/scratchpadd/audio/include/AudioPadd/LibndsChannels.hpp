@@ -15,14 +15,27 @@ public:
   void disable() override { soundDisable(); }
   void flush(const void *data, std::size_t bytes) override { DC_FlushRange(data, bytes); }
   int play(const Sample &sample) override {
-    return soundPlaySample(sample.data, sample.eightBit ? SoundFormat_8Bit : SoundFormat_16Bit,
-                           sample.bytes, sample.rate, sample.volume, sample.pan, sample.loop, 0);
+    return soundPlaySample(sample.data, format(sample.format), sample.bytes, sample.rate,
+                           sample.volume, sample.pan, sample.loop, 0);
   }
   void kill(int channel) override { soundKill(channel); }
   void set(int channel, std::uint8_t volume, std::uint8_t pan, std::uint16_t rate) override {
     soundSetVolume(channel, volume);
     soundSetPan(channel, pan);
     soundSetFreq(channel, rate);
+  }
+
+private:
+  static SoundFormat format(Format format) {
+    switch (format) {
+    case Format::Pcm8:
+      return SoundFormat_8Bit;
+    case Format::ImaAdpcm:
+      return SoundFormat_ADPCM;
+    case Format::Pcm16:
+      break;
+    }
+    return SoundFormat_16Bit;
   }
 };
 
