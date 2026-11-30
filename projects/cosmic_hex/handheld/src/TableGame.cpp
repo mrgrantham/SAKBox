@@ -30,6 +30,8 @@ Settings rulesFor(const TableSettings &settings) {
 
 namespace {
 FirstRoll firstRollOf(const TableSettings &settings) {
+  if (settings.firstPlayer)
+    return {.first = *settings.firstPlayer, .rounds = {}};
   SeededRandom::Generator random = SeededRandom::Seed::mixedFrom(settings.seed).stream("first");
   return rollForFirst(random, settings.players);
 }
@@ -39,7 +41,7 @@ FirstRoll firstRollOf(const TableSettings &settings) {
 // tradingRuleMove)
 bool TableGame::offeredByAPerson(const State &state) const {
   return state.phase == Phase::TradeReply &&
-         settings_.seats[static_cast<std::size_t>(state.turn)] == Seat::Person;
+         settings_.seats[static_cast<std::size_t>(state.turn)] != Seat::Bot;
 }
 
 TableGame::TableGame(const TableSettings &settings)
@@ -56,7 +58,7 @@ TableGame::TableGame(const TableSettings &settings)
 int TableGame::personToMove() const {
   const int who = Game::currentPlayer(state());
   const bool person = !over() && who != GameBots::kDealer &&
-                      settings_.seats[static_cast<std::size_t>(who)] == Seat::Person;
+                      settings_.seats[static_cast<std::size_t>(who)] != Seat::Bot;
   return person ? who : -1;
 }
 
@@ -73,6 +75,18 @@ bool TableGame::rollDice(int first, int second) {
     return false;
   record(before, roll);
   return true;
+}
+
+bool TableGame::dealDice() {
+  if (!waitingForDice())
+    return false;
+  const Action roll = Game::dealerAction(state(), dealer_);
+  return roll.kind == Action::Kind::Roll && rollDice(roll.a, roll.b);
+}
+
+void TableGame::setSeat(int player, Seat seat) {
+  if (player >= 0 && player < settings_.players)
+    settings_.seats[static_cast<std::size_t>(player)] = seat;
 }
 
 std::optional<Action> TableGame::step() {
@@ -130,11 +144,11 @@ void TableGame::playDraws() {
   }
 }
 
-std::vector<Action> TableGame::personMoves() const {
-  std::vector<Action> moves = Game::legalActions(state());
-  if (state().phase != Phase::Trading)
+std::vector<Action> personMovesIn(const State &state) {
+  std::vector<Action> moves = Game::legalActions(state);
+  if (state.phase != Phase::Trading)
     return moves;
-  const Resources &have = state().player[static_cast<std::size_t>(state().turn)].resources;
+  const Resources &have = state.player[static_cast<std::size_t>(state.turn)].resources;
   for (int giving = 1; giving <= 2; ++giving)
     for (int give = 0; give < kResources; ++give) {
       if (have[static_cast<std::size_t>(give)] < giving)

@@ -6,7 +6,9 @@
 // table: on one console it picks who goes first, play going round the
 // seats (rollForFirst, TableGame's); between devices it orders everyone,
 // highest first, ties rolling again (rollForOrder), each then seated in
-// that order (inOrder), so seat 0 goes first.
+// that order (inOrder), so seat 0 goes first. A person on another device
+// (a networked host's table: their moves come over the network) sits in a
+// Remote seat: a person all the same, who never holds this console.
 //
 //   const Seating seating = Seating::of(4, {"James", "Lee"}); // two people, two bots
 //   seating.isPerson(1)                                       // true
@@ -25,7 +27,7 @@
 
 namespace CosmicHex::Handheld {
 
-enum class Seat : std::uint8_t { Person, Bot };
+enum class Seat : std::uint8_t { Person, Bot, Remote };
 
 struct Seating {
   int players = 4;
@@ -34,8 +36,11 @@ struct Seating {
   std::array<std::string, kMaxPlayers> names{};
 
   // `players` seats: the people's first, in the order given (as many as
-  // there are seats), then bots
-  static Seating of(int players, const std::vector<std::string> &people);
+  // there are seats), then bots. The people sit at this console (Person),
+  // or each at their own device (Remote: a networked game's host)
+  static Seating of(int players, const std::vector<std::string> &people,
+                    Seat peopleSit = Seat::Person);
+  // Whether a person plays the seat (here, or on another device)
   bool isPerson(int seat) const;
   int people() const;
   // The first person's seat (-1: bots only)

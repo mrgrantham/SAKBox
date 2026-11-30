@@ -45,6 +45,11 @@
 // travels with it, and one that doesn't match is dropped with a warning.
 // Its tab shows what it's doing, its seat and the code, and its Mode,
 // Address and Code controls host and join from a panel (remote_controls).
+//
+// What's crossed: frames and bytes sent and received, by carried type
+// (traffic(), on its padd's thread), each frame's own bytes counted with
+// it (its length, kind, seats and the type's name); written to the log
+// when it stops hosting or joining.
 #pragma once
 
 #include <ScratchPadd/Base.hpp>
@@ -114,6 +119,20 @@ struct BridgeState {
   bool operator==(const BridgeState &) const = default;
 };
 
+// What a bridge has sent and received, by carried type: frames, and their
+// bytes on the wire (each frame's length, kind, seats and the type's name
+// with its message's own). A frame the host sends three devices counts
+// three times. The bridge's own frames (hellos, seats, heartbeats) aren't in it.
+struct BridgeTraffic {
+  struct Count {
+    std::uint64_t frames = 0, bytes = 0;
+  };
+  struct Type {
+    Count sent, received;
+  };
+  std::map<std::string, Type> byType;
+};
+
 class BridgePadd : public Base {
 public:
   static constexpr std::uint16_t kPort = 5007;
@@ -147,6 +166,9 @@ public:
   }
   void starting() override { publish(); }
   void finishing() override { leave(); }
+
+  // What's crossed since it last started hosting or joining (on its padd's thread)
+  const BridgeTraffic &traffic() const { return traffic_; }
 
 protected:
   // Carries T: sent byte for byte (it must be trivially copyable, and laid
@@ -232,6 +254,9 @@ private:
     start(BridgeState::Role::Joining, {.host = address, .port = port_});
   }
   void leave() {
+    for (const auto &[name, type] : traffic_.byType)
+      logger().info("\"{}\": sent {} frames, {} bytes; received {} frames, {} bytes", name,
+                    type.sent.frames, type.sent.bytes, type.received.frames, type.received.bytes);
     if (service_)
       services().remove(service_.get()); // (returns once NetworkPadd has let go)
     service_.reset();
@@ -247,6 +272,7 @@ private:
   void start(BridgeState::Role role, Service::Endpoint endpoint) {
     leave();
     refused_.clear();
+    traffic_ = {};
     role_ = role;
     // (handed on from the network loop's thread to this padd's)
     service_ = std::make_unique<FrameService>(
@@ -422,21 +448,37 @@ private:
     frame += static_cast<char>(name.size());
     frame += name;
     frame += bytes;
-    if (role_ == BridgeState::Role::Hosting)
+    if (role_ == BridgeState::Role::Hosting) {
       relay(frame, to, FrameService::kNone);
-    else
+    } else {
       service_->send(frame);
+      count(traffic_.byType[name].sent, frame, 1);
+    }
+  }
+  // A frame on the wire: its length (4 bytes) and it, for each device it goes to
+  static void count(BridgeTraffic::Count &count, const std::string &frame, std::size_t copies) {
+    count.frames += copies;
+    count.bytes += copies * (4 + frame.size());
+  }
+  // (a message frame's type name: see sendMessage)
+  static std::string nameIn(const std::string &frame) {
+    return frame.substr(4, static_cast<unsigned char>(frame[3]));
   }
   // At the host: to one seat's device, or every seated device but `except`
   void relay(const std::string &frame, Seat to, std::uint32_t except) {
+    BridgeTraffic::Count &sent = traffic_.byType[nameIn(frame)].sent;
     if (to != kNoSeat) {
-      if (const auto connection = connectionOf_.find(to); connection != connectionOf_.end())
+      if (const auto connection = connectionOf_.find(to); connection != connectionOf_.end()) {
         service_->send(frame, connection->second);
+        count(sent, frame, 1);
+      }
       return;
     }
     for (const auto &[seat, connection] : connectionOf_)
-      if (connection != except)
+      if (connection != except) {
         service_->send(frame, connection);
+        count(sent, frame, 1);
+      }
   }
   void message(std::uint32_t connection, std::string frame) {
     if (frame.size() < 4)
@@ -445,6 +487,8 @@ private:
     const std::size_t nameLength = static_cast<unsigned char>(frame[3]);
     if (frame.size() < 4 + nameLength)
       return;
+    const std::string name = frame.substr(4, nameLength);
+    count(traffic_.byType[name].received, frame, 1);
     Seat from = static_cast<Seat>(frame[1]);
     if (role_ == BridgeState::Role::Hosting) {
       // Only from a seated device, and as its own seat (whatever it says)
@@ -460,7 +504,6 @@ private:
     } else if (role_ != BridgeState::Role::Joined || (to != kNoSeat && to != seat_)) {
       return;
     }
-    const std::string name = frame.substr(4, nameLength);
     const auto decoder = decoders_.find(name);
     if (decoder == decoders_.end()) {
       logger().warn("A \"{}\", which this bridge doesn't carry", name);
@@ -552,6 +595,7 @@ private:
   std::map<std::uint32_t, Seat> seatOf_;       // (the host) a connection's seat
   std::map<Seat, std::uint32_t> connectionOf_; // (the host) a seat's connection
   std::unordered_map<std::string, std::function<void(std::string_view, Seat)>> decoders_;
+  BridgeTraffic traffic_;
 };
 
 } // namespace ScratchPadd::Network

@@ -35,7 +35,7 @@ std::string settingsText(const Settings &s) {
       << "," << s.alienStationRate << " pays=" << s.stationPays << "," << s.colonyPays
       << " start=" << s.startResources
       << (s.startCards > 0 ? " startcards=" + std::to_string(s.startCards) : "")
-      << (s.newShipsLeave ? " newshipsleave=1" : "")
+      << (s.newShipsLeave ? " newshipsleave=1" : "") << (s.playerTrading ? " trading=1" : "")
       << (s.startShipsInReverse && !s.startMove && s.startMoveByPlanets && s.startPlacingTurnsOver
               ? ""
               : " startships=" +
@@ -264,6 +264,8 @@ std::optional<Settings> readSettings(std::string_view line) {
       s.startCards = v[0];
     else if (key == "newshipsleave")
       s.newShipsLeave = v[0] != 0;
+    else if (key == "trading")
+      s.playerTrading = v[0] != 0;
     else if (key == "corners")
       s.zoneCorners = v[0] != 0;
     else if (key == "tiles")

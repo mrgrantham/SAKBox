@@ -55,12 +55,26 @@ cc_test(
     ],
 )
 
+# Systems running as on devices of their own, for tests on localhost
+cc_library(
+    name = "running_systems",
+    testonly = True,
+    hdrs = ["tests/RunningSystems.hpp"],
+    strip_include_prefix = "tests/",
+    visibility = ["//visibility:public"],
+    deps = [
+        ":network",
+        "//projects/scratchpadd/basis",
+    ],
+)
+
 cc_test(
     name = "Bridge_test",
     size = "small",
     srcs = ["tests/Bridge_test.cpp"],
     deps = [
         ":network_padd",
+        ":running_systems",
         "//projects/scratchpadd/basis",
         "@gtest//:gtest_main",
     ],

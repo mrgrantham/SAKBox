@@ -223,3 +223,15 @@ TEST(TradingTest, AlienOutpostsOnCorners) {
   EXPECT_EQ(tradeRateOf(state, 0), 3);
   EXPECT_EQ(tradeRateOf(state, 1), 2);
 }
+
+// The settings' text keeps players' trading, so a game's log (its start's
+// text) replays with it, a networked game's device starting under it too;
+// a game without it says nothing of it (older logs' text unchanged)
+TEST(TradingTest, TheSettingsTextKeepsPlayersTrading) {
+  Settings settings;
+  settings.playerTrading = true;
+  const std::optional<Settings> read = settingsFromLine(settingsLine(settings));
+  ASSERT_TRUE(read.has_value());
+  EXPECT_TRUE(read->playerTrading);
+  EXPECT_EQ(settingsLine(Settings{}).find("trading"), std::string::npos);
+}

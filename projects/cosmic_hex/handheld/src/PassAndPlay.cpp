@@ -10,7 +10,10 @@ PassAndPlay::PassAndPlay(const std::array<Seat, kMaxPlayers> &seats, int players
 
 int PassAndPlay::passingTo(const TableGame &game) const {
   const int person = game.personToMove();
-  return person >= 0 && person != holder_ ? person : -1;
+  // (a person on another device makes their move there: not passed to)
+  const bool here =
+      person >= 0 && game.settings().seats[static_cast<std::size_t>(person)] == Seat::Person;
+  return here && person != holder_ ? person : -1;
 }
 
 bool PassAndPlay::take(const TableGame &game) {

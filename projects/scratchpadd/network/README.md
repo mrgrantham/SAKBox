@@ -16,7 +16,7 @@ What uses it now:
 | --- | --- | --- | --- |
 | A 3DS app's debug log | 5005 | `StreamService`, registered by the log's `Session` | `tools/console_log --3ds ADDRESS`, or `nc ADDRESS 5005` |
 | An app's controls from another device | 5006 | `LineService`, in `RemoteControlsPadd` | [`remote_controls`](../remote_controls/README.md) on the Mac |
-| Messages between devices (the bridge) | 5007 | `FrameService`, in an app's `BridgePadd` | the same app on the other devices |
+| Messages between devices (the bridge) | 5007 | `FrameService`, in an app's `BridgePadd` | the same app on the other devices (Cosmic Hex's game between devices: its `TableBridge`) |
 
 The ScratchPadd 3DS demo and the Cyclone 3DS ragdoll list both padds. A DS has no network here (a DS Lite can't join a WPA2 network): its apps don't list them, and `NetworkPadd` there would only say so.
 
@@ -83,6 +83,7 @@ bridge.seat;  bridge.taken(2);  bridge.players();             // this device's s
 - **Join code:** when hosting, the bridge makes a four-character code from letters and digits that can't be misread (no O and 0, no I and 1). It shows the code on its tab, and refuses any device that doesn't bring it, telling that device why ("wrong code", "the game is full", "another version of the bridge"). `BridgeHost{.code = "..."}` sets the code; `BridgeHost{.code = ""}` lets anyone join (tests, or a trusted network). The code decides who joins; the traffic itself isn't encrypted.
 - **How it hooks in:** the bridge handles each carried type like any other padd. A padd's `send()` skips the sender, so when the bridge re-sends a message that arrived, it doesn't receive it again, and nothing loops.
 - **Byte for byte:** a trivially copyable message must be laid out the same on every device. That means fixed-width types (`std::int32_t`, `float`) and no pointers or `std::size_t`, which are 4 bytes on a console and 8 on a Mac. Its size travels with it, and one of another size is dropped with a warning, rather than read wrongly. Anything else (strings, vectors) takes an encode and a decode function.
+- **What's crossed:** the bridge counts the frames and bytes it sends and receives, by carried type (`traffic()`, `BridgeTraffic`), each frame's own bytes with it (its length, kind, seats and the type's name); a frame the host sends three devices counts three times. It writes them to its log when it stops hosting or joining. Cosmic Hex's networked game prints its counts over a game (its `NetTable_test`).
 - **On the wire:** a `FrameService`. Frames are length-prefixed binary, and each starts with a kind byte:
   - a message: its sender's seat, the seat it's for (or all), the type's name, then its bytes;
   - a joiner's hello: the protocol version, the seat it had, and the code;
@@ -130,6 +131,7 @@ These are the next branches, each built on the layers above:
 | `:network` | `Sockets.hpp`, `Loop`, `Service` and `services()`, `StreamService`, `LineService`, `FrameService`. Plain C++, no padds |
 | `:network_padd` | `NetworkPadd`, `RemoteControlsPadd` and `BridgePadd` |
 | `:sources` | Everything, for the 3DS's Makefile builds (`FOLDER/src` in `SOURCES`, `FOLDER/include` in `INCLUDES`) |
+| `:running_systems` | For tests on localhost: a system running as on a device of its own, a wait for something to come true, a free port (`tests/RunningSystems.hpp`; `Bridge_test` and Cosmic Hex's `NetTable_test`) |
 
 | Test | Covers |
 | --- | --- |

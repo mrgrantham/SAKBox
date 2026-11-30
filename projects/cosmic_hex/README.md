@@ -14,6 +14,7 @@ It's built on SAKBox's libraries, as its own project: the [hex grid](../hex_grid
 | [`solver`](solver) | Searches for fair boards ([The layout solver](#the-layout-solver)) |
 | [`layouts`](layouts) | The boards, as text (`layouts.txt`) |
 | [`handheld`](handheld) | What the console app plays and draws, tested on the Mac ([On a handheld](#on-a-handheld)) |
+| [`net_play`](net_play) | A game between devices: the host's table and each device's, on ScratchPadd's message bridge ([Play between devices](#play-between-devices)) |
 | [`ds`](ds), [`3ds`](3ds) | The console apps' builds |
 | [`dice`](dice) | The physics dice ([Dice](#dice)) |
 | [`art`](art) | The tiles', cards' and icons' SVG drawings ([Art](#art)) |
@@ -75,7 +76,7 @@ The host's device holds the whole game; every other device follows it on its own
 - **A checksum with every move** (`publicChecksum`): 32 bits of what's open to everyone, written field by field in a fixed order (how many cards each holds, never which; the deck's size). The host sends it with each move; a device whose view gives another is out of step. The settings aren't in it: they're agreed when a game starts.
 - **Moves as bytes** (`encodeAction`, `decodeAction`): 13 bytes, the kind then a, b and c as 32-bit little-endian, the same on every device; a kind past the last (`kLastActionKind`) or another length is refused. A move as the host sends it (`NumberedMove`) adds its number in the game and the checksum: 21 bytes.
 - **One rules version for everyone** (`Game::kRulesVersion`, `versionMismatch`): every device applies the moves itself, so a device on another version is refused when it joins ("another version of Cosmic Hex (update both)"). A new kind of action, a field used another way or a change to the bytes is a new version.
-- **The console apps draw each person's turn from their view:** every state the screens get is the view of the person holding the console (pass-and-play, below), its moves redacted the same way (`redactFor`, by whose turn it was); the codec and the checksum aren't used there yet.
+- **The console apps draw each person's turn from their view:** every state the screens get is the view of the person holding the console (pass-and-play, below), its moves redacted the same way (`redactFor`, by whose turn it was); the codec and the checksum are used between devices ([Play between devices](#play-between-devices)).
 
 The rules are tuned for the bots' search (measured with the `-watch` builds' search breakdown and the Mac's sampler, every simulated game unchanged), making the simulator 2.4 times as fast:
 
@@ -260,6 +261,25 @@ With two people or more on one console, Start goes on to who's playing (`PeopleS
 - **Stolen cards are named to no one** in the moves' words while several share a console (`Cast::onlookers`); each person sees their own resources.
 - **Once the game is over, everything is shown:** the results turn every hidden Charter over, as with one person.
 - **One person alone never passes it,** and the bots' cards are hidden from them the same way.
+
+### Play between devices
+
+A game between devices, each person on their own (`net_play/`: no screens yet; built and tested on the Mac, written for the 3DS too, not in the DS app). One device hosts: it holds the whole game. Every other device, and the host's own person, follows it on their view of the game (above: [each player's view](#each-players-view-for-play-between-devices)). Why each choice was made is in [decisions.md](../../docs/decisions.md).
+
+- **The host's table** (`HostTable`, on its padd `HostTablePadd`) plays the game as `TableGame` does, each person's seat `Remote`: their moves come from their device. The dealer, the bots and the seed are the host's alone; the seed never leaves it.
+- **Each seat's table** (`SeatTable`, on `SeatTablePadd`) keeps its player's view of the game in step with the host's, applying each move the host sends it with the same rules. It never makes a move itself: its person's move goes up to the host as an intent, and comes back from the host like any other move.
+- **Over the message bridge** (`TableBridge`, a `BridgePadd` carrying the game's messages: `TableWire.hpp`), each written field by field: up to the host, a device's hello, its person's intents, how far its screens have shown and a request to catch up; down to each seat alone (`To<T>`), the game's start, each move numbered, refusals, who the game waits for, and the whole log at the end. A seat takes them only from the host's seat, so a joiner can't pose as the host to another.
+- **The host checks every intent:** it must come from the seat whose move it is (or whose roll waits), be a move the rules allow, and be made after the moves the host has made. Anything else is refused, to that device alone ("not your move", "not a move you can make", "the game has moved on"), and the device stays seated.
+- **Each seat gets every move as it may see it** (`redactFor`), numbered from 1, with the checksum of the open state after it (`publicChecksum`). A device whose view gives another checksum, or that misses a move, asks for its whole stream again and replays it from the start. No stream holds another player's card.
+- **The host throws the dice:** a person's roll is an intent, and the host decides the faces with the dealer's draws (`TableGame::dealDice`), the bots' rolls too; every device is told them as a move. (The screens will throw their dice to land on them, as `DiceInTurn` does for who goes first.)
+- **Turn order is the roll's:** everyone rolls, highest first, ties rolling again among themselves (`rollForOrder`), and the table is seated in that order, seat 0 first. Each device gets its seat, everyone's names in that order and the roll's dice.
+- **The host's bots wait for the screens:** each device says how far its screens have shown the game (`Shown`), and the host's dealer and bots wait until every device has shown the last move, 3 s at most (`HostSettings::paceCap`). A device with no screens says so at once (`SeatSettings::showFor`).
+- **A device gone pauses the game:** quiet (the bridge's heartbeat: nothing heard for 6 s) or left, the game waits for it, and every device is told whom it waits for (`Status`). Back, the device gets its seat again (the bridge's, or by its person's name), the game from its start and its whole stream, and the game goes on.
+- **Or a bot plays for them after a while,** if the host says so (`HostSettings::botTakesOverAfter`; by default the game waits), until they're back.
+- **The host leaving ends the game:** a device whose link to the host has gone for 30 s (`SeatSettings::hostGoneAfter`) ends it, keeping its stream. If the host is heard again in time and sends the game, it goes on.
+- **One rules version:** a device on another is refused as it says hello ("another version of Cosmic Hex (update both)").
+- **At the end** the host sends every device the whole log (every card in it, the seed left out), which each replays to check it comes to the same result as its view.
+- **What it costs:** a move is 33 bytes on the wire to each device (21 of them the move), and its "shown" 17 back; a whole game under the agreed rules about 150 KB in all between a host and three devices (the counts by kind of message are in decisions.md).
 
 ### Starting a game
 
@@ -675,6 +695,12 @@ bazel test //projects/cosmic_hex/...
 - two bots playing a whole game to a winner, whose action log replays exactly.
 
 `Views_test` plays 2,000 seeded games between quick random players that buy, keep, play and reveal cards often (the agreed rules with trading, one game in four the rules' first version; 2 to 4 players), in four shards. Every player and an onlooker follows each game on a view fed only the actions as they may see them. After every action (about 2.2 million), each view's checksum matches the host's, its own hand is the host's and it holds none of another's cards, and no player's stream carries another's card. In each shard's first 40 games, each view's whole open state is also compared with the host's, and the moves it offers its player with the host's. `MoveCodec_test` sends every kind of action through its bytes and back, pins the bytes, and refuses what isn't a move or another rules version.
+
+`net_play/`'s tests play [between devices](#play-between-devices), every person the scripted player on a touch panel of their own (`ScriptedSeat`: the panel shown the seat's view, its taps and presses until it makes a move; no screens drawn):
+
+- **`HostTable_test`** joins the host's table and four seats' directly, no network, on a clock of its own: 40 short games of four people (35 end in a win, the other five stop at 4,000 moves: four scripted people now and then build too little for anyone to win), games of people and bots, and one under the agreed rules. Every device's view matches the host's after every move, none is sent another's card, and the host's log at the end replays to the same result. Also: the roll's order, intents refused (stale, not theirs, not allowed) with the game going on, a device away pausing the game and catching up, a bot standing in and standing down, the bots waiting for the screens (and no longer than the cap), a checksum out of step caught up, the host gone, another rules version refused.
+- **`NetTable_test`** plays over the bridge on localhost: the host's device and three that join, each a system as on its own device. Games over eight seeds (seven end in a win; the eighth's four scripted people build too little, and it stops at 4,000 moves, still in step) and one whole game under the agreed rules, every device in step and the log agreeing; a stale move refused; a device dropped on its move and back (the game waiting, then catching it up); a bot taking the seat of one that doesn't come back; the host leaving; another rules version refused; a game through a slower link (`LinkSimulator`: 15 ms and up to 15 more each way, a 300 ms stall about every 2 s, screens taking 20 ms to show a move). It prints the bytes each kind of message took. Also run 3 times under ThreadSanitizer, with `HostTable_test`.
+- **`TableWire_test`** sends every message through its bytes and back, pins an intent's, and refuses bytes that aren't a message.
 
 Each part of the turn has tests of its own, through `Game::apply` and `Game::legalActions` (`Scoring_test`, `Contracts_test`, `Production_test`, `Exploring_test`, `Setup_test`, `Trading_test`, `BuildingAndMoving_test`), pinning the rules as written; the rules' tests build their games with `rules/tests/TestGames.hpp`.
 

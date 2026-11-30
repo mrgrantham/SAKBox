@@ -4,18 +4,18 @@
 
 namespace CosmicHex::Handheld {
 
-Seating Seating::of(int players, const std::vector<std::string> &people) {
+Seating Seating::of(int players, const std::vector<std::string> &people, Seat peopleSit) {
   Seating seating;
   seating.players = players;
   for (std::size_t seat = 0; seat < people.size() && static_cast<int>(seat) < players; ++seat) {
-    seating.seats[seat] = Seat::Person;
+    seating.seats[seat] = peopleSit;
     seating.names[seat] = people[seat];
   }
   return seating;
 }
 
 bool Seating::isPerson(int seat) const {
-  return seat >= 0 && seat < players && seats[static_cast<std::size_t>(seat)] == Seat::Person;
+  return seat >= 0 && seat < players && seats[static_cast<std::size_t>(seat)] != Seat::Bot;
 }
 
 int Seating::people() const {

@@ -10,6 +10,8 @@
 // comes back gets its seat again. The heartbeat: a seated device that goes
 // silent without closing its connection is quiet (still seated), and heard
 // again when it sends; devices with nothing to say keep their links alive.
+#include "RunningSystems.hpp"
+
 #include <ScratchPadd/Network/BridgePadd.hpp>
 #include <ScratchPadd/Network/NetworkPadd.hpp>
 #include <ScratchPadd/ScratchPadd.hpp>
@@ -28,15 +30,11 @@
 using namespace std::chrono_literals;
 namespace Network = ScratchPadd::Network;
 
-namespace {
+using ScratchPadd::Testing::eventually;
+using ScratchPadd::Testing::freshPort;
+using ScratchPadd::Testing::Running;
 
-template <typename Done> bool eventually(Done done, std::chrono::milliseconds within = 6s) {
-  for (auto until = std::chrono::steady_clock::now() + within;
-       std::chrono::steady_clock::now() < until; std::this_thread::sleep_for(5ms))
-    if (done())
-      return true;
-  return done();
-}
+namespace {
 
 std::uint16_t gPort = 0;
 
@@ -149,31 +147,10 @@ private:
   std::vector<std::string> chats_;
 };
 
-template <typename... Padds> class Running {
-public:
-  ScratchPadd::SystemImplementation<Padds...> system;
-  std::thread thread;
-  Running() {
-    system.instantiate();
-    thread = std::thread([this] { system.start(); });
-    system.waitForStart();
-  }
-  ~Running() {
-    system.stop();
-    thread.join();
-  }
-  template <typename Padd> Padd &padd() {
-    return *std::get<std::unique_ptr<Padd>>(system.getWorkers());
-  }
-};
-
 } // namespace
 
 TEST(BridgeTest, MessagesCrossBetweenDevices) {
-  {
-    std::string error;
-    gPort = Network::Socket::listenTcp(0, error).port();
-  }
+  gPort = freshPort();
   Running<Network::NetworkPadd, GameBridge, PlayerPadd<1>> host;
   Running<GameBridge, PlayerPadd<2>> second;
   Running<GameBridge, PlayerPadd<3>> third;
@@ -205,10 +182,7 @@ TEST(BridgeTest, MessagesCrossBetweenDevices) {
 // A carried message of another size (another build's layout) is dropped,
 // not misread
 TEST(BridgeTest, AMessageOfAnotherSizeIsDropped) {
-  {
-    std::string error;
-    gPort = Network::Socket::listenTcp(0, error).port();
-  }
+  gPort = freshPort();
   Running<Network::NetworkPadd, GameBridge, PlayerPadd<1>> host;
   Running<OtherBuildsBridge, WiderPlayerPadd> other;
   host.padd<PlayerPadd<1>>().say(Network::BridgeHost{.code = ""});
@@ -222,11 +196,6 @@ TEST(BridgeTest, AMessageOfAnotherSizeIsDropped) {
 }
 
 namespace {
-
-std::uint16_t freshPort() {
-  std::string error;
-  return Network::Socket::listenTcp(0, error).port();
-}
 
 // Three devices, the host with a code and both others brought in with it
 struct ThreeSeated {

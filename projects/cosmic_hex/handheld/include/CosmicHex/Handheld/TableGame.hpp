@@ -12,7 +12,10 @@
 //   }
 //
 // No padds and no screens: the console's app runs it on its own padd (a
-// bot can think for a while), and the Mac's tests play it.
+// bot can think for a while), and the Mac's tests play it. A networked
+// game's host runs one too (NetPlay's HostTable), its people's seats
+// Remote: their moves come from their devices, and it throws the dice for
+// everyone (dealDice).
 #pragma once
 
 #include <CosmicHex/Describe.hpp>
@@ -59,8 +62,13 @@ struct TableSettings {
   // Extra start resources by turn position (a board's seat bonus, if chosen)
   std::array<int, kMaxPlayers> seatBonus{};
   // Physics dice: the roll is thrown on screen (dice/DiceTray)
-  // and given back with rollDice(); off, the dealer rolls at random
+  // and given back with rollDice(), or the dealer throws when asked
+  // (dealDice); off, the dealer rolls at random
   bool physicsDice = false;
+  // Who goes first, when it's been settled before the table (a networked
+  // game: the roll orders everyone and seats them so, the highest in seat
+  // 0); none: the table's own roll (rollForFirst)
+  std::optional<int> firstPlayer;
   // The points to win and where a home is exhausted, if not the agreed
   // rules' (Settings::winPoints, Settings::exhaustHomesAt): the scripted
   // runs' short games
@@ -72,6 +80,13 @@ struct TableSettings {
 
 // The agreed rules for a table: its board, players and play style
 Settings rulesFor(const TableSettings &settings);
+
+// The moves a person can make in `state`: the rules' legal moves, and in
+// their trading step the plain offers to anyone (one of a resource they
+// hold for one of another, and two for one where they can), which the
+// rules' own list leaves out (offers are too many for the bots' search).
+// On a player's view of the game (viewFor), their own moves
+std::vector<Action> personMovesIn(const State &state);
 
 class TableGame {
 public:
@@ -93,6 +108,14 @@ public:
   // The dice's faces once they've settled (1 to 6 each): false if the game
   // isn't waiting for them
   bool rollDice(int first, int second);
+  // ...or the dealer's throw, from its own draws (a networked host decides
+  // each roll so, and every device's dice are thrown to land on it): false
+  // if the game isn't waiting for the dice
+  bool dealDice();
+
+  // Who plays a seat from now on (a networked game: a bot standing in for a
+  // person whose device has gone, and the person again once it's back)
+  void setSeat(int player, Seat seat);
 
   // The dealer's or a bot's move, made: what it was, or nothing if it's a
   // person's move or the game is over
@@ -112,11 +135,8 @@ public:
   // How long the last bot move's search took (playOn), in seconds
   double lastThinkSeconds() const { return lastThinkSeconds_; }
 
-  // The moves a person can make now: the rules' legal moves, and in their
-  // trading step the plain offers to anyone (one of a resource they hold
-  // for one of another, and two for one where they can), which the rules'
-  // own list leaves out (offers are too many for the bots' search)
-  std::vector<Action> personMoves() const;
+  // The moves a person can make now (personMovesIn)
+  std::vector<Action> personMoves() const { return personMovesIn(state()); }
 
   // A person's move: false if it isn't theirs to make or isn't allowed
   bool play(const Action &move);
