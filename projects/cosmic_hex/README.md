@@ -40,6 +40,7 @@ As the written rules have it:
 - **The setup has no trading:** a pirate hideout a starting ship turns over (the deep-space start) steals and the setup goes on; trading is a turn's, and the first player's first turn has its trading after the roll.
 - **The starting ships' order is a setting** (`Settings::startShipsInReverse`): in turn order as the home colonies (the agreed rule, with the start move), or in reverse order, the last to play choosing first.
 - **The start move, on in the agreed rules** (`Settings::startMove`): once a starting ship is placed (and what it touches turned over, with the deep-space start), it moves at once by the usual move, the same moves a turn lists (`shipMoveActions`), its fuel boost only if the first round's boost is on (off in the agreed rules); what it touches where it stops turns over. The setup is part of the first round, and the starting hand is dealt before it, so a player may hold a fuel then. Two variants tried with it: the move kept off planets' corners (`startMoveByPlanets` off) and nothing turned over where the ship is placed (`startPlacingTurnsOver` off).
+- **Each board has the homes its players need** (`homesFor`, `boardMisfit`): three players play on a three-home board (T4, T5), never a four-home board with a home left empty; four on a four-home board, two on a four-home board's opposite pair. The consoles offer only those boards (`boardChoices` keeps the boards with that many homes), the simulator and the balance lab refuse any other, saying why and which boards fit, and `newGame` and `agreedRules` check it.
 - **The setup is not a turn** (`settingUp`): the starting hands, the placings, the draws their stops turn up and the start move; the turn log and the simulator's first-round counts start after it.
 
 ### The rules' source files
@@ -128,6 +129,7 @@ The board:
 
 - `--layout NAME`: a board from `layouts/layouts.txt` (R1-R7 and S1-S6, each kind of system the same moves from every home; E1-E17 and K1-K19); `--layouts FILE` for another file. The finds go beside the layout's singles and pairs, unless `--finds usual`
 - `--planets q,r,q,r...` and `--homes q,r,...`: a layout's planets and homes, instead of a planet every third hex and the usual homes
+- A layout's or `--homes`' homes must be as many as `--players` need (three for three, four for four or two): `--players 3 --layout R3` or `--players 4 --layout T4` stops at once, saying why and which boards fit
 - `--zone q,r,...`: where the deep-space finds are, instead of the usual 12 places
 - `--core seven|three`: the core planets (the 7 within 2 of the centre, or the smaller core: the centre and one opposite pair; for three players, the centre and the three a third of the way round)
 - `--edges yes`: corners and edges ([design.md](design.md)): stations on corners, ships moving along edges, 2 a turn and 1 more for fuel unless `--move N` and `--boost N` say otherwise
@@ -214,7 +216,7 @@ Touch or the buttons work everywhere. The buttons are ScratchPadd's `Buttons` pa
 On the touch screen:
 
 - **Players:** four (you and three bots) or three (you and two).
-- **Board:** `boardChoices()` for that many players, the default first (R3 for four, T4 for three); the four-cluster boards FR1, FR3 and FS1 last, the top screen noting their longer games.
+- **Board:** `boardChoices()` for that many players, only boards with as many homes as they need (four homes for four, three for three: `homesFor`), the default first (R3 for four, T4 for three); the four-cluster boards FR1, FR3 and FS1 last, the top screen noting their longer games.
 - **End:** finish the round, or the first to the target wins at once.
 - **Seat bonus:** R3's (off unless chosen).
 - **Mode:** you play, or watch the bots.

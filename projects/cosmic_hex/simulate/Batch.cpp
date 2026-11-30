@@ -67,6 +67,15 @@ std::optional<std::string> readLayout(Options &options) {
   return "no layout " + options.layout + " in " + options.layoutsFile;
 }
 
+std::optional<std::string> boardProblem(const Options &options) {
+  if (options.homes.empty())
+    return std::nullopt; // (the usual homes, spread for the count)
+  const auto misfit = boardMisfit(options.homes.size(), options.players);
+  if (!misfit)
+    return std::nullopt;
+  return (options.layout.empty() ? "--homes" : "layout " + options.layout) + ": " + *misfit;
+}
+
 std::vector<std::string> layoutNames(const std::string &fileName) {
   std::vector<std::string> names;
   std::ifstream file(fileName);

@@ -114,6 +114,10 @@ std::optional<std::vector<Hex>> hexesFrom(std::string_view text);
 // options' homes, planets and zone (small_finds with smallFinds). Returns what went wrong, if
 // anything.
 std::optional<std::string> readLayout(Options &options);
+// Why the options' board can't be played by their players (homesFor: a
+// four-home board with three players, or a three-home board with four), or
+// nothing if it can; the usual homes (none named) always fit
+std::optional<std::string> boardProblem(const Options &options);
 // The layouts' names in a layouts file, in its order
 std::vector<std::string> layoutNames(const std::string &file);
 

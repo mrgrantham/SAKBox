@@ -1,10 +1,12 @@
 // The balance lab's layouts: read from the repo's file, what's on each hex,
 // cycling a hex (empty, planet, find, empty; homes left alone), the usual
-// finds' places, empty-space corners, and a layout written and read back.
+// finds' places, empty-space corners, a layout written and read back, and
+// the layouts with as many homes as the players need.
 #include "../src/LabLayouts.hpp"
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <fstream>
 
@@ -88,4 +90,28 @@ TEST(LabLayoutsTest, WrittenAndReadBack) {
   EXPECT_FALSE(Batch::readLayout(options).has_value());
   EXPECT_EQ(options.zone, layout.zone);
   std::remove(file.c_str());
+}
+
+// The layouts for a count are those with its homes: three players' the
+// three-home boards, four players' the four-home ones; the one shown kept if
+// it fits, else the first that does
+TEST(LabLayoutsTest, PlayersGetTheLayoutsWithTheirHomes) {
+  const std::vector<LabLayout> all = readLayouts(kLayouts);
+  const auto at = [&](const std::string &name) {
+    const auto found =
+        std::find_if(all.begin(), all.end(), [&](const LabLayout &l) { return l.name == name; });
+    return static_cast<int>(found - all.begin());
+  };
+  EXPECT_TRUE(fitsPlayers(layoutNamed("R3"), 4));
+  EXPECT_FALSE(fitsPlayers(layoutNamed("R3"), 3));
+  EXPECT_TRUE(fitsPlayers(layoutNamed("T4"), 3));
+  EXPECT_FALSE(fitsPlayers(layoutNamed("T4"), 4));
+  EXPECT_EQ(fittingLayout(all, 4, at("R3")), at("R3"));
+  EXPECT_EQ(fittingLayout(all, 3, at("T5")), at("T5"));
+  // R3 for three gives way to the file's first three-home board
+  const int forThree = fittingLayout(all, 3, at("R3"));
+  ASSERT_GE(forThree, 0);
+  EXPECT_EQ(all[static_cast<std::size_t>(forThree)].homes.size(), 3u);
+  EXPECT_EQ(fittingLayout(all, 4, at("T4")), 0); // (the file's first, four homes)
+  EXPECT_EQ(fittingLayout({}, 3, 0), -1);
 }

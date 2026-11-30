@@ -194,3 +194,21 @@ TEST(StartMenuTest, R3sSeatBonusIsAChoice) {
   EXPECT_EQ(menu.seatBonus(), (std::array<int, kMaxPlayers>{}));
   EXPECT_EQ(menu.value(Row::SeatBonus), "none for this board");
 }
+
+// Three players are offered only three-home boards and four only four-home
+// ones (homesFor), whichever way the boards and the count are changed
+TEST(StartMenuTest, EveryBoardOfferedHasTheHomesItsPlayersNeed) {
+  StartMenu menu;
+  for (int count = 0; count < 2; ++count) {
+    const std::size_t boards = boardChoices(menu.players()).size();
+    for (std::size_t i = 0; i < boards; ++i) {
+      EXPECT_EQ(static_cast<int>(menu.boardItself().homes.size()), homesFor(menu.players()))
+          << menu.boardName();
+      menu.press(Key::NextBoard);
+    }
+    menu.press(Key::NextBoard); // (a board chosen other than the default, then the count changed)
+    ASSERT_EQ(menu.focus(), Row::Players);
+    menu.press(Key::Right);
+  }
+  EXPECT_EQ(menu.players(), 4);
+}

@@ -231,6 +231,11 @@ Options parse(int argc, char **argv) {
       std::exit(2);
     }
   }
+  // Three players on a three-home board, four on a four-home one (homesFor)
+  if (const auto problem = Batch::boardProblem(options)) {
+    std::fprintf(stderr, "%s\n", problem->c_str());
+    std::exit(2);
+  }
   return options;
 }
 

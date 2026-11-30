@@ -7,7 +7,7 @@
 #include <HexGrid/HexagonMap.hpp>
 
 #include <cassert>
-#include <span>
+#include <string>
 #include <utility>
 
 namespace CosmicHex {
@@ -233,15 +233,24 @@ std::optional<Board> boardFromLine(std::string_view line) {
   return board;
 }
 
+int homesFor(int players) { return players == 3 ? 3 : 4; }
+
+std::optional<std::string> boardMisfit(std::size_t homes, int players) {
+  if (std::cmp_equal(homes, homesFor(players)))
+    return std::nullopt;
+  std::string boards;
+  for (const NamedBoard &choice : boardChoices(players))
+    boards += (boards.empty() ? "" : ", ") + choice.name;
+  return "a board with " + std::to_string(homes) + " homes isn't for " + std::to_string(players) +
+         " players: they play on one with " + std::to_string(homesFor(players)) + " (" + boards +
+         ")";
+}
+
 std::vector<NamedBoard> boardChoices(int players) {
   // (copied from layouts/layouts.txt; AgreedRules_test checks they match)
-  static constexpr std::array<std::string_view, 2> kThreePlayerLines{
-      "T4 homes=4,-2,-2,-2,-2,4 planets=0,0,0,2,-1,2,2,-2,2,-1,-2,0,-1,-1,-4,4,4,0,0,-4,4,-4,-4,0,0"
-      ",4 small_finds=-4,1,1,3,3,-4,0,-3,-3,3,3,0,0,-2,-2,2,2,0",
-      "T5 homes=4,-2,-2,-2,-2,4 planets=0,0,-3,1,-3,0,1,2,0,3,2,-3,3,-3,0,-4,-4,4,4,0,2,0,0,-2,-2,2"
-      " small_finds=1,0,0,-1,-1,1,3,1,1,-4,-4,3",
-  };
-  static constexpr std::array<std::string_view, 9> kLines{
+  // Every board offered, for any count; each count's are those with its
+  // homes (homesFor), in this order
+  static constexpr std::array<std::string_view, 11> kLines{
       "R3 homes=4,-2,-4,2,2,2,-2,-2 planets=0,0,-4,0,-4,4,-2,0,-2,3,-2,4,-1,-1,-1,3,0,-4,0,4,1,-3,"
       "1,1,2,-4,2,-3,2,0,4,-4,4,0 small_finds=-3,0,3,0,-2,1,2,-1,-1,0,1,0,0,-1,0,1",
       "S5 homes=4,-4,-4,4,4,0,-4,0 planets=0,0,-4,2,-3,1,-2,-1,-2,3,-2,4,-1,-2,-1,-1,-1,3,0,-4,0,"
@@ -260,13 +269,17 @@ std::vector<NamedBoard> boardChoices(int players) {
       "-4,0,-3,0,-4,4,4,-4,0,-4,0,4 small_finds=-1,0,1,0,2,-1,-2,1,-2,0,2,0",
       "FS1 homes=4,-4,-4,4,4,0,-4,0 planets=0,0,4,-2,3,-2,3,-1,2,-1,-4,2,-3,2,-3,1,-2,1,-1,2,-2,3"
       ",1,-2,2,-3,-1,-1,-2,-1,1,1,2,1,0,-4,0,4 small_finds=1,-3,-1,3,1,2,-1,-2,0,-3,0,3,2,-4,-2,4",
+      "T4 homes=4,-2,-2,-2,-2,4 planets=0,0,0,2,-1,2,2,-2,2,-1,-2,0,-1,-1,-4,4,4,0,0,-4,4,-4,-4,0,0"
+      ",4 small_finds=-4,1,1,3,3,-4,0,-3,-3,3,3,0,0,-2,-2,2,2,0",
+      "T5 homes=4,-2,-2,-2,-2,4 planets=0,0,-3,1,-3,0,1,2,0,3,2,-3,3,-3,0,-4,-4,4,4,0,2,0,0,-2,-2,2"
+      " small_finds=1,0,0,-1,-1,1,3,1,1,-4,-4,3",
   };
   std::vector<NamedBoard> out;
-  const auto lines = players == 3 ? std::span<const std::string_view>(kThreePlayerLines)
-                                  : std::span<const std::string_view>(kLines);
-  for (std::string_view line : lines) {
+  for (std::string_view line : kLines) {
     const auto board = boardFromLine(line);
     assert(board.has_value());
+    if (std::cmp_not_equal(board->homes.size(), homesFor(players)))
+      continue;
     out.push_back({std::string(line.substr(0, line.find(' '))), *board, {}, ""});
   }
   // R3 leans to the first player under today's rules; one more resource to
@@ -284,6 +297,7 @@ std::vector<NamedBoard> boardChoices(int players) {
 }
 
 Settings agreedRules(const Board &board, int players) {
+  assert(!boardMisfit(board.homes.size(), players));
   Settings s;
   if (players == 3)
     s.winPoints = kThreePlayerWinPoints; //
@@ -350,6 +364,9 @@ State newGame(int players, const Settings &settings, int first) {
   const std::vector<Hex> homes = settings.homeHexes.empty()
                                      ? kEvenHomes[static_cast<std::size_t>(players)]
                                      : settings.homeHexes;
+  // (a board's named homes: as many as homesFor, so three players never
+  // leave a four-home board's home empty)
+  assert(settings.homeHexes.empty() || !boardMisfit(homes.size(), players));
   assert(static_cast<int>(homes.size()) >= players);
   assert(first >= 0 && first < players);
   state.turn = first;

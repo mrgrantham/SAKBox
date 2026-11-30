@@ -163,7 +163,9 @@ void LabWindowPadd::starting() {
   loadLayouts();
   const auto chosen = std::find_if(layouts_.begin(), layouts_.end(),
                                    [&](const LabLayout &l) { return l.name == options_.layout; });
-  chooseLayout(chosen == layouts_.end() ? 0 : static_cast<int>(chosen - layouts_.begin()));
+  // (none named: the first with homes for the players)
+  chooseLayout(chosen == layouts_.end() ? std::max(fittingLayout(layouts_, options_.players, 0), 0)
+                                        : static_cast<int>(chosen - layouts_.begin()));
   choosing_ = startChoosing();
   if (!startReplay().first.empty()) {
     openPath_ = startReplay().first;
@@ -289,6 +291,17 @@ int LabWindowPadd::boostMove() const { return options_.boost; }
 
 void LabWindowPadd::runBatch() {
   problem_.clear();
+  // A board the players can't play on (homesFor) isn't run; a proving run
+  // stops there too
+  if (const auto misfit = boardMisfit(edited_.homes.size(), options_.players)) {
+    problem_ = edited_.name + ": " + *misfit;
+    if (proving_.busy()) {
+      proving_.stop();
+      provingRun_.reset();
+      options_.games = gamesBeforeProving_;
+    }
+    return;
+  }
   batchOptions_ = options_;
   batchOptions_.layout = edited_.name + (changed_ ? "-unsaved" : "");
   batchOptions_.homes = edited_.homes;
@@ -461,7 +474,13 @@ void LabWindowPadd::drawSettings() {
   ImGui::Checkbox("Start move", &options_.startMove);
   if (ImGui::Checkbox("Finds beside small systems", &options_.smallFinds) && !changed_)
     chooseLayout(layoutChoice_); // (its finds from the file)
-  ImGui::SliderInt("Players", &options_.players, 3, 4);
+  // Three players on a three-home board, four on a four-home one: a layout
+  // that doesn't fit the new count gives way to the first that does
+  // (unless it's been edited, when Run says why it can't be played)
+  if (ImGui::SliderInt("Players", &options_.players, 3, 4) && !changed_)
+    if (const int fitting = fittingLayout(layouts_, options_.players, layoutChoice_);
+        fitting >= 0 && fitting != layoutChoice_)
+      chooseLayout(fitting);
   ImGui::InputInt("Games", &options_.games, 50, 200);
   ImGui::InputInt("Bot thinking", &options_.iterations, 50, 200);
   ImGui::InputInt("Points to win", &options_.win);
@@ -530,13 +549,19 @@ void LabWindowPadd::drawLayoutChooser() {
     ImGui::End();
     return;
   }
-  // Every layout as a thumbnail with its name, as many to a row as fit
+  // Every layout for the players chosen (as many homes as they need) as a
+  // thumbnail with its name, as many to a row as fit
+  ImGui::Text("Layouts with %d homes, for %d players", homesFor(options_.players),
+              options_.players);
   const float side = 130, gap = ImGui::GetStyle().ItemSpacing.x;
   const int perRow =
       std::max(1, static_cast<int>((ImGui::GetContentRegionAvail().x + gap) / (side + gap)));
+  int shown = 0;
   for (int i = 0; i < static_cast<int>(layouts_.size()); ++i) {
     const LabLayout &layout = layouts_[static_cast<std::size_t>(i)];
-    if (i % perRow != 0)
+    if (!fitsPlayers(layout, options_.players))
+      continue;
+    if (shown++ % perRow != 0)
       ImGui::SameLine();
     ImGui::BeginGroup();
     const std::string id = "##layout" + std::to_string(i);

@@ -11,7 +11,8 @@ bazel run -c opt //projects/cosmic_hex/balance_lab -- --layout R2 --games 200 --
 
 ### Settings (left)
 
-- **The layout,** as a thumbnail with its empty-space corners (where a deep-space start may put a ship). **Choose a layout...** shows every layout as thumbnails: the repo's [`../layouts/layouts.txt`](../layouts/layouts.txt) and the lab's own saved ones.
+- **The layout,** as a thumbnail with its empty-space corners (where a deep-space start may put a ship). **Choose a layout...** shows the layouts for the players chosen as thumbnails: the repo's [`../layouts/layouts.txt`](../layouts/layouts.txt) and the lab's own saved ones.
+- **A layout's homes fit the players:** three players play on a three-home layout, four on a four-home one (the rules' `homesFor`). Choose shows only those; changing the players changes a layout that doesn't fit to the first that does (an edited one is kept); Run refuses a board that doesn't fit, saying why, and a proving run stops there.
 - **The rules:**
   - corners and edges (on by default), the deep-space start, finds beside the small systems;
   - players, games, how hard the bots think, points to win;
@@ -111,6 +112,6 @@ Next steps (not built): suggestions; real games in the replays (they'll be actio
 
 | Test | What it checks |
 | --- | --- |
-| `LabLayouts_test` | The repo's layouts read; a hex cycled (empty, planet, find, empty) with homes left alone; the usual finds' places; empty-space corners; a layout written, read back, and read by the batch |
+| `LabLayouts_test` | The repo's layouts read; a hex cycled (empty, planet, find, empty) with homes left alone; the usual finds' places; empty-space corners; a layout written, read back, and read by the batch; the layouts for a count of players those with its homes |
 | `BoardProving_test` | Proving the solver's boards: chi-squares from wins by turn position and by home, each board screened and the fair ones played deep |
 | `Tally_test` | Wins counted by turn position (from who went first) and by home, shares, the fair share's margin, rounds and stations by system |

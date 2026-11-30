@@ -244,3 +244,29 @@ TEST(SetupTest, AChosenHomeIsTaken) {
   for (const Action &place : Game::legalActions(state))
     EXPECT_TRUE(clearOfStations(state, boardCorners()[static_cast<std::size_t>(place.a)]));
 }
+
+// The homes a board has for each count: three players play on three, never
+// a four-home board with one left empty; four on four, two on four (the
+// opposite pair). A misfit says why and which boards fit
+TEST(SetupTest, ABoardHasTheHomesItsPlayersNeed) {
+  EXPECT_EQ(homesFor(2), 4);
+  EXPECT_EQ(homesFor(3), 3);
+  EXPECT_EQ(homesFor(4), 4);
+  EXPECT_FALSE(boardMisfit(3, 3).has_value());
+  EXPECT_FALSE(boardMisfit(4, 4).has_value());
+  EXPECT_FALSE(boardMisfit(4, 2).has_value());
+  const auto fourForThree = boardMisfit(4, 3);
+  ASSERT_TRUE(fourForThree.has_value());
+  EXPECT_EQ(*fourForThree,
+            "a board with 4 homes isn't for 3 players: they play on one with 3 (T4, T5)");
+  const auto threeForFour = boardMisfit(3, 4);
+  ASSERT_TRUE(threeForFour.has_value());
+  EXPECT_TRUE(
+      threeForFour->starts_with("a board with 3 homes isn't for 4 players: they play on one "
+                                "with 4 (R3, "));
+  // Every board offered fits the count it's offered for
+  for (int players = 2; players <= kMaxPlayers; ++players)
+    for (const NamedBoard &choice : boardChoices(players)) {
+      EXPECT_FALSE(boardMisfit(choice.board.homes.size(), players).has_value()) << choice.name;
+    }
+}

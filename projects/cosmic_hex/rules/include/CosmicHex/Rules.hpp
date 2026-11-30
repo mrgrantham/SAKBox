@@ -479,10 +479,19 @@ inline constexpr int kThreePlayerWinPoints = 10;
 // fields are for people reading the file); nullopt if a field isn't q,r pairs
 std::optional<Board> boardFromLine(std::string_view line);
 
-// The boards a game offers for this many players, the default first: for
-// four, R3 then the others fair by turn and by home at 1,800
-// games, the four-cluster boards last (fair, games longer); for
-// three, T4 then T5, both fair at 1,800 games. Their
+// How many homes a board has for this many players: three players play on
+// a board with three homes, never a four-home board with one left empty;
+// four players on four homes, and two on a four-home board's opposite pair.
+// Every game is set up by this (newGame checks a board's named homes)
+int homesFor(int players);
+// Why a board with this many homes can't be played by this many players
+// ("a board with 4 homes isn't for 3 players: ..."), or nothing if it can
+std::optional<std::string> boardMisfit(std::size_t homes, int players);
+
+// The boards a game offers for this many players (those with homesFor
+// their homes), the default first: for four, R3 then the others fair by
+// turn and by home at 1,800 games, the four-cluster boards last (fair,
+// games longer); for three, T4 then T5, both fair at 1,800 games. Their
 // lines are the layouts file's (AgreedRules_test checks they still match)
 struct NamedBoard {
   std::string name;

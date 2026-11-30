@@ -783,7 +783,7 @@ TEST(TopShowsTest, TheStartingHandIsDealtFromTheBank) {
 // ...dealt in more than one look, the next card still goes to the next
 // player round the table
 TEST(TopShowsTest, AStartingHandSeenInPartsKeepsItsOrder) {
-  Settings settings = agreedRules(boardR3());
+  Settings settings = agreedRules(boardChoices(3).front().board, 3); // (three homes for three)
   settings.startCards = 3;
   State before = newGame(3, settings, 1);
   before.startCardsLeft -= 4; // (four dealt already: the next is the first's second)

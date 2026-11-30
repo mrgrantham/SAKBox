@@ -32,6 +32,27 @@ struct LabLayout {
 
 enum class HexKind { Empty, Planet, Find, Home };
 
+// Whether this many players play on the layout: as many homes as the rules'
+// homesFor (three players on a three-home board, four on a four-home one)
+inline bool fitsPlayers(const LabLayout &layout, int players) {
+  return !boardMisfit(layout.homes.size(), players);
+}
+
+// The layout to show for this many players: `preferred` if it fits them,
+// else the first that does (-1 if none)
+inline int fittingLayout(const std::vector<LabLayout> &layouts, int players, int preferred) {
+  const auto fits = [&](int i) {
+    return i >= 0 && i < static_cast<int>(layouts.size()) &&
+           fitsPlayers(layouts[static_cast<std::size_t>(i)], players);
+  };
+  if (fits(preferred))
+    return preferred;
+  for (int i = 0; i < static_cast<int>(layouts.size()); ++i)
+    if (fits(i))
+      return i;
+  return -1;
+}
+
 // The finds' places when a layout doesn't say: the hexes 2 from the
 // centre and the board's six corners, less those a planet or home takes
 // (the rules' zoneCorners layout)
