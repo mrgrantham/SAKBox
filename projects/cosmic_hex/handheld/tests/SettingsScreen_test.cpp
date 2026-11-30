@@ -2,15 +2,21 @@
 // leaves; an empty or unchanged name is kept; Animations, Bots, Tips and
 // Sounds go round their choices, their words kept on the card read back; the
 // sounds' and music's steps on the D-pad's way too; every
-// button inside the screen, above the foot's Back, none overlapping
+// button inside the screen, above the foot's Back, none overlapping; the
+// pairs' buttons say which is which, and every word fits
 #include <CosmicHex/Handheld/FootButtons.hpp>
 #include <CosmicHex/Handheld/SettingsScreen.hpp>
 
 #include <gtest/gtest.h>
 
+#include <ScratchPadd/Scene/Font.hpp>
+
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <string>
+#include <string_view>
+#include <tuple>
 
 using namespace CosmicHex::Handheld;
 using Key = SettingsScreen::Key;
@@ -96,7 +102,7 @@ TEST(SettingsScreenTest, BotsGoRound) {
 TEST(SettingsScreenTest, AnimationsGoRound) {
   SettingsScreen settings(256, 192);
   settings.open("James", true, Animations::Full, Bots::Normal);
-  EXPECT_EQ(settings.touch(190, 82, 0), Outcome::AnimationsChanged);
+  EXPECT_EQ(settings.touch(150, 82, 0), Outcome::AnimationsChanged);
   EXPECT_EQ(settings.animations(), Animations::Quick);
   EXPECT_EQ(settings.press(Key::Confirm, 0), Outcome::AnimationsChanged); // (still focused)
   EXPECT_EQ(settings.animations(), Animations::Off);
@@ -190,4 +196,44 @@ TEST(SettingsScreenTest, BotsSoundsAndMusicBesideTheirRows) {
   EXPECT_EQ(settings.press(Key::Confirm, 0), Outcome::SoundsChanged);
   EXPECT_EQ(settings.sound().music, kMusicAtFirst.louder().louder());
   EXPECT_EQ(settings.sounds(), kSoundsAtFirst.louder()); // (the touch before)
+}
+
+// Each of a pair of buttons says which it is (the polish review's: "Quick |
+// Same" and "4 | 2" said nothing of the second): the bots' row names its
+// two in order, the sounds' buttons name themselves; and every word fits,
+// in a DS's Silkscreen and the 3DS's font at their widest (Off, Softer):
+// a row's words end before its buttons, a button's label inside it
+TEST(SettingsScreenTest, ThePairsSayWhichIsWhichAndEveryWordFits) {
+  namespace Scene = ScratchPadd::Scene;
+  const auto silkscreen = [](std::string_view text) {
+    return Scene::Font::silkscreen().width(text);
+  };
+  const auto platform = [](std::string_view text) { return Scene::Overlay::textWidth(text); };
+  using Width = float (*)(std::string_view);
+  for (const auto &[w, h, width] :
+       {std::tuple{256, 192, Width{silkscreen}}, std::tuple{320, 240, Width{platform}}}) {
+    const float k = static_cast<float>(w) / 256;
+    for (const bool tips : {true, false}) {
+      SettingsScreen settings(w, h);
+      settings.open("James", true, Animations::Off, Bots::Normal, tips,
+                    {.sounds = SoundLevel{0}, .music = SoundLevel{0}, .quieterBots = true});
+      const auto rows = settings.rowWords();
+      EXPECT_EQ(rows[1].label, "Bots: pace, sound");
+      const auto &buttons = settings.buttons();
+      for (const auto &row : rows) {
+        float left = static_cast<float>(w);
+        for (const auto &button : buttons)
+          if (button.area.y <= row.top && row.top < button.area.y + button.area.height)
+            left = std::min(left, button.area.x);
+        EXPECT_LE(row.x + width(row.label), left - 2 * k) << w << " " << row.label;
+        EXPECT_LE(row.x + width(row.meaning), left - 2 * k) << w << " " << row.meaning;
+      }
+      int named = 0;
+      for (const auto &button : buttons) {
+        EXPECT_LE(width(button.label), button.area.width - 2 * k) << w << " " << button.label;
+        named += button.label == "Sounds Off" || button.label == "Music Off" ? 1 : 0;
+      }
+      EXPECT_EQ(named, 2);
+    }
+  }
 }

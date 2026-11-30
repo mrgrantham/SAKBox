@@ -1,9 +1,9 @@
 // The results once a game is won (ResultsScreen, drawn by
 // ChoiceScreens::drawResults): each player's points by where they came
 // from, adding up to their points; the hidden Charters turned over one after
-// another (at once with animations off); A, B or a tap on to the title, the
-// D-pad on Title; laid out inside the screen on a DS and a 3DS, and written
-// out as pictures to look at
+// another (at once with animations off); one chosen and said in words; A,
+// B or a tap on to the title, the D-pad on Title; laid out inside the screen on a DS and a 3DS, and
+// written out as pictures to look at
 #include <CosmicHex/Handheld/CardFace.hpp>
 #include <CosmicHex/Handheld/CardsHeld.hpp>
 #include <CosmicHex/Handheld/FootButtons.hpp>
@@ -14,11 +14,15 @@
 
 #include <gtest/gtest.h>
 
+#include <ScratchPadd/Scene/Font.hpp>
+
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 using namespace CosmicHex;
 using namespace CosmicHex::Handheld;
@@ -134,6 +138,60 @@ TEST(ResultsScreenTest, AOrBGoesOnAndTheDPadFocusesTitle) {
   EXPECT_FALSE(results.press(Key::Left));
   EXPECT_TRUE(results.press(Key::Confirm));
   EXPECT_TRUE(results.press(Key::Back));
+}
+
+// A hidden Charter chosen, the first at first, by left and right (round
+// again) or a touch on it, is said in words at the foot (the polish
+// review's: on a DS the cards are too small to read): whose, which, and
+// whether it was met, fitting beside Title on both consoles in their fonts;
+// a touch elsewhere goes on
+TEST(ResultsScreenTest, AHiddenCharterIsChosenAndSaidInWords) {
+  const State state = aWonGame();
+  ResultsScreen results(256, 192);
+  results.open(state, names(), 0, Animations::Off);
+  ASSERT_EQ(results.hidden().size(), 3u);
+  EXPECT_EQ(results.chosen(), 0);
+  EXPECT_FALSE(results.press(Key::Right));
+  EXPECT_EQ(results.chosen(), 1);
+  results.press(Key::Left);
+  results.press(Key::Left);
+  EXPECT_EQ(results.chosen(), 2); // (round again)
+  EXPECT_FALSE(results.focused());
+  // (player 3's second card, where drawResults puts it)
+  const std::vector<int> winners =
+      state.winners.empty() ? std::vector<int>{state.winner} : state.winners;
+  const auto headline = ChoiceScreens::headlineToFit(256, names().winLine(winners));
+  const ChoiceScreens::Box card =
+      ChoiceScreens::resultsLayout(256, 192, 4, 2, static_cast<int>(headline.lines.size()))
+          .card(3, 1, 2);
+  results.press(Key::Right);
+  EXPECT_FALSE(
+      results.touch(static_cast<int>(card.x + card.w / 2), static_cast<int>(card.y + card.h / 2)));
+  EXPECT_EQ(results.chosen(), 2);
+  EXPECT_TRUE(results.touch(4, 4)); // (elsewhere: on)
+  // Its words: the name without "Charter: ", met or not
+  const Art::Card first = *cardOf(results.hidden()[0].charter);
+  const std::string name(Art::wordsOf(first).title.substr(std::string_view("Charter: ").size()));
+  EXPECT_EQ(ChoiceScreens::hiddenWords({1, first, 1, true}).name, name);
+  EXPECT_EQ(ChoiceScreens::hiddenWords({1, first, 1, true}).met, ", met");
+  EXPECT_EQ(ChoiceScreens::hiddenWords({1, first, 1, false}).met, ", not met");
+  // Every Charter's line fits beside Title, with the longest short name
+  namespace Scene = ScratchPadd::Scene;
+  const auto silkscreen = [](std::string_view text) {
+    return Scene::Font::silkscreen().width(text);
+  };
+  const auto platform = [](std::string_view text) { return Scene::Overlay::textWidth(text); };
+  using Width = float (*)(std::string_view);
+  for (const auto &[w, width] :
+       {std::pair{256, Width{silkscreen}}, std::pair{320, Width{platform}}})
+    for (int id = 0; id < static_cast<int>(contracts().size()); ++id)
+      if (const auto charter = cardOf(id); isCharter(id) && charter) {
+        const ChoiceScreens::HiddenWords words =
+            ChoiceScreens::hiddenWords({0, *charter, 1, false});
+        const std::string line = "Cygnus: " + std::string(words.name) + std::string(words.met);
+        EXPECT_LE(6.0f * static_cast<float>(w) / 256 + width(line), FootButtons::goArea(w).x)
+            << line;
+      }
 }
 
 // Laid out inside the screen on both consoles: the columns across it, the

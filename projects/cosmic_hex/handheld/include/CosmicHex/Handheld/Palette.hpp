@@ -10,7 +10,12 @@
 //   kSpace       the board's background
 //   kBand        the dark band behind a line of words over the board or
 //                the map (the last move, the touch screen's hints)
-//   player(p)    each player's colour: red, blue, white, yellow
+//   kScreen, kRow, kEdge   the touch panel's own screens (the choosing
+//                screens, the setup, How to play): their ground, a row or
+//                button on it, and its edge
+//   player(p)    each player's colour: red, blue, white, yellow, each
+//                readable as small words on every ground here (at least
+//                4.5:1, WCAG's for small text: Palette_test)
 //   inkOnBand(band)  a card title's letters on its band: dark on a light
 //                band, light on a dark one
 //
@@ -39,9 +44,14 @@ inline constexpr Colour kSoftWords{200, 208, 222};
 inline constexpr Colour kDimWords{138, 148, 168};
 inline constexpr Colour kSpace{24, 34, 55};
 inline constexpr Colour kBand{10, 15, 26};
+inline constexpr Colour kScreen{16, 24, 42};
+inline constexpr Colour kRow{29, 42, 69};
+inline constexpr Colour kEdge{90, 107, 140};
 
+// (red and blue lighter than they were, 235,70,70 and 70,140,245: names
+// in them were below 4.5:1 on the board and the rows, the polish review's)
 inline constexpr std::array<Colour, kMaxPlayers> kPlayers{
-    Colour{235, 70, 70}, Colour{70, 140, 245}, Colour{245, 245, 245}, Colour{250, 200, 40}};
+    Colour{255, 96, 96}, Colour{96, 160, 255}, Colour{245, 245, 245}, Colour{250, 200, 40}};
 constexpr Colour player(int p) { return kPlayers[static_cast<std::size_t>(p) % kPlayers.size()]; }
 
 // A card's title letters on its label band (every card view, both

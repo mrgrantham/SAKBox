@@ -64,8 +64,8 @@ void ScreenPadd::handleButtons(const Input::Edges &pressed, bool zooming) {
   pressInGame(pressed, zooming, confirm, back);
 }
 
-// The results (ResultsScreen): A or B on to the title, the D-pad's focus on
-// its Title button
+// The results (ResultsScreen): A or B on to the title; left and right a
+// hidden Charter, up and down the D-pad's focus on its Title button
 void ScreenPadd::pressOnResults(const Input::Edges &pressed, Input::Button confirm,
                                 Input::Button back) {
   using Input::Button;
@@ -234,9 +234,10 @@ void ScreenPadd::handleTouch(const Input::Touch &touch) {
   const ScreenFlow::Screen screen = flow_.screen();
   if (screen != ScreenFlow::Screen::Game) {
     if (touch.down && !touchWasDown_) {
-      if (screen == ScreenFlow::Screen::Won)
-        apply(flow_.on(ScreenFlow::Event::Continue));
-      else
+      if (screen == ScreenFlow::Screen::Won) {
+        if (results_.touch(touch.x, touch.y)) // (a hidden Charter touched: chosen)
+          apply(flow_.on(ScreenFlow::Event::Continue));
+      } else
         menus_.tap(touch.x, touch.y, now());
       shows_.answerTouch(); // (every touch its tap, at once)
       touchDirty_ = true;

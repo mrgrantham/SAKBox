@@ -11,9 +11,9 @@ namespace CosmicHex::Handheld {
 
 namespace {
 using Colour = ScratchPadd::Scene::Colour;
-constexpr Colour kBackground{16, 24, 42, 255};
-constexpr Colour kButton{29, 42, 69, 255};
-constexpr Colour kEdge{90, 107, 140, 255};
+constexpr Colour kBackground = Palette::kScreen;
+constexpr Colour kButton = Palette::kRow;
+constexpr Colour kEdge = Palette::kEdge;
 constexpr Colour kChosen = Palette::kHighlight;
 constexpr Colour kWords = Palette::kSoftWords;
 constexpr Colour kPlay{42, 90, 58, 255};
@@ -58,7 +58,7 @@ void MenuPicture::draw(const StartMenu &menu) {
     const int id = static_cast<int>(i);
     if (chosen && button.step == 0)
       focused = id;
-    else if (chosen)
+    else if (chosen && menu.changeable(button.row)) // (one that can't change: dimmed)
       chosenArrows.push_back(i);
     if (button.step == 0) {
       // (as every screen's foot has them: FootButtons)
@@ -69,7 +69,8 @@ void MenuPicture::draw(const StartMenu &menu) {
     }
     arrows.push_back({.id = id,
                       .area = {button.x, button.y, button.width, button.height},
-                      .label = button.step < 0 ? "<" : ">"});
+                      .label = button.step < 0 ? "<" : ">",
+                      .usable = menu.changeable(button.row)});
   }
   ScratchPadd::Buttons::Panel panel, footPanel;
   panel.set(std::move(arrows));
@@ -94,7 +95,13 @@ void MenuPicture::draw(const StartMenu &menu) {
     const auto row = static_cast<StartMenu::Row>(r);
     const StartMenu::Area area = menu.valueArea(row, width_, height_);
     const bool chosen = menu.focus() == row;
-    text(menu.label(row), static_cast<float>(width_) * 0.05f, area.y, 0, area.height, scale,
+    // (a long label smaller, to end before its row's left arrow, at the
+    // value's left less an arrow's width)
+    const std::string label = menu.label(row);
+    const float labelLeft = static_cast<float>(width_) * 0.05f;
+    const float arrowLeft = area.x - static_cast<float>(width_) * StartMenu::kArrowWidth;
+    const float labelFits = (arrowLeft - 4 - labelLeft) / textWidth(label);
+    text(label, labelLeft, area.y, 0, area.height, std::min(scale, labelFits),
          chosen ? kChosen : kWords, false);
     // (a long value smaller, to fit between the arrows with a little room)
     const std::string value = menu.value(row);

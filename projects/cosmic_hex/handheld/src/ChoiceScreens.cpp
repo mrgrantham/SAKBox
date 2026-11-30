@@ -12,14 +12,15 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <utility>
 
 namespace CosmicHex::Handheld {
 
 namespace {
 using Colour = Canvas::Colour;
-constexpr Colour kBackground{16, 24, 42, 255};
-constexpr Colour kRow{29, 42, 69, 255};
-constexpr Colour kEdge{90, 107, 140, 255};
+constexpr Colour kBackground = Palette::kScreen;
+constexpr Colour kRow = Palette::kRow;
+constexpr Colour kEdge = Palette::kEdge;
 constexpr Colour kChosen = Palette::kHighlight;
 constexpr Colour kWords = Palette::kWords;
 constexpr Colour kDim{138, 148, 168, 255};
@@ -109,11 +110,6 @@ constexpr int kMostCardsShown = 16;
 // How far in from a card's edge what's drawn on it sits, in its units (as
 // its bands are)
 constexpr float kOnCardInset = Art::kCardTitle.x;
-
-std::string_view nameOfPlayer(int player) {
-  static constexpr std::array<std::string_view, kMaxPlayers> kNames{"P1", "P2", "P3", "P4"};
-  return kNames[static_cast<std::size_t>(player)];
-}
 } // namespace
 
 int pickerCardWidth(int screenWidth) {
@@ -351,8 +347,9 @@ std::optional<Touch> resourcesTouch(int width, int x, int y) {
   return std::nullopt;
 }
 
-void drawPlayers(Canvas &canvas, const Pickers::PlayerChoice &choice, int chosen, int chosenCard,
-                 Art::CardBack backs, CardSprites &cards, const Press &press) {
+void drawPlayers(Canvas &canvas, const Pickers::PlayerChoice &choice, const PlayerNames &names,
+                 int chosen, int chosenCard, Art::CardBack backs, CardSprites &cards,
+                 const Press &press) {
   const float k = scaleOf(canvas);
   canvas.clear(kBackground);
   canvas.text(8 * k, 8 * k, "Steal from whom?", kWords);
@@ -377,9 +374,12 @@ void drawPlayers(Canvas &canvas, const Pickers::PlayerChoice &choice, int chosen
     // taken for the chosen one)
     canvas.fillRect(box.x, box.y, box.w, box.h, kRow);
     outlineItem(canvas, box, isChosen);
+    // (big, or a wide name at the words' size, clear of the cards)
     const ScratchPadd::Scene::Colour playerColour = BoardColours::ofPlayer(option.player);
-    canvas.text(box.x + 8 * k, box.y + 8 * k, nameOfPlayer(option.player),
-                {playerColour.r, playerColour.g, playerColour.b, 255}, 1.5f);
+    const std::string name = names.shortOf(option.player);
+    const float nameScale = Scene::Overlay::textWidth(name, 1.5f) <= 60 * k ? 1.5f : 1.0f;
+    canvas.text(box.x + 8 * k, box.y + 8 * k, name,
+                {playerColour.r, playerColour.g, playerColour.b, 255}, nameScale);
     canvas.text(box.x + 8 * k, box.y + 32 * k,
                 std::to_string(option.cards) + (option.cards == 1 ? " card" : " cards"), kWords);
     const int shown = std::min(option.cards, kMostCardsShown);
@@ -651,11 +651,12 @@ Box TradeLayout::card(float rowTop, int resource) const {
 }
 
 Box TradeLayout::count(float rowTop, int resource) const {
-  // (on its title band, at its right)
+  // (in its art band's top right corner, under the title band: the
+  // resource's name never covered, the polish review's "Foo|1")
   const Box c = card(rowTop, resource);
+  const Art::CardArea art = CardFace::artOf(static_cast<Art::Card>(resource));
   const float band = onCard(*this, Art::kCardTitle.height), w = 1.4f * band;
-  return {c.x + c.w - onCard(*this, kOnCardInset) - w, c.y + onCard(*this, Art::kCardTitle.y), w,
-          band};
+  return {c.x + onCard(*this, art.x + art.width) - w, c.y + onCard(*this, art.y), w, band};
 }
 
 Box TradeLayout::minus(float rowTop, int resource) const {
@@ -741,7 +742,7 @@ void drawTrade(Canvas &canvas, const TradeRoom &room, CardSprites &cards, const 
       canvas.blend(cards.card(cardOf(static_cast<Resource>(r))), cards.width(), cards.height(),
                    static_cast<int>(box.x), static_cast<int>(box.y), n > 0 ? 1.0f : 0.45f);
       if (n > 0) {
-        // (how many in a badge on its title band)
+        // (how many in a badge under its title band: TradeLayout::count)
         canvas.outline(box.x - 1, box.y - 1, box.w + 2, box.h + 2, kChosen, 2);
         const Box badge = layout.count(top, r);
         canvas.fillRect(badge.x, badge.y, badge.w, badge.h, Colour{12, 16, 28, 255});
@@ -907,6 +908,14 @@ std::optional<Touch> logTouch(int width, int x, int y) {
   return std::nullopt;
 }
 
+HiddenWords hiddenWords(const ResultsLook::Hidden &hidden) {
+  // (its title without "Charter: ", every hidden card being one)
+  std::string_view name = Art::wordsOf(hidden.card).title;
+  if (const std::size_t colon = name.find(": "); colon != std::string_view::npos)
+    name.remove_prefix(colon + 2);
+  return {name, hidden.met ? ", met" : ", not met"};
+}
+
 Box ResultsLayout::card(int p, int i, int count) const {
   const float w = static_cast<float>(cardWidth);
   const float all = static_cast<float>(count) * w + static_cast<float>(count - 1) * cardGap;
@@ -990,7 +999,8 @@ void drawResults(Canvas &canvas, const ResultsLook &look, CardSprites &cards, co
       canvas.textCentred(l.columnMiddle(p), l.rows[r].middle(), std::to_string(points), colour);
     }
   }
-  // The hidden Charters, each turning over from its back (CardFace::turnOf)
+  // The hidden Charters, each turning over from its back (CardFace::turnOf),
+  // the chosen one outlined and, face up, said in words at the foot
   if (look.hidden.empty()) {
     canvas.textCentred(middle, l.cardsTop + 6 * k, "No Charters were kept hidden", kDim);
   } else {
@@ -1000,7 +1010,8 @@ void drawResults(Canvas &canvas, const ResultsLook &look, CardSprites &cards, co
                 "Hidden", kDim);
     cards.resize(l.cardWidth);
     std::array<int, kMaxPlayers> shown{};
-    for (const ResultsLook::Hidden &hidden : look.hidden) {
+    for (std::size_t i = 0; i < look.hidden.size(); ++i) {
+      const ResultsLook::Hidden &hidden = look.hidden[i];
       const int count = static_cast<int>(std::ranges::count_if(
           look.hidden, [&](const auto &h) { return h.player == hidden.player; }));
       const Box box =
@@ -1015,7 +1026,27 @@ void drawResults(Canvas &canvas, const ResultsLook &look, CardSprites &cards, co
                    cards.height(),
                    static_cast<int>(std::lround(box.x + (box.w - static_cast<float>(across)) / 2)),
                    static_cast<int>(std::lround(box.y)));
+      if (std::cmp_equal(i, look.chosen) && turn.face)
+        canvas.outline(box.x - 2, box.y - 2, box.w + 4, box.h + 4, kChosen);
     }
+    if (look.chosen >= 0 && look.chosen < static_cast<int>(look.hidden.size()))
+      if (const ResultsLook::Hidden &chosen = look.hidden[static_cast<std::size_t>(look.chosen)];
+          CardFace::turnOf(chosen.turned).face) {
+        // (its holder's name in their colour, then the words, piece by piece)
+        const FootButtons::Area go = FootButtons::goArea(canvas.width());
+        const float top = go.y + go.height / 2 - Scene::Overlay::lineHeight() / 2;
+        const HiddenWords words = hiddenWords(chosen);
+        float x = l.labelLeft;
+        for (const auto &[piece, colour] : {std::pair<std::string_view, Colour>{
+                                                look.names[static_cast<std::size_t>(chosen.player)],
+                                                BoardColours::ofPlayer(chosen.player)},
+                                            {": ", kWords},
+                                            {words.name, kWords},
+                                            {words.met, kWords}}) {
+          canvas.text(x, top, piece, colour);
+          x += Scene::Overlay::textWidth(piece);
+        }
+      }
   }
   drawActions(canvas, {goButton(canvas.width(), "Title")}, press,
               look.focused ? std::optional(ActionButton::Confirm) : std::nullopt);

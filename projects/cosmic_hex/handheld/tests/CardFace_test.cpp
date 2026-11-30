@@ -4,6 +4,7 @@
 // bottom screen draws, and a card turning over
 #include <CosmicHex/Handheld/CardFace.hpp>
 
+#include <CosmicHex/Handheld/ChoiceScreens.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/RecipePixels.hpp>
 
@@ -11,10 +12,12 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace CosmicHex;
@@ -251,6 +254,30 @@ TEST(CardFaceTest, ATitleFitsItsBand) {
   const TextMeasure ds{silkscreenLine, silkscreenWidth};
   EXPECT_NE(CardFace::titleToFit(Art::Card::Crystals, 44, 1, ds), "Crystals");
   EXPECT_EQ(CardFace::titleToFit(Art::Card::Food, 44, 1, ds), "Food");
+}
+
+// A resource has one short name on every screen (the polish review's:
+// "Mine.", "Min", "Miner." and "Minera."): cards.txt's, whole, on every
+// card titled, down to the smallest, the trade room's, in a DS's
+// Silkscreen and the 3DS's font
+TEST(CardFaceTest, AResourceHasOneShortNameEverywhere) {
+  const TextMeasure ds{[](float scale) { return Scene::Font::silkscreen().lineHeight(scale); },
+                       [](std::string_view text, float scale) {
+                         return Scene::Font::silkscreen().width(text, scale);
+                       }};
+  const std::array<std::pair<TextMeasure, int>, 2> consoles{
+      {{ds, ChoiceScreens::tradeLayout(256, 192, ds).cardWidth},
+       {TextMeasure{}, ChoiceScreens::tradeLayout(320, 240).cardWidth}}};
+  for (const auto &[measure, smallest] : consoles)
+    for (int r = 0; r < kResources; ++r) {
+      const auto card = static_cast<Art::Card>(r);
+      for (int width = smallest; width <= 80; ++width)
+        EXPECT_EQ(CardFace::titleToFit(card, static_cast<float>(width), 1, measure),
+                  Art::wordsOf(card).shortTitle)
+            << width;
+    }
+  EXPECT_EQ(Art::wordsOf(Art::Card::Minerals).shortTitle, "Min");
+  EXPECT_EQ(Art::wordsOf(Art::Card::Crystals).shortTitle, "Crys");
 }
 
 // A card part way through its turn on the bottom screen: narrowed about

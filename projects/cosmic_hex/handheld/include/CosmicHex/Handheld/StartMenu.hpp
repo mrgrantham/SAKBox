@@ -1,11 +1,13 @@
 // StartMenu.hpp - the game's settings: on the touch screen as buttons,
 // worked by touch or by the console's buttons. Rows, top to bottom:
 //
-//   Players  < 4 >                 4: you and three bots; 3: you and two
-//   Board    < R3 >                boardChoices(players), the default first
-//   End      < finish the round >  or the first to the target wins
-//   Bonus    < off >               the board's seat bonus, if it has one (R3)
-//   Mode     < you play >          or watch the bots play
+//   Players     < 4 >                 4: you and three bots; 3: you and two
+//   Board       < Ring (R3) >         boardChoices(players), the default first,
+//                                     each by its name and code (boardTitleOf)
+//   End         < finish the round >  or the first to the target wins
+//   Seat bonus  < off >               the board's, if it has one (R3); its
+//                                     arrows dimmed when it hasn't
+//   Mode        < you play >          or watch the bots play
 //   [ Back ]               [ Start ]   (where every screen has them: FootButtons)
 //
 // Up and down move between rows; left and right change a row's value (or,
@@ -23,9 +25,14 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace CosmicHex::Handheld {
+
+// A board as players see it: its name and its code, "Ring (R3)" (a code
+// without a name: the code alone)
+std::string_view boardTitleOf(std::string_view code);
 
 class StartMenu {
 public:
@@ -40,7 +47,8 @@ public:
   // What's chosen
   int players() const { return players_; }
   std::size_t board() const { return board_; } // (in boardChoices(players()))
-  const std::string &boardName() const { return boards_[board_].name; }
+  const std::string &boardName() const { return boards_[board_].name; }     // (its code: "R3")
+  std::string_view boardTitle() const { return boardTitleOf(boardName()); } // ("Ring (R3)")
   const Board &boardItself() const { return boards_[board_].board; }
   // What to know about the board, shown beside it ("" for nothing)
   const std::string &boardNote() const { return boards_[board_].note; }
@@ -54,6 +62,10 @@ public:
   // A row's words: its label and its value as shown ("4: you and three bots")
   std::string label(Row row) const;
   std::string value(Row row) const;
+
+  // Whether a row's value can be changed now (the seat bonus: only on a
+  // board with one); its arrows dimmed when not
+  bool changeable(Row row) const;
 
   // A button pressed
   Outcome press(Key key);
@@ -72,6 +84,8 @@ public:
     float x, y, width, height;
   };
   Area valueArea(Row row, int width, int height) const;
+  // Each arrow's width, as a part of the screen's
+  static constexpr float kArrowWidth = 0.11f;
   // A touch at (x, y): changes a row or starts a game
   Outcome touch(int x, int y, int width, int height);
 

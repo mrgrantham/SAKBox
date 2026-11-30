@@ -195,7 +195,7 @@ void ScreenPadd::drawSetup() {
   // the four-cluster boards' longer games)
   Scene::Overlay &overlay = renderer_->overlay();
   const StartMenu &setup = menus_.setup();
-  overlay.text(4, 4, setup.boardName(), Palette::kWords);
+  overlay.text(4, 4, setup.boardTitle(), Palette::kWords);
   if (!setup.boardNote().empty())
     overlay.text(4, 16, setup.boardNote().substr(0, kCharsPerLine), Palette::kHighlight);
   showProfile();

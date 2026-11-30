@@ -5,6 +5,7 @@
 #include <CosmicHex/Handheld/CardFace.hpp>
 #include <CosmicHex/Handheld/ChoiceScreens.hpp>
 #include <CosmicHex/Handheld/FootButtons.hpp>
+#include <CosmicHex/Handheld/Palette.hpp>
 
 #include "TestTables.hpp"
 
@@ -156,7 +157,8 @@ TEST(ChoiceScreensTest, ThePlayerPicker) {
       3, {{1, 5, {Action::Kind::MoveBlockade, 3, 1}}, {3, 9, {Action::Kind::MoveBlockade, 3, 3}}}};
   Canvas canvas(256, 192);
   CardSprites cards(pickerCardWidth(256));
-  ChoiceScreens::drawPlayers(canvas, choice, 0, 2, Art::CardBack::Rings, cards);
+  const PlayerNames names = PlayerNames::forGame(4, 0, "James", 7);
+  ChoiceScreens::drawPlayers(canvas, choice, names, 0, 2, Art::CardBack::Rings, cards);
   writeOut(canvas, "players_256.ppm");
   const auto first = ChoiceScreens::playersTouch(canvas.width(), 2, 128, 60);
   const auto second = ChoiceScreens::playersTouch(canvas.width(), 2, 128, 120);
@@ -171,6 +173,33 @@ TEST(ChoiceScreensTest, ThePlayerPicker) {
   if (third) {
     EXPECT_EQ(third->card, 2);
   }
+}
+
+// The steal screen names each player as every screen does (the polish
+// review's: it said "P2" and "P4"): their name drawn, so other names draw
+// otherwise, where it is, and in their colour
+TEST(ChoiceScreensTest, TheStealScreenNamesThePlayers) {
+  const Pickers::PlayerChoice choice{
+      3, {{1, 5, {Action::Kind::MoveBlockade, 3, 1}}, {3, 9, {Action::Kind::MoveBlockade, 3, 3}}}};
+  CardSprites cards(pickerCardWidth(256));
+  const PlayerNames names = PlayerNames::forGame(4, 0, "James", 7);
+  PlayerNames others = names;
+  for (std::uint64_t seed = 8; others[1] == names[1]; ++seed)
+    others = PlayerNames::forGame(4, 0, "James", seed);
+  Canvas one(256, 192), other(256, 192);
+  ChoiceScreens::drawPlayers(one, choice, names, 0, 0, Art::CardBack::Rings, cards);
+  ChoiceScreens::drawPlayers(other, choice, others, 0, 0, Art::CardBack::Rings, cards);
+  // (the first row's name: from its left, 8 in, to where its cards start)
+  int differ = 0, inColour = 0;
+  const Canvas::Colour colour = Palette::player(1);
+  for (int y = 40; y < 60; ++y)
+    for (int x = 12; x < 78; ++x) {
+      const auto a = one.at(x, y), b = other.at(x, y);
+      differ += a.r != b.r || a.g != b.g || a.b != b.b ? 1 : 0;
+      inColour += a.r == colour.r && a.g == colour.g && a.b == colour.b ? 1 : 0;
+    }
+  EXPECT_GT(differ, 0);
+  EXPECT_GT(inColour, 0);
 }
 
 // The cards screen: four cards, the chosen one's words under them and Play
@@ -300,7 +329,7 @@ float buttonsTop(int width) { return 168.0f * static_cast<float>(width) / 256; }
 // The trade room shows whole cards, 2:3 (CardFace's one shape), on both
 // consoles' screens in their fonts: each row of five inside the screen,
 // under its label, the two rows apart, the deal under them and over the
-// buttons; on each card its count on its title band, and its minus and
+// buttons; on each card its count under its title band, and its minus and
 // how many you hold ("of 9" fitting) in its foot, clear of its icon
 TEST(ChoiceScreensTest, TheTradeRoomShowsWholeCards) {
   for (const Screen &s : kScreens) {
@@ -332,7 +361,15 @@ TEST(ChoiceScreensTest, TheTradeRoomShowsWholeCards) {
         const Art::CardArea icon = CardFace::iconOf(static_cast<Art::Card>(r));
         const float u = card.w / Art::kCardWidth;
         EXPECT_GE(l.minus(top, r).y, card.y + (icon.y + icon.height) * u) << r;
-        EXPECT_LE(l.count(top, r).y + l.count(top, r).h, card.y + icon.y * u) << r;
+        // (the count under the title band, never over the resource's name:
+        // the polish review's "Foo|1"; in the art band's corner)
+        const Art::CardArea art = CardFace::artOf(static_cast<Art::Card>(r));
+        const ChoiceScreens::Box artBand{card.x + art.x * u, card.y + art.y * u, art.width * u,
+                                         art.height * u};
+        EXPECT_GE(l.count(top, r).y, card.y + (Art::kCardTitle.y + Art::kCardTitle.height) * u)
+            << r;
+        EXPECT_TRUE(inside(l.count(top, r), artBand)) << r;
+        EXPECT_TRUE(apart(l.count(top, r), l.minus(top, r))) << r;
       }
   }
 }
@@ -432,7 +469,8 @@ TEST(ChoiceScreensTest, TheStealScreenHasOneChosenLook) {
   CardSprites cards(pickerCardWidth(256));
   for (const int chosen : {0, 1}) {
     Canvas canvas(256, 192);
-    ChoiceScreens::drawPlayers(canvas, choice, chosen, 0, Art::CardBack::Rings, cards);
+    ChoiceScreens::drawPlayers(canvas, choice, PlayerNames::forGame(4, 0, "James", 7), chosen, 0,
+                               Art::CardBack::Rings, cards);
     // (each row's left edge, part way down: rows at 36 and 98, 54 tall)
     for (const int row : {0, 1}) {
       const auto edge = canvas.at(8, 36 + 62 * row + 20);

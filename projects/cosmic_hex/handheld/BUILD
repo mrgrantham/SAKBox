@@ -229,6 +229,16 @@ cc_test(
 )
 
 cc_test(
+    name = "Palette_test",
+    size = "small",
+    srcs = ["tests/Palette_test.cpp"],
+    deps = [
+        ":handheld",
+        "@gtest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "BoardPieces_test",
     size = "small",
     srcs = ["tests/BoardPieces_test.cpp"],

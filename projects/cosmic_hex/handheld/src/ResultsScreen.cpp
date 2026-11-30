@@ -36,12 +36,20 @@ void ResultsScreen::open(const State &state, const PlayerNames &names, double no
     for (const int charter : charters)
       hidden_.push_back({p, charter});
   }
-  // (the cards' size as the layout has them: drawResults sizes them again
-  // if it must)
-  const auto headline = ChoiceScreens::headlineToFit(width_, winLine());
-  cards_.emplace(ChoiceScreens::resultsLayout(width_, height_, state.players, most,
-                                              static_cast<int>(headline.lines.size()))
-                     .cardWidth);
+  chosen_ = hidden_.empty() ? -1 : 0;
+  // (as drawResults lays it out: the cards' size, and where a touch finds
+  // them; drawResults sizes the cards again if it must)
+  mostHidden_ = most;
+  headlineLines_ = static_cast<int>(ChoiceScreens::headlineToFit(width_, winLine()).lines.size());
+  cards_.emplace(layout().cardWidth);
+}
+
+ChoiceScreens::ResultsLayout ResultsScreen::layout() const {
+  return ChoiceScreens::resultsLayout(width_, height_, state_.players, mostHidden_, headlineLines_);
+}
+
+bool ResultsScreen::met(const Hidden &hidden) const {
+  return contracts()[static_cast<std::size_t>(hidden.charter)].met(state_, hidden.player);
 }
 
 std::string ResultsScreen::winLine() const {
@@ -51,8 +59,30 @@ std::string ResultsScreen::winLine() const {
 bool ResultsScreen::press(Key key) {
   if (key == Key::Confirm || key == Key::Back)
     return true;
-  focused_ = true; // (the D-pad: on Title, the only button)
+  // (left and right: the hidden Charter before or after; up and down, or
+  // none hidden: on Title, the only button)
+  const auto count = static_cast<int>(hidden_.size());
+  if ((key == Key::Left || key == Key::Right) && count > 0)
+    chosen_ = (chosen_ + (key == Key::Right ? 1 : count - 1)) % count;
+  else
+    focused_ = true;
   return false;
+}
+
+bool ResultsScreen::touch(int x, int y) {
+  const ChoiceScreens::ResultsLayout l = layout();
+  std::array<int, kMaxPlayers> shown{};
+  for (std::size_t i = 0; i < hidden_.size(); ++i) {
+    const int player = hidden_[i].player;
+    const auto count =
+        std::ranges::count_if(hidden_, [&](const Hidden &h) { return h.player == player; });
+    if (l.card(player, shown[static_cast<std::size_t>(player)]++, static_cast<int>(count))
+            .contains(x, y)) {
+      chosen_ = static_cast<int>(i);
+      return false;
+    }
+  }
+  return true;
 }
 
 float ResultsScreen::turned(std::size_t i, double now) const {
@@ -78,7 +108,8 @@ void ResultsScreen::draw(ScratchPadd::Canvas &canvas, double now) {
   }
   for (std::size_t i = 0; i < hidden_.size(); ++i)
     if (const auto card = cardOf(hidden_[i].charter))
-      look.hidden.push_back({hidden_[i].player, *card, turned(i, now)});
+      look.hidden.push_back({hidden_[i].player, *card, turned(i, now), met(hidden_[i])});
+  look.chosen = chosen_;
   look.focused = focused_;
   if (!cards_)
     cards_.emplace(ChoiceScreens::resultsLayout(width_, height_, state_.players, 0).cardWidth);

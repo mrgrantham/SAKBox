@@ -140,6 +140,7 @@ std::string movesOf(const TableSnapshot &snapshot) {
 } // namespace
 
 void GameShows::arrive(const TableSnapshot &snapshot) {
+  idleSince_.reset(); // (a new state: the hint's wait starts again)
   if (log_)
     log_->setContext(movesOf(snapshot));
   // (whose turn it is now: the shows it brings at their pace)
@@ -329,6 +330,26 @@ void GameShows::showNextTip() {
   touchChanged_ = true;
 }
 
+// Your turn after the roll, idle: the hint's wait from when it began (a
+// new state, a show or a tip ends it, a touch starts it again)
+void GameShows::followIdleHint() {
+  if (!bottomScreen_)
+    return;
+  const bool afterYourRoll =
+      latest_ && latest_->yourMove && !yourRollWaits(*latest_) &&
+      (latest_->state.phase == Phase::Main || latest_->state.phase == Phase::Trading);
+  const bool idle = playing_ && inGame_ && tips_.on() && !tip_ && afterYourRoll &&
+                    !showsPlaying() && !banner_.moving(gameNow());
+  if (!idle)
+    idleSince_.reset();
+  else if (!idleSince_)
+    idleSince_ = now_;
+  const bool hint =
+      idleSince_ && std::chrono::duration<double>(now_ - *idleSince_).count() >= kIdleHintSeconds;
+  if (bottomScreen_->setIdleHint(hint))
+    touchChanged_ = true;
+}
+
 bool GameShows::closeTip() {
   if (!tip_)
     return false;
@@ -467,6 +488,7 @@ void GameShows::frame() {
   takeTurn(ShowKind::CardPlay);
   updateCardPlay();
   followChoiceWaits();
+  followIdleHint();
   updatePick();
   updateHand();
   if (bannerWaiting_ && !stageTaken()) {
@@ -995,7 +1017,11 @@ bool GameShows::takeTouchChanged() { return std::exchange(touchChanged_, false);
 
 // --------------------------------------------------------- The sounds
 
-void GameShows::answerTouch(bool refused) { sound(refused ? SoundMoment::No : SoundMoment::Tap); }
+void GameShows::answerTouch(bool refused) {
+  sound(refused ? SoundMoment::No : SoundMoment::Tap);
+  if (idleSince_)
+    idleSince_ = now_; // (not idle: the hint's wait starts again)
+}
 
 // (Animations Off: only the results, and touches, sound; a bot's turn's
 // shows as a bot's)

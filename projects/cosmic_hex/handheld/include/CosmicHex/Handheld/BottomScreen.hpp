@@ -60,6 +60,15 @@ public:
   // which: Tips), or none
   void setTip(std::optional<Tip> tip) { tip_ = tip; }
   const std::optional<Tip> &tip() const { return tip_; }
+  // A gentle hint in the band at the foot when your turn has sat idle a
+  // while after the roll (GameShows says when: the polish review's,
+  // nothing said what could be done next), drawn while the board shows
+  // and nothing else is in the band (true if that changed: draw again)
+  bool setIdleHint(bool shown);
+  bool idleHintShown() const;
+  // ...its words, from what you can do now: move a ship, build, trade, or
+  // end the turn ("Move a ship, build, or End turn")
+  std::string_view idleHintWords() const;
   // A new look at the game: the screen follows it (the resource picker
   // opens by itself when the move is a choice of resources; any other
   // screen closes when it isn't your move)
@@ -242,6 +251,7 @@ private:
   int width_, height_;
   Mode mode_ = Mode::Board;
   std::optional<Tip> tip_; // (setTip)
+  bool idleHint_ = false;  // (setIdleHint)
   void drawChoosing(Canvas &canvas);
   State state_;
   std::vector<Action> legal_;

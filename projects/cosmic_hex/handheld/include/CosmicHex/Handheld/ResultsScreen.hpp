@@ -5,9 +5,13 @@
 // (PointSources: stations, colonies, the titles, badges, Charters) in a
 // column under their name, the winners' totals in amber; and the Charters
 // each still held hidden, turned over one after another (CardFace's turn,
-// as every card turned over). ChoiceScreens::drawResults draws it; this
-// keeps what it shows and when. A tap, A or B goes on to the title; the
-// D-pad puts its focus on the Title button, which A then presses.
+// as every card turned over), one chosen (the first at first) and said in
+// words at the foot, whose, which and whether it was met (on a DS the cards
+// are too small to read: the polish review's). ChoiceScreens::drawResults
+// draws it; this keeps what it shows and when. A tap on a hidden Charter,
+// or left and right, chooses it; another tap, A or B goes on to the title;
+// up and down put the D-pad's focus on the Title button, which A then
+// presses.
 //
 //   ResultsScreen results(256, 192);
 //   results.open(state, names, now, Animations::Full);
@@ -46,8 +50,14 @@ public:
   void open(const State &state, const PlayerNames &names, double now, Animations animations);
 
   enum class Key { Up, Down, Left, Right, Confirm, Back };
-  // A button: true to go on to the title (A, B); the D-pad focuses Title
+  // A button: true to go on to the title (A, B); left and right choose a
+  // hidden Charter, up and down focus Title
   bool press(Key key);
+  // A touch at (x, y): on a hidden Charter, it's chosen; elsewhere, true to
+  // go on to the title
+  bool touch(int x, int y);
+  // The hidden Charter chosen (hidden()'s; -1 when none are hidden)
+  int chosen() const { return chosen_; }
 
   void draw(ScratchPadd::Canvas &canvas, double now);
   // Whether it changes yet: cards still turning
@@ -72,10 +82,16 @@ public:
 
 private:
   std::string winLine() const;
+  // Whether a hidden Charter's goal was reached by the end
+  bool met(const Hidden &hidden) const;
   int width_, height_;
   State state_;
   PlayerNames names_;
   std::vector<Hidden> hidden_;
+  int chosen_ = -1;
+  // (as drawResults lays it out: open's counts, for a touch)
+  int mostHidden_ = 0, headlineLines_ = 1;
+  ChoiceScreens::ResultsLayout layout() const;
   double openedAt_ = 0, rate_ = 1;
   bool atOnce_ = false; // (Animations Off)
   bool focused_ = false;

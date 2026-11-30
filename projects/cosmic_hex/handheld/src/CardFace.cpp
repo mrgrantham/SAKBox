@@ -92,6 +92,8 @@ std::string titleToFit(Art::Card card, float cardWidth, float scale, TextMeasure
   const std::string_view title = Art::wordsOf(card).shortTitle;
   if (measure.width(title, scale) <= band)
     return std::string(title);
+  if (!hasWords(card))
+    return ""; // (a resource's one short name, never cut)
   for (std::size_t letters = title.size(); letters-- > kFewestTitleLetters;) {
     std::string cut = std::string(title.substr(0, letters)) + ".";
     if (measure.width(cut, scale) <= band)

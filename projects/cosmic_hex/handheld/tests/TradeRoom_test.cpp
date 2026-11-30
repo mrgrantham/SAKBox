@@ -76,6 +76,24 @@ TEST(TradeRoomTest, AnOfferToAPlayerIsTheRulesOwn) {
   EXPECT_EQ(state.offer.replier, 1);
 }
 
+// An offer to a player names them, as every screen does (the polish
+// review's: the trade room's line said "Offer P2"), never a seat number
+TEST(TradeRoomTest, AnOfferToAPlayerNamesThem) {
+  State state = tradingFor(0);
+  ASSERT_EQ(state.phase, Phase::Trading);
+  TradeRoom room;
+  const PlayerNames names = PlayerNames::forGame(4, 0, "James", 7);
+  room.setNames(names);
+  room.update(state, Game::legalActions(state), true);
+  for (const int partner : {1, 2, 3}) {
+    room.choosePartner(partner);
+    const std::string deal = room.deal();
+    EXPECT_NE(deal.find(names[partner]), std::string::npos) << deal;
+    for (const std::string_view seat : {"P1", "P2", "P3", "P4"})
+      EXPECT_EQ(deal.find(seat), std::string::npos) << deal;
+  }
+}
+
 TEST(TradeRoomTest, AnOfferToYouIsAnswered) {
   State state = tradingFor(1);
   ASSERT_EQ(state.phase, Phase::Trading);

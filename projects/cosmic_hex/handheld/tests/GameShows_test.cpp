@@ -685,6 +685,57 @@ TEST(GameShowsTest, EachTipShowsOnceAtItsMoment) {
   EXPECT_EQ(off.shows.tips(), tips);
 }
 
+// With tips on, your turn after the roll left idle a while (nothing over
+// the board, no tip): a gentle hint at the foot of what to do next (the
+// polish review's); a touch puts it away and its wait starts again; never
+// on a bot's turn, nor with tips off
+TEST(GameShowsTest, AnIdleTurnGetsAGentleHint) {
+  const auto idleFor = [](Stage &stage, const TableSnapshot &snapshot) {
+    stage.arrive(snapshot);
+    stage.framesUntil([&] {
+      return !stage.shows.showsPlaying() && !stage.shows.banner().moving(stage.shows.gameNow());
+    });
+  };
+  TableSnapshot yours = TestTables::snapshotWith(mainPart(0));
+  yours.yourMove = true;
+  yours.moves = Game::legalActions(yours.state);
+  const Tips allSeen = Tips::from("On roll build trade find card");
+  Stage stage(true);
+  BottomScreen screen(256, 192);
+  stage.shows.setBottomScreen(&screen);
+  stage.shows.setTips(allSeen);
+  idleFor(stage, yours);
+  stage.framesFor(GameShows::kIdleHintSeconds - 1);
+  EXPECT_FALSE(screen.idleHintShown());
+  stage.framesFor(2);
+  ASSERT_TRUE(screen.idleHintShown());
+  EXPECT_NE(screen.idleHintWords().find("End turn"), std::string_view::npos);
+  stage.shows.answerTouch(); // (a touch: away, and the wait again)
+  stage.frame();
+  EXPECT_FALSE(screen.idleHintShown());
+  stage.framesFor(GameShows::kIdleHintSeconds + 1);
+  EXPECT_TRUE(screen.idleHintShown());
+
+  // A bot's turn: none
+  Stage bots(true);
+  BottomScreen botsScreen(256, 192);
+  bots.shows.setBottomScreen(&botsScreen);
+  bots.shows.setTips(allSeen);
+  idleFor(bots, TestTables::snapshotWith(mainPart(1)));
+  bots.framesFor(GameShows::kIdleHintSeconds + 1);
+  EXPECT_FALSE(botsScreen.idleHintShown());
+  // Tips off: none
+  Stage off(true);
+  BottomScreen offScreen(256, 192);
+  off.shows.setBottomScreen(&offScreen);
+  Tips none;
+  none.setOn(false);
+  off.shows.setTips(none);
+  idleFor(off, yours);
+  off.framesFor(GameShows::kIdleHintSeconds + 1);
+  EXPECT_FALSE(offScreen.idleHintShown());
+}
+
 namespace {
 // A game played on until `phase`, as yours to move on (the moves the
 // rules allow sent with it), `played` just made

@@ -4,10 +4,11 @@
 // game animates (Animations: Full, Quick or Off, the user's: for playing
 // through quickly); the bots' pace (Bots: Normal or Quick, their turns
 // faster and yours as they are) and their sounds (Same as yours, or
-// Softer), side by side; the first-time tips (Tips: On or Off, on again
-// bringing every one back); the game's sounds and its music (each Off or
-// a step from 1 to 5, a press one louder and the loudest round to Off),
-// side by side; and Back.
+// Softer), side by side, the row saying which is which ("Bots: pace,
+// sound"); the first-time tips (Tips: On or Off, on again bringing every
+// one back); the game's sounds and its music (each Off or a step from 1 to
+// 5, a press one louder and the loudest round to Off), side by side, each
+// button saying which it is ("Sounds 4", "Music 2"); and Back.
 //
 //   SettingsScreen settings(256, 192);
 //   settings.open("James", true, Animations::Full, Bots::Normal, true); // (the console's)
@@ -27,9 +28,11 @@
 #include <ScratchPadd/Canvas/Canvas.hpp>
 #include <ScratchPadd/OnScreenKeyboard/OnScreenKeyboard.hpp>
 
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace CosmicHex::Handheld {
 
@@ -82,6 +85,15 @@ public:
   Outcome touch(int x, int y, double now);
 
   void draw(ScratchPadd::Canvas &canvas, double now);
+  // What it draws, to check it fits: each setting's row, its label and what
+  // its choice means under it (from x, top down), and the buttons (each
+  // row's at its right; a pair's labelled "Sounds 4", "Music 2")
+  struct RowWords {
+    std::string_view label, meaning;
+    float x, top;
+  };
+  std::array<RowWords, 4> rowWords() const;
+  const std::vector<ScratchPadd::Buttons::Button> &buttons() const { return buttons_.buttons(); }
   // Whether something on it is still moving (a button's press glow)
   bool pressing(double now) const;
 

@@ -85,9 +85,12 @@ std::vector<Colour> iconPixels(
 
 // A card's short title as it fits its title band on a card `cardWidth`
 // pixels wide, at `scale` (measured as drawn): whole when it fits; else
-// its first letters with a "." ("Cryst."), as many as fit, at least
-// kFewestTitleLetters; else "" (the band alone). Every card view titles a
-// card by it, so no title runs past its card's edge (the user's: "RYSTALS")
+// its first letters with a "." ("Suppl."), as many as fit, at least
+// kFewestTitleLetters; else "" (the band alone). A resource's is never
+// cut: its one short name ("Crys", cards.txt) on every screen, or none
+// (the polish review's: "Mine.", "Min", "Miner." and "Minera." on
+// different screens). Every card view titles a card by it, so no title
+// runs past its card's edge (the user's: "RYSTALS")
 inline constexpr std::size_t kFewestTitleLetters = 3;
 std::string titleToFit(Art::Card card, float cardWidth, float scale = 1, TextMeasure measure = {});
 

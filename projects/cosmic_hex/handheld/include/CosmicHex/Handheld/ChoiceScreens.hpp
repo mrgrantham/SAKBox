@@ -111,8 +111,9 @@ CardsLayout cardsLayout(int width, int height, std::size_t count, TextMeasure me
 // the upper row and what you give on the lower (nearer you, as a hand is
 // held), each under its label, the cards as big as fit across and down (a
 // DS's 48 wide at most, the picker's). On each card: how many are in the
-// deal at its top right (on its title band), and at its foot (its art band
-// under its icon) how many you hold at the left and its minus at the right
+// deal in its art band's top right corner (under the title band, so the
+// name shows), and at its foot (its art band under its icon) how many you
+// hold at the left and its minus at the right
 struct TradeLayout {
   ScratchPadd::Scene::LineBox getLabel, giveLabel, deal;
   float getTop = 0, giveTop = 0; // (each row's cards' top)
@@ -187,12 +188,13 @@ void drawResources(Canvas &canvas, const Pickers::ResourceChoice &choice,
                    const CardsIn &in = kCardsInPlace);
 std::optional<Touch> resourcesTouch(int width, int x, int y);
 
-// The player picker: a row for each player the rules allow, their name in
-// their colour and their cards face down; the card tapped slides up (round
-// 101, the user's: for the feel of picking one; which resource it is stays
-// the rules' draw) and Steal shows
-void drawPlayers(Canvas &canvas, const Pickers::PlayerChoice &choice, int chosen, int chosenCard,
-                 Art::CardBack backs, CardSprites &cards, const Press &press = {});
+// The player picker: a row for each player the rules allow, their name
+// (`names`, as the tabs have it) in their colour and their cards face down;
+// the card tapped slides up (round 101, the user's: for the feel of
+// picking one; which resource it is stays the rules' draw) and Steal shows
+void drawPlayers(Canvas &canvas, const Pickers::PlayerChoice &choice, const PlayerNames &names,
+                 int chosen, int chosenCard, Art::CardBack backs, CardSprites &cards,
+                 const Press &press = {});
 std::optional<Touch> playersTouch(int width, std::size_t players, int x, int y);
 
 // The cards screen: your action cards and Charters as whole cards
@@ -321,10 +323,22 @@ struct ResultsLook {
     int player;
     Art::Card card;
     float turned;
+    bool met = false; // (its goal reached at the end, though never shown)
   };
   std::vector<Hidden> hidden;
+  // The hidden Charter chosen (an index into `hidden`; -1 none): outlined,
+  // and once face up, its name and whether it was met in a line at the
+  // foot, its holder's name first ("Atlas: Occupier, not met"), as on a
+  // DS the cards are too small to read (the polish review's)
+  int chosen = -1;
   bool focused = false; // (the D-pad's on Title)
 };
+// A hidden Charter in words: its name, and whether it was met ("Occupier",
+// ", not met"), drawn after its holder's name and ": "
+struct HiddenWords {
+  std::string_view name, met;
+};
+HiddenWords hiddenWords(const ResultsLook::Hidden &hidden);
 void drawResults(Canvas &canvas, const ResultsLook &look, CardSprites &cards,
                  const Press &press = {});
 

@@ -935,8 +935,8 @@ void BottomScreen::drawChoosing(Canvas &canvas) {
     return;
   case Mode::Players:
     if (players_)
-      ChoiceScreens::drawPlayers(canvas, *players_, playerChosen_, cardChosen_, Art::kResourceBack,
-                                 cards_, actionPress());
+      ChoiceScreens::drawPlayers(canvas, *players_, trade_.names(), playerChosen_, cardChosen_,
+                                 Art::kResourceBack, cards_, actionPress());
     return;
   case Mode::Cards:
     ChoiceScreens::drawCards(canvas, held_, heldChosen_, bigCards_, actionPress());
@@ -992,8 +992,40 @@ void BottomScreen::drawOverBoard(Canvas &canvas) {
       hint = buttons_.message().c_str(); // (a tapped button's message, in the band's place)
     canvas.textCentred(band.x + band.width / 2, bandMiddle, hint, kHint);
   }
+  if (idleHintShown()) {
+    canvas.fillRect(band.x, band.y, band.width, band.height, kHintBand);
+    canvas.textCentred(band.x + band.width / 2, bandMiddle, idleHintWords(), Palette::kSoftWords);
+  }
   if (tip_)
     drawTip(canvas, *tip_);
+}
+
+bool BottomScreen::setIdleHint(bool shown) {
+  const bool before = idleHintShown();
+  idleHint_ = shown;
+  return idleHintShown() != before;
+}
+
+bool BottomScreen::idleHintShown() const {
+  return idleHint_ && yourMove_ && mode_ == Mode::Board && buttons_.message().empty() && !tip_;
+}
+
+std::string_view BottomScreen::idleHintWords() const {
+  // (in turn: what most moves the game on, as the D-pad's pointer offers
+  // it; End Turn last)
+  bool ship = false;
+  for (std::size_t i = 0; i < state_.ships.size() && !ship; ++i)
+    ship = state_.ships[i].owner == state_.turn && !shipMoves(static_cast<int>(i)).empty();
+  const bool build = std::ranges::any_of(rows_, [](const BuildRow &row) { return row.canBuild; });
+  if (situation_.newShipMustMove)
+    return "Move your new ship, then End turn";
+  if (ship && build)
+    return "Move a ship, build, or End turn";
+  if (ship)
+    return "Move a ship, or End turn";
+  if (build)
+    return "Build something, or End turn";
+  return situation_.canTrade ? "Trade, or End turn" : "All done? End turn";
 }
 
 ScratchPadd::Buttons::Area BottomScreen::footBand() const {
@@ -1025,7 +1057,7 @@ std::vector<BoardPicture::Area> BottomScreen::overBoardAreas() const {
   if (!buttons_.message().empty() && mode_ == Mode::Board)
     out.push_back(area(30 * k, static_cast<float>(height_) - 18 * k,
                        static_cast<float>(width_) - 60 * k, 14 * k));
-  if (mode_ == Mode::Placing || turnShown()) {
+  if (mode_ == Mode::Placing || turnShown() || idleHintShown()) {
     const ScratchPadd::Buttons::Area band = footBand();
     out.push_back(area(band.x, band.y, band.width, band.height));
   }

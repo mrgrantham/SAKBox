@@ -7,9 +7,12 @@
 
 #include <gtest/gtest.h>
 
+#include <ScratchPadd/Scene/Font.hpp>
+
 #include <cstdlib>
 #include <fstream>
 #include <optional>
+#include <string>
 
 using namespace CosmicHex;
 using namespace CosmicHex::Handheld;
@@ -63,7 +66,7 @@ TEST(StartMenuTest, ButtonsMoveAndChange) {
   EXPECT_EQ(menu.focus(), Row::SeatBonus);
   menu.press(Key::Right);
   EXPECT_EQ(menu.seatBonus(), (std::array<int, kMaxPlayers>{}));
-  EXPECT_EQ(menu.value(Row::SeatBonus), "none for this board");
+  EXPECT_EQ(menu.value(Row::SeatBonus), "not on this board");
   menu.press(Key::Down); // (the mode: you play, or watch)
   EXPECT_EQ(menu.focus(), Row::Mode);
   EXPECT_FALSE(menu.watching());
@@ -192,7 +195,7 @@ TEST(StartMenuTest, R3sSeatBonusIsAChoice) {
   menu.press(Key::Right); // (S5)
   EXPECT_EQ(menu.boardName(), "S5");
   EXPECT_EQ(menu.seatBonus(), (std::array<int, kMaxPlayers>{}));
-  EXPECT_EQ(menu.value(Row::SeatBonus), "none for this board");
+  EXPECT_EQ(menu.value(Row::SeatBonus), "not on this board");
 }
 
 // Three players are offered only three-home boards and four only four-home
@@ -211,4 +214,50 @@ TEST(StartMenuTest, EveryBoardOfferedHasTheHomesItsPlayersNeed) {
     menu.press(Key::Right);
   }
   EXPECT_EQ(menu.players(), 4);
+}
+
+// Boards by name as well as code (the polish review's: "R3 (default)" said
+// nothing to a player), every board offered named; the seat bonus says
+// what it is, its arrows usable only on a board with one
+TEST(StartMenuTest, BoardsAreNamedAndTheSeatBonusSaysWhatItIs) {
+  for (const int players : {4, 3})
+    for (const NamedBoard &board : boardChoices(players)) {
+      const std::string title(boardTitleOf(board.name));
+      EXPECT_NE(title, board.name) << "no name for " << board.name;
+      EXPECT_TRUE(title.ends_with(" (" + board.name + ")")) << title;
+    }
+  StartMenu menu;
+  EXPECT_EQ(menu.value(Row::Board), "Ring (R3), default");
+  EXPECT_EQ(menu.label(Row::SeatBonus), "Seat bonus");
+  EXPECT_TRUE(menu.changeable(Row::SeatBonus)); // (R3 has one)
+  menu.press(Key::NextBoard);
+  EXPECT_EQ(menu.value(Row::Board), "Square (S5)");
+  EXPECT_FALSE(menu.changeable(Row::SeatBonus));
+  EXPECT_TRUE(menu.changeable(Row::Board));
+  menu.press(Key::Right); // (players: 3)
+  EXPECT_EQ(menu.value(Row::Board), "Trio (T4), default");
+}
+
+// Every row's label ends before its left arrow and every value fits
+// between its arrows whole, on a DS in Silkscreen (as MenuPicture draws
+// them: a value too long would be drawn smaller, unreadable in pixels)
+TEST(StartMenuTest, EveryWordFitsOnADS) {
+  namespace Scene = ScratchPadd::Scene;
+  const auto width = [](const std::string &text) {
+    return Scene::Font::silkscreen().ink(text).width;
+  };
+  for (const int players : {4, 3}) {
+    StartMenu menu;
+    if (players == 3)
+      menu.press(Key::Right);
+    for (std::size_t b = 0; b < boardChoices(players).size(); ++b, menu.press(Key::NextBoard))
+      for (int r = 0; r < static_cast<int>(Row::Start); ++r) {
+        const auto row = static_cast<Row>(r);
+        const StartMenu::Area value = menu.valueArea(row, 256, 192);
+        // (the left arrow just before the value)
+        const float arrow = value.x - StartMenu::kArrowWidth * 256;
+        EXPECT_LE(256 * 0.05f + width(menu.label(row)), arrow - 2) << menu.label(row);
+        EXPECT_LE(width(menu.value(row)), value.width - 14) << menu.value(row);
+      }
+  }
 }

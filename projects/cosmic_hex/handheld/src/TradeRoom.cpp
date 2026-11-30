@@ -135,7 +135,7 @@ std::string TradeRoom::deal() const {
   if (total(give_) == 0 && total(get_) == 0)
     return partner_ == kBank
                ? "The bank: " + std::to_string(rate()) + " of one kind for 1 of another"
-               : "Offer P" + std::to_string(partner_ + 1) + " some cards for some of theirs";
+               : "Offer " + names_[partner_] + " some cards for some of theirs";
   return words(give_) + " for " + words(get_) +
          (partner_ == kBank ? ", from the bank"
           : countering_     ? ", back to " + names_[partner_]

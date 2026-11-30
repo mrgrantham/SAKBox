@@ -129,6 +129,11 @@ public:
   // A or a touch while a tip shows: it's closed (true), and the press does
   // nothing else
   bool closeTip();
+  // With tips on, your turn after the roll left idle this long (no touch or
+  // button, nothing playing over the board, no tip showing): a gentle hint
+  // at the foot of what to do next (BottomScreen::setIdleHint), gone at the
+  // next touch. Never on a bot's turn, nor watching
+  static constexpr double kIdleHintSeconds = 8;
 
   // The time now (real time), before each frame and each new state
   void setNow(RealClock::time_point now) { now_ = now; }
@@ -386,6 +391,9 @@ private:
   // The first-time tips: the card's, the one showing, those waiting
   Tips tips_;
   std::optional<Tip> tip_;
+  // Since when your turn after the roll has been idle (none: it isn't)
+  std::optional<RealClock::time_point> idleSince_;
+  void followIdleHint();
   std::vector<Tip> tipsWaiting_;
 
   std::uint8_t holds_ = 0;

@@ -209,6 +209,9 @@ Touch or the buttons work everywhere. The buttons are ScratchPadd's `Buttons` pa
 - **Raised buttons:** every button (the board's corners, the menus, the setup, the settings and keyboard, the tabs, the choosing screens' buttons) is drawn raised, lit from the top left with a dark drop under it, and sinks a pixel when pressed (ScratchPadd's `Buttons::Bevel::Raised`).
 - **The foot's buttons in one place on every screen** (`FootButtons`): Back at the bottom left, the green go-ahead at the bottom right (the choosing screens' Build, Take, Steal, Play, Keep, Trade, Accept; the setup's Start), Decline between; the settings' Back in Back's place.
 - **One look for what's chosen:** a chosen item in a list (a build row, a player to steal from, another player's tab, a card) is outlined in amber; the rest in the rows' plain edge, a player's colour in their name only.
+- **Players by name everywhere:** the steal picker, the trade room's tabs and its line ("Offer Vega some cards for some of theirs"), the banners, the log and the results name each player (`PlayerNames`); no screen calls a player by a seat number ("P2").
+- **Each player's colour readable as small words** on every ground it's written on (the board's space, the dark bands, the touch panel's screens and their rows): at least 4.5:1, WCAG's for small text, as the DS shows it too (`Palette`, `Palette_test`); red 255,96,96 and blue 96,160,255, lighter than they were.
+- **One short name per resource** on every card, every screen: Min, Food, Fuel, Water, Crys (`cards.txt`'s short titles), never cut; it fits the smallest card titled (the trade room's, 36 wide on a DS, 44 on a 3DS: `CardFace_test`). In sentences the whole name ("4 Minerals for 1 Food").
 - **One word for putting a piece down:** Confirm (the green check) or A, everywhere: the start's home colony and ship, a build's place, a ship's move, the blockade.
 
 ### The setup
@@ -216,9 +219,10 @@ Touch or the buttons work everywhere. The buttons are ScratchPadd's `Buttons` pa
 On the touch screen:
 
 - **Players:** four (you and three bots) or three (you and two).
-- **Board:** `boardChoices()` for that many players, only boards with as many homes as they need (four homes for four, three for three: `homesFor`), the default first (R3 for four, T4 for three); the four-cluster boards FR1, FR3 and FS1 last, the top screen noting their longer games.
+- **Board:** `boardChoices()` for that many players, only boards with as many homes as they need (four homes for four, three for three: `homesFor`), the default first (R3 for four, T4 for three); the four-cluster boards FR1, FR3 and FS1 last, the top screen noting their longer games. Each by a name and its code (`boardTitleOf`: "Ring (R3), default", "Trio (T4)"), on the touch screen and over the board on top.
 - **End:** finish the round, or the first to the target wins at once.
-- **Seat bonus:** R3's (off unless chosen).
+- **Seat bonus:** R3's (off unless chosen); on a board without one it says so and its arrows are dimmed (`StartMenu::changeable`).
+- **Every label and value fits whole on a DS** in Silkscreen (`StartMenu_test`).
 - **Mode:** you play, or watch the bots.
 
 The top screen shows the chosen board from straight above, lit flat like the map. A new board slides in on the dice's curve (speeding up as the dice's glass does when it's pulled away, then slowing the same way: `slideAcross`, the Motion library's `Pull` curve). L and R change the board whichever row is in focus. Start (bottom right, green) begins the game, Back (bottom left) returns to the title; on the last row left chooses Back and right Start.
@@ -292,9 +296,9 @@ The choosing screens (`ChoiceScreens`, drawn on a `Canvas`) take the board's pla
   - The find's tile waits, facing you, until the cards have landed, then goes back down (`DiscoveryShow::release`); the game is let go while the choice is made and held while the cards fly (`GameShows::updateHolds`); the cards take the stage as the other shows over the board do, and the scripted runs log them as `salvage`.
   - A bot's salvage plays the same, its cards coming as its moves do, a little faster (`SalvageShow::kBotPace`); "Choosing..." shows until its first pick.
   - B, Quick and Animations Off act on it as on every show (the shows' clock).
-- **The player picker:** whom to steal from, when the blockade stands by more than one player.
+- **The player picker:** whom to steal from, when the blockade stands by more than one player, each by name in their colour.
 - **Keeping a card:** after buying, the two cards dealt are thrown onto the top screen and turned over one after the other, their words on them, and the choice opens by itself once both have turned over.
-- **The cards screen and the keep screen show whole cards** (`cardsLayout`, from the screen's size and the font's lines): the heading at the top, the chosen card's words over the buttons (why it can't be used, its title, three lines of what it does), and the cards between in as many rows as make them biggest: a DS's 56 wide for up to four (67 on a 3DS, its font's taller lines), 27 on a DS for eight in two rows. A card's short title is on its band as it fits (`CardFace::titleToFit`, every card view: whole, or cut short with a "." as "Cryst.", or none on the smallest cards), so no title runs past a card's edge.
+- **The cards screen and the keep screen show whole cards** (`cardsLayout`, from the screen's size and the font's lines): the heading at the top, the chosen card's words over the buttons (why it can't be used, its title, three lines of what it does), and the cards between in as many rows as make them biggest: a DS's 56 wide for up to four (67 on a 3DS, its font's taller lines), 27 on a DS for eight in two rows. A card's short title is on its band as it fits (`CardFace::titleToFit`, every card view: whole, or an action card's cut short with a "." as "Suppl.", or none on the smallest cards; a resource's whole or none), so no title runs past a card's edge.
 - **Shipyard Surplus** is played by touching a colony.
 
 Debug builds keep the old list of moves behind a button (under Other players), off at first.
@@ -304,7 +308,7 @@ Debug builds keep the old list of moves behind a button (under Other players), o
 The trade room (`TradeRoom`):
 
 - a tab for the bank and each player (players while the turn's offers are open);
-- your cards to give and get as whole cards, 2:3 as every card (a touch adds one, the minus on its foot takes one back; its count on its title band; how many you hold, "of 4", on the give row's feet), your own on the lower row, as a hand is held;
+- your cards to give and get as whole cards, 2:3 as every card (a touch adds one, the minus on its foot takes one back; its count in its art band's top corner, under the title band, so the name always shows; how many you hold, "of 4", on the give row's feet), your own on the lower row, as a hand is held;
 - laid out from the screen (`tradeLayout`): the tabs at the top, the deal on a line over the buttons, and two rows of five cards between, under their labels, as big as fit (a DS's 48 wide at most; 36 on a DS, 44 on a 3DS); the same code on both consoles, no console's own numbers;
 - the deal in words, and why not;
 - Trade with the bank (ending the turn's offers to players first), or Offer to a player;
@@ -332,7 +336,8 @@ Once the win's celebration is over (or skipped), the touch panel shows the resul
 - **Who won**, or who shared the win (a tie on points: `PlayerNames::winLine`), at the top.
 - **Each player's points by where they came from**, in a column under their name in their colour: stations (every station 1, a colony being one), colonies (a colony's second point), the titles (Core Control, the Galactic Embargo, Imperial Dominion), badges, Charters revealed, and the total (`PointSources`, the rules' own tally, which the simulator's uses too); a source with none dim, the winners' totals amber.
 - **The Charters still held hidden**, each player's under their column, turned over one after another from their backs (`CardFace::turnOf`, as every card turned over; each starting a quarter second after the last, so they overlap), at the Animations pace (face up at once with animations off).
-- **On to the title:** a tap anywhere, A or B; the D-pad puts its focus on Title (bottom right), which A then presses.
+- **A hidden Charter said in words:** one is chosen (the first at first, outlined in amber), and once face up a line at the foot beside Title says whose it was, which, and whether it was met ("Atlas: Occupier, not met"), as on a DS the cards are too small to read; left and right, or a touch on a card, choose another (`ResultsScreen::touch`, `ChoiceScreens::hiddenWords`).
+- **On to the title:** a tap anywhere else, A or B; up and down put the D-pad's focus on Title (bottom right), which A then presses.
 
 ### The top screen
 
@@ -454,11 +459,11 @@ From the title, kept on the card:
 - **Your name** (`name.txt`): your console's owner name at first; Change types another on ScratchPadd's `OnScreenKeyboard`.
 - **Animations** (`animations.txt`): Full, Quick (twice as fast) or Off (each straight to its end).
 - **Tips** (`tips.txt`): On or Off, and which first-time tips have been shown ([below](#first-time-tips)); turning them on again brings every one back.
-- **Sounds, music** (`sounds.txt`, `music.txt`): each Off or a step from 1 (quiet) to 5 (loud), the sounds at 4 and the music at 2 at first (`volumeOf`; a card's Quiet or On from before read as the first level), side by side; see [Sound](#sound).
-- Beside **Bots' turns**, the bots' sounds (`bot_sounds.txt`): Same as yours, or Softer.
+- **Loudness** (`sounds.txt`, `music.txt`): the sounds and the music, each Off or a step from 1 (quiet) to 5 (loud), the sounds at 4 and the music at 2 at first (`volumeOf`; a card's Quiet or On from before read as the first level), side by side, each button saying which it is ("Sounds 4", "Music 2"); see [Sound](#sound).
+- Beside the bots' pace, the bots' sounds (`bot_sounds.txt`): Same as yours, or Softer; the row says which is which ("Bots: pace, sound").
 - **Bots' turns** (`bots.txt`): Normal, or Quick: a bot's turn twice as fast (`kQuickBotsRate`): its shows, pieces, dice and banners on both clocks (`GameShows::setBots`), its thinking and the table's time between its moves (`TablePadd`); your own turn, and who goes first, as they are. On top of Animations (Quick and Quick: four times as fast). Watching, every turn is a bot's.
 
-Each setting is a row: its label and what its choice means at the left, its button at the right, the four rows above the foot's Back on both consoles; two share a row, their buttons side by side (the bots' pace and their sounds; the sounds and the music), the first a little wider so the D-pad comes down the rows onto it, and left and right move between them.
+Each setting is a row: its label and what its choice means at the left, its buttons at the right in two columns, the four rows above the foot's Back on both consoles. Each row's own setting is in the first column (Change over it too), so the D-pad comes straight down the rows; two share a row (the bots' pace and their sounds; the sounds and the music), the second beside the first, and left and right move between them. Every row's words end before its buttons and every button's label fits it, in each console's font (`SettingsScreen_test`).
 
 ### How to play
 
@@ -478,6 +483,7 @@ A short note on the touch panel the first time each moment comes in a game you p
 - **Once each, ever:** each kept on the card as it's shown (`tips.txt`: "On roll build"); the settings' Tips row turns them off, and on again brings them all back. None while watching.
 - **A small panel that doesn't hold the game:** its heading in amber and two or three lines, under the top buttons, over the map or a choosing screen; each moment waits for you anyway or a show holds it. A or a touch closes it and does nothing else; tips due together show one after another.
 - **The scripted player closes them** as a person does (A by the buttons, a touch otherwise), so the scripted runs meet them and still play through.
+- **A gentle hint when your turn sits idle:** with tips on, your turn after the roll left for `GameShows::kIdleHintSeconds` (8 s) with no touch or button, nothing playing over the board and no tip showing, the band at the foot says in soft words what can be done next: move a ship, build, trade, or end the turn ("Move a ship, build, or End turn": `BottomScreen::idleHintWords`). The next touch or button puts it away and its wait starts again; never on a bot's turn, while watching, or with tips off.
 
 ### The bottom map
 
@@ -550,6 +556,8 @@ What the app plays and draws is in `handheld/`, tested on the Mac:
 ### The app's files
 
 The app itself is in `handheld/source/`, built by the consoles' Makefiles (every file there). Its parts that need no console (`app_parts`) are also built on the Mac, so clang-tidy checks them.
+
+- **Every DS build fits the most a DS loads** (the linker's region `lma9`, 2.5 MB), the self-playing builds too, which carry the scripted player besides: `full_check.sh` builds them all. The menus' screens (How to play, the setup, the settings, the results) and the scripted player are compiled for size on the DS (`FOR_SIZE` in its Makefile); the rest for speed.
 
 | File | What it holds |
 | --- | --- |

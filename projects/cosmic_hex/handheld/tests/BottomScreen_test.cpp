@@ -15,6 +15,8 @@
 
 #include <gtest/gtest.h>
 
+#include <ScratchPadd/Scene/Font.hpp>
+
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
@@ -269,6 +271,46 @@ TEST(BottomScreenTest, TheFootSaysWhoseTurnItIs) {
   state.turn = 0;
   screen.update(state, Game::legalActions(state), true);
   EXPECT_FALSE(screen.turnShown().has_value());
+}
+
+// Your turn left idle after the roll (GameShows says when): a gentle hint
+// in the band at the foot of what to do next, in soft words, fitting the
+// band on a DS; not on another's turn, nor over a tip or a choosing screen
+TEST(BottomScreenTest, AnIdleTurnsHintIsAtTheFoot) {
+  const State state =
+      TestTables::playedUntil([](const State &s) { return s.phase == Phase::Main; });
+  BottomScreen screen(kWidth, kHeight);
+  screen.setNames(PlayerNames::forGame(state.players, state.turn, "", 3));
+  screen.update(state, Game::legalActions(state), true);
+  EXPECT_FALSE(screen.idleHintShown());
+  EXPECT_TRUE(screen.setIdleHint(true)); // (changed: drawn again)
+  ASSERT_TRUE(screen.idleHintShown());
+  std::vector<Canvas::Colour> board(static_cast<std::size_t>(kWidth * kHeight), {24, 32, 48, 255});
+  Canvas canvas = Canvas::over(board, kWidth, kHeight);
+  screen.drawOverBoard(canvas);
+  if (const char *dir = std::getenv("TEST_UNDECLARED_OUTPUTS_DIR")) {
+    std::ofstream out(std::string(dir) + "/idle_hint_256.ppm", std::ios::binary);
+    out << "P6\n" << kWidth << " " << kHeight << "\n255\n";
+    for (const auto &c : canvas.pixels())
+      out.put(static_cast<char>(c.r)).put(static_cast<char>(c.g)).put(static_cast<char>(c.b));
+  }
+  bool soft = false;
+  for (int x = 40; x < kWidth - 40; ++x)
+    for (int y = kHeight - 14; y < kHeight - 2; ++y)
+      soft = soft || canvas.at(x, y) == Palette::kSoftWords;
+  EXPECT_TRUE(soft);
+  EXPECT_LE(ScratchPadd::Scene::Font::silkscreen().width(screen.idleHintWords()),
+            static_cast<float>(kWidth - 56 - 4))
+      << screen.idleHintWords();
+  EXPECT_TRUE(std::ranges::any_of(screen.overBoardAreas(), [](const BoardPicture::Area &a) {
+    return a.y + a.height >= kHeight && a.width > kWidth / 2;
+  }));
+  // (a tip over it: not shown; another's turn: not shown)
+  screen.setTip(Tip::Build);
+  EXPECT_FALSE(screen.idleHintShown());
+  screen.setTip(std::nullopt);
+  screen.update(state, Game::legalActions(state), false);
+  EXPECT_FALSE(screen.idleHintShown());
 }
 
 // Every button tap shows: a glow, and a message when it can't do anything

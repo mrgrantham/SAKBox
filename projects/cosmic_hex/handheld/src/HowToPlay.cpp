@@ -23,7 +23,7 @@ namespace {
 using Colour = ScratchPadd::Canvas::Colour;
 using Kind = HowToPlay::Picture::Kind;
 using Piece = HowToPlay::Piece;
-constexpr Colour kBackground{16, 24, 42, 255};
+constexpr Colour kBackground = Palette::kScreen;
 const ScratchPadd::Buttons::Style kButtons{.face = {31, 42, 64, 255},
                                            .edge = {58, 74, 106, 255},
                                            .words = Palette::kWords,
