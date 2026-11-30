@@ -179,6 +179,16 @@ cc_library(
     ],
 )
 
+# A sound's measures for tests (its energy above a frequency): the made
+# sounds' tests, and the games' sounds as they play them
+cc_library(
+    name = "sound_measures",
+    testonly = True,
+    hdrs = ["tests/SoundMeasures.hpp"],
+    strip_include_prefix = "tests/",
+    visibility = ["//visibility:public"],
+)
+
 # MidiTestData.hpp, for the 3DS self-test
 filegroup(
     name = "midi_test_data",
@@ -281,6 +291,7 @@ cc_test(
     srcs = ["tests/MadeSounds_test.cpp"],
     deps = [
         ":audio_made_sounds",
+        ":sound_measures",
         "@gtest//:gtest_main",
     ],
 )

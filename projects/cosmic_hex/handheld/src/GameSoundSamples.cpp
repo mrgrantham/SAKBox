@@ -1,6 +1,7 @@
 #include <CosmicHex/Handheld/GameSoundSamples.hpp>
 
 #include <ScratchPadd/Audio/ImaAdpcm.hpp>
+#include <ScratchPadd/Audio/MadeSoundsImaAdpcm.hpp>
 
 #include <array>
 
@@ -15,8 +16,8 @@ extern const std::size_t kTapSize, kRefusalSize, kRattleSize, kClackSize, kFlick
 namespace CosmicHex::Handheld::GameSoundSamples {
 
 namespace {
-const std::array<Rendered, 9> &rendered() {
-  static const std::array<Rendered, 9> kSounds{{
+const std::array<Rendered, 10> &rendered() {
+  static const std::array<Rendered, 10> kSounds{{
       {"tap", {Bytes::kTap, Bytes::kTapSize}},
       {"refusal", {Bytes::kRefusal, Bytes::kRefusalSize}},
       {"rattle", {Bytes::kRattle, Bytes::kRattleSize}},
@@ -26,6 +27,10 @@ const std::array<Rendered, 9> &rendered() {
       {"land", {Bytes::kLand, Bytes::kLandSize}},
       {"place", {Bytes::kPlace, Bytes::kPlaceSize}},
       {"sweep", {Bytes::kSweep, Bytes::kSweepSize}},
+      {.name = "note",
+       .bytes = ScratchPadd::Audio::MadeSoundsImaAdpcm::note(),
+       .rate = ScratchPadd::Audio::MadeSoundsImaAdpcm::kRate,
+       .instruments = true},
   }};
   return kSounds;
 }
@@ -45,13 +50,15 @@ std::vector<std::int16_t> samples(const Rendered &sound) {
 }
 
 double seconds(const Rendered &sound) {
-  return static_cast<double>(ScratchPadd::Audio::ImaAdpcm::dsFrames(sound.bytes.size())) / kRate;
+  return static_cast<double>(ScratchPadd::Audio::ImaAdpcm::dsFrames(sound.bytes.size())) /
+         sound.rate;
 }
 
 std::size_t bytes() {
   std::size_t all = 0;
   for (const Rendered &sound : rendered())
-    all += sound.bytes.size();
+    if (!sound.instruments)
+      all += sound.bytes.size();
   return all;
 }
 

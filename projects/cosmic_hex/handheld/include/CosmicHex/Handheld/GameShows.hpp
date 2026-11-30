@@ -287,8 +287,17 @@ private:
   bool stageWaitsForGame() const;
   bool stageTaken() const;
   void takeTurn(ShowKind kind);
+  // What comes in after a banner's words: nothing, the trade screen down
+  // the touch panel (an offer to you: TradeArrival), or your turn's figure
+  // on the instrument (its sound)
+  enum class AfterWords : std::uint8_t { Nothing, Trade, YourTurn };
   void showBanner(const std::string &title, const std::string &note,
-                  ScratchPadd::Scene::Colour colour, bool bringsTrade = false);
+                  ScratchPadd::Scene::Colour colour, AfterWords after = AfterWords::Nothing);
+  // The banner's words just placed on its band (started, or after the one
+  // sweeping): what comes in after them timed from them
+  void afterWords(AfterWords after);
+  // You (player 0) when you're playing; -1 watching
+  int you() const { return playing_ ? 0 : -1; }
   void log();
   // A moment's sound at once (the shows' own, from `show`)
   void sound(SoundMoment moment, SoundAsked asked = {});
@@ -302,10 +311,11 @@ private:
   // The shows that mark their sounds on their clocks, each followed
   SoundTimeline flightSounds_{ShowKind::CardFlights}, cardPlaySounds_{ShowKind::CardPlay},
       dealtSounds_{ShowKind::Dealt}, bannerSounds_{ShowKind::Banner},
-      buildSounds_{ShowKind::Pieces};
-  // When the board's pieces last started moving with a building landing
-  // among them (the game's clock), for its sound
-  std::optional<double> buildStarted_;
+      piecesSounds_{ShowKind::Pieces}, discoverySounds_{ShowKind::Discovery},
+      homePaySounds_{ShowKind::HomePay};
+  // When your turn's banner's words come in (the game's clock), for its
+  // figure on the instrument
+  std::optional<double> yourTurnAt_;
   RealClock::time_point now_, lastFrame_;
   Animations animations_ = Animations::Full;
   Bots bots_ = Bots::Normal;
@@ -341,7 +351,7 @@ private:
   struct WaitingBanner {
     std::string title, note;
     ScratchPadd::Scene::Colour colour;
-    bool bringsTrade = false;
+    AfterWords after = AfterWords::Nothing;
   };
   std::optional<WaitingBanner> bannerWaiting_;
   std::optional<Pickers::ResourceChoice> bannerFor_;

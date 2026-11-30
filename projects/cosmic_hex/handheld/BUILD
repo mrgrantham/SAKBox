@@ -169,6 +169,8 @@ cc_library(
         "//projects/scratchpadd/texture_recipe",
         "//projects/seeded_random",
         "//projects/scratchpadd/audio/wav_reader",
+        # (the instrument's note, loaded as a sound too: GameSoundSamples)
+        "//projects/scratchpadd/audio/made_sounds_pcm16:made_sounds_ima_adpcm",
     ] + [":game_sound_" + sound for sound in GAME_SOUNDS],
 )
 
@@ -581,6 +583,7 @@ cc_test(
     srcs = ["tests/GameSounds_test.cpp"],
     deps = [
         ":handheld",
+        "//projects/scratchpadd/audio:sound_measures",
         "@gtest//:gtest_main",
     ],
 )

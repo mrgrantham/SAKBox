@@ -49,6 +49,9 @@ inline constexpr float kSecondsWordsIn = 0.25f; // words fading in, once settled
 inline constexpr float kSecondsHold = 1.4f;     // read it
 inline constexpr float kSecondsDown = 0.6f;     // back down flat in its place
 inline constexpr float kSecondsFade = 0.4f;     // the bottom screen's tile fading in
+// When it leaves the board: its lift's first fifth is a dip into it (the
+// wind-up)
+inline constexpr float kSecondsLiftsOff = 0.2f * kSecondsUp;
 inline constexpr float kSeconds =
     kSecondsUp + kSecondsTurn + kSecondsChip + kSecondsHold + kSecondsDown + kSecondsFade;
 // When its name and what it gives are all in, and when its hold ends and

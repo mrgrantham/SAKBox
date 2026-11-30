@@ -385,7 +385,7 @@ TEST(GameShowsTest, SkipEndsWhatAnimatesNotWhatsToCome) {
   ASSERT_EQ(pays.size(), 1u);
   EXPECT_EQ(banners[0].cut(), ShowLog::Cut::SkipPressed);
   EXPECT_EQ(pays[0].cut(), ShowLog::Cut::None);
-  EXPECT_GE(pays[0].movingSeconds, HomePayShow::seconds(1) - 2 * kFrame);
+  EXPECT_GE(pays[0].movingSeconds, HomePayShow::kBots.seconds(1) - 2 * kFrame);
 }
 
 // Another card played, queued behind the one B skipped, is still to come:
@@ -475,7 +475,7 @@ TEST(GameShowsTest, SkipLeavesTheNextHomesPayToCome) {
   const auto pays = stage.entries(ShowKind::HomePay);
   ASSERT_EQ(pays.size(), 2u);
   EXPECT_EQ(pays[1].cut(), ShowLog::Cut::None);
-  EXPECT_GE(pays[1].seenSeconds, HomePayShow::seconds(1) - 2 * kFrame);
+  EXPECT_GE(pays[1].seenSeconds, HomePayShow::kBots.seconds(1) - 2 * kFrame);
 }
 
 // A home's pay due the moment it came, B pressed before a frame of it was
@@ -494,7 +494,7 @@ TEST(GameShowsTest, SkipBeforeAShowsFirstFrameLeavesItToCome) {
   const auto pays = stage.entries(ShowKind::HomePay);
   ASSERT_EQ(pays.size(), 1u);
   EXPECT_EQ(pays[0].cut(), ShowLog::Cut::None);
-  EXPECT_GE(pays[0].seenSeconds, HomePayShow::seconds(1) - 2 * kFrame);
+  EXPECT_GE(pays[0].seenSeconds, HomePayShow::kBots.seconds(1) - 2 * kFrame);
 }
 
 // ...and what is animating goes straight to its end
@@ -818,6 +818,78 @@ TEST(GameShowsTest, QuickSoundsAtTheQuickerTimes) {
   }
   EXPECT_NEAR(into[0], CardPlayShow::kSecondsUp * 0.3, 2 * kFrame);
   EXPECT_NEAR(into[1], into[0] / 2, 2 * kFrame);
+}
+
+// Your turn: its banner's sweep, and as its words come in a figure rising
+// on the instrument's note, a beat apart, in line with the banner; a bot's
+// turn, only the sweep
+TEST(GameShowsTest, YourTurnSoundsAsItsBannerComesIn) {
+  Stage stage(true);
+  stage.arrive(TestTables::snapshotWith(mainPart(1)));
+  stage.framesFor(0.1);
+  stage.arrive(TestTables::snapshotWith(mainPart(0)));
+  ASSERT_TRUE(
+      stage.framesUntil([&] { return !stage.shows.banner().showing(stage.shows.gameNow()); }));
+  const auto figure = stage.heard(SoundMoment::YourTurn);
+  ASSERT_EQ(figure.size(), kYourTurnSteps.size());
+  EXPECT_LT(figure[0].pitch, figure[1].pitch);
+  EXPECT_NEAR(figure[1].at - figure[0].at, kYourTurnBeat, 2 * kFrame);
+  const auto banners = stage.entries(ShowKind::Banner);
+  ASSERT_FALSE(banners.empty());
+  EXPECT_GT(figure[0].at, banners.back().startedAt + ScratchPadd::Banner::kWordsInAfter);
+  EXPECT_LT(figure[1].at, banners.back().startedAt + ScratchPadd::Banner::seconds() / 2);
+  stage.arrive(TestTables::snapshotWith(mainPart(1)));
+  stage.framesFor(4);
+  EXPECT_EQ(stage.heard(SoundMoment::YourTurn).size(), kYourTurnSteps.size());
+  EXPECT_TRUE(soundsOutOfLine(stage.log, stage.soundLog, kFrame).empty());
+}
+
+namespace {
+// The game in its main part with a ship of `owner`'s on a corner
+State withAShip(int turn, int owner, Corner corner) {
+  State state = mainPart(turn);
+  state.ships.push_back(Ship{owner, Hex{}, false, corner});
+  return state;
+}
+} // namespace
+
+// The shows that were silent sound, each with its picture: a ship flying
+// (soft, low), a tile turned face up, a home's die spinning, settling and
+// back in its place; a bot's home at its quicker pace, yours whole
+TEST(GameShowsTest, TheSilentShowsSoundInTime) {
+  Stage stage(true);
+  const Corner from{{0, 0}, 0}, to{{0, 1}, 0};
+  stage.arrive(TestTables::snapshotWith(withAShip(1, 1, from)));
+  stage.framesFor(0.1);
+  State flown = withAShip(1, 1, to);
+  for (Planet &planet : flown.planets)
+    if (!planet.flipped && planet.homeOf < 0) {
+      planet.flipped = true;
+      planet.kind = PlanetKind::GasGiant;
+      planet.number = 6;
+      break;
+    }
+  stage.arrive(TestTables::snapshotWith(flown));
+  ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
+  ASSERT_EQ(stage.heard(SoundMoment::Flight).size(), 1u);
+  EXPECT_EQ(stage.heard(SoundMoment::Flight)[0].show, ShowKind::Pieces);
+  ASSERT_EQ(stage.heard(SoundMoment::Find).size(), 1u);
+  EXPECT_EQ(stage.heard(SoundMoment::Find)[0].show, ShowKind::Discovery);
+  EXPECT_EQ(stage.heard(SoundMoment::Seat).size(), 1u); // (the tile laid back down)
+  // A bot's home, then yours: each sounding its moments, the bot's quicker
+  stage.arrive(TestTables::snapshotWith(flown, {kHomePaysMinerals}));
+  ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
+  stage.arrive(TestTables::snapshotWith(withAShip(0, 1, to)));
+  stage.arrive(TestTables::snapshotWith(withAShip(0, 1, to), {{0, {Kind::RollHomeDie, 1}}}));
+  ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
+  const auto pays = stage.entries(ShowKind::HomePay);
+  ASSERT_EQ(pays.size(), 2u);
+  EXPECT_NEAR(pays[0].seenSeconds, HomePayShow::kBots.seconds(1), 3 * kFrame);
+  EXPECT_NEAR(pays[1].seenSeconds, HomePayShow::kYours.seconds(1), 3 * kFrame);
+  for (const SoundMoment moment : {SoundMoment::DieSpin, SoundMoment::DieSettle})
+    EXPECT_EQ(stage.heard(moment).size(), 2u) << nameOf(moment);
+  EXPECT_EQ(stage.heard(SoundMoment::Seat).size(), 3u);
+  EXPECT_TRUE(soundsOutOfLine(stage.log, stage.soundLog, kFrame).empty());
 }
 
 // Animations Off: only the results sound (the roll), not the shows' small

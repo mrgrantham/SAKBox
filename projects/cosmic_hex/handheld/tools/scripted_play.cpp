@@ -61,9 +61,7 @@ public:
     for (const CosmicHex::Handheld::GameSoundSamples::Rendered &sound :
          CosmicHex::Handheld::GameSoundSamples::all())
       player_.load(ScratchPadd::Audio::LoadSoundImaAdpcm{
-          .name = std::string(sound.name),
-          .bytes = sound.bytes,
-          .rate = CosmicHex::Handheld::GameSoundSamples::kRate});
+          .name = std::string(sound.name), .bytes = sound.bytes, .rate = sound.rate});
     game.listen(
         [this](const ScratchPadd::Audio::PlaySound &play) { player_.play(play, {}, now()); },
         [this](const std::optional<ScratchPadd::Audio::PlayMidiSequence> &play) {

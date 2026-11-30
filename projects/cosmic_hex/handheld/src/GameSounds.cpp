@@ -80,6 +80,58 @@ constexpr std::array<SoundCue, kSoundMoments> kCues{{
      .priority = 210,
      .mostAtOnce = 1,
      .role = SoundRole::Result},
+    // The shows that were silent, each a made sound used again, softer and
+    // most lower (the dice's rattle and clack for the home die, the build's
+    // place for setting it or a tile back down, the banner's sweep for a
+    // flight), or the instrument's note (your turn): no new sample
+    {.sound = "ping", // (a tile turned face up: a little brighter than the roll's)
+     .volume = 0.45f,
+     .pitch = 1.19f,
+     .pitchSpread = 0,
+     .priority = 180,
+     .mostAtOnce = 1,
+     .role = SoundRole::Show},
+    {.sound = "rattle",
+     .volume = 0.4f,
+     .pitch = 0.8f,
+     .pitchSpread = 0.04f,
+     .priority = 150,
+     .mostAtOnce = 1,
+     .role = SoundRole::Show},
+    {.sound = "clack",
+     .volume = 0.55f,
+     .pitch = 0.85f,
+     .pitchSpread = 0.03f,
+     .priority = 150,
+     .mostAtOnce = 1,
+     .role = SoundRole::Show},
+    {.sound = "place",
+     .volume = 0.5f,
+     .pitch = 0.9f,
+     .pitchSpread = 0.03f,
+     .priority = 150,
+     .mostAtOnce = 2,
+     .role = SoundRole::Show},
+    {.sound = "sweep", // (under the banner's: a ship's flight is small)
+     .volume = 0.22f,
+     .pitch = 0.75f,
+     .pitchSpread = 0.04f,
+     .priority = 110,
+     .mostAtOnce = 2,
+     .role = SoundRole::Show},
+    {.sound = "refusal", // (a low "no": yours taken)
+     .volume = 0.45f,
+     .pitch = 0.8f,
+     .pitchSpread = 0,
+     .priority = 190,
+     .mostAtOnce = 1,
+     .role = SoundRole::Show},
+    {.sound = "note", // (the instrument's, as the music plays it)
+     .volume = 0.4f,
+     .pitchSpread = 0,
+     .priority = 195,
+     .mostAtOnce = 2,
+     .role = SoundRole::Show},
 }};
 
 // The music's notes: below every sound, so on the DS a note gives way to
@@ -87,8 +139,9 @@ constexpr std::array<SoundCue, kSoundMoments> kCues{{
 constexpr std::uint8_t kMusicPriority = 40;
 
 constexpr std::array<std::string_view, kSoundMoments> kMomentNames{
-    "tap",         "no",        "dice throw", "dice knock", "card flip",
-    "roll result", "card land", "build",      "banner",     "fanfare"};
+    "tap",        "no",    "dice throw", "dice knock", "card flip", "roll result",
+    "card land",  "build", "banner",     "fanfare",    "find",      "die spin",
+    "die settle", "seat",  "flight",     "steal",      "your turn"};
 constexpr std::array<std::string_view, SoundLevel::kLoudest + 1> kLevelWords{"Off", "1", "2",
                                                                              "3",   "4", "5"};
 
@@ -99,6 +152,8 @@ std::string_view nameOf(SoundMoment moment) {
 }
 
 const SoundCue &cueOf(SoundMoment moment) { return kCues[static_cast<std::size_t>(moment)]; }
+
+float pitchOfSteps(int semitones) { return std::pow(2.0f, static_cast<float>(semitones) / 12); }
 
 std::string_view wordOf(SoundLevel level) {
   return kLevelWords[static_cast<std::size_t>(std::clamp(level.step, 0, SoundLevel::kLoudest))];
@@ -143,7 +198,7 @@ bool GameSounds::play(SoundMoment moment, double now, const SoundAsked &asked) {
   constexpr std::uint64_t kSteps = 1000;
   const float varied =
       (static_cast<float>(random_.below(2 * kSteps + 1)) / kSteps - 1) * cue.pitchSpread;
-  const float pitch = asked.pitch * (1 + varied);
+  const float pitch = cue.pitch * asked.pitch * (1 + varied);
   const float volume = cue.volume * asked.loudness * volumeOf(level_) *
                        (asked.bot && quieterBots_ ? kQuieterBots : 1);
   if (moment == SoundMoment::Fanfare) {
@@ -213,6 +268,8 @@ void GameSounds::sendTune() {
                    .priority = kMusicPriority}});
 }
 
+void addMark(std::vector<SoundMark> &marks, const SoundMark &mark) { marks.push_back(mark); }
+
 void SoundTimeline::follow(std::optional<double> key, std::span<const SoundMark> marks,
                            double showNow, GameSounds &sounds, double now, bool bot) {
   if (key != key_) {
@@ -228,12 +285,14 @@ void SoundTimeline::follow(std::optional<double> key, std::span<const SoundMark>
     if (mark.at <= playedTo_ || mark.at > showNow)
       continue;
     if (!skipped_)
-      sounds.play(mark.moment, now, {.loudness = mark.loudness, .show = show_, .bot = bot});
+      sounds.play(mark.moment, now,
+                  {.loudness = mark.loudness, .pitch = mark.pitch, .show = show_, .bot = bot});
     else if (mark.ending)
       ending = &mark;
   }
   if (ending)
-    sounds.play(ending->moment, now, {.loudness = ending->loudness, .show = show_, .bot = bot});
+    sounds.play(ending->moment, now,
+                {.loudness = ending->loudness, .pitch = ending->pitch, .show = show_, .bot = bot});
   playedTo_ = std::max(playedTo_, showNow);
   skipped_ = false;
 }

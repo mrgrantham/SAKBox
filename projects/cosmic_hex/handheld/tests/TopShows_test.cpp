@@ -112,6 +112,45 @@ std::pair<State, State> aFindTurnedOver(Find find, int by = 0) {
 }
 } // namespace
 
+// A tile's sounds, on its clock: a flick as it lifts off the board, a ping
+// as it lands face up (a find in deep space higher: rarer), a planet's
+// number token landing, and set back down in its place, its last word;
+// nothing before it starts. A find waiting for its choice: no sound of it
+// going down until it's released
+TEST(TopShowsTest, ADiscoverySoundsWithItsMoments) {
+  const auto [before, after] = aTurnOver();
+  DiscoveryShow show;
+  show.arrived(before, after, 1.0);
+  EXPECT_TRUE(show.soundMarks().empty());
+  show.update(1.0, {});
+  const std::vector<SoundMark> marks = show.soundMarks();
+  ASSERT_EQ(marks.size(), 4u);
+  EXPECT_EQ(marks[0].moment, SoundMoment::CardFlip);
+  EXPECT_DOUBLE_EQ(marks[0].at, 1.0 + Discovery::kSecondsLiftsOff);
+  EXPECT_EQ(marks[1].moment, SoundMoment::Find);
+  EXPECT_DOUBLE_EQ(marks[1].at, 1.0 + Discovery::kSecondsUp + Discovery::kSecondsTurn);
+  EXPECT_FLOAT_EQ(marks[1].pitch, 1);
+  EXPECT_EQ(marks[2].moment, SoundMoment::CardLand); // (the token)
+  EXPECT_EQ(marks[3].moment, SoundMoment::Seat);
+  EXPECT_TRUE(marks[3].ending);
+  EXPECT_GT(marks[3].at, 1.0 + Discovery::kSecondsToDown);
+  EXPECT_LT(marks[3].at, 1.0 + Discovery::kSecondsToDown + Discovery::kSecondsDown);
+  // (a find: higher; salvage's, down only once its choice is made)
+  const auto [plain, salvage] = aFindTurnedOver(Find::Salvage);
+  DiscoveryShow find;
+  find.arrived(plain, salvage, 0);
+  find.update(0, {});
+  const std::vector<SoundMark> waiting = find.soundMarks();
+  ASSERT_EQ(waiting.size(), 2u);
+  EXPECT_FLOAT_EQ(waiting[1].pitch, kRarerFindPitch);
+  find.update(Discovery::kSecondsToDown + 3, {});
+  find.release(Discovery::kSecondsToDown + 3);
+  const std::vector<SoundMark> released = find.soundMarks();
+  ASSERT_EQ(released.size(), 3u);
+  EXPECT_EQ(released[2].moment, SoundMoment::Seat);
+  EXPECT_GT(released[2].at, Discovery::kSecondsToDown + 3);
+}
+
 // A salvage find: the choice waits until its words are in (the picker
 // stays shut); from then the game's let go, for the choice to be made; at
 // the end of its hold the tile waits, facing you, until it's released;
@@ -394,7 +433,7 @@ TEST(TopShowsTest, AHomePaysOnItsDie) {
   using S = HomePayShow;
   HomePayShow show;
   const State paid = newGame(4, agreedRules(boardR3())); // (not the home die's phase: paid)
-  show.saw({{2, Action{Action::Kind::RollHomeDie, 3}}}, paid, 10);
+  show.saw({{2, Action{Action::Kind::RollHomeDie, 3}}}, paid, 2, 10);
   ASSERT_NE(show.current(), nullptr);
   EXPECT_EQ(show.current()->player, 2);
   EXPECT_EQ(show.current()->resource, Resource::Water);
@@ -403,21 +442,21 @@ TEST(TopShowsTest, AHomePaysOnItsDie) {
   // (space rippling where it leaves, gone before it faces you)
   ASSERT_TRUE(show.die(10.1)->ripple.has_value());
   EXPECT_GT(*show.die(10.1)->ripple, 0);
-  EXPECT_FALSE(show.die(10 + S::kSecondsOut)->ripple.has_value());
+  EXPECT_FALSE(show.die(10 + S::kYours.out())->ripple.has_value());
   // (the wind-up: down into the board, not lifted yet)
-  const auto dipping = show.die(10 + S::kSecondsWindUp * 0.9);
+  const auto dipping = show.die(10 + S::kYours.windUp * 0.9);
   ASSERT_TRUE(dipping.has_value());
   EXPECT_GT(dipping->sink, S::kDip * 0.9f);
   EXPECT_FLOAT_EQ(dipping->lifted, 0);
   // (out and facing you before it spins; turned to its side once it has)
-  const double spins = 10 + S::kSecondsOut;
+  const double spins = 10 + S::kYours.out();
   EXPECT_NEAR(show.die(spins)->lifted, 1, 1e-5);
   EXPECT_NEAR(show.die(spins)->sink, 0, 1e-5);
-  const float landed = show.die(spins + S::kSecondsSpin)->turn;
+  const float landed = show.die(spins + S::kYours.spin)->turn;
   EXPECT_NEAR(std::remainder(landed - homeDieTurn(3), 6.2831853f), 0, 1e-4);
-  EXPECT_FALSE(show.card(spins + S::kSecondsSpin - 0.01).has_value());
+  EXPECT_FALSE(show.card(spins + S::kYours.spin - 0.01).has_value());
   // (its card, grown and held, then off)
-  const auto held = show.card(spins + S::kSecondsSpin + S::kSecondsCard);
+  const auto held = show.card(spins + S::kYours.spin + S::kYours.card);
   ASSERT_TRUE(held.has_value());
   EXPECT_EQ(held->resource, Resource::Water);
   EXPECT_NEAR(held->grown, 1, 1e-4);
@@ -425,22 +464,22 @@ TEST(TopShowsTest, AHomePaysOnItsDie) {
   // (grown face down, then turned over, what it is fading in once it's over)
   EXPECT_FLOAT_EQ(held->turned, 0);
   EXPECT_FLOAT_EQ(held->words, 0);
-  const auto over = show.card(spins + S::kSecondsSpin + S::kSecondsCard + S::kSecondsTurn);
+  const auto over = show.card(spins + S::kYours.spin + S::kYours.card + S::kYours.turn);
   EXPECT_FLOAT_EQ(over->turned, 1);
-  EXPECT_GT(show.card(spins + S::kSecondsSpin + S::kSecondsCard + S::kSecondsTurn + 0.1)->words, 0);
-  const double leaves = spins + S::kSecondsPay;
-  EXPECT_GT(show.card(leaves + S::kSecondsAway / 2)->away, 0);
+  EXPECT_GT(show.card(spins + S::kYours.spin + S::kYours.card + S::kYours.turn + 0.1)->words, 0);
+  const double leaves = spins + S::kYours.pay();
+  EXPECT_GT(show.card(leaves + S::kYours.away / 2)->away, 0);
   // (back as the card leaves: over its place, then dropped in, seated)
-  EXPECT_LT(show.die(leaves + S::kSecondsBack / 2)->lifted, 1);
-  EXPECT_NEAR(show.die(leaves + S::kSecondsBack)->lifted, kHomeDieRisen, 1e-5);
-  const double touches = leaves + S::kSecondsBack + S::kSecondsDrop;
+  EXPECT_LT(show.die(leaves + S::kYours.back / 2)->lifted, 1);
+  EXPECT_NEAR(show.die(leaves + S::kYours.back)->lifted, kHomeDieRisen, 1e-5);
+  const double touches = leaves + S::kYours.back + S::kYours.drop;
   EXPECT_NEAR(show.die(touches)->lifted, 0, 1e-4);
   EXPECT_NEAR(std::remainder(show.die(touches)->turn, 6.2831853f), 0, 1e-4); // (its tile as it lay)
   EXPECT_FALSE(show.die(touches - 0.01)->ripple.has_value());
   ASSERT_TRUE(show.die(touches + 0.1)->ripple.has_value()); // (space rippling where it seats)
-  EXPECT_FALSE(show.dieOutOf(touches + S::kSecondsSeat + kJustAfter).has_value()); // (tile back)
+  EXPECT_FALSE(show.dieOutOf(touches + S::kYours.seat + kJustAfter).has_value()); // (tile back)
   // (the ripple gone: done, the game let go)
-  const double end = 10 + HomePayShow::seconds(1) + kJustAfter;
+  const double end = 10 + HomePayShow::kYours.seconds(1) + kJustAfter;
   EXPECT_TRUE(show.moving(end - 0.01));
   EXPECT_FALSE(show.update(end - 0.01).letGo);
   EXPECT_TRUE(show.update(end).letGo);
@@ -453,10 +492,10 @@ TEST(TopShowsTest, AHomesDieGoesBackAsItsLastCardLeaves) {
   using S = HomePayShow;
   HomePayShow show;
   const State paid = newGame(4, agreedRules(boardR3()));
-  show.saw({{2, Action{Action::Kind::RollHomeDie, 3}}}, paid, 10);
+  show.saw({{2, Action{Action::Kind::RollHomeDie, 3}}}, paid, 2, 10);
   show.update(10);
-  const double leaves = 10 + S::kSecondsOut + S::kSecondsPay;
-  EXPECT_FALSE(show.goingBack(10 + S::kSecondsOut));
+  const double leaves = 10 + S::kYours.out() + S::kYours.pay();
+  EXPECT_FALSE(show.goingBack(10 + S::kYours.out()));
   EXPECT_FALSE(show.goingBack(leaves - 0.01));
   EXPECT_TRUE(show.goingBack(leaves + 0.01));
   EXPECT_TRUE(show.moving(leaves + 0.01));
@@ -505,20 +544,20 @@ TEST(TopShowsTest, AHomesDieIsPulledOutFlatAndSquashedBackIn) {
   using S = HomePayShow;
   HomePayShow show;
   const State paid = newGame(4, agreedRules(boardR3()));
-  show.saw({{2, Action{Action::Kind::RollHomeDie, 3}}}, paid, 10);
+  show.saw({{2, Action{Action::Kind::RollHomeDie, 3}}}, paid, 2, 10);
   show.update(10);
   const auto stretchAt = [&](double now) { return homeDieStretch(show.die(now)->lifted); };
   EXPECT_FLOAT_EQ(stretchAt(10), kHomeDieFlat);
-  EXPECT_FLOAT_EQ(stretchAt(10 + S::kSecondsWindUp * 0.9), kHomeDieFlat);
-  const double spins = 10 + S::kSecondsOut;
+  EXPECT_FLOAT_EQ(stretchAt(10 + S::kYours.windUp * 0.9), kHomeDieFlat);
+  const double spins = 10 + S::kYours.out();
   EXPECT_FLOAT_EQ(stretchAt(spins), 1);
-  EXPECT_LT(stretchAt(spins - S::kSecondsLift * 0.9), 1); // (still stretching early in the lift)
+  EXPECT_LT(stretchAt(spins - S::kYours.lift * 0.9), 1); // (still stretching early in the lift)
   // (back: whole over its place, squashed flat as it touches and settles)
-  const double back = spins + S::kSecondsPay, touches = back + S::kSecondsBack + S::kSecondsDrop;
-  EXPECT_FLOAT_EQ(stretchAt(back + S::kSecondsBack), 1);
-  EXPECT_LT(stretchAt(touches - S::kSecondsDrop * 0.3), 1);
+  const double back = spins + S::kYours.pay(), touches = back + S::kYours.back + S::kYours.drop;
+  EXPECT_FLOAT_EQ(stretchAt(back + S::kYours.back), 1);
+  EXPECT_LT(stretchAt(touches - S::kYours.drop * 0.3), 1);
   EXPECT_NEAR(stretchAt(touches + kJustAfter), kHomeDieFlat, 1e-3);
-  EXPECT_NEAR(stretchAt(touches + S::kSecondsSeat / 2), kHomeDieFlat, 1e-3);
+  EXPECT_NEAR(stretchAt(touches + S::kYours.seat / 2), kHomeDieFlat, 1e-3);
 }
 
 TEST(TopShowsTest, AHomePayingTwoStaysOutForBoth) {
@@ -526,24 +565,24 @@ TEST(TopShowsTest, AHomePayingTwoStaysOutForBoth) {
   HomePayShow show;
   const State paid = newGame(4, agreedRules(boardR3()));
   show.saw({{1, Action{Action::Kind::RollHomeDie, 0}}, {1, Action{Action::Kind::RollHomeDie, 4}}},
-           paid, 0);
+           paid, 1, 0);
   EXPECT_TRUE(show.update(0).hold);
   // (out and facing you from the first spin to the second's card leaving)
-  const double second = S::kSecondsOut + S::kSecondsPay;
-  for (double t = S::kSecondsOut; t < second + S::kSecondsPay; t += 0.05) {
+  const double second = S::kYours.out() + S::kYours.pay();
+  for (double t = S::kYours.out(); t < second + S::kYours.pay(); t += 0.05) {
     EXPECT_NEAR(show.die(t)->lifted, 1, 1e-5) << t;
     EXPECT_FALSE(show.update(t).letGo) << t;
   }
   EXPECT_NEAR(std::remainder(show.die(second)->turn - homeDieTurn(0), 6.2831853f), 0, 1e-4);
   EXPECT_EQ(show.card(second + 0.1)->order, 0); // (the first card leaving as it spins again)
-  EXPECT_EQ(show.card(second + S::kSecondsSpin + 0.1)->order, 1);
-  EXPECT_NEAR(std::remainder(show.die(second + S::kSecondsSpin)->turn - homeDieTurn(4), 6.2831853f),
+  EXPECT_EQ(show.card(second + S::kYours.spin + 0.1)->order, 1);
+  EXPECT_NEAR(std::remainder(show.die(second + S::kYours.spin)->turn - homeDieTurn(4), 6.2831853f),
               0, 1e-4);
-  EXPECT_EQ(show.card(second + S::kSecondsSpin + 0.1)->resource, Resource::Crystals);
+  EXPECT_EQ(show.card(second + S::kYours.spin + 0.1)->resource, Resource::Crystals);
   // (then back, once)
-  EXPECT_LT(show.die(second + S::kSecondsPay + 0.1)->lifted, 1);
-  EXPECT_TRUE(show.update(HomePayShow::seconds(2) + kJustAfter).letGo);
-  EXPECT_FALSE(show.moving(HomePayShow::seconds(2) + kJustAfter));
+  EXPECT_LT(show.die(second + S::kYours.pay() + 0.1)->lifted, 1);
+  EXPECT_TRUE(show.update(HomePayShow::kYours.seconds(2) + kJustAfter).letGo);
+  EXPECT_FALSE(show.moving(HomePayShow::kYours.seconds(2) + kJustAfter));
 }
 
 // The game saying the home pays again (the dealer rolls next): the die
@@ -555,9 +594,9 @@ TEST(TopShowsTest, TheDieWaitsOutForTheNextRoll) {
   State more = newGame(4, agreedRules(boardR3()));
   more.turn = 0;
   more.phase = Phase::HomeDieDraw;
-  show.saw({{0, Action{Action::Kind::RollHomeDie, 2}}}, more, 0);
+  show.saw({{0, Action{Action::Kind::RollHomeDie, 2}}}, more, 0, 0);
   EXPECT_TRUE(show.update(0).hold);
-  const double leaves = S::kSecondsOut + S::kSecondsPay;
+  const double leaves = S::kYours.out() + S::kYours.pay();
   EXPECT_FALSE(show.update(leaves - 0.01).letGo);
   EXPECT_TRUE(show.update(leaves + kJustAfter).letGo); // (waiting for the roll)
   EXPECT_TRUE(show.moving(leaves + 3));
@@ -565,11 +604,11 @@ TEST(TopShowsTest, TheDieWaitsOutForTheNextRoll) {
   const float waitingTurn = show.die(leaves + 3)->turn;
   State paid = more;
   paid.phase = Phase::RollDraw;
-  show.saw({{0, Action{Action::Kind::RollHomeDie, 1}}}, paid, leaves + 3);
+  show.saw({{0, Action{Action::Kind::RollHomeDie, 1}}}, paid, 0, leaves + 3);
   EXPECT_TRUE(show.update(leaves + 3).hold);
   EXPECT_FLOAT_EQ(show.die(leaves + 3)->turn, waitingTurn); // (spun from where it waited)
-  EXPECT_FLOAT_EQ(show.die(leaves + 3 + S::kSecondsPay)->lifted, 1);
-  const double end = leaves + 3 + S::kSecondsPay + S::kSecondsHome + kJustAfter;
+  EXPECT_FLOAT_EQ(show.die(leaves + 3 + S::kYours.pay())->lifted, 1);
+  const double end = leaves + 3 + S::kYours.pay() + S::kYours.home() + kJustAfter;
   EXPECT_TRUE(show.update(end).letGo);
   EXPECT_FALSE(show.moving(end));
 }
@@ -581,7 +620,7 @@ TEST(TopShowsTest, TheStarWaitsForTheChoice) {
   HomePayShow show;
   State choosing = newGame(4, agreedRules(boardR3()));
   choosing.phase = Phase::HomeIncome;
-  show.saw({{0, Action{Action::Kind::RollHomeDie, kResources}}}, choosing, 0);
+  show.saw({{0, Action{Action::Kind::RollHomeDie, kResources}}}, choosing, 0, 0);
   EXPECT_FALSE(show.current()->resource.has_value());
   EXPECT_TRUE(show.update(0).hold);
   EXPECT_TRUE(show.update(5).letGo); // (waiting for the choice: the game goes on, to make it)
@@ -590,12 +629,12 @@ TEST(TopShowsTest, TheStarWaitsForTheChoice) {
   EXPECT_NEAR(std::remainder(show.die(5)->turn - homeDieTurn(kResources), 6.2831853f), 0, 1e-4);
   State paid = choosing;
   paid.phase = Phase::RollDraw;
-  show.saw({{0, Action{Action::Kind::ChooseHome, 1}}}, paid, 6);
+  show.saw({{0, Action{Action::Kind::ChooseHome, 1}}}, paid, 0, 6);
   EXPECT_EQ(show.current()->resource, Resource::Food);
   EXPECT_FALSE(show.waitingForChoice(6));
   EXPECT_TRUE(show.update(6).hold); // (held again for its card)
   EXPECT_EQ(show.card(6.1)->resource, Resource::Food);
-  EXPECT_TRUE(show.update(6 + S::kSecondsCardShown + S::kSecondsHome + kJustAfter).letGo);
+  EXPECT_TRUE(show.update(6 + S::kYours.cardShown() + S::kYours.home() + kJustAfter).letGo);
 }
 
 // B, or Animations Off: the shows' clock skipped on past any end, the
@@ -604,7 +643,7 @@ TEST(TopShowsTest, SkippingAHomesPay) {
   HomePayShow show;
   const State paid = newGame(4, agreedRules(boardR3()));
   show.saw({{1, Action{Action::Kind::RollHomeDie, 0}}, {1, Action{Action::Kind::RollHomeDie, 2}}},
-           paid, 0);
+           paid, 1, 0);
   EXPECT_TRUE(show.update(0.5).hold);
   EXPECT_TRUE(show.update(0.5 + 30).letGo);
   EXPECT_FALSE(show.moving(0.5 + 30));
@@ -619,16 +658,81 @@ TEST(TopShowsTest, AQuickHomesPayTakesHalfTheTime) {
   ScratchPadd::GameClock shows(start);
   shows.setRate(2, start);
   HomePayShow show;
-  show.saw({{1, Action{Action::Kind::RollHomeDie, 0}}}, newGame(4, agreedRules(boardR3())),
+  show.saw({{1, Action{Action::Kind::RollHomeDie, 0}}}, newGame(4, agreedRules(boardR3())), 1,
            shows.seconds(start));
   const auto at = [&](double realSeconds) {
     return shows.seconds(start + std::chrono::duration_cast<Clock::duration>(
                                      std::chrono::duration<double>(realSeconds)));
   };
   EXPECT_TRUE(show.update(at(0)).hold);
-  const double half = HomePayShow::seconds(1) / 2;
+  const double half = HomePayShow::kYours.seconds(1) / 2;
   EXPECT_FALSE(show.update(at(half - 0.01)).letGo);
   EXPECT_TRUE(show.update(at(half + kJustAfter)).letGo);
+}
+
+// A bot's home (every home, watching): the same show, every beat in it,
+// at a quicker pace (the user's), about half the time; its anticipation as
+// long as your home's, and its card still held a moment; yours as it was
+TEST(TopShowsTest, ABotsHomePaysTheWholeShowQuicker) {
+  using S = HomePayShow;
+  const State paid = newGame(4, agreedRules(boardR3()));
+  const auto shown = [&](int player, int you) {
+    HomePayShow show;
+    show.saw({{player, Action{Action::Kind::RollHomeDie, 0}},
+              {player, Action{Action::Kind::RollHomeDie, 2}}},
+             paid, you, 0);
+    show.update(0);
+    double end = 0;
+    for (double t = 0; t < 20 && show.moving(t); t += 0.01)
+      end = t;
+    return std::pair{&show.beats() == &S::kBots, end};
+  };
+  const auto [yoursBrisk, yours] = shown(0, 0);
+  const auto [botsBrisk, bots] = shown(2, 0);
+  const auto [watchedBrisk, watched] = shown(0, -1);
+  EXPECT_FALSE(yoursBrisk);
+  EXPECT_TRUE(botsBrisk);
+  EXPECT_TRUE(watchedBrisk);
+  EXPECT_NEAR(yours, S::kYours.seconds(2), 0.02);
+  EXPECT_NEAR(bots, S::kBots.seconds(2), 0.02);
+  EXPECT_NEAR(watched, bots, 1e-9);
+  EXPECT_LT(bots, yours / 2); // (most of the wait gone)
+  // (every beat still there; the anticipation as long; the card seen)
+  for (const float beat :
+       {S::kBots.windUp, S::kBots.lift, S::kBots.spin, S::kBots.card, S::kBots.turn, S::kBots.hold,
+        S::kBots.away, S::kBots.back, S::kBots.drop, S::kBots.seat, S::kBots.ripple})
+    EXPECT_GT(beat, 0.1f);
+  EXPECT_FLOAT_EQ(S::kBots.windUp, S::kYours.windUp);
+  EXPECT_GT(S::kBots.spin, 2 * S::kSecondsWindBack); // (the wind-back a share of it, not all)
+  EXPECT_GE(S::kBots.card + S::kBots.turn + S::kBots.hold, 0.5f);
+}
+
+// A home's sounds, on its clock: the die off spinning once wound back, and
+// settling on its side as it lands past it, for each pay; each card
+// turning over; and the die dropped back into its place, its last word
+TEST(TopShowsTest, AHomesDieSoundsWithItsMoments) {
+  using S = HomePayShow;
+  for (const int you : {2, 0}) {
+    HomePayShow show;
+    const State paid = newGame(4, agreedRules(boardR3()));
+    show.saw({{2, Action{Action::Kind::RollHomeDie, 3}}}, paid, you, 10);
+    show.update(10);
+    const S::Beats &b = show.beats();
+    const std::vector<SoundMark> marks = show.soundMarks();
+    ASSERT_EQ(marks.size(), 4u);
+    const double spins = 10 + b.out();
+    EXPECT_EQ(marks[0].moment, SoundMoment::DieSpin);
+    EXPECT_NEAR(marks[0].at, spins + S::kSecondsWindBack, 1e-6);
+    EXPECT_EQ(marks[1].moment, SoundMoment::DieSettle);
+    EXPECT_NEAR(marks[1].at, spins + b.spin * (1 - S::kSettleShare), 1e-6);
+    EXPECT_EQ(marks[2].moment, SoundMoment::CardFlip);
+    EXPECT_NEAR(marks[2].at, spins + b.spin + b.card, 1e-6);
+    EXPECT_EQ(marks[3].moment, SoundMoment::Seat);
+    EXPECT_NEAR(marks[3].at, spins + b.pay() + b.back + b.drop, 1e-6);
+    EXPECT_TRUE(marks[3].ending);
+    for (const SoundMark &mark : marks)
+      EXPECT_TRUE(show.moving(mark.at)) << nameOf(mark.moment);
+  }
 }
 
 // A spin: back a little first, off past its side and back to it, at least
@@ -641,10 +745,14 @@ TEST(TopShowsTest, ASpinWindsUpAndSettles) {
       EXPECT_LE(to, from - 6.2831853f + 1e-4f);
       EXPECT_GT(to, from - 2 * 6.2831853f);
       EXPECT_NEAR(std::remainder(to - homeDieTurn(face), 6.2831853f), 0, 1e-4);
-      EXPECT_FLOAT_EQ(S::spinAt(from, face, 0), from);
-      EXPECT_NEAR(S::spinAt(from, face, S::kSecondsSpin * 0.15f), from + S::kWindTurn, 1e-4);
-      EXPECT_NEAR(S::spinAt(from, face, S::kSecondsSpin * 0.85f), to - S::kOvershoot, 1e-4);
-      EXPECT_FLOAT_EQ(S::spinAt(from, face, S::kSecondsSpin), to);
+      // (at each pace: its wind-back as long)
+      for (const float spin : {S::kYours.spin, S::kBots.spin}) {
+        EXPECT_FLOAT_EQ(S::spinAt(from, face, 0, spin), from);
+        EXPECT_NEAR(S::spinAt(from, face, S::kSecondsWindBack, spin), from + S::kWindTurn, 1e-4);
+        EXPECT_NEAR(S::spinAt(from, face, spin * (1 - S::kSettleShare), spin), to - S::kOvershoot,
+                    1e-4);
+        EXPECT_FLOAT_EQ(S::spinAt(from, face, spin, spin), to);
+      }
     }
 }
 
@@ -818,6 +926,29 @@ TEST(TopShowsTest, AStealFliesFromTheVictim) {
   EXPECT_EQ(pirates.cards()[1].from, 3);
 }
 
+// A card stolen from you is felt as it's taken, a low "no", before it
+// flicks off; one stolen from another, only its flick; watching, none
+TEST(TopShowsTest, ACardStolenFromYouSounds) {
+  State before;
+  before.turn = 2;
+  before.victims = {0, 3};
+  RollPayShow pirates;
+  pirates.saw({{-1, Action{Action::Kind::Steal, 0}}, {-1, Action{Action::Kind::Steal, 2}}}, before,
+              0);
+  pirates.start(0);
+  const auto steals = [&](int you) {
+    return std::ranges::count_if(pirates.soundMarks(you), [](const SoundMark &mark) {
+      return mark.moment == SoundMoment::Steal;
+    });
+  };
+  EXPECT_EQ(steals(0), 1);
+  EXPECT_EQ(steals(1), 0);
+  EXPECT_EQ(steals(-1), 0);
+  const std::vector<SoundMark> marks = pirates.soundMarks(0);
+  EXPECT_DOUBLE_EQ(marks[0].at, pirates.cards()[0].at);
+  EXPECT_EQ(marks[1].moment, SoundMoment::CardFlip);
+}
+
 // A trade: the offer's cards cross between the two (a counter's, when it's
 // the counter that's taken); a bank trade's go to and from the bank
 TEST(TopShowsTest, TradesCross) {
@@ -945,7 +1076,7 @@ TEST(TopShowsTest, CardsJoiningAFlightFlyFromWhenTheyJoin) {
 // another has the stage): one still to start waits; one under way doesn't
 TEST(TopShowsTest, AShowStillToStartWaitsItsTurn) {
   HomePayShow home;
-  home.saw({{1, Action{Action::Kind::RollHomeDie, 0}}}, newGame(4, agreedRules(boardR3())), 5);
+  home.saw({{1, Action{Action::Kind::RollHomeDie, 0}}}, newGame(4, agreedRules(boardR3())), 1, 5);
   home.waitFor(8);
   EXPECT_FALSE(home.moving(7));
   EXPECT_DOUBLE_EQ(home.outAt(), 8);

@@ -60,7 +60,7 @@ void GameShows::stopGame() {
   latest_.reset();
   motion_ = BoardMotion();
   motionStarted_ = -1e9;
-  buildStarted_.reset();
+  yourTurnAt_.reset();
   roll_.stop();
   rollAsked_ = rollPrompted_ = false;
   comingDown_ = false;
@@ -154,11 +154,8 @@ void GameShows::arrive(const TableSnapshot &snapshot) {
   takeTurn(ShowKind::Discovery);
   takeTurn(ShowKind::HomePay);
   takeTurn(ShowKind::CardPlay);
-  if (moved) {
+  if (moved)
     motionStarted_ = gameNow();
-    if (motion_.builds())
-      buildStarted_ = motionStarted_;
-  }
   showGains(snapshot);
   noteTurnEnded(snapshot);
   latest_ = snapshot;
@@ -227,7 +224,8 @@ void GameShows::startTurnBanner(const State &state) {
   const bool yours = playing_ && turn == 0;
   const std::string turnWords = state.finalRound ? "LAST TURN" : "TURN";
   showBanner(yours ? "YOUR " + turnWords : names_.upperOf(turn) + "'S " + turnWords,
-             yours ? "" : "thinking...", BoardColours::ofPlayer(turn));
+             yours ? "" : "thinking...", BoardColours::ofPlayer(turn),
+             yours ? AfterWords::YourTurn : AfterWords::Nothing);
 }
 
 // Someone has reached the target and the round plays out (finishRound):
@@ -248,14 +246,14 @@ void GameShows::announceFinalRound(const State &state) {
 // cards dealt, the points bars' outline moving
 void GameShows::startShows(const TableSnapshot &snapshot) {
   // A home's pay on its die: after the turn's banner (HomePayShow)
-  homePay_.saw(snapshot.played, snapshot.state, showsNow() + banner_.remaining(gameNow()));
+  homePay_.saw(snapshot.played, snapshot.state, you(), showsNow() + banner_.remaining(gameNow()));
   // A roll's pay: once the dice are pulled away (RollPayShow)
   if (latest_)
     rollPay_.saw(snapshot.played, latest_->state, showsNow());
   // An action card played, or a Charter revealed: shown big (CardPlayShow)
   cardPlay_.saw(snapshot.played, showsNow());
   // Salvage: its picks over its find's tile (SalvageShow)
-  salvage_.saw(snapshot.played, snapshot.state, playing_ ? 0 : -1, showsNow());
+  salvage_.saw(snapshot.played, snapshot.state, you(), showsNow());
   // Your two cards dealt after buying: thrown onto the stage
   const bool keeping = playing_ && snapshot.yourMove && snapshot.state.phase == Phase::KeepContract;
   const auto choice = keeping ? keepChoiceOf(snapshot.state, snapshot.moves) : std::nullopt;
@@ -352,7 +350,8 @@ void GameShows::announceTradeAnswer() {
     return;
   const TradeRoom &room = bottomScreen_->trade();
   if (tradeArrival_.saw(room.answering(), gameNow()))
-    showBanner(room.headline(), room.offerWords(), BoardColours::ofPlayer(room.from()), true);
+    showBanner(room.headline(), room.offerWords(), BoardColours::ofPlayer(room.from()),
+               AfterWords::Trade);
 }
 
 // The start's banner: what's being placed (or, the start move, moved) and
@@ -473,8 +472,7 @@ void GameShows::frame() {
   if (bannerWaiting_ && !stageTaken()) {
     banner_.start(gameNow(), {{bannerWaiting_->title, bannerWaiting_->note}},
                   bannerWaiting_->colour);
-    if (bannerWaiting_->bringsTrade)
-      tradeArrival_.after(gameNow());
+    afterWords(bannerWaiting_->after);
     bannerWaiting_.reset();
   }
   updateHolds();
@@ -746,28 +744,43 @@ void GameShows::takeTurn(ShowKind kind) {
 
 // A banner: after the one sweeping, on the same band (never cutting it
 // short); or, while a show has the stage, once it's done (drawn under it,
-// it swept by unseen). One that `bringsTrade` has the trade screen come
-// down after its words, whenever they come in (TradeArrival)
+// it swept by unseen). What comes in `after` its words is timed from them,
+// whenever they come in
 void GameShows::showBanner(const std::string &title, const std::string &note,
-                           ScratchPadd::Scene::Colour colour, bool bringsTrade) {
+                           ScratchPadd::Scene::Colour colour, AfterWords after) {
   if (banner_.moving(gameNow())) {
     banner_.then(gameNow(), {title, note}, colour);
-    // (the trade screen after this slide's words; after a slide that waits,
-    // they've no time yet: in place at once)
-    if (const auto wordsIn = banner_.lastEntersAt(); bringsTrade && wordsIn)
-      tradeArrival_.after(*wordsIn - ScratchPadd::Banner::kWordsInAfter);
-    else if (bringsTrade)
-      tradeArrival_.skip();
+    afterWords(after);
   } else if (stageTaken()) {
     // (a waiting offer's banner replaced: its screen in place, not waiting
     // for words that won't come)
-    if (bannerWaiting_ && bannerWaiting_->bringsTrade)
+    if (bannerWaiting_ && bannerWaiting_->after == AfterWords::Trade)
       tradeArrival_.skip();
-    bannerWaiting_ = WaitingBanner{title, note, colour, bringsTrade};
-    if (bringsTrade)
+    bannerWaiting_ = WaitingBanner{title, note, colour, after};
+    if (after == AfterWords::Trade)
       tradeArrival_.waitForBanner();
   } else {
-    banner_.start(gameNow(), title, note, colour); // (TradeArrival timed from now: saw)
+    banner_.start(gameNow(), title, note, colour);
+    afterWords(after);
+  }
+}
+
+void GameShows::afterWords(AfterWords after) {
+  const std::optional<double> wordsIn = banner_.lastEntersAt();
+  switch (after) {
+  case AfterWords::Trade:
+    // (after a slide that waits, its words have no time yet: in place at
+    // once)
+    if (wordsIn)
+      tradeArrival_.after(*wordsIn - ScratchPadd::Banner::kWordsInAfter);
+    else
+      tradeArrival_.skip();
+    break;
+  case AfterWords::YourTurn:
+    yourTurnAt_ = wordsIn;
+    break;
+  case AfterWords::Nothing:
+    break;
   }
 }
 
@@ -861,7 +874,8 @@ void GameShows::skip(bool pressed) {
   roll_.skip(gameNow());
   // (only the ending's sound of what was cut short: the roll)
   soundDice(wasRolling);
-  for (SoundTimeline *timeline : {&flightSounds_, &cardPlaySounds_, &dealtSounds_, &buildSounds_})
+  for (SoundTimeline *timeline : {&flightSounds_, &cardPlaySounds_, &dealtSounds_, &piecesSounds_,
+                                  &discoverySounds_, &homePaySounds_})
     timeline->skipped();
 }
 
@@ -993,9 +1007,11 @@ void GameShows::sound(SoundMoment moment, SoundAsked asked) {
 }
 
 // The shows' marks passed on their clock this frame: the cards flicked off
-// as they fly and landing, an action card turned over, the cards dealt
-// turned over; and on the game's clock a banner sweeping in, a building
-// landing on the board
+// as they fly and landing (one stolen from you, a low "no"), an action card
+// turned over, the cards dealt turned over, a tile turned over, a home's
+// die spinning and back in its place; and on the game's clock a banner
+// sweeping in (yours, your turn's figure as its words come), the board's
+// pieces flying and a building landing
 void GameShows::soundShows() {
   if (!sounds_)
     return;
@@ -1003,31 +1019,45 @@ void GameShows::soundShows() {
   const double now = std::chrono::duration<double>(now_.time_since_epoch()).count();
   const bool off = animations_ == Animations::Off; // (no show's sounds, only results)
   const auto follow = [&](SoundTimeline &timeline, std::optional<double> key,
-                          const std::vector<SoundMark> &marks) {
-    timeline.follow(key, off ? std::vector<SoundMark>{} : marks, t, *sounds_, now, botsTurn_);
+                          const std::vector<SoundMark> &marks, double clock) {
+    timeline.follow(key, off ? std::vector<SoundMark>{} : marks, clock, *sounds_, now, botsTurn_);
   };
   follow(flightSounds_, rollPay_.waiting() ? std::nullopt : std::optional(rollPay_.startAt()),
-         rollPay_.soundMarks());
-  follow(cardPlaySounds_, cardPlay_.startedAt(), cardPlay_.soundMarks());
+         rollPay_.soundMarks(you()), t);
+  follow(cardPlaySounds_, cardPlay_.startedAt(), cardPlay_.soundMarks(), t);
   follow(dealtSounds_, dealt_.on() ? std::optional(dealt_.thrownAt()) : std::nullopt,
-         dealt_.soundMarks());
+         dealt_.soundMarks(), t);
+  follow(discoverySounds_, discovery_.moving(t) ? discovery_.startsAt() : std::nullopt,
+         discovery_.soundMarks(), t);
+  follow(homePaySounds_, homePay_.moving(t) ? std::optional(homePay_.outAt()) : std::nullopt,
+         homePay_.soundMarks(), t);
   // (a banner as it shows: one replaced before it showed is never heard)
   const double g = gameNow();
   const std::optional<double> banner =
       banner_.showing(g) ? banner_.startedAt() : std::optional<double>();
   std::vector<SoundMark> sweep;
-  if (banner)
-    sweep.push_back({.at = *banner, .moment = SoundMoment::Banner});
-  bannerSounds_.follow(banner, off ? std::vector<SoundMark>{} : sweep, g, *sounds_, now, botsTurn_);
-  std::vector<SoundMark> landing;
-  if (buildStarted_)
-    landing.push_back({.at = *buildStarted_ + BoardMotion::kLanded * kSecondsAnimating,
-                       .moment = SoundMoment::Build});
+  if (banner) {
+    addMark(sweep, {.at = *banner, .moment = SoundMoment::Banner});
+    // (your turn's: its figure as the words ease in)
+    if (yourTurnAt_ && *yourTurnAt_ >= *banner)
+      for (std::size_t i = 0; i < kYourTurnSteps.size(); ++i)
+        addMark(sweep, {.at = *yourTurnAt_ + ScratchPadd::Banner::kWordsIn / 2 +
+                              kYourTurnBeat * static_cast<double>(i),
+                        .moment = SoundMoment::YourTurn,
+                        .pitch = pitchOfSteps(kYourTurnSteps[i])});
+  }
+  follow(bannerSounds_, banner, sweep, g);
   // (heard only while its pieces move: B, or the next move's pieces in
-  // their place, takes the landing with them)
-  const bool building = buildStarted_ && *buildStarted_ == motionStarted_ && piecesMoving();
-  buildSounds_.follow(building ? buildStarted_ : std::nullopt,
-                      off ? std::vector<SoundMark>{} : landing, g, *sounds_, now, botsTurn_);
+  // their place, takes what's still to come with them)
+  std::vector<SoundMark> pieces;
+  if (motion_.shipsFly())
+    addMark(pieces, {.at = motionStarted_, .moment = SoundMoment::Flight});
+  if (motion_.blockadeFlies())
+    addMark(pieces, {.at = motionStarted_, .moment = SoundMoment::Flight, .pitch = kBlockadePitch});
+  if (motion_.builds())
+    addMark(pieces, {.at = motionStarted_ + BoardMotion::kLanded * kSecondsAnimating,
+                     .moment = SoundMoment::Build});
+  follow(piecesSounds_, piecesMoving() ? std::optional(motionStarted_) : std::nullopt, pieces, g);
 }
 
 // --------------------------------------------------------- The log

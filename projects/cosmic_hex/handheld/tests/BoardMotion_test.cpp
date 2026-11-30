@@ -40,6 +40,10 @@ TEST(BoardMotionTest, AMovedShipFliesThere) {
   EXPECT_NEAR(z(motion.shipAt(0, 1)), z(to), 1e-5);
   // The other ship stays put
   EXPECT_NEAR(x(motion.shipAt(1, 0)), x(BoardPieces::at(before.ships[1].corner)), 1e-5);
+  // (a flight, for its sound; the blockade's not)
+  EXPECT_TRUE(motion.shipsFly());
+  EXPECT_FALSE(motion.blockadeFlies());
+  EXPECT_FALSE(BoardMotion(before, before).shipsFly());
 }
 
 // Its engine burns while it speeds up (the flame swivelled, steering it
@@ -168,6 +172,8 @@ TEST(BoardMotionTest, TheBlockadeSwoops) {
   after.blockade = 1;
   const BoardMotion motion(before, after);
   EXPECT_TRUE(motion.anything());
+  EXPECT_TRUE(motion.blockadeFlies());
+  EXPECT_FALSE(motion.shipsFly());
   ASSERT_TRUE(motion.blockade(0.5f).has_value());
   EXPECT_GT(motion.blockade(0.5f)->at.y, 0.8f * BoardMotion::kSwoop);
   EXPECT_GT(motion.blockade(0.2f)->flame, 0);

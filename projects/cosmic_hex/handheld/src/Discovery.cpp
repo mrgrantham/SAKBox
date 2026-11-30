@@ -84,7 +84,7 @@ Moment at(float seconds) {
   // The lift: a dip into the board over its first fifth (the wind-up),
   // then up, gently
   const float lift = part(seconds, 0, kSecondsUp);
-  constexpr float kWindUp = 0.2f, kDip = 0.06f;
+  constexpr float kWindUp = kSecondsLiftsOff / kSecondsUp, kDip = 0.06f;
   const float up = lift < kWindUp ? -kDip * std::sin(3.14159265f * lift / kWindUp)
                                   : along(Curve::Gentle, (lift - kWindUp) / (1 - kWindUp));
   return {.up = up,

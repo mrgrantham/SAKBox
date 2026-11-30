@@ -55,9 +55,8 @@ void ScreenPadd::prepare() {
   if (!audio_)
     return;
   for (const GameSoundSamples::Rendered &sound : GameSoundSamples::all())
-    sendTo(audio_, ScratchPadd::Audio::LoadSoundImaAdpcm{.name = std::string(sound.name),
-                                                         .bytes = sound.bytes,
-                                                         .rate = GameSoundSamples::kRate});
+    sendTo(audio_, ScratchPadd::Audio::LoadSoundImaAdpcm{
+                       .name = std::string(sound.name), .bytes = sound.bytes, .rate = sound.rate});
 }
 
 void ScreenPadd::starting() {

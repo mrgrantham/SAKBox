@@ -140,12 +140,16 @@ bool BoardMotion::builds() const {
   return std::find(stationBuilt_.begin(), stationBuilt_.end(), true) != stationBuilt_.end();
 }
 
-bool BoardMotion::anything() const {
-  if (shipsCameOrWent_ || blockadeMoves_)
-    return true;
+bool BoardMotion::shipsFly() const {
   for (std::size_t i = 0; i < shipTo_.size(); ++i)
     if ((shipTo_[i] - shipFrom_[i]).length() > 1e-4f)
       return true;
+  return false;
+}
+
+bool BoardMotion::anything() const {
+  if (shipsCameOrWent_ || blockadeMoves_ || shipsFly())
+    return true;
   const auto any = [](const std::vector<bool> &flags) {
     return std::find(flags.begin(), flags.end(), true) != flags.end();
   };

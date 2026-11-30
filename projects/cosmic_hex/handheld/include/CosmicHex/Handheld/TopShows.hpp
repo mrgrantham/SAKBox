@@ -84,6 +84,12 @@ public:
   // Not started before `until` (another show has the stage: GameShows);
   // nothing once the tile showing has started
   void waitFor(double until);
+  // The tile showing's moments' sounds, on its clock (nothing before it
+  // starts): lifting off the board, turning face up (a find in deep space
+  // a little higher than a planet: rarer), a planet's number token
+  // dropping on, and lying back down in its place (its last word: once
+  // known, after a choice it waits for)
+  std::vector<SoundMark> soundMarks() const;
 
   // A find bringing a choice (Found::choiceAfter: salvage). Until its words
   // are in, the choice waits (choiceStillToShow: the picker doesn't open
@@ -396,32 +402,64 @@ private:
 
 class HomePayShow {
 public:
-  // The parts, in seconds (timing says weight: the die a solid thing, slow
-  // to start and to stop; the card a light one)
-  static constexpr float kSecondsWindUp = 0.18f; // a dip into the board, held a moment
-  static constexpr float kSecondsLift = 0.65f;   // up out of it and along an arc to face you
-  static constexpr float kSecondsSpin = 1.2f;    // about its long axis to the side chosen
-  static constexpr float kSecondsCard = 0.4f;    // the card growing out of the die, face down
-  static constexpr float kSecondsTurn = kSecondsTurnOver; // then turning over
-  static constexpr float kSecondsHold = 1.0f;             // read it
-  static constexpr float kSecondsAway = 0.5f;             // the card off to its player
-  static constexpr float kSecondsBack = 0.6f;    // back along the arc, over its place, face up
-  static constexpr float kSecondsDrop = 0.14f;   // dropping in, faster and faster
-  static constexpr float kSecondsSeat = 0.25f;   // a sink a hair past its place, and back
-  static constexpr float kSecondsRipple = 0.45f; // space rippling where it leaves, and seats
-  // The die out; a pay, from its spin until its card leaves (the next spin,
-  // or the die's way back, starts as it does: overlap); and the die back
-  static constexpr float kSecondsOut = kSecondsWindUp + kSecondsLift;
-  // (a card, from growing out of the die until it leaves)
-  static constexpr float kSecondsCardShown = kSecondsCard + kSecondsTurn + kSecondsHold;
-  static constexpr float kSecondsPay = kSecondsSpin + kSecondsCardShown;
-  static constexpr float kSecondsHome =
-      kSecondsBack + kSecondsDrop + std::max(kSecondsSeat, kSecondsRipple);
-  // A home paying `pays` in a row, from the die's wind-up to its ripple gone
-  static constexpr float seconds(int pays) {
-    return kSecondsOut + kSecondsPay * static_cast<float>(pays) +
-           std::max(kSecondsAway, kSecondsHome);
-  }
+  // The beats of a home's show, in seconds (timing says weight: the die a
+  // solid thing, slow to start and to stop; the card a light one)
+  struct Beats {
+    float windUp; // a dip into the board, held a moment
+    float lift;   // up out of it and along an arc to face you
+    float spin;   // about its long axis to the side chosen
+    float card;   // the card growing out of the die, face down
+    float turn;   // then turning over
+    float hold;   // read it
+    float away;   // the card off to its player
+    float back;   // back along the arc, over its place, face up
+    float drop;   // dropping in, faster and faster
+    float seat;   // a sink a hair past its place, and back
+    float ripple; // space rippling where it leaves, and seats
+    // The die out; a card, from growing out of the die until it leaves; a
+    // pay, from its spin until its card leaves (the next spin, or the
+    // die's way back, starts as it does: overlap); and the die back
+    constexpr float out() const { return windUp + lift; }
+    constexpr float cardShown() const { return card + turn + hold; }
+    constexpr float pay() const { return spin + cardShown(); }
+    constexpr float home() const { return back + drop + std::max(seat, ripple); }
+    // A home paying `pays` in a row, from the die's wind-up to its ripple
+    // gone
+    constexpr float seconds(int pays) const {
+      return out() + pay() * static_cast<float>(pays) + std::max(away, home());
+    }
+  };
+  // Your home's: the whole show at its own pace
+  static constexpr Beats kYours{.windUp = 0.18f,
+                                .lift = 0.65f,
+                                .spin = 1.2f,
+                                .card = 0.4f,
+                                .turn = kSecondsTurnOver,
+                                .hold = 1.0f,
+                                .away = 0.5f,
+                                .back = 0.6f,
+                                .drop = 0.14f,
+                                .seat = 0.25f,
+                                .ripple = 0.45f};
+  // A bot's home's (every home's, watching): the same show, every beat in
+  // it, about twice as fast (the user's: it came every turn, 8 s for a
+  // routine income), its anticipation as long as yours (the wind-up's dip,
+  // and the spin's wind-back: kSecondsWindBack) and the card held a moment
+  // still, to be seen
+  static constexpr Beats kBots{.windUp = kYours.windUp,
+                               .lift = 0.35f,
+                               .spin = 0.6f,
+                               .card = 0.15f,
+                               .turn = 0.2f,
+                               .hold = 0.3f,
+                               .away = 0.35f,
+                               .back = 0.35f,
+                               .drop = 0.12f,
+                               .seat = 0.2f,
+                               .ripple = 0.3f};
+  // The spin's wind-back (its anticipation, at every pace), and its
+  // follow-through's share of it
+  static constexpr float kSecondsWindBack = 0.18f, kSettleShare = 0.15f;
   // How far it dips into the board before it lifts, and sinks past its
   // place as it seats (board units)
   static constexpr float kDip = 0.12f, kSeatSink = 0.05f;
@@ -443,8 +481,9 @@ public:
   };
   // The moves made since the last look, and the game they made: home die
   // rolls queued, a choice after the star filling it in; whether the home
-  // that paid last pays again (its die then waits out for the next roll)
-  void saw(const std::vector<TableGame::Played> &moves, const State &state, double now);
+  // that paid last pays again (its die then waits out for the next roll).
+  // `you`: the player whose home's show is kYours (-1: none, watching)
+  void saw(const std::vector<TableGame::Played> &moves, const State &state, int you, double now);
 
   // Each frame: what the app should do (hold the game while the die moves
   // and its cards show; let it go while it waits for the game, the star's
@@ -503,10 +542,17 @@ public:
   // least a whole turn, the way it turns (towards negative, as
   // homeDieTurn's sides come)
   static float spinEnd(float from, int face);
-  // The turn `seconds` into a spin from `from` to side `face`: back a
-  // little first (anticipation), off fast and slowing to the side (slow
-  // in), a little past it and back (follow-through)
-  static float spinAt(float from, int face, float seconds);
+  // The turn `seconds` into a spin `length` long from `from` to side
+  // `face`: back a little first (anticipation: kSecondsWindBack), off fast
+  // and slowing to the side (slow in), a little past it and back
+  // (follow-through)
+  static float spinAt(float from, int face, float seconds, float length);
+  // The home showing's beats (kYours for your home, else kBots)
+  const Beats &beats() const;
+  // Its moments' sounds, on its clock: the die spinning off and settling on
+  // its side, each card turning over, the die dropping back into its place
+  // (its last word)
+  std::vector<SoundMark> soundMarks() const;
 
 private:
   // The home showing's timeline, worked out from its pays and when what
@@ -517,6 +563,7 @@ private:
     std::optional<double> cardAt;
   };
   struct Timeline {
+    const Beats *beats = &kYours;
     double outAt = 0;
     std::size_t pays = 0; // (the home's: the first of pays_)
     std::vector<Spin> spins;
@@ -530,6 +577,7 @@ private:
   bool waitingForGame(const Timeline &t, double now) const;
 
   std::vector<Pay> pays_;
+  int you_ = -1;
   double outAt_ = 0; // (the home showing's die leaving its place)
   bool out_ = false; // (and it has: update saw it moving)
   bool held_ = false;
@@ -590,8 +638,9 @@ public:
   bool moving(double now) const;
   double seconds() const; // (all told)
   // Its sounds (GameSounds), once started: each card flicked off as it
-  // leaves its pop
-  std::vector<SoundMark> soundMarks() const;
+  // leaves its pop and landing where it flew; one stolen from `you` (-1:
+  // none, watching) felt as it's taken, a low "no"
+  std::vector<SoundMark> soundMarks(int you) const;
 
   struct Step {
     bool hold = false, letGo = false;

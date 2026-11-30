@@ -80,8 +80,7 @@ TEST(GameSoundsMemoryTest, TheSoundsFitTheDsShareOfMemory) {
   ASSERT_TRUE(settled());
   std::vector<ScratchPadd::Audio::LoadSoundImaAdpcm> loads;
   for (const GameSoundSamples::Rendered &sound : GameSoundSamples::all())
-    loads.push_back(
-        {.name = std::string(sound.name), .bytes = sound.bytes, .rate = GameSoundSamples::kRate});
+    loads.push_back({.name = std::string(sound.name), .bytes = sound.bytes, .rate = sound.rate});
   std::int64_t kept = 0;
   {
     ScratchPadd::MemoryStats::Reader reader;

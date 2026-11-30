@@ -1,8 +1,11 @@
 // GameSounds.hpp - what the game sounds like: one table of its moments (a
 // touch's tap, a touch that can't do anything's "no", the dice thrown and
 // knocking, a card flipped and landing, a piece built, a banner, the roll's
-// result, the win's fanfare), each with its sound, its loudness and how
-// much its pitch varies, its priority when every voice is in use
+// result, the win's fanfare; a tile turned face up, the home die spinning,
+// settling and set back in its place, a ship or the blockade flying, a
+// card stolen from you, your turn), each with its sound (one of the nine
+// made, or the instrument's note: no sample of its own), its loudness, its
+// pitch and how much that varies, its priority when every voice is in use
 // (AudioPadd: Voice.hpp's whichGivesWay) and how many may sound at once;
 // and the player of them: each moment asked for, played (sent to AudioPadd
 // as PlaySound, the fanfare a tune on the instrument) unless the settings
@@ -53,8 +56,15 @@ enum class SoundMoment : std::uint8_t {
   Build,      // a station or colony built, landing on the board
   Banner,     // a banner sweeping in (the turn's, a prompt's)
   Fanfare,    // the win (a tune on the instrument: GameTunes)
+  Find,       // a tile turned face up (a planet, or a find in deep space: DiscoveryShow)
+  DieSpin,    // the home die spinning off to its side (HomePayShow)
+  DieSettle,  // ...and settling on it
+  Seat,       // the home die dropped back into its place, or a found tile laid down in its
+  Flight,     // a ship or the blockade flying across the board (BoardMotion)
+  Steal,      // a card stolen from you (RollPayShow)
+  YourTurn,   // your turn starting: a figure on the instrument's note, as its banner comes in
 };
-inline constexpr std::size_t kSoundMoments = 10;
+inline constexpr std::size_t kSoundMoments = 17;
 std::string_view nameOf(SoundMoment moment);
 
 // What a moment is to the settings: a touch's answer (always, at once), a
@@ -65,6 +75,7 @@ enum class SoundRole : std::uint8_t { Touch, Show, Result };
 struct SoundCue {
   std::string_view sound; // (GameSoundSamples' name; the fanfare's: its tune's)
   float volume;
+  float pitch = 1;   // (its sound made higher or lower: a sound used again, its own)
   float pitchSpread; // (each play a little higher or lower: up to this either way)
   std::uint8_t priority;
   int mostAtOnce; // (more than this sounding: the next isn't played)
@@ -92,6 +103,15 @@ float volumeOf(SoundLevel level);
 
 // How much softer a bot's shows sound with quieter bots
 inline constexpr float kQuieterBots = 0.45f;
+
+// The pitches some shows mark their moments at, beside their cue's: a find
+// in deep space (rarer than a planet) a little higher, the blockade's
+// flight lower than a ship's; and your turn's figure, up a fourth to the
+// instrument's note (semitones from it: G4, then C5), a beat apart
+inline constexpr float kRarerFindPitch = 1.12f, kBlockadePitch = 0.8f;
+inline constexpr std::array<int, 2> kYourTurnSteps{-5, 0};
+inline constexpr double kYourTurnBeat = 0.16;
+float pitchOfSteps(int semitones);
 
 // The sound settings: the sounds' level, the music's (quiet at first: the
 // user's), and the bots' shows as loud as yours or quieter (the user's: as
@@ -187,9 +207,13 @@ private:
 struct SoundMark {
   double at = 0;
   SoundMoment moment{};
-  float loudness = 1;
+  float loudness = 1, pitch = 1;
   bool ending = false;
 };
+
+// A mark added to a show's (one call each, out of line: on the DS each
+// push_back made in place cost a few hundred bytes of the program)
+void addMark(std::vector<SoundMark> &marks, const SoundMark &mark);
 
 // A show's marks played as its clock passes them, once each: GameShows
 // keeps one for each show that marks moments, and tells it each frame

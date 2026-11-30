@@ -4,6 +4,8 @@
 // instrument's note soft (rising gently, little above 3 kHz).
 #include <ScratchPadd/Audio/MadeSounds.hpp>
 
+#include "SoundMeasures.hpp"
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -14,6 +16,7 @@
 #include <vector>
 
 using namespace ScratchPadd::Audio;
+using SoundMeasures::energyAbove;
 
 namespace {
 
@@ -38,30 +41,6 @@ const std::vector<Made> kLoops = {
     {"engine", MadeSounds::engine, 1.0f},
     {"wind", MadeSounds::wind, 2.0f},
 };
-
-// How much of a sound's energy is above `hertz` (0 to 1): its spectrum
-// worked out directly, each frequency's sum turned by a rotation
-float energyAbove(const std::vector<float> &samples, std::uint32_t rate, float hertz) {
-  const std::size_t n = samples.size();
-  double above = 0, all = 0;
-  for (std::size_t k = 0; k <= n / 2; ++k) {
-    const double angle = 2 * 3.14159265358979 * static_cast<double>(k) / static_cast<double>(n);
-    const double turnCos = std::cos(angle), turnSin = std::sin(angle);
-    double re = 0, im = 0, c = 1, s = 0;
-    for (const float sample : samples) {
-      re += sample * c;
-      im -= sample * s;
-      const double nextC = c * turnCos - s * turnSin;
-      s = s * turnCos + c * turnSin;
-      c = nextC;
-    }
-    const double power = re * re + im * im;
-    all += power;
-    if (static_cast<double>(k) * rate / static_cast<double>(n) >= hertz)
-      above += power;
-  }
-  return all > 0 ? static_cast<float>(above / all) : 0;
-}
 
 // The loudest of a sound's first `seconds`, of its peak
 float loudestOfFirst(const std::vector<float> &samples, std::uint32_t rate, float seconds) {

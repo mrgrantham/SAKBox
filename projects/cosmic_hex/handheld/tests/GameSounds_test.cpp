@@ -6,13 +6,17 @@
 // them (after B only the ending's), the check that the sounds line up with
 // the shows, and the sounds within a DS's memory; the win's fanfare and
 // the music, tunes on the instrument at their settings' levels; a bot's
-// shows softer with quieter bots
+// shows softer with quieter bots; the shows that were silent given sounds
+// already made, each soft at the pitch it plays
 #include <CosmicHex/Handheld/GameSoundSamples.hpp>
 #include <CosmicHex/Handheld/GameSounds.hpp>
 #include <CosmicHex/Handheld/PlatformProfile.hpp>
 
+#include "SoundMeasures.hpp"
+
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 #include <vector>
@@ -23,9 +27,10 @@ using ScratchPadd::Audio::PlaySound;
 namespace {
 // (each played as a sound: all but the fanfare, a tune)
 constexpr std::array<SoundMoment, kSoundMoments - 1> kMoments{
-    SoundMoment::Tap,       SoundMoment::No,       SoundMoment::DiceThrow,
-    SoundMoment::DiceKnock, SoundMoment::CardFlip, SoundMoment::RollResult,
-    SoundMoment::CardLand,  SoundMoment::Build,    SoundMoment::Banner};
+    SoundMoment::Tap,      SoundMoment::No,         SoundMoment::DiceThrow, SoundMoment::DiceKnock,
+    SoundMoment::CardFlip, SoundMoment::RollResult, SoundMoment::CardLand,  SoundMoment::Build,
+    SoundMoment::Banner,   SoundMoment::Find,       SoundMoment::DieSpin,   SoundMoment::DieSettle,
+    SoundMoment::Seat,     SoundMoment::Flight,     SoundMoment::Steal,     SoundMoment::YourTurn};
 
 // The sounds sent, kept
 struct Heard {
@@ -70,7 +75,74 @@ TEST(GameSoundsTest, EveryMomentHasItsSoundAndPriority) {
 TEST(GameSoundsTest, TheSoundsAreSmall) {
   EXPECT_LE(GameSoundSamples::bytes(), kDsProfile.soundBytes);
   for (const GameSoundSamples::Rendered &sound : GameSoundSamples::all())
-    EXPECT_LE(GameSoundSamples::seconds(sound), 0.35) << sound.name; // (short: each)
+    if (!sound.instruments)
+      EXPECT_LE(GameSoundSamples::seconds(sound), 0.35) << sound.name; // (short: each)
+}
+
+// The shows that were silent sound with what's already there: the nine
+// made sounds, or the instrument's note (the music's: its bytes not the
+// game's), each at a pitch of its own; no sample of their own
+TEST(GameSoundsTest, TheSilentShowsSoundWithWhatsThere) {
+  const auto own = std::ranges::count_if(GameSoundSamples::all(),
+                                         [](const auto &sound) { return !sound.instruments; });
+  EXPECT_EQ(own, 9);
+  std::size_t all = 0;
+  for (const GameSoundSamples::Rendered &sound : GameSoundSamples::all())
+    if (!sound.instruments)
+      all += sound.bytes.size();
+  EXPECT_EQ(GameSoundSamples::bytes(), all);
+  const GameSoundSamples::Rendered *note =
+      GameSoundSamples::find(cueOf(SoundMoment::YourTurn).sound);
+  ASSERT_NE(note, nullptr);
+  EXPECT_TRUE(note->instruments);
+  for (const SoundMoment moment : {SoundMoment::Find, SoundMoment::DieSpin, SoundMoment::DieSettle,
+                                   SoundMoment::Seat, SoundMoment::Flight, SoundMoment::Steal}) {
+    const SoundCue &cue = cueOf(moment);
+    EXPECT_EQ(cue.role, SoundRole::Show) << nameOf(moment);
+    EXPECT_LT(cue.volume, cueOf(SoundMoment::RollResult).volume) << nameOf(moment); // (soft)
+  }
+  // (your turn's figure rising, a beat apart; a cue's pitch sent with it)
+  EXPECT_LT(kYourTurnSteps[0], kYourTurnSteps[1]);
+  EXPECT_FLOAT_EQ(pitchOfSteps(12), 2);
+  GameSounds sounds;
+  Heard heard(sounds);
+  sounds.play(SoundMoment::Steal, 0);
+  ASSERT_EQ(heard.plays.size(), 1u);
+  EXPECT_EQ(heard.plays[0].name, "refusal");
+  EXPECT_FLOAT_EQ(heard.plays[0].settings.pitch, cueOf(SoundMoment::Steal).pitch);
+  EXPECT_LT(heard.plays[0].settings.pitch, 1); // (a low "no")
+}
+
+// Every moment's sound soft as it plays: under an eighth of its energy
+// above 3 kHz (MadeSounds_test's edge for the made sounds) at the highest
+// pitch it plays at, its cue's, its spread up and a show's mark's (a
+// pitch p moves each frequency f to p f, so above 3 kHz played is above
+// 3 kHz / p made); the instrument's note its first quarter second, as there
+TEST(GameSoundsTest, EverySoundIsSoftAtItsPitch) {
+  const auto highestMark = [](SoundMoment moment) {
+    switch (moment) {
+    case SoundMoment::Find:
+      return kRarerFindPitch;
+    case SoundMoment::YourTurn:
+      return pitchOfSteps(*std::ranges::max_element(kYourTurnSteps));
+    default:
+      return 1.0f;
+    }
+  };
+  for (const SoundMoment moment : kMoments) {
+    const SoundCue &cue = cueOf(moment);
+    const GameSoundSamples::Rendered *sound = GameSoundSamples::find(cue.sound);
+    ASSERT_NE(sound, nullptr) << nameOf(moment);
+    std::vector<float> samples;
+    for (const std::int16_t sample : GameSoundSamples::samples(*sound))
+      samples.push_back(static_cast<float>(sample) / 32768);
+    if (sound->instruments)
+      samples.resize(sound->rate / 4);
+    const float pitch = cue.pitch * (1 + cue.pitchSpread) * highestMark(moment);
+    EXPECT_LT(ScratchPadd::Audio::SoundMeasures::energyAbove(samples, sound->rate, 3000 / pitch),
+              0.125f)
+        << nameOf(moment) << " at " << pitch;
+  }
 }
 
 // Off is silent; a step the same sounds, softer, the loudest at the

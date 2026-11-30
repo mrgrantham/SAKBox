@@ -10,6 +10,12 @@ namespace CosmicHex::Handheld {
 
 namespace Motion = ScratchPadd::Motion;
 
+namespace {
+// When a Settle curve first reaches its end (the "back" curve's, before
+// its overshoot): a landing's touch, for its sound
+constexpr float kSettleTouches = 0.37f;
+} // namespace
+
 // --------------------------------------------------------------- Discovery
 
 void DiscoveryShow::arrived(const State &before, const State &after, double startAt) {
@@ -62,6 +68,29 @@ DiscoveryShow::Step DiscoveryShow::update(double now,
 void DiscoveryShow::waitFor(double until) {
   if (!queue_.empty() && !closeUpDrawn_ && (!startsAt_ || *startsAt_ < until))
     startsAt_ = until;
+}
+
+std::vector<SoundMark> DiscoveryShow::soundMarks() const {
+  std::vector<SoundMark> marks;
+  if (queue_.empty() || !startsAt_ || !closeUpDrawn_)
+    return marks;
+  const Discovery::Found &found = queue_.front();
+  const double at = *startsAt_, faceUp = at + Discovery::kSecondsUp + Discovery::kSecondsTurn;
+  addMark(
+      marks,
+      {.at = at + Discovery::kSecondsLiftsOff, .moment = SoundMoment::CardFlip, .loudness = 0.8f});
+  addMark(marks,
+          {.at = faceUp, .moment = SoundMoment::Find, .pitch = found.planet ? 1 : kRarerFindPitch});
+  if (found.number > 0)
+    addMark(marks, {.at = faceUp + kSettleTouches * Discovery::kSecondsChip,
+                    .moment = SoundMoment::CardLand,
+                    .loudness = 0.7f});
+  if (!found.choiceAfter || released_)
+    addMark(marks, {.at = at + waited_ + Discovery::kSecondsToDown +
+                          kSettleTouches * Discovery::kSecondsDown,
+                    .moment = SoundMoment::Seat,
+                    .ending = true});
+  return marks;
 }
 
 bool DiscoveryShow::started(double now) const {
@@ -168,9 +197,9 @@ std::vector<SoundMark> DealtShow::soundMarks() const {
   if (!shown_.since)
     return marks;
   for (std::size_t i = 0; i < cards_.size(); ++i)
-    marks.push_back(
-        {.at = *shown_.since + kSecondsThrow + kTurnAfter + kTurnStagger * static_cast<double>(i),
-         .moment = SoundMoment::CardFlip});
+    addMark(marks, {.at = *shown_.since + kSecondsThrow + kTurnAfter +
+                          kTurnStagger * static_cast<double>(i),
+                    .moment = SoundMoment::CardFlip});
   return marks;
 }
 
@@ -425,7 +454,9 @@ float partOf(double seconds, double from, float length) {
 }
 } // namespace
 
-void HomePayShow::saw(const std::vector<TableGame::Played> &moves, const State &state, double now) {
+void HomePayShow::saw(const std::vector<TableGame::Played> &moves, const State &state, int you,
+                      double now) {
+  you_ = you;
   for (const TableGame::Played &move : moves) {
     if (move.action.kind == Action::Kind::RollHomeDie) {
       Pay pay{.player = move.player, .face = move.action.a, .seenAt = now, .paidUpAt = now};
@@ -460,17 +491,22 @@ void HomePayShow::saw(const std::vector<TableGame::Played> &moves, const State &
 std::optional<double> HomePayShow::Timeline::leavesAt() const {
   if (spins.size() < pays || spins.empty() || !spins.back().cardAt)
     return std::nullopt;
-  return *spins.back().cardAt + kSecondsCardShown;
+  return *spins.back().cardAt + beats->cardShown();
 }
 
 std::optional<double> HomePayShow::Timeline::endAt() const {
   if (!backAt)
     return std::nullopt;
-  return *backAt + kSecondsHome;
+  return *backAt + beats->home();
+}
+
+const HomePayShow::Beats &HomePayShow::beats() const {
+  return !pays_.empty() && pays_.front().player != you_ ? kBots : kYours;
 }
 
 HomePayShow::Timeline HomePayShow::timeline() const {
-  Timeline t{.outAt = outAt_};
+  Timeline t{.beats = &beats(), .outAt = outAt_};
+  const Beats &b = *t.beats;
   if (pays_.empty())
     return t;
   const int player = pays_.front().player;
@@ -479,15 +515,15 @@ HomePayShow::Timeline HomePayShow::timeline() const {
   // Each spin once the one before's card leaves (the first once the die's
   // out), and not before its roll came; its card once it's landed and its
   // resource is known
-  std::optional<double> due = outAt_ + kSecondsOut;
+  std::optional<double> due = outAt_ + b.out();
   for (std::size_t i = 0; i < t.pays && due; ++i) {
     const Pay &pay = pays_[i];
     Spin spin{.at = std::max(*due, pay.seenAt)};
-    const double landed = spin.at + kSecondsSpin;
+    const double landed = spin.at + b.spin;
     if (pay.resource)
       spin.cardAt = pay.chosenAt ? std::max(landed, *pay.chosenAt) : landed;
     t.spins.push_back(spin);
-    due = spin.cardAt ? std::optional(*spin.cardAt + kSecondsCardShown) : std::nullopt;
+    due = spin.cardAt ? std::optional(*spin.cardAt + b.cardShown()) : std::nullopt;
   }
   // Back as the last card leaves, once it's known no more come: another
   // home's pay queued, or the game said so
@@ -506,7 +542,7 @@ bool HomePayShow::waitingForGame(const Timeline &t, double now) const {
   // (the star landed, its choice to make)
   for (const Spin &spin : t.spins)
     if (!spin.cardAt)
-      return now >= spin.at + kSecondsSpin;
+      return now >= spin.at + t.beats->spin;
   // (the last card gone, the next roll to come)
   const std::optional<double> leaves = t.leavesAt();
   return !t.backAt && leaves && now >= *leaves;
@@ -569,32 +605,32 @@ float HomePayShow::spinEnd(float from, int face) {
   return to;
 }
 
-float HomePayShow::spinAt(float from, int face, float seconds) {
+float HomePayShow::spinAt(float from, int face, float seconds, float length) {
   using Motion::Curve;
   const float to = spinEnd(from, face);
-  const float t = seconds / kSecondsSpin;
-  constexpr float kWindUpEnds = 0.15f, kLandsAt = 0.85f;
+  const float t = seconds / length;
+  const float windUpEnds = std::min(kSecondsWindBack / length, 0.5f), landsAt = 1 - kSettleShare;
   // Anticipation: back a little first, slowly, and held a moment
   const float wound = from + kWindTurn;
   if (t <= 0)
     return from;
-  if (t < kWindUpEnds)
-    return from + kWindTurn * Motion::along(Curve::EaseInOut, t / kWindUpEnds);
+  if (t < windUpEnds)
+    return from + kWindTurn * Motion::along(Curve::EaseInOut, t / windUpEnds);
   // Off fast, slowing to the side (slow in) and carried past it a little
   const float past = to - kOvershoot;
-  if (t < kLandsAt)
+  if (t < landsAt)
     return wound + (past - wound) *
-                       Motion::along(Curve::EaseOut, (t - kWindUpEnds) / (kLandsAt - kWindUpEnds));
+                       Motion::along(Curve::EaseOut, (t - windUpEnds) / (landsAt - windUpEnds));
   // Follow-through: back to it, settling
   if (t < 1)
-    return past + kOvershoot * Motion::along(Curve::EaseInOut, (t - kLandsAt) / (1 - kLandsAt));
+    return past + kOvershoot * Motion::along(Curve::EaseInOut, (t - landsAt) / (1 - landsAt));
   return to;
 }
 
 float HomePayShow::turnAt(const Timeline &t, double now) const {
   float turn = 0;
   for (std::size_t i = 0; i < t.spins.size() && now >= t.spins[i].at; ++i)
-    turn = spinAt(turn, pays_[i].face, static_cast<float>(now - t.spins[i].at));
+    turn = spinAt(turn, pays_[i].face, static_cast<float>(now - t.spins[i].at), t.beats->spin);
   return turn;
 }
 
@@ -603,30 +639,31 @@ std::optional<HomePayShow::Die> HomePayShow::die(double now) const {
     return std::nullopt;
   using Motion::Curve;
   const Timeline t = timeline();
+  const Beats &b = *t.beats;
   Die die{.turn = turnAt(t, now), .out = true};
   // (space rippling where it leaves, from the wind-up into the lift)
-  if (now < t.outAt + kSecondsRipple)
-    die.ripple = partOf(now, t.outAt, kSecondsRipple);
-  const double lifting = t.outAt + kSecondsWindUp;
+  if (now < t.outAt + b.ripple)
+    die.ripple = partOf(now, t.outAt, b.ripple);
+  const double lifting = t.outAt + b.windUp;
   if (now < lifting) {
     // Anticipation: down into the board first, slow in and out, held a
     // moment at the bottom before it leaps (a crouch)
-    die.sink = kDip * Motion::along(Curve::EaseInOut, partOf(now, t.outAt, kSecondsWindUp));
+    die.sink = kDip * Motion::along(Curve::EaseInOut, partOf(now, t.outAt, b.windUp));
     return die;
   }
   if (!t.backAt || now < *t.backAt) {
     // Up out of its place and along its arc to face you, slow out and slow
     // in (Gentle); the dip taken back up as it rises
-    die.lifted = Motion::along(Curve::Gentle, partOf(now, lifting, kSecondsLift));
+    die.lifted = Motion::along(Curve::Gentle, partOf(now, lifting, b.lift));
     die.sink = kDip * (1 - std::min(1.0f, die.lifted / kHomeDieRisen));
     return die;
   }
   // Back: along the arc to over its place, turning face up, its spin
   // unwound to the nearest whole turn (its tile lies as it did); slow out
   // and in
-  const double dropping = *t.backAt + kSecondsBack, touches = dropping + kSecondsDrop;
+  const double dropping = *t.backAt + b.back, touches = dropping + b.drop;
   if (now < dropping) {
-    const float back = Motion::along(Curve::Gentle, partOf(now, *t.backAt, kSecondsBack));
+    const float back = Motion::along(Curve::Gentle, partOf(now, *t.backAt, b.back));
     const float home = std::round(die.turn / kWholeTurn) * kWholeTurn;
     die.lifted = 1 - (1 - kHomeDieRisen) * back;
     die.turn += (home - die.turn) * back;
@@ -635,46 +672,67 @@ std::optional<HomePayShow::Die> HomePayShow::die(double now) const {
   die.turn = std::round(die.turn / kWholeTurn) * kWholeTurn;
   if (now < touches) {
     // Dropping into its place, faster and faster (timing: a heavy thing falls)
-    die.lifted =
-        kHomeDieRisen * (1 - Motion::along(Curve::EaseIn, partOf(now, dropping, kSecondsDrop)));
+    die.lifted = kHomeDieRisen * (1 - Motion::along(Curve::EaseIn, partOf(now, dropping, b.drop)));
     return die;
   }
   // Follow-through: a sink a hair past its place and back (a thud, not a
   // bounce: it's heavy), and space rippling where it seats
-  const float seated = partOf(now, touches, kSecondsSeat);
+  const float seated = partOf(now, touches, b.seat);
   die.sink = kSeatSink * std::sin(3.14159265f * seated);
   die.out = seated < 1;
-  if (now < touches + kSecondsRipple)
-    die.ripple = partOf(now, touches, kSecondsRipple);
+  if (now < touches + b.ripple)
+    die.ripple = partOf(now, touches, b.ripple);
   return die;
 }
 
 std::optional<HomePayShow::Card> HomePayShow::card(double now) const {
   const Timeline t = timeline();
+  const Beats &b = *t.beats;
   for (std::size_t i = 0; i < t.spins.size(); ++i) {
     const std::optional<double> at = t.spins[i].cardAt;
     const std::optional<Resource> resource = pays_[i].resource; // (known: it has a card)
     if (!at || !resource)
       continue;
-    const double leaves = *at + kSecondsCardShown, over = *at + kSecondsCard + kSecondsTurn;
-    if (now < *at || now >= leaves + kSecondsAway)
+    const double leaves = *at + b.cardShown(), over = *at + b.card + b.turn;
+    if (now < *at || now >= leaves + b.away)
       continue;
     return Card{.order = static_cast<int>(i),
                 .resource = *resource,
-                .grown = partOf(now, *at, kSecondsCard),
-                .turned = Motion::along(Motion::Curve::EaseInOut,
-                                        partOf(now, *at + kSecondsCard, kSecondsTurn)),
-                .away = partOf(now, leaves, kSecondsAway),
+                .grown = partOf(now, *at, b.card),
+                .turned =
+                    Motion::along(Motion::Curve::EaseInOut, partOf(now, *at + b.card, b.turn)),
+                .away = partOf(now, leaves, b.away),
                 .words = partOf(now, over, kSecondsWordsIn)};
   }
   return std::nullopt;
 }
 
 bool HomePayShow::waitingForChoice(double now) const {
-  for (const Spin &spin : timeline().spins)
+  const Timeline t = timeline();
+  for (const Spin &spin : t.spins)
     if (!spin.cardAt)
-      return now >= spin.at + kSecondsSpin;
+      return now >= spin.at + t.beats->spin;
   return false;
+}
+
+std::vector<SoundMark> HomePayShow::soundMarks() const {
+  std::vector<SoundMark> marks;
+  if (pays_.empty())
+    return marks;
+  const Timeline t = timeline();
+  const Beats &b = *t.beats;
+  for (const Spin &spin : t.spins) {
+    // (off once wound back, and landing past its side: its follow-through)
+    addMark(marks, {.at = spin.at + std::min(kSecondsWindBack, b.spin / 2),
+                    .moment = SoundMoment::DieSpin});
+    addMark(marks, {.at = spin.at + b.spin * (1 - kSettleShare), .moment = SoundMoment::DieSettle});
+    if (spin.cardAt)
+      addMark(marks, {.at = *spin.cardAt + b.card, .moment = SoundMoment::CardFlip});
+  }
+  if (t.backAt)
+    addMark(marks,
+            {.at = *t.backAt + b.back + b.drop, .moment = SoundMoment::Seat, .ending = true});
+  return marks;
 }
 
 // (a pay with no resource yet is a star's; the game waits for its choice,
@@ -972,17 +1030,20 @@ std::optional<RollPayShow::Moment> RollPayShow::at(std::size_t i, double now) co
                 Motion::along(Motion::Curve::EaseInOut, std::min(1.0f, 2 * flown))};
 }
 
-std::vector<SoundMark> RollPayShow::soundMarks() const {
+std::vector<SoundMark> RollPayShow::soundMarks(int you) const {
   std::vector<SoundMark> marks;
   if (!started_)
     return marks;
-  for (const Card &card : cards_)
-    marks.push_back({.at = card.at + kSecondsPop, .moment = SoundMoment::CardFlip});
+  for (const Card &card : cards_) {
+    if (card.secret && card.from == you && you >= 0)
+      addMark(marks, {.at = card.at, .moment = SoundMoment::Steal});
+    addMark(marks, {.at = card.at + kSecondsPop, .moment = SoundMoment::CardFlip});
+  }
   // (each landing where it flew, the last its show's end)
   for (std::size_t i = 0; i < cards_.size(); ++i)
-    marks.push_back({.at = cards_[i].at + kSecondsPop + kSecondsFly,
-                     .moment = SoundMoment::CardLand,
-                     .ending = i + 1 == cards_.size()});
+    addMark(marks, {.at = cards_[i].at + kSecondsPop + kSecondsFly,
+                    .moment = SoundMoment::CardLand,
+                    .ending = i + 1 == cards_.size()});
   return marks;
 }
 
