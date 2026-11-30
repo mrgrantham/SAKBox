@@ -15,6 +15,7 @@
 #include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -55,6 +56,23 @@ auto native(Socket::Handle handle) {
 #else
   return handle;
 #endif
+}
+
+// A TCP connection, accepted or made: a closed reader is an error, not a
+// signal (SO_NOSIGPIPE, where there is one); and each small write goes at
+// once (TCP_NODELAY), not held back while earlier bytes are unacknowledged
+// (Nagle's algorithm, up to half a second: a move, then the dealer's draw
+// straight after it). The loop already sends all a pass has for a
+// connection in one write, so holding back gathers nothing more. Every
+// platform has it; the 3DS's soc too (libctru's netinet/tcp.h, at SOL_TCP,
+// which is IPPROTO_TCP's 6).
+void prepareConnection(Socket::Handle handle) {
+  int yes = 1;
+#if defined(SO_NOSIGPIPE)
+  ::setsockopt(native(handle), SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof yes);
+#endif
+  ::setsockopt(native(handle), IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char *>(&yes),
+               sizeof yes);
 }
 
 sockaddr_in addressOf(std::uint32_t hostOrder, std::uint16_t port) {
@@ -194,10 +212,7 @@ Socket Socket::connectTcp(const std::string &host, std::uint16_t port, std::stri
     error = "no socket: " + describeError(lastError());
     return {};
   }
-#if defined(SO_NOSIGPIPE)
-  int yes = 1;
-  ::setsockopt(socket.handle_, SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof yes);
-#endif
+  prepareConnection(socket.handle_);
   // Started without waiting (a refused connection takes Windows 2 s to give
   // up on, an unreachable address longer, and the loop mustn't wait), then
   // waited for here only if the caller wants that
@@ -286,13 +301,19 @@ std::uint16_t Socket::port() const {
 Socket Socket::accept() const {
   Socket connection(static_cast<Handle>(::accept(native(handle_), nullptr, nullptr)));
   if (connection.valid()) {
-#if defined(SO_NOSIGPIPE)
-    int yes = 1;
-    ::setsockopt(connection.handle_, SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof yes);
-#endif
+    prepareConnection(connection.handle_);
     connection.setNonBlocking();
   }
   return connection;
+}
+
+bool Socket::sendsAtOnce() const {
+  int on = 0;
+  Length size = sizeof on;
+  return valid() &&
+         ::getsockopt(native(handle_), IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<char *>(&on),
+                      &size) == 0 &&
+         on != 0;
 }
 
 long Socket::send(std::span<const char> bytes) const {

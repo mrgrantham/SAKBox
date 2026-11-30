@@ -12,6 +12,7 @@ cc_library(
         "src/Contracts.cpp",
         "src/Describe.cpp",
         "src/Exploring.cpp",
+        "src/MoveCodec.cpp",
         "src/Production.cpp",
         "src/Rules.cpp",
         "src/RulesInternal.hpp",
@@ -21,12 +22,15 @@ cc_library(
         "src/Text.cpp",
         "src/Trading.cpp",
         "src/TradingRule.cpp",
+        "src/Views.cpp",
     ],
     hdrs = [
         "include/CosmicHex/BotStyles.hpp",
         "include/CosmicHex/Describe.hpp",
+        "include/CosmicHex/MoveCodec.hpp",
         "include/CosmicHex/Rules.hpp",
         "include/CosmicHex/TradingRule.hpp",
+        "include/CosmicHex/Views.hpp",
     ],
     strip_include_prefix = "include/",
     visibility = ["//projects/cosmic_hex:__subpackages__"],
@@ -221,6 +225,32 @@ cc_test(
         ":test_games",
         "//projects/game_bots",
         "//projects/seeded_random",
+        "@gtest//:gtest_main",
+    ],
+)
+
+# Each player's view of a game, fed the actions as they may see them, kept
+# in step with the host's over thousands of quick seeded games
+cc_test(
+    name = "Views_test",
+    size = "medium",
+    shard_count = 4,
+    srcs = ["tests/Views_test.cpp"],
+    deps = [
+        ":rules",
+        ":test_games",
+        "//projects/game_bots",
+        "//projects/seeded_random",
+        "@gtest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "MoveCodec_test",
+    size = "small",
+    srcs = ["tests/MoveCodec_test.cpp"],
+    deps = [
+        ":rules",
         "@gtest//:gtest_main",
     ],
 )

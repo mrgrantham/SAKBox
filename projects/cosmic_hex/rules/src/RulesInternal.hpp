@@ -264,6 +264,12 @@ int colonies(const State &state, int player);
 bool canPlayCard(const State &state, int card);
 // The card's gone from the hand, and the turn's card is played
 void playCard(State &state, int card);
+// Cards in a hand or the deck, in a player's view too, where an unknown
+// card (kUnknownCard) may be any: how many of `card` there may be; and
+// `card` taken out (an unknown one if it isn't there; for an unknown card,
+// any), false if there's none
+int mayHold(const std::vector<int> &cards, int card);
+bool takeCard(std::vector<int> &cards, int card);
 
 bool applyBuyContract(State &state, const Action &action);
 bool applyContractDraw(State &state, const Action &action);

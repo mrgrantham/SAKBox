@@ -563,6 +563,11 @@ inline constexpr int kCartelCard = 98;
 // Shipyard Surplus's and the Supply drop's card ids
 inline constexpr int kShipyardCard = 97;
 inline constexpr int kSupplyDropCard = 96;
+// A card a player can't see, in a player's view of the game (Views.hpp):
+// another player's hand, the cards dealt to them, and the deck. The rules
+// take it as any card that may be there, so a view follows the host's
+// moves with others' cards unknown; a whole game's state never holds one.
+inline constexpr int kUnknownCard = 95;
 // Whether a card id is a Charter (an index into contracts())
 bool isCharter(int card);
 

@@ -27,13 +27,12 @@ namespace {
 }
 
 // Whether the player may build a Deep-space relay: holding its Charter
-// (revealed or not) and without one yet
+// (revealed or not; in a view, perhaps one of their unknown cards) and
+// without one yet
 bool mayBuildRelay(const State &state, int player) {
   const Player &me = state.player[static_cast<std::size_t>(player)];
-  const auto in = [](const std::vector<int> &cards) {
-    return std::find(cards.begin(), cards.end(), kDeepSpaceRelay) != cards.end();
-  };
-  const bool holds = in(me.contracts) || in(me.revealed); // (revealed or not)
+  const bool holds = mayHold(me.contracts, kDeepSpaceRelay) > 0 ||
+                     std::ranges::find(me.revealed, kDeepSpaceRelay) != me.revealed.end();
   const bool hasOne =
       std::any_of(state.stations.begin(), state.stations.end(),
                   [&](const Station &s) { return s.owner == player && isRelaySpot(state, s.at); });

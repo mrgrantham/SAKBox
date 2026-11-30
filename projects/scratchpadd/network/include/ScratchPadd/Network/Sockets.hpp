@@ -74,8 +74,11 @@ public:
   // The port it's bound to
   std::uint16_t port() const;
 
-  // The next connection waiting on a listening socket (invalid if none)
+  // The next connection waiting on a listening socket (invalid if none).
+  // A connection, accepted or made, sends each small write at once
+  // (TCP_NODELAY: Nagle's algorithm off), as sendsAtOnce() says
   Socket accept() const;
+  bool sendsAtOnce() const;
   // Sends what it can of `bytes` without waiting: how many went, 0 if it
   // would have waited, -1 if the connection's gone
   long send(std::span<const char> bytes) const;

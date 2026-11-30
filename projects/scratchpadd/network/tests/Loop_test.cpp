@@ -2,7 +2,8 @@
 // served to readers from the start and as it grows; lines both ways between
 // a listening service and a connecting one, through two loops; a connecting
 // service waiting for its listener; letting go of a service closing its
-// connections.
+// connections. A connection, accepted or made, sends small writes at once
+// (TCP_NODELAY).
 #include <ScratchPadd/Network/LineService.hpp>
 #include <ScratchPadd/Network/Loop.hpp>
 #include <ScratchPadd/Network/StreamService.hpp>
@@ -177,4 +178,22 @@ TEST(LoopTest, StreamsWithoutAWakeSocket) {
   log.append("two\n");
   stream.wake(); // (nothing to poke: found on the next look)
   EXPECT_EQ(readFor(reader, 300ms), "two\n");
+}
+
+// Both ends of a connection send each small write at once, not held back
+// by Nagle's algorithm (a move and the dealer's draw after it)
+TEST(LoopTest, ConnectionsSendSmallWritesAtOnce) {
+  std::string error;
+  const Network::Socket listening = Network::Socket::listenTcp(0, error);
+  ASSERT_TRUE(listening.valid()) << error;
+  const Network::Socket made = Network::Socket::connectTcp("127.0.0.1", listening.port(), error);
+  ASSERT_TRUE(made.valid()) << error;
+  Network::Socket accepted;
+  ASSERT_TRUE(eventually([&] {
+    accepted = listening.accept();
+    return accepted.valid();
+  }));
+  EXPECT_TRUE(made.sendsAtOnce());
+  EXPECT_TRUE(accepted.sendsAtOnce());
+  EXPECT_FALSE(listening.sendsAtOnce()); // (a listening socket sends nothing)
 }

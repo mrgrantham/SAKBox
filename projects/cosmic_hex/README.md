@@ -57,11 +57,25 @@ The rules are split by part of the turn (`rules/src`), sharing a private header,
 - **`Scoring.cpp`:** points, the titles, and the game's end.
 - **`Board.cpp`:** the lookups they share: the hex index, corners and their reach, whose pieces are where.
 - **`Text.cpp`**, **`SettingsText.cpp`:** the state, actions and settings as the action log writes them.
+- **`Views.cpp`**, **`MoveCodec.cpp`:** each player's view of a game, and moves as bytes, for play between devices (below).
 
 Two choices make the rules simple to reason about:
 
 - **Face-down tiles aren't laid out at the start.** A tile is drawn from what's left of its pile when a ship turns it over, by the dealer. That's the same as a shuffled face-down tile, but nothing hidden sits on the board, so the state never holds a secret a bot could peek at.
 - **The only hidden information is the contracts in each hand.** A bot's guess (`determinize`) deals the other players' contracts again from the ones it hasn't seen.
+
+### Each player's view, for play between devices
+
+The host's device holds the whole game; every other device follows it on its own view, with the same rules (`Views.hpp` and `MoveCodec.hpp`: the first step toward play between devices; why in [decisions.md](../../docs/decisions.md)):
+
+- **A view per player** (`viewFor`): the game as that player may know it. Others' cards in hand, the two dealt to another player to keep one, and the deck are an unknown card (`kUnknownCard`); everything else is as it is. Resources stay open information, as the rules have it. Player -1 is an onlooker, who sees no one's cards.
+- **The host's actions as each player sees them** (`redactFor`): the cards dealt to another player, and the one they keep, are unknown; every other action is the same for everyone (a card is told when it's played or revealed). No player's stream ever holds another's card, and the dealer's seed never leaves the host.
+- **The rules follow a view** (`Game::apply`): an unknown card in a hand or the deck stands for any card that may be there, so an Enforcer played, a Charter revealed or a Deep-space relay built from a hand of unknown cards is taken as the host took it. A card put back under a hidden deck is unknown too. A whole game never holds an unknown card, so the host's game, the logs and the bots play as before.
+- **A view offers its player the host's moves:** the player's own cards are known, so `legalActions` on their view lists what the host would accept from them.
+- **A checksum with every move** (`publicChecksum`): 32 bits of what's open to everyone, written field by field in a fixed order (how many cards each holds, never which; the deck's size). The host sends it with each move; a device whose view gives another is out of step. The settings aren't in it: they're agreed when a game starts.
+- **Moves as bytes** (`encodeAction`, `decodeAction`): 13 bytes, the kind then a, b and c as 32-bit little-endian, the same on every device; a kind past the last (`kLastActionKind`) or another length is refused. A move as the host sends it (`NumberedMove`) adds its number in the game and the checksum: 21 bytes.
+- **One rules version for everyone** (`Game::kRulesVersion`, `versionMismatch`): every device applies the moves itself, so a device on another version is refused when it joins ("another version of Cosmic Hex (update both)"). A new kind of action, a field used another way or a change to the bytes is a new version.
+- **Not in the console apps yet:** nothing calls them there, so the DS's program doesn't grow (the linker drops what's unused).
 
 The rules are tuned for the bots' search (measured with the `-watch` builds' search breakdown and the Mac's sampler, every simulated game unchanged), making the simulator 2.4 times as fast:
 
@@ -637,6 +651,8 @@ bazel test //projects/cosmic_hex/...
 - the other players' contracts hidden from a bot;
 - the text of the starting state and of every action;
 - two bots playing a whole game to a winner, whose action log replays exactly.
+
+`Views_test` plays 2,000 seeded games between quick random players that buy, keep, play and reveal cards often (the agreed rules with trading, one game in four the rules' first version; 2 to 4 players), in four shards. Every player and an onlooker follows each game on a view fed only the actions as they may see them. After every action (about 2.2 million), each view's checksum matches the host's, its own hand is the host's and it holds none of another's cards, and no player's stream carries another's card. In each shard's first 40 games, each view's whole open state is also compared with the host's, and the moves it offers its player with the host's. `MoveCodec_test` sends every kind of action through its bytes and back, pins the bytes, and refuses what isn't a move or another rules version.
 
 Each part of the turn has tests of its own, through `Game::apply` and `Game::legalActions` (`Scoring_test`, `Contracts_test`, `Production_test`, `Exploring_test`, `Setup_test`, `Trading_test`, `BuildingAndMoving_test`), pinning the rules as written; the rules' tests build their games with `rules/tests/TestGames.hpp`.
 

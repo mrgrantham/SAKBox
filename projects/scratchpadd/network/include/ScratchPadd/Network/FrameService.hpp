@@ -6,11 +6,19 @@
 // to every connection, or to every connection but one (a host passing a
 // frame on from the device that sent it). sendThenClose() sends one
 // connection a last frame (a bridge refusing a device: why) and closes it.
+//
+// A heartbeat, if asked for: an empty frame sent on a connection that's sent
+// nothing for a while, so the other side hears it's still there (a console
+// out of Wi-Fi range, or out of power, closes nothing: TCP alone wouldn't
+// notice for minutes); and a connection that's heard nothing for longer is
+// quiet (onQuiet), until it's heard again. Empty frames are the heartbeat's
+// own: never handed to onFrame.
 #pragma once
 
 #include <ScratchPadd/Network/Service.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <mutex>
@@ -21,19 +29,28 @@
 
 namespace ScratchPadd::Network {
 
+// A FrameService's heartbeat: an empty frame after `every` without sending;
+// quiet after `quietAfter` without hearing anything (zero: neither)
+struct Heartbeat {
+  std::chrono::milliseconds every{0}, quietAfter{0};
+};
+
 class FrameService final : public Service {
 public:
   struct Handlers {
     std::function<void(std::uint32_t connection, std::string frame)> onFrame;
     std::function<void(std::uint32_t connection)> onConnected;
     std::function<void(std::uint32_t connection)> onDisconnected;
+    // (with a heartbeat) the connection's gone quiet, or is heard again
+    std::function<void(std::uint32_t connection, bool quiet)> onQuiet;
   };
   static constexpr std::uint32_t kNone = 0;
   // A longer frame means the other side isn't speaking frames: it's dropped
   static constexpr std::uint32_t kLongestFrame = 1 << 20;
 
-  FrameService(std::string name, Endpoint endpoint, Handlers handlers)
-      : name_(std::move(name)), endpoint_(std::move(endpoint)), handlers_(std::move(handlers)) {}
+  FrameService(std::string name, Endpoint endpoint, Handlers handlers, Heartbeat heartbeat = {})
+      : name_(std::move(name)), endpoint_(std::move(endpoint)), handlers_(std::move(handlers)),
+        heartbeat_(heartbeat) {}
 
   std::string name() const override { return name_; }
   Endpoint endpoint() const override { return endpoint_; }
@@ -55,12 +72,19 @@ public:
       std::lock_guard lock(mutex_);
       connections_.push_back(connection.id());
     }
-    partial_[connection.id()].clear();
+    links_[connection.id()] = Link{.lastSent = Clock::now(), .lastHeard = Clock::now()};
     if (handlers_.onConnected)
       handlers_.onConnected(connection.id());
   }
   void received(Connection &connection, std::string_view bytes) override {
-    std::string &partial = partial_[connection.id()];
+    Link &link = links_[connection.id()];
+    link.lastHeard = Clock::now();
+    if (link.quiet) {
+      link.quiet = false;
+      if (handlers_.onQuiet)
+        handlers_.onQuiet(connection.id(), false);
+    }
+    std::string &partial = link.partial;
     partial.append(bytes);
     while (partial.size() >= 4) {
       std::uint32_t length = 0;
@@ -77,12 +101,55 @@ public:
         return; // (the rest still to come)
       std::string frame = partial.substr(4, length);
       partial.erase(0, 4 + length);
-      if (handlers_.onFrame)
+      if (handlers_.onFrame && !frame.empty()) // (empty: a heartbeat)
         handlers_.onFrame(connection.id(), std::move(frame));
     }
   }
   void pump(Connection &connection) override {
+    Link &link = links_[connection.id()];
+    const auto now = Clock::now();
+    if (sendQueued(connection))
+      link.lastSent = now;
+    if (heartbeat_.every.count() > 0 && now - link.lastSent >= heartbeat_.every) {
+      connection.send(std::string(4, '\0')); // (an empty frame)
+      link.lastSent = now;
+    }
+    if (heartbeat_.quietAfter.count() > 0 && !link.quiet &&
+        now - link.lastHeard >= heartbeat_.quietAfter) {
+      link.quiet = true;
+      if (handlers_.onQuiet)
+        handlers_.onQuiet(connection.id(), true);
+    }
+  }
+  void disconnected(Connection &connection) override {
+    {
+      std::lock_guard lock(mutex_);
+      std::erase(connections_, connection.id());
+      std::erase_if(queued_, [&](const Queued &queued) { return done(queued); });
+    }
+    links_.erase(connection.id());
+    if (handlers_.onDisconnected)
+      handlers_.onDisconnected(connection.id());
+  }
+
+private:
+  using Clock = std::chrono::steady_clock;
+  // A connection, on the loop's thread: a frame still arriving, and the heartbeat's times
+  struct Link {
+    std::string partial;
+    Clock::time_point lastSent, lastHeard;
+    bool quiet = false;
+  };
+  struct Queued {
+    std::uint32_t to, except;
+    std::string bytes;
+    std::vector<std::uint32_t> sentTo;
+    bool thenClose = false;
+  };
+  // What's queued for this connection, queued on it: whether there was any
+  bool sendQueued(Connection &connection) {
     std::lock_guard lock(mutex_);
+    bool sent = false;
     std::vector<Queued> kept;
     for (Queued &queued : queued_) {
       const std::uint32_t id = connection.id();
@@ -91,6 +158,7 @@ public:
       if (forThis && !sentAlready) {
         connection.send(queued.bytes);
         queued.sentTo.push_back(id);
+        sent = true;
         if (queued.thenClose)
           connection.close(); // (after what's queued, this frame too)
       }
@@ -98,25 +166,8 @@ public:
         kept.push_back(std::move(queued));
     }
     queued_ = std::move(kept);
+    return sent;
   }
-  void disconnected(Connection &connection) override {
-    {
-      std::lock_guard lock(mutex_);
-      std::erase(connections_, connection.id());
-      std::erase_if(queued_, [&](const Queued &queued) { return done(queued); });
-    }
-    partial_.erase(connection.id());
-    if (handlers_.onDisconnected)
-      handlers_.onDisconnected(connection.id());
-  }
-
-private:
-  struct Queued {
-    std::uint32_t to, except;
-    std::string bytes;
-    std::vector<std::uint32_t> sentTo;
-    bool thenClose = false;
-  };
   void queue(std::string_view frame, std::uint32_t to, std::uint32_t except, bool thenClose) {
     {
       std::lock_guard lock(mutex_);
@@ -144,10 +195,11 @@ private:
   std::string name_;
   Endpoint endpoint_;
   Handlers handlers_;
+  Heartbeat heartbeat_;
   mutable std::mutex mutex_; // the queue and the connections
   std::vector<Queued> queued_;
   std::vector<std::uint32_t> connections_;
-  std::unordered_map<std::uint32_t, std::string> partial_; // (the loop's thread)
+  std::unordered_map<std::uint32_t, Link> links_; // (the loop's thread)
 };
 
 } // namespace ScratchPadd::Network

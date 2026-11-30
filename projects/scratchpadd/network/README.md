@@ -24,7 +24,7 @@ The ScratchPadd 3DS demo and the Cyclone 3DS ragdoll list both padds. A DS has n
 
 It's built in layers, so the uses still to come fit (see the [roadmap](#roadmap)):
 
-1. **Sockets** (`Sockets.hpp`): TCP and UDP the same on every platform. That's POSIX on macOS and Linux, Winsock on Windows, and soc on the 3DS, which `Network::start()` gives its own buffer. A port another socket listens on is refused everywhere: on Windows a listener sets `SO_EXCLUSIVEADDRUSE`, since `SO_REUSEADDR` there would let it take a port in use (found when two desktop apps' logs both got 5005); elsewhere `SO_REUSEADDR` only reuses a port whose last connection is still closing. `deviceAddress()` gives the address others reach this device on.
+1. **Sockets** (`Sockets.hpp`): TCP and UDP the same on every platform. Every TCP connection, made or accepted, sends small writes at once (`TCP_NODELAY`, Nagle's algorithm off: it would hold a move back while the last bytes are unacknowledged, up to half a second), on the 3DS's soc too (libctru's `netinet/tcp.h`). That's POSIX on macOS and Linux, Winsock on Windows, and soc on the 3DS, which `Network::start()` gives its own buffer. A port another socket listens on is refused everywhere: on Windows a listener sets `SO_EXCLUSIVEADDRUSE`, since `SO_REUSEADDR` there would let it take a port in use (found when two desktop apps' logs both got 5005); elsewhere `SO_REUSEADDR` only reuses a port whose last connection is still closing. `deviceAddress()` gives the address others reach this device on.
 2. **The loop** (`Loop`): one thread waiting (`poll`, or `WSAPoll` on Windows) on:
    - each service's listening socket or outgoing connection;
    - every connection;
@@ -79,6 +79,7 @@ bridge.seat;  bridge.taken(2);  bridge.players();             // this device's s
   - **Send to one:** `To<T>` sends a carried message to one seat only: private cards, or one player's turn. From a joiner to another joiner, it goes through the host. A device's own seat sends it to its own padds.
   - **Who's in:** `BridgeState` has this device's seat and the seats taken. It's published as shared state, and it's also sent as a message whenever it changes, so a padd can react to a player joining or leaving.
   - **The host decides seats:** it reads each message's sender from the connection it arrived on, not from what the message says, so a device can't pose as another seat.
+- **Heartbeat:** each device sends the one it's linked to an empty frame every 2 s it has sent nothing else (`FrameService`'s `Heartbeat`). A link that's heard nothing for 6 s is **quiet**: its seat is in `BridgeState::quiet` (`isQuiet(seat)`), still taken, at the host and at every joiner (the host sends the quiet seats with the seats taken), until it's heard again. A seat that's left isn't taken at all. A joiner whose own link to the host is quiet has the host's seat quiet. It's for a console out of Wi-Fi range or out of power, which closes nothing, so TCP alone wouldn't notice for minutes; the game decides what quiet means ("Waiting for Vega").
 - **Join code:** when hosting, the bridge makes a four-character code from letters and digits that can't be misread (no O and 0, no I and 1). It shows the code on its tab, and refuses any device that doesn't bring it, telling that device why ("wrong code", "the game is full", "another version of the bridge"). `BridgeHost{.code = "..."}` sets the code; `BridgeHost{.code = ""}` lets anyone join (tests, or a trusted network). The code decides who joins; the traffic itself isn't encrypted.
 - **How it hooks in:** the bridge handles each carried type like any other padd. A padd's `send()` skips the sender, so when the bridge re-sends a message that arrived, it doesn't receive it again, and nothing loops.
 - **Byte for byte:** a trivially copyable message must be laid out the same on every device. That means fixed-width types (`std::int32_t`, `float`) and no pointers or `std::size_t`, which are 4 bytes on a console and 8 on a Mac. Its size travels with it, and one of another size is dropped with a warning, rather than read wrongly. Anything else (strings, vectors) takes an encode and a decode function.
@@ -86,7 +87,8 @@ bridge.seat;  bridge.taken(2);  bridge.players();             // this device's s
   - a message: its sender's seat, the seat it's for (or all), the type's name, then its bytes;
   - a joiner's hello: the protocol version, the seat it had, and the code;
   - the host's answers: a welcome with the joiner's seat, or a refusal with the reason (after which the host closes the connection);
-  - the seats taken, sent by the host whenever they change.
+  - the seats taken, and those quiet, sent by the host whenever they change;
+  - empty frames: the heartbeat's, never handed on.
 
   It runs over TCP, so every message arrives, in order.
 - **Its tab:** what it's doing ("hosting on port 5007, code K7QM, 3 seated", "seat 2 of 3", or "refused: wrong code"). The Mode, Address and Code controls host and join from a panel, so `remote_controls` can link two consoles; a host shows its code in Code.
@@ -97,9 +99,10 @@ bridge.seat;  bridge.taken(2);  bridge.players();             // this device's s
   - `From<T>` with the sender's seat, the sender's own included;
   - `To<T>` from the host, to the host, and from one joiner to another;
   - a wrong code refused;
-  - a device that leaves and rejoins getting its seat back.
+  - a device that leaves and rejoins getting its seat back;
+  - a device gone silent without closing its connection: not quiet at 4 s, quiet by 6 s at the host and every joiner and still seated, while the devices with nothing to say keep theirs alive; heard again when it sends; left when it closes.
 
-  It ran 10 times normally and 10 times under ThreadSanitizer. Not yet on consoles.
+  It ran 10 times normally and 10 times under ThreadSanitizer; the heartbeat's test 5 more times under ThreadSanitizer. Not yet on consoles.
 
 ### Decisions
 
@@ -130,8 +133,8 @@ These are the next branches, each built on the layers above:
 
 | Test | Covers |
 | --- | --- |
-| `Loop_test` | On localhost, without padds: a stream served to readers from the start and as it grows, two readers at once, and letting go of it closing its connections; lines both ways between two loops, a connecting service waiting for its listener and connecting on its next try |
-| `Bridge_test` | Three systems linked on localhost (one NetworkPadd running the network for all): carried messages from the host to those that joined, from one that joined to the host and on to the other, never back to the sender; a message with its own encoding; one of another size dropped; seats given out and seen the same everywhere; `From<T>` with the sender's seat; `To<T>` to one seat, through the host between joiners; a wrong join code refused; a returning device getting its seat back |
+| `Loop_test` | On localhost, without padds: a stream served to readers from the start and as it grows, two readers at once, and letting go of it closing its connections; lines both ways between two loops, a connecting service waiting for its listener and connecting on its next try; both ends of a connection sending small writes at once (`TCP_NODELAY`) |
+| `Bridge_test` | Three systems linked on localhost (one NetworkPadd running the network for all): carried messages from the host to those that joined, from one that joined to the host and on to the other, never back to the sender; a message with its own encoding; one of another size dropped; seats given out and seen the same everywhere; `From<T>` with the sender's seat; `To<T>` to one seat, through the host between joiners; a wrong join code refused; a returning device getting its seat back; a silent seat quiet after 6 s, heard again, and left |
 | `RemoteControls_test` | In a running system, with a client on localhost: connecting bringing every padd's controls, a change sent from afar made by its padd and its new snapshot sent back, and NetworkPadd's tab showing the service and its client |
 | `messages:ControlsText_test` | Every kind of control through a snapshot line and back exactly (ranges, choices, text with tabs, newlines and backslashes, graphs with their values, style, scale and unit); a change and a request; lines that aren't messages refused |
 

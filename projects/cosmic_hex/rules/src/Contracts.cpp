@@ -162,17 +162,29 @@ int colonies(const State &state, int player) {
   return count;
 }
 
+int mayHold(const std::vector<int> &cards, int card) {
+  const auto unknown = card == kUnknownCard ? 0 : std::ranges::count(cards, kUnknownCard);
+  return static_cast<int>(std::ranges::count(cards, card) + unknown);
+}
+
+bool takeCard(std::vector<int> &cards, int card) {
+  if (removeOne(cards, card) || removeOne(cards, kUnknownCard))
+    return true;
+  if (card != kUnknownCard || cards.empty())
+    return false;
+  cards.pop_back(); // (an unknown card: whichever it was)
+  return true;
+}
+
 // One card a turn, in the main part, and not one bought this turn
 bool canPlayCard(const State &state, int card) {
   const Player &me = state.player[static_cast<std::size_t>(state.turn)];
-  const auto held = std::count(me.contracts.begin(), me.contracts.end(), card);
-  const auto bought = std::count(me.boughtThisTurn.begin(), me.boughtThisTurn.end(), card);
-  return state.phase == Phase::Main && !state.cardPlayed && held > bought;
+  const auto bought = std::ranges::count(me.boughtThisTurn, card);
+  return state.phase == Phase::Main && !state.cardPlayed && mayHold(me.contracts, card) > bought;
 }
 
 void playCard(State &state, int card) {
-  Player &me = state.player[static_cast<std::size_t>(state.turn)];
-  me.contracts.erase(std::find(me.contracts.begin(), me.contracts.end(), card));
+  takeCard(state.player[static_cast<std::size_t>(state.turn)].contracts, card);
   state.cardPlayed = true;
 }
 
@@ -191,9 +203,9 @@ bool applyContractDraw(State &state, const Action &action) {
   if (action.kind != Kind::DealContracts)
     return false;
   std::vector<int> deck = state.deck;
-  if (!removeOne(deck, action.a))
+  if (!takeCard(deck, action.a))
     return false;
-  if (action.b < 0 ? !deck.empty() : !removeOne(deck, action.b))
+  if (action.b < 0 ? !deck.empty() : !takeCard(deck, action.b))
     return false; // two must be dealt while two are left
   state.deck = std::move(deck);
   state.offered = {action.a, action.b};
@@ -208,11 +220,14 @@ bool applyKeepContract(State &state, const Action &action) {
     return false;
   Player &me = current(state);
   me.contracts.push_back(action.a);
-  if (!isCharter(action.a))
+  if (!isCharter(action.a) && action.a != kUnknownCard)
     me.boughtThisTurn.push_back(action.a); // (an action card: playable from next turn)
   const int other = action.a == state.offered[0] ? state.offered[1] : state.offered[0];
+  // (in a player's view the deck is hidden, so the card back in it is too:
+  // it may be the one dealt to someone next)
+  const bool deckHidden = std::ranges::find(state.deck, kUnknownCard) != state.deck.end();
   if (other >= 0)
-    state.deck.push_back(other);
+    state.deck.push_back(deckHidden ? kUnknownCard : other);
   state.offered = {-1, -1};
   state.phase = Phase::Main;
   return true;
@@ -221,12 +236,11 @@ bool applyKeepContract(State &state, const Action &action) {
 // A Charter, not one revealed already, met now
 bool applyRevealContract(State &state, const Action &action) {
   Player &me = current(state);
-  const auto held = std::find(me.contracts.begin(), me.contracts.end(), action.a);
-  if (held == me.contracts.end() || !isCharter(action.a) ||
+  if (!isCharter(action.a) || mayHold(me.contracts, action.a) == 0 ||
       std::find(me.revealed.begin(), me.revealed.end(), action.a) != me.revealed.end() ||
       !contracts()[static_cast<std::size_t>(action.a)].met(state, state.turn))
     return false;
-  me.contracts.erase(held);
+  takeCard(me.contracts, action.a);
   me.revealed.push_back(action.a);
   return true;
 }

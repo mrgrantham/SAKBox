@@ -29,6 +29,12 @@
 // taken are in BridgeState, published as shared state and also sent as a
 // message whenever they change.
 //
+// Heartbeat: each device sends the one it's linked to a tiny frame every
+// 2 s it has sent nothing else, and a link that's heard nothing for 6 s
+// is quiet: its seat is in BridgeState's quiet seats (at the host, and sent
+// to every joiner), still taken, until it's heard again. A seat that's left
+// isn't taken at all.
+//
 // Join code: a host makes a short code (shown on its tab) and refuses a
 // device that doesn't bring it, so only the people it's shown to can join.
 // It decides who joins; the traffic itself isn't encrypted.
@@ -97,8 +103,13 @@ struct BridgeState {
   std::uint8_t linked = 0; // other devices it's linked to (directly)
   Seat seat = kNoSeat;     // this device's
   std::uint32_t seats = 0; // the seats taken: bit n for seat n
+  // Seats taken but quiet: nothing heard from them for 6 s (out of range,
+  // say), bit n for seat n. A joiner whose own link to the host is quiet
+  // has the host's seat here.
+  std::uint32_t quiet = 0;
 
   bool taken(Seat which) const { return which < 32 && (seats & (1u << which)) != 0; }
+  bool isQuiet(Seat which) const { return which < 32 && (quiet & (1u << which)) != 0; }
   int players() const { return std::popcount(seats); }
   bool operator==(const BridgeState &) const = default;
 };
@@ -106,8 +117,12 @@ struct BridgeState {
 class BridgePadd : public Base {
 public:
   static constexpr std::uint16_t kPort = 5007;
+  // A tiny frame every 2 s without sending; quiet after 6 s without hearing
+  static constexpr Heartbeat kHeartbeat{.every = std::chrono::seconds(2),
+                                        .quietAfter = std::chrono::seconds(6)};
 
-  explicit BridgePadd(System *system, std::uint16_t port = kPort) : Base(system), port_(port) {
+  explicit BridgePadd(System *system, std::uint16_t port = kPort, Heartbeat heartbeat = kHeartbeat)
+      : Base(system), port_(port), heartbeat_(heartbeat) {
     receive<BridgeHost>([this](const BridgeHost &host) { this->host(host.code); });
     receive<BridgeJoin>([this](const BridgeJoin &join) { this->join(join.address, join.code); });
     receive<BridgeLeave>([this](const BridgeLeave &) { leave(); });
@@ -193,7 +208,7 @@ private:
     Hello = 2,   // (a joiner's first) protocol version, the seat it had, the code
     Welcome = 3, // (the host's answer) the joiner's seat
     Refused = 4, // (the host's answer, then it closes) why
-    Seats = 5,   // (from the host) the seats taken, 4 bytes little-endian
+    Seats = 5,   // (from the host) the seats taken, then those quiet: 4 bytes each, little-endian
   };
   static constexpr unsigned char kProtocol = 1;
   static char kind(Kind which) { return static_cast<char>(which); }
@@ -225,6 +240,8 @@ private:
     seatOf_.clear();
     connectionOf_.clear();
     joinerSeats_ = 0;
+    quietSeats_ = 0;
+    hostQuiet_ = false;
     publish();
   }
   void start(BridgeState::Role role, Service::Endpoint endpoint) {
@@ -234,20 +251,24 @@ private:
     // (handed on from the network loop's thread to this padd's)
     service_ = std::make_unique<FrameService>(
         "bridge", std::move(endpoint),
-        FrameService::Handlers{.onFrame =
-                                   [this](std::uint32_t from, std::string frame) {
-                                     push([this, from, frame = std::move(frame)] {
-                                       arrived(from, frame);
-                                     });
-                                   },
-                               .onConnected =
-                                   [this](std::uint32_t connection) {
-                                     push([this, connection] { connected(connection); });
-                                   },
-                               .onDisconnected =
-                                   [this](std::uint32_t connection) {
-                                     push([this, connection] { disconnected(connection); });
-                                   }});
+        FrameService::Handlers{
+            .onFrame =
+                [this](std::uint32_t from, std::string frame) {
+                  push([this, from, frame = std::move(frame)] { arrived(from, frame); });
+                },
+            .onConnected =
+                [this](std::uint32_t connection) {
+                  push([this, connection] { connected(connection); });
+                },
+            .onDisconnected =
+                [this](std::uint32_t connection) {
+                  push([this, connection] { disconnected(connection); });
+                },
+            .onQuiet =
+                [this](std::uint32_t connection, bool quiet) {
+                  push([this, connection, quiet] { quietChanged(connection, quiet); });
+                }},
+        heartbeat_);
     services().add(service_.get());
     publish();
   }
@@ -267,6 +288,7 @@ private:
     if (role_ == BridgeState::Role::Hosting) {
       if (const auto seat = seatOf_.find(connection); seat != seatOf_.end()) {
         logger().info("Seat {} left", int(seat->second));
+        quietSeats_ &= ~(1u << seat->second);
         connectionOf_.erase(seat->second);
         seatOf_.erase(seat);
         sendSeats();
@@ -275,6 +297,30 @@ private:
       role_ = BridgeState::Role::Joining; // (its service connects again)
       seat_ = kNoSeat;
       joinerSeats_ = 0;
+      quietSeats_ = 0;
+      hostQuiet_ = false;
+    }
+    publish();
+  }
+  // A link gone quiet, or heard again: at the host, a seat's (and every
+  // joiner told); at a joiner, its link to the host
+  void quietChanged(std::uint32_t connection, bool quiet) {
+    if (role_ == BridgeState::Role::Hosting) {
+      const auto seat = seatOf_.find(connection);
+      if (seat == seatOf_.end())
+        return;
+      const int which = seat->second;
+      if (quiet) {
+        logger().info("Seat {} is quiet", which);
+        quietSeats_ |= 1u << which;
+      } else {
+        logger().info("Seat {} is heard again", which);
+        quietSeats_ &= ~(1u << which);
+      }
+      sendSeats();
+    } else {
+      logger().info("{}", quiet ? "The host is quiet" : "The host is heard again");
+      hostQuiet_ = quiet;
     }
     publish();
   }
@@ -298,10 +344,8 @@ private:
       break;
     case Kind::Seats:
       if (role_ == BridgeState::Role::Joined && body.size() >= 4) {
-        joinerSeats_ = 0;
-        for (int i = 0; i < 4; ++i)
-          joinerSeats_ |= static_cast<std::uint32_t>(static_cast<unsigned char>(body[i]))
-                          << (8 * i);
+        joinerSeats_ = readSeats(body.substr(0, 4));
+        quietSeats_ = body.size() >= 8 ? readSeats(body.substr(4, 4)) : 0;
         publish();
       }
       break;
@@ -354,12 +398,18 @@ private:
     service_->sendThenClose(std::string(1, kind(Kind::Refused)) + why, connection);
   }
   void sendSeats() {
-    const std::uint32_t seats = takenSeats();
     std::string frame(1, kind(Kind::Seats));
-    for (int i = 0; i < 4; ++i)
-      frame += static_cast<char>((seats >> (8 * i)) & 0xff);
+    for (const std::uint32_t seats : {takenSeats(), quietSeats()})
+      for (int i = 0; i < 4; ++i)
+        frame += static_cast<char>((seats >> (8 * i)) & 0xff);
     for (const auto &[seat, connection] : connectionOf_)
       service_->send(frame, connection);
+  }
+  static std::uint32_t readSeats(std::string_view bytes) {
+    std::uint32_t seats = 0;
+    for (std::size_t i = 0; i < 4; ++i)
+      seats |= static_cast<std::uint32_t>(static_cast<unsigned char>(bytes[i])) << (8 * i);
+    return seats;
   }
 
   // A message frame: from a seat, to a seat or all, the type's name, its bytes
@@ -430,6 +480,13 @@ private:
     }
     return role_ == BridgeState::Role::Joined ? joinerSeats_ : 0;
   }
+  std::uint32_t quietSeats() const {
+    if (role_ == BridgeState::Role::Hosting)
+      return quietSeats_;
+    if (role_ != BridgeState::Role::Joined)
+      return 0;
+    return quietSeats_ | (hostQuiet_ ? 1u << kHostSeat : 0u);
+  }
   std::uint8_t linked() const {
     return service_ ? static_cast<std::uint8_t>(service_->connections()) : 0;
   }
@@ -446,8 +503,11 @@ private:
   }
 
   void publish() {
-    const BridgeState state{
-        .role = role_, .linked = linked(), .seat = seat_, .seats = takenSeats()};
+    const BridgeState state{.role = role_,
+                            .linked = linked(),
+                            .seat = seat_,
+                            .seats = takenSeats(),
+                            .quiet = quietSeats()};
     publishState(state);
     if (state != published_) {
       published_ = state;
@@ -458,13 +518,16 @@ private:
     case BridgeState::Role::Hosting:
       status = "hosting on port " + std::to_string(port_) +
                (code_.empty() ? std::string(", no code") : ", code " + code_) + ", " +
-               std::to_string(state.players()) + " seated";
+               std::to_string(state.players()) + " seated" +
+               (state.quiet != 0 ? ", " + std::to_string(std::popcount(state.quiet)) + " quiet"
+                                 : std::string());
       break;
     case BridgeState::Role::Joining:
       status = "joining (port " + std::to_string(port_) + ")";
       break;
     case BridgeState::Role::Joined:
-      status = "seat " + std::to_string(seat_) + " of " + std::to_string(state.players());
+      status = "seat " + std::to_string(seat_) + " of " + std::to_string(state.players()) +
+               (hostQuiet_ ? ", the host quiet" : "");
       break;
     case BridgeState::Role::Off:
       status = refused_.empty() ? "off" : "refused: " + refused_;
@@ -475,6 +538,7 @@ private:
   }
 
   std::uint16_t port_;
+  Heartbeat heartbeat_;
   BridgeState::Role role_ = BridgeState::Role::Off;
   BridgeState published_;
   Seat seat_ = kNoSeat;
@@ -482,6 +546,8 @@ private:
   std::string code_;
   std::string refused_;           // why the host refused this device, while it's off
   std::uint32_t joinerSeats_ = 0; // (a joiner: the seats the host last sent)
+  std::uint32_t quietSeats_ = 0;  // (the host: seats gone quiet; a joiner: as the host last sent)
+  bool hostQuiet_ = false;        // (a joiner) its link to the host gone quiet
   std::unique_ptr<FrameService> service_;
   std::map<std::uint32_t, Seat> seatOf_;       // (the host) a connection's seat
   std::map<Seat, std::uint32_t> connectionOf_; // (the host) a seat's connection

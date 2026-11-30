@@ -7,7 +7,9 @@
 // another size (another build) is dropped. Seats: the host gives them out,
 // every message comes with the seat it came from, a message can go to one
 // seat, a device without the join code is refused, and one that leaves and
-// comes back gets its seat again.
+// comes back gets its seat again. The heartbeat: a seated device that goes
+// silent without closing its connection is quiet (still seated), and heard
+// again when it sends; devices with nothing to say keep their links alive.
 #include <ScratchPadd/Network/BridgePadd.hpp>
 #include <ScratchPadd/Network/NetworkPadd.hpp>
 #include <ScratchPadd/ScratchPadd.hpp>
@@ -331,4 +333,59 @@ TEST(BridgeTest, RejoiningKeepsTheSeat) {
   game.three().say(Network::BridgeJoin{.address = "127.0.0.1", .code = "K7QM"});
   ASSERT_TRUE(eventually([&] { return game.allSeated(); }));
   EXPECT_EQ(game.three().bridge().seat, seat3);
+}
+
+namespace {
+
+// A frame as FrameService sends it: its length (4 bytes, little-endian), then it
+std::string framed(const std::string &frame) {
+  std::string bytes(4, '\0');
+  for (std::size_t i = 0; i < 4; ++i)
+    bytes[i] = static_cast<char>((frame.size() >> (8 * i)) & 0xff);
+  return bytes + frame;
+}
+
+} // namespace
+
+// A device that goes silent without closing its connection (a console out
+// of range) is quiet after 6 s: still seated, its seat quiet at the host
+// and at every joiner, while the bridges with nothing to say keep theirs
+// alive with the heartbeat. Heard from again, it isn't quiet; gone, it's left.
+TEST(BridgeTest, ASilentSeatIsQuietUntilHeardAgain) {
+  gPort = freshPort();
+  ThreeSeated game;
+  ASSERT_TRUE(eventually([&] { return game.allSeated(); }));
+  // A fourth device by hand: its hello (protocol 1, no seat before, the
+  // code), then silence
+  std::string error;
+  Network::Socket silent = Network::Socket::connectTcp("127.0.0.1", gPort, error);
+  ASSERT_TRUE(silent.valid()) << error;
+  const std::string hello = framed(std::string{2, 1, 0} + "K7QM");
+  ASSERT_EQ(silent.send(hello), static_cast<long>(hello.size()));
+  ASSERT_TRUE(eventually([&] { return game.one().bridge().players() == 4; }));
+  Network::Seat seat4 = Network::kNoSeat;
+  for (Network::Seat seat = 2; seat <= 4; ++seat)
+    if (seat != game.two().bridge().seat && seat != game.three().bridge().seat)
+      seat4 = seat;
+  ASSERT_TRUE(game.one().bridge().taken(seat4));
+
+  const auto silentFrom = std::chrono::steady_clock::now();
+  std::this_thread::sleep_for(4s);
+  EXPECT_EQ(game.one().bridge().quiet, 0u) << "quiet before 6 s";
+  ASSERT_TRUE(eventually([&] { return game.one().bridge().isQuiet(seat4); }, 6s));
+  EXPECT_GE(std::chrono::steady_clock::now() - silentFrom, 5s);
+  EXPECT_TRUE(game.one().bridge().taken(seat4)); // (quiet, not left)
+  EXPECT_EQ(game.one().bridge().quiet, 1u << seat4) << "only the silent one";
+  EXPECT_TRUE(eventually([&] { return game.two().bridge().quiet == (1u << seat4); }));
+  EXPECT_EQ(game.three().bridge().quiet, 1u << seat4);
+
+  // Heard again (a heartbeat: an empty frame)
+  ASSERT_EQ(silent.send(framed("")), 4);
+  EXPECT_TRUE(eventually([&] { return game.one().bridge().quiet == 0; }));
+  EXPECT_TRUE(eventually([&] { return game.two().bridge().quiet == 0; }));
+
+  // Gone: left, so neither taken nor quiet
+  silent.close();
+  EXPECT_TRUE(eventually([&] { return game.one().bridge().players() == 3; }));
+  EXPECT_EQ(game.one().bridge().quiet, 0u);
 }
