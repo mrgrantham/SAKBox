@@ -580,25 +580,206 @@ without a `DEVELOPER_DIR` workaround.)
 
 ## Future work — un-stubbing the web-hostile padds (deferred, for later)
 
-For v1 the three web-hostile padds are stubbed (item 2a/2b/2c), because their native backends
-can't run in a browser tab. Two of them *can* work on the web later, and the user wants the
-paths recorded so they are not lost:
+For v1 the three web-hostile padds are stubbed (item 2), because their native backends can't run
+in a browser tab. Each has a web equivalent, and the user wants the paths recorded so they are not
+lost. The design below is concrete: the seam each un-stub reuses, the web backend that replaces
+its native one, the header define that selects it, the `//tools/web:web` Bazel arm, and the
+`EMSCRIPTEN_KEEPALIVE` C exports where the browser and C++ must cross. All three follow the seam
+already in place on this branch: a platform TU selected by `//tools/web:web`, gated by a
+`SCRATCHPADD_HAS_*`-style header define (the `SCRATCHPADD_HAS_NETWORK` pattern, `Sockets.hpp`
+L18-25), with the web TU's JS↔C bridge written as `EMSCRIPTEN_KEEPALIVE extern "C"` functions (the
+item-7 `webSet*` pattern, `input/src/PlatformWeb.cpp`).
 
-- **`NetworkPadd` — Emscripten's full POSIX sockets over a WebSocket proxy.** Emscripten can
-  make the POSIX socket API work in the browser by tunneling to a WebSocket proxy
-  (`emscripten.org/docs/porting/networking.html#full-posix-sockets-over-websocket-proxy-server`):
-  `NetworkPadd`'s existing socket code (`Sockets.cpp`, kept whole) would then run, with the
-  proxy bridging the browser to a real TCP endpoint. This would un-stub 2a and let
-  `DebugLog::Session`'s log sink serve over the network again on web, as it does on a
-  desktop.
-- **`StoragePadd` — Emscripten's filesystem.** Emscripten's MEMFS/IndexedDB/`--embed-file`
-  layer backs the C standard library's file API in the browser
-  (`emscripten.org/docs/porting/files/index.html`), so `StoragePadd`'s file writes (its
-  `Runs::WhenIdle` log) could run against a browser-backed filesystem instead of being gated
-  off (2b). The File System Access API / IndexedDB would be the durable browser equivalent.
+### The one thing that is deeper than sockets: `Loop`'s thread and its blocking `poll()`
 
-Both are *future* work, not part of the v1 port. `MidiInputPadd` (2c) has a web equivalent
-(Web MIDI) that is likewise deferred. For v1 all three stay stubbed, gated by the web
-`config_setting` (and, for `NetworkPadd`, by setting `SCRATCHPADD_HAS_NETWORK 0` on web in
-`Sockets.hpp`, the same way `__NDS__` already does — so `Loop.cpp`'s no-network else-stub at
-L319-333 is taken and the POSIX socket path never compiles).
+The network un-stub is not really about sockets. Emscripten's full-POSIX-sockets-over-WebSocket-
+proxy (`emscripten.org/docs/porting/networking.html#full-posix-sockets-over-websocket-proxy-
+server`) supplies the entire POSIX socket API in the browser, so `Sockets.cpp` would link whole
+(its body, L3-370, is `#if SCRATCHPADD_HAS_NETWORK`-gated with no else-stub; the no-network stubs
+live in `Loop.cpp` L319-333). The real web-hostility is `Network::Loop` itself, which the proxy
+does *not* supply:
+
+- `Loop::start()` (`Loop.cpp` L47) does `thread_ = std::thread([this] { run(); })` — the I/O loop
+  runs on its *own* thread. Emscripten's main-thread libc++ is built *without* threads
+  (`_LIBCPP_HAS_NO_THREADS`), so `SCRATCHPADD_HAS_THREADS` is 0 on the main thread (`Threads.hpp`
+  L22-27) and `std::thread` does not link there. The loop only compiles under Emscripten *pthreads*
+  (`-pthread`, Web Workers), where `std::thread`/`std::mutex`/`std::condition_variable` come from
+  the worker's libc++.
+- `run()` (`Loop.cpp` L171-315) is a `while (!stopping_)` loop that blocks in `waitForAny(...)`
+  (L215) — a `poll()`/`select()`/`WSAPoll` — with a 1000 ms (or `kWithoutWaker`) timeout, then
+  accepts, receives and sends. Emscripten's socket proxy has no blocking `poll()`: the browser's
+  event loop owns the sockets, and a blocking wait on the main thread would hang the page.
+- `Loop::detach()` (`Loop.cpp` L69-85) blocks on a `std::condition_variable` (`letGo_.wait` at
+  L82) — a cross-thread join — which again needs a real thread.
+
+So the proxy supplies the socket *API*, but the loop's `std::thread` and blocking `poll()` are the
+real web-hostility. Two ways to run it:
+
+- **Run the loop on an Emscripten pthread** (a Web Worker): keep `Loop` whole, compile the web
+  build with `-pthread` (so the worker has `std::thread`/`std::mutex`/`std::condition_variable`,
+  and `SCRATCHPADD_HAS_THREADS` is 1 *in that worker* — the main thread is still unthreaded), and
+  let `run()` block on the worker's proxy sockets. The smallest change: `Loop.cpp` stays as it is;
+  only `Network::start()` (the proxy bring-up) and the wake socket (`Socket::wakeUdp`, which needs
+  loopback — Emscripten gives one) get a web TU.
+- **Integrate the loop with the JS event loop** instead of a thread: a non-blocking pump each
+  frame (no blocking `waitForAny`; a `poll()` with a 0 timeout, or the proxy's readiness driven by
+  the page). This removes `std::thread`/`std::condition_variable` from the main thread entirely,
+  but means `Loop` gets a web variant — a `pumpOnce()` the rAF loop calls — rather than the
+  blocking `run()`.
+
+The proxy also bridges only to a real TCP *endpoint on the proxy host*, not the device's own
+address: `deviceAddress()` (`Sockets.hpp` L36) and the "others reach this device" model need a
+proxy-side mapping (the browser has no routable address), which the design records as an open
+question.
+
+### NetworkPadd — full POSIX sockets over a WebSocket proxy
+
+**Seam (already in place):** `SCRATCHPADD_HAS_NETWORK` in `Sockets.hpp` L18-25 is `0` on
+`__EMSCRIPTEN__`, the same way `__NDS__` is. `Sockets.cpp` is *fully* gated by it (its body,
+L3-370, has no else-stub) and the no-network stubs live in `Loop.cpp` L319-333 (`Attached{}`,
+`start`→false "no network on a DS", `stop`/`attach`/`detach`/`states` no-ops). `StreamService`
+(text served from a `Read(std::uint64_t &position)` fn; the log's sink is `DebugLog::LogBuffer`)
+and `RemoteControlsPadd` (a `LineService` on port 5006, `RemoteControlsPadd.hpp` L24) ride this
+seam, so they come back with the un-stub, unchanged.
+
+**Header define:** a web-network flag that makes `SCRATCHPADD_HAS_NETWORK 1` on `__EMSCRIPTEN__`
+too, e.g.
+
+```cpp
+// Sockets.hpp
+#if defined(__EMSCRIPTEN__)
+#  if defined(SCRATCHPADD_WEB_NETWORK)
+#    define SCRATCHPADD_HAS_NETWORK 1   // (the proxy + pthreads are on)
+#  else
+#    define SCRATCHPADD_HAS_NETWORK 0   // (default: stubbed, as in v1)
+#  endif
+#else
+#  define SCRATCHPADD_HAS_NETWORK 1
+#endif
+```
+
+**Web backend:** `network/src/SocketsWeb.cpp`, selected by `//tools/web:web` in place of
+`Sockets.cpp`'s POSIX body when `SCRATCHPADD_WEB_NETWORK` is on: it implements the same
+`Network::start`/`Socket`/`waitForAny` surface (`Sockets.hpp`) on the proxy. `Network::start`
+brings up the proxy (a WebSocket to the proxy server, an `EMSCRIPTEN_KEEPALIVE` JS call to open
+it); `Socket` is a proxy handle; `waitForAny` is a non-blocking readiness check (the loop runs on
+a pthread, see above). `Loop.cpp`'s POSIX body (L3-317) is reused unchanged; only `Network::start`
+and `Socket::wakeUdp` get web TUs.
+
+**Bazel arm:** `network/BUILD` gains a `//tools/web:web` arm: when web-network is on, `srcs` swap
+`src/Sockets.cpp` for `src/SocketsWeb.cpp` and add `-DSCRATCHPADD_WEB_NETWORK -pthread` (plus the
+proxy's linkopts, and a `data` dependency on the proxy launcher, as `//tools/web:serve` stages the
+page).
+
+**Exports:** `EMSCRIPTEN_KEEPALIVE extern "C"` for the proxy bring-up and readiness — a
+`webNetStart()` that opens the proxy WebSocket from the page, and a `webNetPump()` if the event-
+loop variant is taken. The log's `StreamService` and `RemoteControlsPadd` need no new exports: they
+talk to the loop through the unchanged `Service` surface.
+
+**What comes back:** the log's network sink (`DebugLog::Session`'s `StreamService`, item 3) serves
+over the network on web again, as on a desktop; `RemoteControlsPadd`'s remote controls reach the
+browser through the proxy. `deviceAddress()` and "who reaches this device" need a proxy-side
+mapping (open question). **Out of v1 scope.**
+
+### StoragePadd — Emscripten's filesystem (the cheapest un-stub)
+
+Of the three, storage is the cheapest: its threading is *already* handled and its file API is
+already backed. The only real work is a root and a durable filesystem.
+
+- **Threading is free.** `StoragePadd::runs()` is gated `#if SCRATCHPADD_HAS_THREADS`
+  (`StoragePadd.hpp` L53-55), so on web (threads off on the main thread) it is *absent* and the
+  padd runs on `kDefaultRuns` = `OnMainThread` (`Threads.hpp` L63-68). `Sources.cpp`'s
+  `std::mutex`-guarded registry (L8-54) compiles on the main thread (a trivial lock). No thread
+  change is needed.
+- **The file API is free.** `saveFile`/`loadFile` (`Files.cpp` L27-66) are plain C stdio —
+  `fopen`/`fwrite`/`fflush`/`fclose`/`fread`/`std::remove`/`std::rename` — and Emscripten's `FS`
+  already backs them in the browser. The two `<filesystem>` spots (gated
+  `#if !defined(__NDS__) && !defined(__3DS__)`, `Files.cpp` L11-14 / `Folders.cpp` L12-15) —
+  `std::filesystem::rename` in `saveFile` (`Files.cpp` L59, "replaces it, everywhere") and
+  `create_directories`/`is_directory` in `makeFolder` (`Folders.cpp` L99-100) — compile on web:
+  Emscripten's `FS` backs `<filesystem>` on the mount it runs against.
+- **The root needs a web default.** `Folders::forApp` (`Folders.cpp` L45-62) takes its root from
+  `getenv("HOME")` / `$XDG_DATA_HOME` / `$XDG_STATE_HOME` (the `#else`, L58-60); with no `HOME` on
+  web, `environmentOr` falls back to `.` (`Folders.cpp` L32) — an ephemeral MEMFS `/`. The un-stub
+  gives web a durable root: an **IndexedDB (IDBFS) mount** (e.g. `/idb/scratchpadd/<app>/`), set
+  up once with `FS.mount(IDBFS, …, '/idb')` + `FS.syncfs(true)` behind an `EMSCRIPTEN_KEEPALIVE`
+  `webStorageMount()` called from the page, and `Folders::forApp`'s web branch pointed at it.
+- **Pick IDBFS, not MEMFS.** `sync()` is `fflush` + `::fsync(::fileno(file))` (`Files.cpp`
+  L18-25); `fsync` is unsupported on MEMFS (in-memory, nothing to flush to) but supported on IDBFS,
+  which also *persists* across reloads — the File System Access API / IndexedDB the v1 sketch
+  named, as the durable equivalent. The `.tmp`-then-`rename` atomicity (`Files.cpp` L35-64) is
+  exactly what IDBFS's `syncfs` gives.
+- **The `SaveFile` validation is free.** `StoragePadd`'s `..`/leading-`/`/`:` path check
+  (`StoragePadd.hpp` L37-44) and the `folders_.files + path` join (L44) are unchanged; the web
+  root just sits under them.
+
+**Header define:** storage needs no new define — it is already thread-gated and compiles on web as
+a stub that no-ops the file API when there's no root. The un-stub is a *root override*: a
+`//tools/web:web` arm that defines the IDBFS mount and points `Folders::forApp` at it. A small
+`SCRATCHPADD_WEB_STORAGE` flag could select a `storage/src/StorageWeb.cpp` that sets up the mount;
+otherwise `Folders::forApp`'s web branch simply returns the IDBFS path.
+
+**Bazel arm:** `storage/BUILD` gains a `//tools/web:web` arm adding `storage/src/StorageWeb.cpp`
+(the IDBFS mount, an `EMSCRIPTEN_KEEPALIVE` `webStorageMount()`), defining the web root, and
+linking Emscripten's `IDBFS` mount (a `--pre-js`/launcher that calls `webStorageMount()`). The C
+exports are `webStorageMount()` (mount + `syncfs` from the page) and a flush/`syncfs` on
+`finishing()`.
+
+**What comes back:** `StoragePadd`'s log and `SaveFile` writes land in the browser's IndexedDB,
+durable across reloads, with the same `..`/`/`/`:` validation. **Cheapest of the three; the first
+to un-stub.** **Out of v1 scope** (v1 keeps it gated off).
+
+### MidiInputPadd — Web MIDI (a `RtMidi`-shaped feed into the existing message)
+
+**Seam (already in place):** `MidiInputPadd.hpp` is *header-only* (no `src/`); RtMidi is behind
+`#if !defined(__EMSCRIPTEN__)` (L11-13, L60-64, L67, L176-180). The web branch (L155-166) already
+compiles: `rescan()` reports "no MIDI input on the web (Web MIDI is future work)" once and sets
+`ports` to "none". So the padd is *already web-clean*; the un-stub is to *feed it* instead of
+reporting the absence.
+
+**The un-stub surface is small.** The native `Port` struct (L67-72) and `rescan`/`open`/`received`
+(L74-148) are built on a `RtMidiIn`-shaped interface: `getPortCount()`, `getPortName(i)`,
+`openPort(i, …)`, and a callback (`received`, L142-148, which parses the bytes with
+`MidiEvent::fromBytes`, L144, and queues a lambda calling `forward`). Web MIDI
+(`navigator.requestMIDIAccess()`) exposes the same shape — a list of input ports, by name, and a
+`MIDIMessageEvent` stream — so a `WebMidiIn` that mirrors `RtMidiIn`'s small surface drops into the
+*exact same* `rescan`/`open`/`received` code.
+
+**Web backend:** a `midi_input/src/MidiInputWeb.cpp` (a new `src/`, selected by `//tools/web:web`
+in place of the header's RtMidi block when a web-midi flag is on) providing a `WebMidiIn` with
+`getPortCount()`/`getPortName()`/`openPort()` + a callback, bridged from the Web MIDI API through
+`EMSCRIPTEN_KEEPALIVE` exports: `webMidiStart()` opens `requestMIDIAccess()` from the page and
+registers a `MIDIMessageEvent` listener; the listener hands the bytes to a C `webMidiEvent(name,
+bytes, len)` which parses them — `MidiEvent::fromBytes`, as the native `received` does at L144 —
+and queues it for the padd. The padd's existing `forward(event, port)` (L168-173) is the sink,
+unchanged: it broadcasts `MidiInput{event, port}` and, with `playThrough` on (the default), sends
+`PlayMidiEvent` to `AudioPadd`.
+
+**Header define:** `#if !defined(__EMSCRIPTEN__)` already gates RtMidi out on web; the un-stub
+flips it to a web-midi flag — `#if defined(SCRATCHPADD_WEB_MIDI)` selects `WebMidiIn`, else the
+current no-ports stub (L155-166) stays the default. The `Port`/`rescan`/`open`/`received` body
+(L67-148) is shared unchanged — only the `lister_`/`ports_` types (L177-178) and the
+`#include <rtmidi/…>` (L11-13) become the `WebMidiIn` include and types.
+
+**Bazel arm:** `midi_input/BUILD` gains a `//tools/web:web` arm adding `src/MidiInputWeb.cpp`,
+defining `SCRATCHPADD_WEB_MIDI`, and the `EMSCRIPTEN_KEEPALIVE` exports + a `--pre-js`/launcher
+that calls `navigator.requestMIDIAccess()` (a permission prompt, like the input's
+`Module._webSetButton`). No `playThrough`/`AudioPadd` change: the message and the `forward` are the
+existing ones.
+
+**What comes back:** a browser's MIDI keyboards/controllers drive the same `MidiInput` broadcast
+and `playThrough` as a desktop's RtMidi — *if* the AudioPadd backend (still CoreAudio, see below)
+is also un-stubbed, since `playThrough` plays through it. **Out of v1 scope.**
+
+### The remaining blocker for the full `kSystem`: AudioPadd's CoreAudio backend
+
+Even with all three un-stubbed, the full `kSystem` (`demo/src/main.cpp`,
+`SystemBuilder<…, AudioPadd, MidiInputPadd, …>`) still can't run on web, because `AudioPadd`
+(`MixingAudioPadd.hpp`) takes `PlatformAudioOutput = DeviceOutput` on the desktop branch
+(`MixingAudioPadd.hpp` L27-33), and `DeviceOutput` (`audio/device/src/DeviceOutput.cpp`) is
+miniaudio's `ma_device` (a CoreAudio/ALSA sound device) — web-hostile, like RtMidi. A web audio
+backend (the Web Audio API, an `AudioWorklet` or `ScriptProcessor` feeding the same `Renderer`,
+bridged via `EMSCRIPTEN_KEEPALIVE`) would replace `DeviceOutput` behind the existing
+`PlatformAudioOutput` seam (`#if defined(__3DS__) … #else …`, L27-33) — the *same* seam the 3DS's
+`NdspOutput` already uses. That is the next web-backend after the three padds. Noted, not part of
+this plan.
