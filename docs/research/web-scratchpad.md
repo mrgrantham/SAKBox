@@ -333,6 +333,98 @@ this** — and the de-risk proved the new mechanism works:
   worker-owned OffscreenCanvas. The `PROXY_TO_PTHREAD` decision is unchanged; only the
   *mechanism* for handing the context over is corrected.
 
+### Switching item-6 to PROXY: the main-thread v1 → worker-GL delta (assessment, no code change)
+
+Q3 is settled to `PROXY_TO_PTHREAD` and the mechanism is the OffscreenCanvas transfer (above),
+but **the v1 that is built on this branch is the *main-thread* variant** — `main()` and the
+loop on the main thread, the GL context made on the main thread, the pixel read back on the
+main thread. This subsection is the read-only assessment of *the gap between the decision and
+what was built*, and the exact recipe to flip the branch's web build from main-thread to
+worker-owns-GL. **No code is changed here; the `:web`/`:web-wasm` targets and the PR's sources
+stay as-is.**
+
+**Finding 1 — the PROXY plumbing is wired but unused.** `.bazelrc` already declares a
+`build:proxy` config (L128–131):
+
+```
+build:proxy --config=web
+build:proxy --copt=-pthread --linkopt=-pthread
+build:proxy --linkopt=-sPROXY_TO_PTHREAD=1
+build:proxy --linkopt='-sOFFSCREENCANVASES_TO_PTHREAD=#canvas' --linkopt=-sOFFSCREEN_FRAMEBUFFER=1
+```
+
+But **no BUILD target consumes it** — `:web`/`:web-wasm` (`demo/BUILD` L11–37) build with
+`--config=web` only, i.e. the main-thread path. So the switch is "point a target at
+`build:proxy`", not "invent the flags": the recipe is already pinned in the repo.
+`tools/web/launcher.html` L23 already declares `Module = { canvas: … }`, which is *required* by
+PROXY (the `#canvas` token that `OFFSCREENCANVASES_TO_PTHREAD` resolves) and *harmless* on the
+main thread — so the launcher needs no change.
+
+**Finding 2 — the two source deltas are both trivial.**
+- **`scene/webgl/src/Window.cpp` `attach()` (L29–41) needs *no behavior change*.** It creates
+  the context with `EmscriptenWebGLContextAttributes attrs; … emscripten_webgl_create_context("canvas", &attrs)`
+  and sets only `majorVersion`/`minorVersion`/`preserveDrawingBuffer`/`antialias` — **it never
+  sets `proxyContextToMainThread`**, so that field defaults to `0`
+  = `EMSCRIPTEN_WEBGL_CONTEXT_PROXY_DISALLOW` (the enum in Emscripten's
+  `struct_info_generated.json`: `FALLBACK`=1, `ALWAYS`=2, so `DISALLOW`=0). DISALLOW is
+  exactly the worker-owns-GL choice: on a pthread, Emscripten proxies rendering *back to the
+  main thread* only when `proxyContextToMainThread == ALWAYS`, or `== FALLBACK` *with no canvas
+  present* (`libhtml5_webgl.js` L111–112); with a transferred OffscreenCanvas the worker's
+  `canvas` is present, so DISALLOW (and even FALLBACK) make the worker create its GL context
+  **directly on the OffscreenCanvas**. The only change is to make DISALLOW *explicit* so a
+  future main-thread-context build can't accidentally set `ALWAYS` — a one-liner, no behavior
+  delta.
+- **`demo/web/main.cpp` `web_pixel_nonzero()` (L96–100) must stop using `glReadPixels`.**
+  Under PROXY the GL context lives on the *worker*, so a worker-side
+  `glReadPixels(0, 0, 1, 1, …, px)` reads the drawing buffer into the **worker's** heap — the
+  main thread can't see `px`, and whatever crosses back has to be marshalled. It is also the
+  flaky-under-headless-SwiftShader path the doc already warns about (L303–304). The 2D-API
+  readback the doc names at L326–329 is the fix: the worker calls
+  `canvas.transferToImageBitmap()` (native OffscreenCanvas) or `emscripten_webgl_commit_frame()`
+  into an offscreen FBO (`OFFSCREEN_FRAMEBUFFER`), posts the bitmap to the main thread, and the
+  main thread's 2D context does `drawImage` + `getImageData(0, 0, 1, 1)` to report "a frame
+  drew". This is a rewrite of one function, not an architecture change.
+
+**Finding 3 — the one real caveat: the worker's loop is a timer, not rAF.** On the main thread,
+`emscripten_set_main_loop(drawFrame, 0, 1)` (`main.cpp` L119) uses fps 0 → the compositor's
+`requestAnimationFrame` (a real per-frame sync — the "smooth path" `main.cpp`'s own comment
+calls it). On a Web Worker there is **no `globalThis.requestAnimationFrame`**, so Emscripten
+falls back to `MainLoop.fakeRequestAnimationFrame` (`libeventloop.js` L297–316): a `setTimeout`
+loop pinned to ~60 Hz (`1000/60`), a **fixed-timer approximation, not compositor-synced**. So
+under PROXY, "a ticking loop" means a 60 Hz timer, not vsync-paced framing. For a smoke that
+just needs the loop to tick and a pixel to land, this is fine; for vsync-paced rendering it is
+a (recoverable — a real rAF can be driven from the main thread and `postMessage`-pumped into
+the worker) degradation. This is the one place PROXY *costs* something the main-thread variant
+did not; it is the trade the "main thread stays free" win buys.
+
+**The assertion split, made concrete.** Because the pixel lives in the worker's OffscreenCanvas
+(not a DOM canvas the smoke can read) once PROXY is on, the "a pixel landed" assertion (which
+the main-thread `web_pixel_nonzero` proves) **cannot be asserted the same way on the PROXY
+build** — it becomes "main-on-worker + a worker-owned GL context (non-zero handle) + a ticking
+loop", i.e. the split L326–329 already describes. The two build variants are complementary
+proofs:
+
+| | main-thread (the v1 built) | PROXY (the decision, the switch) |
+| --- | --- | --- |
+| `main()` / loop on | main thread, real rAF | worker, `setTimeout` ~60 Hz |
+| GL context owned by | main thread | worker, on the transferred OffscreenCanvas |
+| `web_pixel_nonzero` | `glReadPixels` (flaky) *or* 2D-API readback | 2D-API readback via `transferToImageBitmap`+`drawImage` (the only option) |
+| proves | a frame drew (a pixel is non-black) | worker-owns-GL + ticking loop; main thread free |
+| `build` config | `--config=web` | `--config=proxy` (already wired, L128–131) |
+
+**Recommendation.** Keep the main-thread variant as the **v1 smoke** — it is the cheapest proof
+that *a frame drew* and it needs no `-pthread`/`PROXY_TO_PTHREAD` (no COOP/COEP
+`SharedArrayBuffer` dependency, which the main-thread proof does not exercise). Treat PROXY as
+the **v2**, gated behind the already-wired `build:proxy`: flipping a target to it is a config
+change plus the two source deltas above (one explicit in `Window.cpp`, one rewrite in
+`main.cpp`'s readback). PROXY's payoff — the main thread free, and the *worker-owns-the-loop*
+shape that the un-stub Network/Storage/Midi loops need (a blocking `poll()`/`std::thread` loop
+can only run off the main thread) — is exactly what makes the worker-GL design coherent for the
+full `kSystem` port. So the branch's main-thread v1 and the settled PROXY decision are not in
+tension: v1 is the cheapest thing that proves the render path end-to-end today, and PROXY is
+the next step, already half-built (`build:proxy` + the OffscreenCanvas-aware `Window.cpp`),
+waiting on the readback rewrite.
+
 ## Phased plan
 
 1. The Emscripten `cc_toolchain` + a hello-world WASM that loads in a browser tab.
