@@ -1,42 +1,67 @@
-// main.cpp - the web's entry: a minimal WebGL 2 proof. It creates a WebGL 2
-// context on the page's canvas, clears a frame to a cycling colour each tick,
-// and runs the main loop with emscripten_set_main_loop. The frame count is
-// exported so the smoke test can read it (it proves frames are being drawn in
-// the browser). The scene's full WebGL backend (a mirror of scene/gl) plugs
-// into drawFrame where this clear stands in.
+// main.cpp - the web's entry: the full Scene::Renderer on a WebGL 2 context, the
+// desktop's OpenGL backend's twin, driven by Emscripten's main loop off
+// requestAnimationFrame. It opens the web's Display (a WebGL 2 context on the
+// page's "canvas", scene/webgl/src/Window.cpp), builds the renderer -- which
+// compiles its three shaders as GLSL ES 3.00 (scene/gl/src/GLBackend.hpp, the
+// renderer shared with the desktop's OpenGL backend) -- and, each tick, draws a
+// frame: beginFrame (clears it to the environment's background, the camera
+// seeing it) and the overlay's text, then endFrame (which, through the web's
+// Display::present and WindowBackend::show, commits it to the canvas with
+// emscripten_webgl_commit_frame). The frame count is exported so the smoke test
+// can read it (it proves frames keep being drawn in the browser); a pixel read
+// back proves a frame landed.
+#include <ScratchPadd/Scene/Desktop/Display.hpp>
+#include <ScratchPadd/Scene/Scene.hpp>
+
 #include <GL/gl.h>
 #include <emscripten.h>
-#include <emscripten/html5_webgl.h>
 
 #include <cstdio>
 
 namespace {
 
-int g_frame = 0;
-EMSCRIPTEN_WEBGL_CONTEXT_HANDLE g_ctx = 0;
-
-// One frame: clear to a colour that cycles with the frame number, so two
-// successive frames differ (the smoke test reads a pixel and checks it
-// moves). The full backend draws the scene here.
-void drawFrame() {
-  glClearColor(((float)((g_frame >> 4) & 0xF)) / 15.0f, 0.2f, 0.8f, 1.0f);
-  glClear(GL_COLOR_BUFFER_BIT);
-  g_frame++;
-}
-
-} // namespace
+using ScratchPadd::Scene::Camera;
+using ScratchPadd::Scene::Colour;
+using ScratchPadd::Scene::Display;
+using ScratchPadd::Scene::Environment;
+using ScratchPadd::Scene::Renderer;
 
 // How many frames the main loop has drawn. The smoke test reads it as a raw C
 // export (Emscripten 7.0.1 has no Module.ccall, so the JS side calls the
 // exported function directly). C linkage gives a clean export name
 // (Module._web_frame_count); a C++ name would be mangled (__Z15web_frame_countv).
+int g_frame = 0;
+
+// The renderer the loop draws with. It is reached from the loop's tick, which
+// Emscripten drives *after* main returns, so the renderer outlives main: a page
+// lives until it's closed, and static gives the renderer that lifetime without a
+// heap to manage. main binds it; drawFrame draws through it.
+Renderer *g_renderer = nullptr;
+
+// One frame: clear to the environment's background and draw the overlay's text,
+// then commit it to the canvas. The loop's tick calls this; the renderer's
+// endFrame presents it through the web's window (scene/webgl/src/Window.cpp,
+// emscripten_webgl_commit_frame).
+void drawFrame() {
+  Camera camera;
+  Environment environment;
+  environment.background = Colour::fromUnit(0.1f, 0.2f, 0.8f);
+  g_renderer->beginFrame(camera, environment);
+  g_renderer->overlay().text(10, 10, "WebGL 2", {});
+  g_renderer->endFrame();
+  ++g_frame;
+}
+
+} // namespace
+
 extern "C" EMSCRIPTEN_KEEPALIVE int web_frame_count() { return g_frame; }
 
-// Whether a glClear actually landed on the canvas: read back one pixel of the
-// default framebuffer and report whether it is non-black. -sGL_TESTING=1 keeps
-// the drawing buffer available for readback, so this is deterministic under the
-// headless SwiftShader the smoke test runs on (no dependence on browser
-// compositing). The smoke test asserts this is non-zero, i.e. a frame drew.
+// Whether a frame landed: read back one pixel of the default framebuffer and
+// report whether it's non-black. The renderer's endFrame keeps the drawing
+// buffer (preserveDrawingBuffer, scene/webgl/src/Window.cpp), so the last
+// committed frame is readable under the headless SwiftShader the smoke test runs
+// on (no dependence on the browser's compositing). The smoke test asserts this
+// is non-zero, i.e. a frame drew.
 extern "C" EMSCRIPTEN_KEEPALIVE int web_pixel_nonzero() {
   GLubyte px[4] = {0, 0, 0, 0};
   glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
@@ -44,22 +69,17 @@ extern "C" EMSCRIPTEN_KEEPALIVE int web_pixel_nonzero() {
 }
 
 int main() {
-  // A WebGL 2 context on the page's "canvas" element. No auto-context: 7.0.1
-  // creates and makes it current explicitly.
-  EmscriptenWebGLContextAttributes attrs;
-  emscripten_webgl_init_context_attributes(&attrs);
-  attrs.majorVersion = 2;
-  attrs.minorVersion = 0;
-  // Keep the drawing buffer so a pixel can be read back (the smoke test's
-  // "a frame drew" assertion); also what GL_TESTING relies on.
-  attrs.preserveDrawingBuffer = 1;
-  g_ctx = emscripten_webgl_create_context("canvas", &attrs);
-  if (g_ctx == 0) {
-    printf("web: no WebGL 2 context\n");
+  // The display and the renderer the main loop draws with: a page lives until it
+  // is closed, and Emscripten drives the loop off requestAnimationFrame, after
+  // main returns -- so static gives them that lifetime, the renderer's ending
+  // before the display's.
+  static Display display(640, 480, "ScratchPadd web", true);
+  if (!display.isOpen()) {
+    printf("web: no WebGL 2 context on 'canvas'\n");
     return 1;
   }
-  emscripten_webgl_make_context_current(g_ctx);
-  glViewport(0, 0, 640, 480);
+  static Renderer renderer(display);  // compiles its shaders as GLSL ES 3.00
+  g_renderer = &renderer;
 
   // The main loop: each tick draws a frame. A frame rate of 0 makes Emscripten
   // drive it off requestAnimationFrame (the browser's compositor) -- the smooth

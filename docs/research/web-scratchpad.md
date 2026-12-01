@@ -539,6 +539,23 @@ the Mac `:platform_mac` dep. **Verified:** a throwaway `cc_binary` with a `defin
    `:desktop`/`:window` arm → `scene/webgl` (per the seam above).
 6. The render loop — `DisplayPadd::drawFrame`'s `push([this]{drawFrame();})` →
    `emscripten_set_main_loop` (the worker-owned OffscreenCanvas stands up its context).
+    **Done (the rAF-driven `Scene::Renderer`).** The seam is in `SystemImplementation`: `start()`
+    splits into `prepareAndStartWorkers()` (the `rememberMainThread` ->
+    `prepareWrapper`/`runIfIndependentThread`/`notifyStarted` start half) and a
+    `runMainThreadPadds()` loop, each iteration a `runMainThreadPass()` --
+    `seen = generation()` -> `runIfMainThread()` each main-thread padd ->
+    `waitForChange(seen, stopRequested_)` -- so the worker-owned OffscreenCanvas stands up its
+    context and ticks; native `start()` calls the same helpers in sequence (byte-identical).
+    **The full `kSystem`/`DisplayPadd` cannot run on the web yet** -- `debug_ui`/`DisplayPadd`
+    link `imgui_backend_glfw` (each ImGui backend calls `display.glfw()`) and `AudioPadd` is
+    CoreAudio (web-hostile); the web `Ui` is the **4th `:ui_web` (ImGui without GLFW), deferred
+    to item 8**. So item 6's deliverable is the rAF loop drawing the web-ready `Scene::Renderer`
+    (item 5) directly: `demo/web/main.cpp` drives `Scene::Renderer` off
+    `emscripten_set_main_loop(drawFrame, 0, 1)` (fps 0 = rAF), `beginFrame` ->
+    `overlay().text` -> `endFrame` per frame, with `Display`+`Renderer` `static` so they outlive
+    `main` (the rAF loop runs *after* `main` returns; `EXIT_RUNTIME=0`). The web smoke asserts
+    `frames>0 && pixel===1` -- 3 frames advanced, a pixel landed. The full `DisplayPadd`/`kSystem`
+    plugs in once `:ui_web` lands (item 8).
 7. The input — **done.** the web `config_setting` + `input/src/PlatformWeb.cpp` (the JS→C
    bridge above: `EMSCRIPTEN_KEEPALIVE` `webSetButton`/`webSetStick`/`webSetTouch`/`webSetGamepad`
    setters writing a C-side `Snapshot`, read back as a `Gamepad`), wired into `input/BUILD`'s
@@ -551,12 +568,9 @@ the Mac `:platform_mac` dep. **Verified:** a throwaway `cc_binary` with a `defin
 ~60 fps, the full-canvas quad cycling color); the Bazel smoke + serve wiring
 (`//tools/web:web_smoke`, `//tools/web:serve`, `tags=["manual","web"]`); the serve-UX
 hardening (the `find_web_dir`/`RES` self-heal in `serve.sh`/`web_smoke.sh`); item 3
-(`Session` dual sink neutralised on web); and item 7 (the web `config_setting` +
+(`Session` dual sink neutralised on web); item 1 (`SAKBOX_EXPECT`, a test-only build no-op); item 2 (the three web-hostile padds stubbed on web -- `NetworkPadd`/`StoragePadd`/`MidiInputPadd`); item 3 (`Session` dual sink neutralised on web); item 4 (the demo entry built by `wasm_cc_binary`, `demo/web/main.cpp`); item 5 (the `scene/webgl` GL-ES backend sharing the GL renderer, the Pimpl `Display` seam, the GLSL-ES shaders, the four `#if !defined(__EMSCRIPTEN__)` guards and the `antialias` context attr for `GL_MULTISAMPLE`); item 6 (the render loop off `emscripten_set_main_loop`, the `SystemImplementation` seam, the rAF-driven `Scene::Renderer`); and item 7 (the web `config_setting` +
 `input/src/PlatformWeb.cpp`, the JS→C bridge — emsdk 7.0.1 ships no WebIDL headers, so the DOM
-reaches C via `EMSCRIPTEN_KEEPALIVE` setters, not the other way). The remaining items
-(1, 2a/2b/2c, 4, 5, 6, 8) are the active port, built incrementally in dependency order — input
-done, then the scene backend and loop, then the padd stubs, `SAKBOX_EXPECT` (a test-only
-gate, a build no-op), the entry wiring and `OnScreenKeyboard` — verifying the native
+reaches C via `EMSCRIPTEN_KEEPALIVE` setters, not the other way). The remaining item is **8** (`OnScreenKeyboard` -- the *driven* end of the smoke: feed `touch`/`press` from canvas pointer + DOM keyboard; the 4th `:ui_web` ImGui-without-GLFW backend that unblocks the full `DisplayPadd`/`kSystem` on the web), built incrementally in dependency order -- input, scene backend and loop done, then the padd stubs, `SAKBOX_EXPECT`, the entry wiring, the main loop and `OnScreenKeyboard` -- verifying the native
 `demo:demo` after each.
 
 **Checkpoint policy:** each component is committed to `feat/scratchpadd-web` when it is seen
