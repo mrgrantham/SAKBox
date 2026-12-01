@@ -1,6 +1,8 @@
 // SAKBox web smoke test: load a built web target in a real (headless) browser
 // over HTTP + COOP/COEP and assert a frame actually drew -- the main loop
-// advanced and a non-zero pixel landed on the WebGL 2 canvas.
+// advanced and a non-zero pixel landed on the WebGL 2 canvas. Then the driven
+// end: a keydown on the page drives a button into the scene, and web_pad_active
+// (read back each frame) goes to 1.
 //
 // Playwright + the bundled headless Chromium (the same stack the deliverable's
 // smoke test uses). Run it against a folder holding the target's web.js +
@@ -69,9 +71,30 @@ const url = process.argv[2] || 'http://127.0.0.1:8000/launcher.html';
   console.log('result:', JSON.stringify(result));
   for (const l of logs.slice(-10)) console.log('  ' + l);
 
-  const ok = result && result.ready && result.frames > 0 && result.pixel === 1;
+  const framesOk = result && result.ready && result.frames > 0 && result.pixel === 1;
+
+  // The driven end: a DOM input reaches the scene. Dispatch a keydown on the page
+  // (a D-pad button, 'w' -> Up), and assert the renderer read it back --
+  // web_pad_active goes from 0 to 1 on a later frame. This proves the chain
+  //   page keydown -> Module._webSetButton -> snapshot -> readPlatformPad() -> overlay
+  // that the input the page drove is observable, not just that frames draw.
+  let padActive = 0;
+  if (framesOk) {
+    await page.keyboard.down('w');
+    for (let i = 0; i < 40; i++) {
+      padActive = await page.evaluate(() =>
+        (typeof Module !== 'undefined' && typeof Module._web_pad_active === 'function')
+          ? Module._web_pad_active()
+          : 0);
+      if (padActive === 1) break;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    await page.keyboard.up('w');
+  }
+
+  const ok = framesOk && padActive === 1;
   console.log(ok
-    ? `WEB SMOKE: OK (${result.frames} frames, a pixel landed -- a frame drew on the WebGL 2 canvas)`
+    ? `WEB SMOKE: OK (${result.frames} frames, a pixel landed, a keydown drove a button into the scene -- web_pad_active=1)`
     : 'WEB SMOKE: FAIL');
   await browser.close();
   process.exit(ok ? 0 : 1);

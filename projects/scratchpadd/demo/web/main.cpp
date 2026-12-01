@@ -9,17 +9,24 @@
 // Display::present and WindowBackend::show, commits it to the canvas with
 // emscripten_webgl_commit_frame). The frame count is exported so the smoke test
 // can read it (it proves frames keep being drawn in the browser); a pixel read
-// back proves a frame landed.
+// back proves a frame landed. Each frame also reads the DOM-driven pad (the
+// input/src/PlatformWeb.cpp snapshot, written by the page's keydown / pointer
+// handlers) and shows it, so a keydown on the page drives a button that lands in
+// the scene -- the driven end the smoke asserts on (web_pad_active).
+#include <ScratchPadd/Input/Devices.hpp>
 #include <ScratchPadd/Scene/Desktop/Display.hpp>
 #include <ScratchPadd/Scene/Scene.hpp>
 
 #include <GL/gl.h>
 #include <emscripten.h>
 
+#include <cstdint>
 #include <cstdio>
 
 namespace {
 
+using ScratchPadd::Input::Kind;
+using ScratchPadd::Input::readPlatformPad;
 using ScratchPadd::Scene::Camera;
 using ScratchPadd::Scene::Colour;
 using ScratchPadd::Scene::Display;
@@ -38,6 +45,15 @@ int g_frame = 0;
 // heap to manage. main binds it; drawFrame draws through it.
 Renderer *g_renderer = nullptr;
 
+// Whether a pad is active this frame, and the buttons the DOM has held: the
+// "driven end" of the smoke. The page's keydown / pointer handlers write the
+// snapshot (input/src/PlatformWeb.cpp's webSet* setters, reached by name because
+// they're extern "C"), and each frame the renderer reads it back as a Gamepad
+// (readPlatformPad) and shows it in the overlay. web_pad_active is the C export
+// the smoke asserts on: a keydown on the page drives a button, and it lands.
+int g_pad_active = 0;
+std::uint32_t g_pad_held = 0;
+
 // One frame: clear to the environment's background and draw the overlay's text,
 // then commit it to the canvas. The loop's tick calls this; the renderer's
 // endFrame presents it through the web's window (scene/webgl/src/Window.cpp,
@@ -47,7 +63,17 @@ void drawFrame() {
   Environment environment;
   environment.background = Colour::fromUnit(0.1f, 0.2f, 0.8f);
   g_renderer->beginFrame(camera, environment);
+
+  // Read the DOM-driven pad this frame and show it: the input the page drove is
+  // observable in the scene, not just that frames draw. The chain is page
+  // handler -> webSetButton -> the snapshot -> readPlatformPad() -> here.
+  const ScratchPadd::Input::Gamepad pad = readPlatformPad();
+  g_pad_active = (pad.kind != Kind::None) ? 1 : 0;
+  g_pad_held = pad.held;
   g_renderer->overlay().text(10, 10, "WebGL 2", {});
+  char padLine[64];
+  std::snprintf(padLine, sizeof(padLine), "pad active=%d  held=%u", g_pad_active, g_pad_held);
+  g_renderer->overlay().text(10, 32, padLine, {});
   g_renderer->endFrame();
   ++g_frame;
 }
@@ -55,6 +81,11 @@ void drawFrame() {
 } // namespace
 
 extern "C" EMSCRIPTEN_KEEPALIVE int web_frame_count() { return g_frame; }
+
+// Whether a pad is active now (a button the DOM has held, this frame). The smoke
+// dispatches a keydown on the page and asserts this goes to 1: the input the
+// page drove reached the scene.
+extern "C" EMSCRIPTEN_KEEPALIVE int web_pad_active() { return g_pad_active; }
 
 // Whether a frame landed: read back one pixel of the default framebuffer and
 // report whether it's non-black. The renderer's endFrame keeps the drawing

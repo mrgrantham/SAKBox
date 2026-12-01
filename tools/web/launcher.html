@@ -22,6 +22,43 @@
 // a C++ name would instead be mangled as __Z15web_frame_countv and uncallable.
 var Module = { canvas: document.getElementById('canvas') };
 </script>
+<script>
+// The DOM is the web's input hardware: the page's handlers write the held state
+// into C's snapshot (input/src/PlatformWeb.cpp's webSet* setters, reached by name
+// because they're extern "C" -- Module._webSetButton and kin), and each frame the
+// renderer reads it back as a Gamepad and shows it. This is the "driven end":
+// input from the DOM is observable in the scene.
+//
+// A key's button (the canonical D-pad + a face button, enough to drive a button
+// end to end): the D-pad is Up/Down/Left/Right, Space a face button.
+const keyToButton = {
+  'w': 10, 'W': 10, // Up
+  's': 11, 'S': 11, // Down
+  'a': 12, 'A': 12, // Left
+  'd': 13, 'D': 13, // Right
+  ' ': 3,            // FaceBottom
+};
+let pointerDown = false;
+function setButton(button, down) {
+  if (typeof Module !== 'undefined' && typeof Module._webSetButton === 'function')
+    Module._webSetButton(button, down ? 1 : 0);
+}
+function setTouch(down, x, y) {
+  if (typeof Module !== 'undefined' && typeof Module._webSetTouch === 'function')
+    Module._webSetTouch(down ? 1 : 0, x, y);
+}
+window.addEventListener('keydown', (e) => {
+  const b = keyToButton[e.key];
+  if (b !== undefined) { setButton(b, true); e.preventDefault(); }
+});
+window.addEventListener('keyup', (e) => {
+  const b = keyToButton[e.key];
+  if (b !== undefined) { setButton(b, false); e.preventDefault(); }
+});
+window.addEventListener('pointerdown', (e) => { pointerDown = true; setTouch(true, e.clientX, e.clientY); });
+window.addEventListener('pointermove', (e) => { if (pointerDown) setTouch(true, e.clientX, e.clientY); });
+window.addEventListener('pointerup', (e) => { pointerDown = false; setTouch(false, e.clientX, e.clientY); });
+</script>
 <script src="web.js"></script>
 <script>
 window.addEventListener('load', () => {

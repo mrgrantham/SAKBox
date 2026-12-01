@@ -34,8 +34,13 @@ Snapshot &snapshot() {
 
 } // namespace
 
-// The page's handlers reach these from JS (kept from dead-stripping so the
-// listeners in item 8 can call them by name).
+// The page's handlers reach these from JS. They're extern "C": C linkage gives a
+// clean export name (Module._webSetButton) -- a C++ name would be mangled as
+// __Z11webSetButtonj... and the page couldn't call it. EMSCRIPTEN_KEEPALIVE keeps
+// them from being dead-stripped, so the launcher's DOM listeners (item 8) call
+// them by name. On the wasm ABI every int-sized arg is an i32, so a JS number
+// maps straight onto the bool / uint16 / int16 parameters.
+extern "C" {
 EMSCRIPTEN_KEEPALIVE void webSetButton(std::uint16_t button, bool down) {
   Snapshot &s = snapshot();
   const std::uint32_t bit = 1u << button;
@@ -58,6 +63,7 @@ EMSCRIPTEN_KEEPALIVE void webSetTouch(bool down, std::int16_t x, std::int16_t y)
 EMSCRIPTEN_KEEPALIVE void webSetGamepad(bool connected) {
   snapshot().gamepad = connected;
 }
+} // extern "C"
 
 Gamepad readPlatformPad() {
   const Snapshot &s = snapshot();
