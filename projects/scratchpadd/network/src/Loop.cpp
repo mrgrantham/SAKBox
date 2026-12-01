@@ -316,14 +316,14 @@ void Loop::run() {
 
 } // namespace ScratchPadd::Network
 
-#else // a DS: no network, a loop that does nothing
+#else // a DS or the web: no network, a loop that does nothing
 
 namespace ScratchPadd::Network {
 struct Loop::Attached {};
 Loop::Loop(bool wakeSocket) : wakeSocket_(wakeSocket) {}
 Loop::~Loop() = default;
 bool Loop::start(std::string &error) {
-  error = "no network on a DS";
+  error = "no network on a DS or the web";
   return false;
 }
 void Loop::stop() {}

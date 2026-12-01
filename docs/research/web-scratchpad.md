@@ -729,7 +729,7 @@ question.
 **Seam (already in place):** `SCRATCHPADD_HAS_NETWORK` in `Sockets.hpp` L18-25 is `0` on
 `__EMSCRIPTEN__`, the same way `__NDS__` is. `Sockets.cpp` is *fully* gated by it (its body,
 L3-370, has no else-stub) and the no-network stubs live in `Loop.cpp` L319-333 (`Attached{}`,
-`start`→false "no network on a DS", `stop`/`attach`/`detach`/`states` no-ops). `StreamService`
+`start`→false "no network on a DS or the web", `stop`/`attach`/`detach`/`states` no-ops). `StreamService`
 (text served from a `Read(std::uint64_t &position)` fn; the log's sink is `DebugLog::LogBuffer`)
 and `RemoteControlsPadd` (a `LineService` on port 5006, `RemoteControlsPadd.hpp` L24) ride this
 seam, so they come back with the un-stub, unchanged.
