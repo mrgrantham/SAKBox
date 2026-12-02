@@ -605,6 +605,13 @@ the Mac `:platform_mac` dep. **Verified:** a throwaway `cc_binary` with a `defin
 `libinput.a` (native does not), and `:platform_mac` is *not* pulled on web. Native `demo:demo`,
 `:input` and its 4 tests stay green.
 
+**Native tests stay green (verified this session).** All five `:demo`/basis tests pass
+native: `DisplayPadd_test`, `StoryPadd_test`, `MidiInputPadd_test`, `StoragePadd_test`,
+`AudioPadd_test`. `Renderer_opengl_test` / `Renderer_metal_test` *fail*, but it is **not a
+regression** -- they fail identically on unmodified `origin/main` (a pre-existing headless
+GL/Metal limitation); the web branch verifies the web path via `:smoke-wasm`/`:web-wasm`
+instead.
+
 **The 8 items (all additive):**
 
 1. `SAKBOX_EXPECT` is a **test-only** gate (`ExpectedCapabilities.hpp`:
