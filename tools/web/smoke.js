@@ -2,9 +2,12 @@
 // over HTTP + COOP/COEP and assert a frame actually drew -- the main loop
 // advanced and a non-zero pixel landed on the WebGL 2 canvas. Then two driven
 // ends: a keydown on the page drives a button into the scene and web_pad_active
-// (read back each frame) goes to 1; and a file the app saved to its own folder
+// (read back each frame) goes to 1; a file the app saved to its own folder
 // (Emscripten's MEMFS) reads back unchanged and web_storage_roundtrip is 1 --
-// the cheapest un-stub, the storage padd running on the web.
+// the cheapest un-stub, the storage padd running on the web; and a synthetic
+// MIDI message the bridge (midi_input's webMidiEvent) decodes and counts, so
+// web_midi_received is 1 -- the web-hostile MidiInputPadd (RtMidi on the
+// desktops) running on the web through its onmidimessage bridge, not a stub.
 //
 // Playwright + the bundled headless Chromium (the same stack the deliverable's
 // smoke test uses). Run it against a folder holding the target's web.js +
@@ -98,9 +101,25 @@ const url = process.argv[2] || 'http://127.0.0.1:8000/launcher.html';
     await page.keyboard.up('w');
   }
 
-  const ok = framesOk && padActive === 1 && result.storage === 1;
+  // The web's MIDI in: a synthetic channel message the bridge (midi_input/src/
+  // MidiInputWeb.cpp's webMidiEvent, reached by name like the input's
+  // webSetButton) decodes to a MidiEvent and counts. Feed a 3-byte note-on
+  // (middle C: 0x90 status + 0x40 key + 0x40 velocity) and read it back -- the
+  // count is a synchronous static the bridge increments in the same call, so one
+  // read shows it. This proves the web-hostile MidiInputPadd (RtMidi on the
+  // desktops) runs on the web through its onmidimessage bridge, not a stub.
+  const midiReceived = await page.evaluate(() => {
+    if (typeof Module === 'undefined' || typeof Module._webMidiEvent !== 'function' ||
+        typeof Module._web_midi_received !== 'function') {
+      return 0;
+    }
+    Module._webMidiEvent(0x90, 0x40, 0x40);
+    return Module._web_midi_received();
+  });
+
+  const ok = framesOk && padActive === 1 && result.storage === 1 && midiReceived === 1;
   console.log(ok
-    ? `WEB SMOKE: OK (${result.frames} frames, a pixel landed, a keydown drove a button into the scene -- web_pad_active=1; storage round-tripped -- web_storage_roundtrip=1)`
+    ? `WEB SMOKE: OK (${result.frames} frames, a pixel landed, a keydown drove a button into the scene -- web_pad_active=1; storage round-tripped -- web_storage_roundtrip=1; a MIDI note-on reached the bridge -- web_midi_received=1)`
     : 'WEB SMOKE: FAIL');
   await browser.close();
   process.exit(ok ? 0 : 1);

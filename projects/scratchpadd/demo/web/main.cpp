@@ -13,6 +13,7 @@
 // input/src/PlatformWeb.cpp snapshot, written by the page's keydown / pointer
 // handlers) and shows it, so a keydown on the page drives a button that lands in
 // the scene -- the driven end the smoke asserts on (web_pad_active).
+#include <MidiInputPadd.hpp>
 #include <ScratchPadd/Input/Devices.hpp>
 #include <ScratchPadd/Scene/Desktop/Display.hpp>
 #include <ScratchPadd/Scene/Scene.hpp>
@@ -120,6 +121,15 @@ extern "C" EMSCRIPTEN_KEEPALIVE int web_pixel_nonzero() {
 // frames draw.
 extern "C" EMSCRIPTEN_KEEPALIVE int web_storage_roundtrip() { return g_storage_ok; }
 
+// How many events the web's MIDI bridge has received. The web-hostile MidiInput
+// Padd (RtMidi on the desktops) runs on the web through its onmidimessage bridge
+// (midi_input/src/MidiInputWeb.cpp): main() opens the web's port, the smoke
+// feeds a synthetic note-on (Module._webMidiEvent), and this reports it -- the
+// proof the padd, not a stub, runs.
+extern "C" EMSCRIPTEN_KEEPALIVE int web_midi_received() {
+  return MidiInputPadd::receivedCount();
+}
+
 int main() {
   // The display and the renderer the main loop draws with: a page lives until it
   // is closed, and Emscripten drives the loop off requestAnimationFrame, after
@@ -150,6 +160,20 @@ int main() {
                      std::equal(loaded->begin(), loaded->end(), bytes);
     }
   }
+
+  // The web's MIDI in, proven on the web: a single synthetic Web MIDI port the
+  // bridge (midi_input/src/MidiInputWeb.cpp's webMidiEvent) feeds. It's opened
+  // here (before the loop, so the bridge's active_ gate is set before the smoke
+  // feeds a message). The web-hostile MidiInputPadd -- RtMidi on the desktops,
+  // a Web MIDI bridge on the web -- is the un-stub: the bridge decodes a
+  // message the smoke dispatches and counts it, which web_midi_received reports.
+  // There's no running System on the web, so the event isn't forwarded onto a
+  // bus; the count is the observable. The padd outlives main (a page lives
+  // until it's closed, and the bridge fires off the page's main loop, after main
+  // returns), so static gives it that lifetime; its system is null, which the
+  // web's rescan guards.
+  static MidiInputPadd midi(nullptr);
+  midi.starting();  // opens the web's port (rescan), setting the bridge's active_
 
   // The main loop: each tick draws a frame. A frame rate of 0 makes Emscripten
   // drive it off requestAnimationFrame (the browser's compositor) -- the smooth
