@@ -19,8 +19,8 @@ namespace ScratchPadd::Scene {
 
 namespace {
 
-const char *kVertexShader = R"(#version 330 core
-layout(location = 0) in vec3 aPosition;
+const char *kVertexShader = SCRATCHPADD_GLSL_VERSION
+  R"(layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec4 aColour;
 layout(location = 3) in vec2 aTexCoord;
@@ -58,8 +58,8 @@ void main() {
 }
 )";
 
-const char *kFragmentShader = R"(#version 330 core
-in vec3 vNormal;
+const char *kFragmentShader = SCRATCHPADD_GLSL_VERSION
+  R"(in vec3 vNormal;
 in vec4 vColour;
 in vec2 vTexCoord;
 uniform bool uTextured;      // the material's texture multiplies its colour
@@ -111,8 +111,8 @@ void main() {
 // window, with the outline's colour wherever a pixel a few away (`uPixels`)
 // is much nearer or farther, or faces a different way, and either is on an
 // outlined mesh; the line fogged as the scene is, at the nearer distance
-const char *kEdgeVertexShader = R"(#version 330 core
-out vec2 vUv;
+const char *kEdgeVertexShader = SCRATCHPADD_GLSL_VERSION
+  R"(out vec2 vUv;
 void main() {
   // One triangle covering the screen
   vec2 corner = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
@@ -121,8 +121,8 @@ void main() {
 }
 )";
 
-const char *kEdgeFragmentShader = R"(#version 330 core
-in vec2 vUv;
+const char *kEdgeFragmentShader = SCRATCHPADD_GLSL_VERSION
+  R"(in vec2 vUv;
 uniform sampler2D uColour, uNormals, uDepth;
 uniform vec2 uTexel;     // a pixel, in texture coordinates
 uniform float uPixels;   // the line's thickness
@@ -161,8 +161,8 @@ void main() {
 }
 )";
 
-const char *kOverlayVertexShader = R"(#version 330 core
-layout(location = 0) in vec2 aPoint;
+const char *kOverlayVertexShader = SCRATCHPADD_GLSL_VERSION
+  R"(layout(location = 0) in vec2 aPoint;
 layout(location = 1) in vec4 aColour;
 layout(location = 2) in vec2 aAtlas;
 uniform vec2 uScreen; // points
@@ -177,8 +177,8 @@ void main() {
 
 // The colour times the font atlas's alpha (its top level: the letters were
 // baked near the size they're drawn)
-const char *kOverlayFragmentShader = R"(#version 330 core
-in vec4 vColour;
+const char *kOverlayFragmentShader = SCRATCHPADD_GLSL_VERSION
+  R"(in vec4 vColour;
 in vec2 vAtlas;
 uniform sampler2D uAtlas;
 out vec4 fragmentColour;
@@ -363,8 +363,12 @@ void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Materia
                                      : 0);
   glUniform1f(uniform.worldSnap, worldSnap);
   glUniform1f(uniform.screenSnap, screenSnap);
+#if !defined(__EMSCRIPTEN__)
+  // WebGL 2 has no polygon mode, so a wireframe can't be drawn this way:
+  // it renders filled on the web (see the comment at the end of this pass)
   if (material.wireframe)
     glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+#endif
   // Back faces culled (counter-clockwise is the front), unless either side
   // shows: a double-sided mesh or material, or a wireframe
   if (!loaded.doubleSided && !material.doubleSided && !material.wireframe)
@@ -375,7 +379,12 @@ void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Materia
   counting += loaded.cost;
   ++counting.draws;
   if (material.wireframe)
+  {
+#if !defined(__EMSCRIPTEN__)
+    // and back to filled when it's done
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+#endif
+  }
   else if (material.outline && environment.outline.style == Outline::Style::Hull)
     drawOutline(loaded, material);
 }
@@ -599,7 +608,11 @@ void Renderer::beginFrame(const Camera &camera, const Environment &environment) 
   glViewport(0, 0, width, height);
   const glm::vec3 background = toGlm(environment.backgroundSeen(camera.farPlane));
   glEnable(GL_DEPTH_TEST);
+#if !defined(__EMSCRIPTEN__)
+  // WebGL 2 has no GL_MULTISAMPLE state: it antialiases through the context's
+  // antialias attribute (the web's Window.cpp sets it), not a glEnable
   glEnable(GL_MULTISAMPLE);
+#endif
   glDepthMask(GL_TRUE);
   // Screen-space outlines: drawn into the offscreen target (colour,
   // normals, depth), the edges found in endFrame
@@ -649,12 +662,18 @@ void Renderer::Backend::drawLater() {
   glEnable(GL_BLEND);
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
   glDepthMask(GL_FALSE);
+#if !defined(__EMSCRIPTEN__)
+  // WebGL 2 has no indexed colour mask, so the screen's edges can't be made
+  // see-through this way: they draw their own colour on the web
   if (screenEdges)
     glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE,
                  GL_FALSE); // (see-through: no surface of its own)
+#endif
   for (const Later &item : later)
     drawNow(item.mesh, item.where, item.material);
+#if !defined(__EMSCRIPTEN__)
   glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+#endif
   glDepthMask(GL_TRUE);
   glDisable(GL_BLEND);
   later.clear();

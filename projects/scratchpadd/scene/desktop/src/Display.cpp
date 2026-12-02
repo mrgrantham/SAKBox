@@ -90,7 +90,16 @@ constexpr int kGlfwKeys[Input::kKeys] = {GLFW_KEY_A,
 
 } // namespace
 
-Display::Display(int width, int height, const std::string &title, bool visible) {
+// The desktop's window state, behind Display's Pimpl: a GLFW window and, with
+// it, the backend's surface (WindowSurface, for reading a hidden frame back)
+struct Display::Impl {
+  GLFWwindow *window_ = nullptr;
+  bool glfwStarted_ = false; // this window counts towards GLFW staying started
+  std::shared_ptr<void> surface_;
+};
+
+Display::Display(int width, int height, const std::string &title, bool visible)
+    : impl_(std::make_unique<Impl>()) {
   if (openWindows == 0)
     WindowBackend::beforeGlfwStarts();
   if (openWindows == 0 && !glfwInit()) {
@@ -98,33 +107,41 @@ Display::Display(int width, int height, const std::string &title, bool visible) 
     return;
   }
   ++openWindows;
-  glfwStarted_ = true;
+  impl_->glfwStarted_ = true;
   visible_ = visible;
   glfwDefaultWindowHints();
   WindowBackend::hint();
   glfwWindowHint(GLFW_VISIBLE, visible ? GLFW_TRUE : GLFW_FALSE);
-  window_ = glfwCreateWindow(width, height, title.c_str(), nullptr, nullptr);
-  if (!window_) {
+  impl_->window_ = glfwCreateWindow(width, height, title.c_str(), nullptr, nullptr);
+  if (!impl_->window_) {
     error_ = "no window: " + WindowBackend::kName + " isn't available";
     return;
   }
   if (std::string why = WindowBackend::attach(*this); !why.empty()) {
     error_ = std::move(why);
-    surface_.reset();
-    glfwDestroyWindow(window_);
-    window_ = nullptr;
+    impl_->surface_.reset();
+    glfwDestroyWindow(impl_->window_);
+    impl_->window_ = nullptr;
     return;
   }
-  glfwSetWindowUserPointer(window_, this);
-  glfwSetKeyCallback(window_, keyCallback);
+  glfwSetWindowUserPointer(impl_->window_, this);
+  glfwSetKeyCallback(impl_->window_, keyCallback);
 }
 
 Display::~Display() {
-  surface_.reset(); // the backend's, before its window
-  if (window_)
-    glfwDestroyWindow(window_);
-  if (glfwStarted_ && --openWindows == 0)
+  impl_->surface_.reset(); // the backend's, before its window
+  if (impl_->window_)
+    glfwDestroyWindow(impl_->window_);
+  if (impl_->glfwStarted_ && --openWindows == 0)
     glfwTerminate();
+}
+
+GLFWwindow *Display::glfw() const { return impl_->window_; }
+
+void *Display::surface() const { return impl_->surface_.get(); }
+
+void Display::setSurface(std::shared_ptr<void> surface) {
+  impl_->surface_ = std::move(surface);
 }
 
 void Display::keyCallback(GLFWwindow *window, int key, int, int action, int) {
@@ -132,11 +149,11 @@ void Display::keyCallback(GLFWwindow *window, int key, int, int action, int) {
     static_cast<Display *>(glfwGetWindowUserPointer(window))->pressing_.insert(key);
 }
 
-bool Display::isOpen() const { return window_ && !glfwWindowShouldClose(window_); }
+bool Display::isOpen() const { return impl_->window_ && !glfwWindowShouldClose(impl_->window_); }
 
 void Display::close() {
-  if (window_)
-    glfwSetWindowShouldClose(window_, GLFW_TRUE);
+  if (impl_->window_)
+    glfwSetWindowShouldClose(impl_->window_, GLFW_TRUE);
 }
 
 void Display::pollEvents() {
@@ -147,27 +164,27 @@ void Display::pollEvents() {
 }
 
 bool Display::keyDown(Key key) const {
-  return window_ && keyboardForApp() && glfwGetKey(window_, glfwKey(key)) == GLFW_PRESS;
+  return impl_->window_ && keyboardForApp() && glfwGetKey(impl_->window_, glfwKey(key)) == GLFW_PRESS;
 }
 
 bool Display::mouseDown(MouseButton button) const {
   const int glfwButton = button == MouseButton::Left    ? GLFW_MOUSE_BUTTON_LEFT
                          : button == MouseButton::Right ? GLFW_MOUSE_BUTTON_RIGHT
                                                         : GLFW_MOUSE_BUTTON_MIDDLE;
-  return window_ && mouseForApp() && glfwGetMouseButton(window_, glfwButton) == GLFW_PRESS;
+  return impl_->window_ && mouseForApp() && glfwGetMouseButton(impl_->window_, glfwButton) == GLFW_PRESS;
 }
 
 float Display::cursorX() const {
   double x = 0, y = 0;
-  if (window_)
-    glfwGetCursorPos(window_, &x, &y);
+  if (impl_->window_)
+    glfwGetCursorPos(impl_->window_, &x, &y);
   return static_cast<float>(x);
 }
 
 float Display::cursorY() const {
   double x = 0, y = 0;
-  if (window_)
-    glfwGetCursorPos(window_, &x, &y);
+  if (impl_->window_)
+    glfwGetCursorPos(impl_->window_, &x, &y);
   return static_cast<float>(y);
 }
 
@@ -175,34 +192,34 @@ double Display::seconds() const { return glfwGetTime(); }
 
 int Display::width() const {
   int w = 0, h = 0;
-  if (window_)
-    glfwGetWindowSize(window_, &w, &h);
+  if (impl_->window_)
+    glfwGetWindowSize(impl_->window_, &w, &h);
   return w;
 }
 
 int Display::height() const {
   int w = 0, h = 0;
-  if (window_)
-    glfwGetWindowSize(window_, &w, &h);
+  if (impl_->window_)
+    glfwGetWindowSize(impl_->window_, &w, &h);
   return h;
 }
 
 int Display::pixelWidth() const {
   int w = 0, h = 0;
-  if (window_)
-    glfwGetFramebufferSize(window_, &w, &h);
+  if (impl_->window_)
+    glfwGetFramebufferSize(impl_->window_, &w, &h);
   return w;
 }
 
 int Display::pixelHeight() const {
   int w = 0, h = 0;
-  if (window_)
-    glfwGetFramebufferSize(window_, &w, &h);
+  if (impl_->window_)
+    glfwGetFramebufferSize(impl_->window_, &w, &h);
   return h;
 }
 
 void Display::present() {
-  if (!window_)
+  if (!impl_->window_)
     return;
   for (const auto &[id, draw] : drawLast_)
     draw();
@@ -211,14 +228,14 @@ void Display::present() {
 
 Input::Keyboard Display::keyboard() const {
   Input::Keyboard keys;
-  if (!window_)
+  if (!impl_->window_)
     return keys;
   keys.open = true;
   keys.cursorX = cursorX();
   keys.cursorY = cursorY();
   if (keyboardForApp())
     for (std::size_t k = 0; k < Input::kKeys; ++k)
-      keys.set(static_cast<Input::Key>(k), glfwGetKey(window_, kGlfwKeys[k]) == GLFW_PRESS);
+      keys.set(static_cast<Input::Key>(k), glfwGetKey(impl_->window_, kGlfwKeys[k]) == GLFW_PRESS);
   return keys;
 }
 

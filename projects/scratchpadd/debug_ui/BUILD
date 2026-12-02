@@ -14,6 +14,10 @@ cc_library(
         "src/ImGuiBackend.hpp",
         "src/Theme.cpp",
     ] + select({
+        # The web (Emscripten): the same GL renderer without GLFW (the web's window
+        # is a WebGL 2 context, not a GLFW window). The desktop backends use GLFW's
+        # platform half here; the web's twin drops it.
+        "//tools/web:web": ["src/ImGuiWeb.cpp"],
         "//projects/scratchpadd/scene/desktop:metal": ["src/ImGuiMetal.cpp"],
         "//projects/scratchpadd/scene/desktop:vulkan": ["src/ImGuiVulkan.cpp"],
         "//conditions:default": ["src/ImGuiOpenGl.cpp"],
@@ -28,10 +32,12 @@ cc_library(
         "//projects/scratchpadd/scene",
         "//projects/scratchpadd/scene/desktop",
         "@imgui",
-        "@imgui//:imgui_backend_glfw",
         "@imgui//:imgui_stdlib",
         "@implot",
     ] + select({
+        # The web (Emscripten): the GL renderer, but not GLFW's platform backend
+        # (the web's window is a WebGL 2 context, not a GLFW window).
+        "//tools/web:web": ["@imgui//:imgui_backend_opengl3"],
         "//projects/scratchpadd/scene/desktop:metal": [
             "//projects/scratchpadd/scene/metal",
             "@imgui//:imgui_backend_metal",
@@ -42,6 +48,11 @@ cc_library(
             "@imgui//:imgui_backend_vulkan",
         ],
         "//conditions:default": ["@imgui//:imgui_backend_opengl3"],
+    }) + select({
+        # GLFW's platform backend, for the desktop backends (a GLFW window): the
+        # web has no GLFW, so it drops this.
+        "//tools/web:web": [],
+        "//conditions:default": ["@imgui//:imgui_backend_glfw"],
     }),
 )
 

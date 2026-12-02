@@ -1,5 +1,40 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 load("@build_bazel_rules_apple//apple:macos.bzl", "macos_application")
+load("@emsdk//emscripten_toolchain:wasm_rules.bzl", "wasm_cc_binary")
+
+# The web build: the full Scene::Renderer on a WebGL 2 context (see
+# web/main.cpp), driven by Emscripten's main loop off requestAnimationFrame. It
+# compiles for wasm through the emsdk toolchain (off BCR; see MODULE.bazel) and
+# builds with --config=web. The native demo above is untouched.
+# Visible to //tools/web: the web smoke test and the serve launcher stage and
+# load this build (their `data` dependency on :web-wasm).
+cc_binary(
+    name = "web",
+    srcs = ["web/main.cpp"],
+    # The scene layer's WebGL 2 backend (its renderer, window and web Display),
+    # shared with the desktop's OpenGL backend and compiled for the web by the
+    # emsdk toolchain transition on :web-wasm. Emscripten's runtime supplies the
+    # GL symbols (a GL call links its JS library), so no -lGL is needed, unlike
+    # the native demo.
+    #
+    # The input layer's web reader (input/src/PlatformWeb.cpp): the DOM-driven
+    # snapshot the page's handlers write, that readPlatformPad() reads back each
+    # frame (main.cpp reflects it, the smoke asserts it).
+    deps = [
+        "//projects/scratchpadd/scene/webgl:webgl",
+        "//projects/scratchpadd/input:input",
+        # The debug UI's web backend (ImGuiWeb.cpp): proves a full DisplayPadd can
+        # render on the web -- Dear ImGui's GL renderer, without GLFW.
+        "//projects/scratchpadd/debug_ui",
+    ],
+    visibility = ["//tools/web:__pkg__"],
+)
+
+wasm_cc_binary(
+    name = "web-wasm",
+    cc_target = ":web",
+    visibility = ["//tools/web:__pkg__"],
+)
 
 # generic extra padd
 cc_library(

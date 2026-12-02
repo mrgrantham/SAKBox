@@ -9,18 +9,27 @@ cc_library(
     deps = ["//projects/scratchpadd/audio:audio_midi_event"],
 )
 
-# MidiInputPadd: MIDI from keyboards and controllers, with RtMidi (desktops)
+# MidiInputPadd: MIDI from keyboards and controllers, with RtMidi (desktops).
+# On the web there's no RtMidi (Web MIDI is future work, see the doc), so the
+# @rtmidi dep is dropped for the web arm.
 cc_library(
     name = "midi_input",
     hdrs = ["include/MidiInputPadd.hpp"],
     strip_include_prefix = "include/",
     visibility = ["//visibility:public"],
-    deps = [
-        ":midi_input_messages",
-        "//projects/scratchpadd/audio:audio_messages",
-        "//projects/scratchpadd/basis",
-        "@rtmidi",
-    ],
+    deps = select({
+        "//tools/web:web": [
+            ":midi_input_messages",
+            "//projects/scratchpadd/audio:audio_messages",
+            "//projects/scratchpadd/basis",
+        ],
+        "//conditions:default": [
+            ":midi_input_messages",
+            "//projects/scratchpadd/audio:audio_messages",
+            "//projects/scratchpadd/basis",
+            "@rtmidi",
+        ],
+    }),
 )
 
 cc_test(

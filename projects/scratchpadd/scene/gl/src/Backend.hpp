@@ -2,7 +2,7 @@
 // to the backend; Desktop.hpp's extras reach it through Renderer::backend())
 #pragma once
 
-#include <GL/glew.h>
+#include "GLBackend.hpp"
 
 #include <ScratchPadd/Scene/Culling.hpp>
 #include <ScratchPadd/Scene/Desktop/Display.hpp>

@@ -1,0 +1,75 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>web smoke</title>
+<style>canvas{border:1px solid #888}</style>
+</head>
+<body>
+<p>SAKBox web smoke &mdash; a WebGL 2 clear lands on the canvas every frame. The frame
+   count and a read-back pixel are reported in the page title so a headless driver
+   (Playwright) can assert a frame actually drew.</p>
+<canvas id="canvas" width="640" height="480"></canvas>
+<script>
+// Emscripten 7.0.1 has no Module.ccall: the C exports are called by the page
+// directly. The main loop runs off requestAnimationFrame after main() returns, so
+// the page's JavaScript can poll between frames. Module.canvas is declared up front
+// (harmless on the main thread; required by the PROXY path, which transfers this
+// canvas to a worker as an OffscreenCanvas).
+//
+// The exports are C-linkage (extern "C"), so they arrive on Module with the
+// underscore-prefixed names Module._web_frame_count / Module._web_pixel_nonzero --
+// a C++ name would instead be mangled as __Z15web_frame_countv and uncallable.
+var Module = { canvas: document.getElementById('canvas') };
+</script>
+<script>
+// The DOM is the web's input hardware: the page's handlers write the held state
+// into C's snapshot (input/src/PlatformWeb.cpp's webSet* setters, reached by name
+// because they're extern "C" -- Module._webSetButton and kin), and each frame the
+// renderer reads it back as a Gamepad and shows it. This is the "driven end":
+// input from the DOM is observable in the scene.
+//
+// A key's button (the canonical D-pad + a face button, enough to drive a button
+// end to end): the D-pad is Up/Down/Left/Right, Space a face button.
+const keyToButton = {
+  'w': 10, 'W': 10, // Up
+  's': 11, 'S': 11, // Down
+  'a': 12, 'A': 12, // Left
+  'd': 13, 'D': 13, // Right
+  ' ': 3,            // FaceBottom
+};
+let pointerDown = false;
+function setButton(button, down) {
+  if (typeof Module !== 'undefined' && typeof Module._webSetButton === 'function')
+    Module._webSetButton(button, down ? 1 : 0);
+}
+function setTouch(down, x, y) {
+  if (typeof Module !== 'undefined' && typeof Module._webSetTouch === 'function')
+    Module._webSetTouch(down ? 1 : 0, x, y);
+}
+window.addEventListener('keydown', (e) => {
+  const b = keyToButton[e.key];
+  if (b !== undefined) { setButton(b, true); e.preventDefault(); }
+});
+window.addEventListener('keyup', (e) => {
+  const b = keyToButton[e.key];
+  if (b !== undefined) { setButton(b, false); e.preventDefault(); }
+});
+window.addEventListener('pointerdown', (e) => { pointerDown = true; setTouch(true, e.clientX, e.clientY); });
+window.addEventListener('pointermove', (e) => { if (pointerDown) setTouch(true, e.clientX, e.clientY); });
+window.addEventListener('pointerup', (e) => { pointerDown = false; setTouch(false, e.clientX, e.clientY); });
+</script>
+<script src="web.js"></script>
+<script>
+window.addEventListener('load', () => {
+  const probe = async () => {
+    // Give the rAF-driven main loop a handful of cycles, then read the C exports.
+    for (let i = 0; i < 12; i++) await new Promise((r) => requestAnimationFrame(r));
+    document.title = `frames=${Module._web_frame_count()} pixel=${Module._web_pixel_nonzero()}`;
+    console.log(`web smoke: ${Module._web_frame_count()} frames, pixel_nonzero=${Module._web_pixel_nonzero()}`);
+  };
+  probe();
+});
+</script>
+</body>
+</html>

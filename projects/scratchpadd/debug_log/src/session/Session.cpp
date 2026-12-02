@@ -10,7 +10,9 @@
 
 #include <mutex>
 
-#if !defined(__NDS__)
+#if !defined(__NDS__) && !defined(__EMSCRIPTEN__)
+// The web (Emscripten) has no TCP sockets, so it doesn't serve its log, like
+// the DS; its lines go only to the file and the terminal
 #include <ScratchPadd/DebugLog/LogBufferSink.hpp>
 #include <ScratchPadd/Network/Service.hpp>
 #include <ScratchPadd/Network/Sockets.hpp>
@@ -21,7 +23,7 @@ namespace ScratchPadd::DebugLog {
 
 struct Session::Platform {
   std::unique_ptr<Storage::AppendFile> file;
-#if !defined(__NDS__)
+#if !defined(__NDS__) && !defined(__EMSCRIPTEN__)
   // The last 64 KB, served by NetworkPadd to whoever connects to its port
   // (the 3DS always; desktops in a debug build, or when asked)
   LogBuffer buffer;
@@ -57,7 +59,7 @@ std::string storageLine(std::string_view text) {
   return std::string(line.data(), line.size());
 }
 
-#if !defined(__NDS__) && !defined(__3DS__)
+#if !defined(__NDS__) && !defined(__3DS__) && !defined(__EMSCRIPTEN__)
 // A desktop's port: the first free one from kLogPort, so several apps can
 // each serve their log at once, skipping RemoteControlsPadd's 5006 (0 if
 // none of the kLogPorts is free). It's
@@ -103,11 +105,11 @@ Session::Session(const SessionOptions &options) : platform_(std::make_unique<Pla
 #if defined(__3DS__)
   const bool serve = true;
   const std::uint16_t port = kLogPort;
-#elif !defined(__NDS__)
+#elif !defined(__NDS__) && !defined(__EMSCRIPTEN__)
   const bool serve = options.serve.value_or(kServeByDefault);
   const std::uint16_t port = serve ? freeLogPort() : 0;
 #endif
-#if !defined(__NDS__)
+#if !defined(__NDS__) && !defined(__EMSCRIPTEN__)
   std::string networkError;
   if (serve && port == 0) {
     networkError = "no free port from " + std::to_string(kLogPort);
@@ -144,7 +146,7 @@ Session::~Session() {
   Logger::routeTo({}, true);
   if (platform_->file)
     Storage::sources().remove(platform_->file.get()); // (StoragePadd lets go first)
-#if !defined(__NDS__)
+#if !defined(__NDS__) && !defined(__EMSCRIPTEN__)
   if (platform_->stream) {
     Network::services().remove(platform_->stream.get()); // (NetworkPadd lets go first)
     platform_->buffer.setOnAppend(nullptr);

@@ -62,6 +62,42 @@ private:
                   sender ? sender->paddName() : std::string("outside any padd"));
   }
 
+  // start()'s first half, factored out so a platform that drives its own loop
+  // (the web's requestAnimationFrame) can run a system off it: remember the main
+  // thread, prepare every padd, start the independent-thread padds, and mark the
+  // system started. After it, a native loop drains the main-thread padds in
+  // runMainThreadPadds(); a platform loop calls startMainThreadPadds() once, then
+  // runMainThreadPass() each tick, instead of that blocking wait.
+  void prepareAndStartWorkers() {
+    // (this is the main thread, which the padds' threads are set next to)
+    Platform::rememberMainThread();
+    // Prepare all workers
+    std::apply([](auto const &...worker) { (worker->prepareWrapper(), ...); }, workers_);
+
+    // Start workers on independant threads
+    std::apply([](auto const &...worker) { (worker->runIfIndependentThread(), ...); }, workers_);
+
+    // Only report started once every padd thread exists, so a stop() from
+    // another thread after waitForStart() sees them all.
+    notifyStarted();
+  }
+
+  // Runs every main-thread padd's starting() once, before the first pass.
+  void startMainThreadPadds() {
+    std::apply([](auto const &...worker) { (worker->startingIfMainThread(), ...); }, workers_);
+  }
+
+  // One pass of the main-thread loop: drain every main-thread padd's queued work
+  // in list order, then wait for the next push to any of them (their queues all
+  // notify mainThreadSignal_) or stop(). The generation is read before the drain,
+  // so work pushed during it (often by these same padds) means the wait returns
+  // at once. A platform loop calls this once a tick instead of looping here.
+  void runMainThreadPass() {
+    const std::uint64_t seen = mainThreadSignal_.generation();
+    std::apply([](auto const &...worker) { (worker->runIfMainThread(), ...); }, workers_);
+    mainThreadSignal_.waitForChange(seen, [this] { return stopRequested_.load(); });
+  }
+
   // The main-thread padds share this loop: each pass runs every one's queued
   // work in list order, then sleeps until work is pushed to any of them (their
   // queues all notify mainThreadSignal_) or stop() is called. With no
@@ -77,13 +113,9 @@ private:
       return;
     }
 
-    std::apply([](auto const &...worker) { (worker->startingIfMainThread(), ...); }, workers_);
+    startMainThreadPadds();
     while (!stopping()) {
-      // Read before draining, so work pushed meanwhile (often by these same
-      // padds) means the wait below returns at once.
-      const std::uint64_t seen = mainThreadSignal_.generation();
-      std::apply([](auto const &...worker) { (worker->runIfMainThread(), ...); }, workers_);
-      mainThreadSignal_.waitForChange(seen, stopping);
+      runMainThreadPass();
     }
   }
 
@@ -143,17 +175,7 @@ public:
   // padds, then cleanup() for every padd.
   void start() override {
     logger().info("Starting system");
-    // (this is the main thread, which the padds' threads are set next to)
-    Platform::rememberMainThread();
-    // Prepare all workers
-    std::apply([](auto const &...worker) { (worker->prepareWrapper(), ...); }, workers_);
-
-    // Start workers on independant threads
-    std::apply([](auto const &...worker) { (worker->runIfIndependentThread(), ...); }, workers_);
-
-    // Only report started once every padd thread exists, so a stop() from
-    // another thread after waitForStart() sees them all.
-    notifyStarted();
+    prepareAndStartWorkers();
 
     runMainThreadPadds();
     shutdown();

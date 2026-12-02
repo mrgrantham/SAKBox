@@ -101,27 +101,31 @@ public:
     std::erase_if(drawLast_, [id](const auto &drawing) { return drawing.first == id; });
   }
 
-  // The GLFW window, for desktop libraries that need it (ImGui's backend)
-  GLFWwindow *glfw() const { return window_; }
+  // The GLFW window, for desktop libraries that need it (ImGui's backend);
+  // null on the web, which has no GLFW window
+  GLFWwindow *glfw() const;
 
   // What the backend keeps with the window (WindowBackend.hpp: OpenGL's
   // context state, Metal's layer, Vulkan's surface and swapchain), for the
   // backend only
-  void *surface() const { return surface_.get(); }
-  void setSurface(std::shared_ptr<void> surface) { surface_ = std::move(surface); }
+  void *surface() const;
+  void setSurface(std::shared_ptr<void> surface);
 
 private:
+  // What a display keeps with its window: the desktop's is a GLFW window, the
+  // web's an emscripten context. Each Display.cpp fills in its own Impl, so
+  // the platform-independent members below stay in the class
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+
   static void keyCallback(GLFWwindow *window, int key, int scancode, int action, int mods);
 
-  GLFWwindow *window_ = nullptr;
   std::string error_;
   std::set<int> pressed_, pressing_; // since the last poll; arriving
   std::vector<std::pair<int, std::function<void()>>> drawLast_;
   int lastDrawingId_ = 0;
   bool keyboardTaken_ = false, mouseTaken_ = false;
-  bool glfwStarted_ = false; // this window counts towards GLFW staying started
   bool visible_ = true;
-  std::shared_ptr<void> surface_;
 };
 
 } // namespace ScratchPadd::Scene

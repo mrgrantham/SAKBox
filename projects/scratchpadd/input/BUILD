@@ -14,6 +14,7 @@ cc_library(
     ] + select({
         "@platforms//os:windows": ["src/PlatformWindows.cpp"],
         "@platforms//os:linux": ["src/PlatformLinux.cpp"],
+        "//tools/web:web": ["src/PlatformWeb.cpp"],
         "//conditions:default": [],
     }),
     hdrs = [
@@ -30,6 +31,7 @@ cc_library(
     strip_include_prefix = "include/",
     visibility = ["//visibility:public"],
     deps = select({
+        "//tools/web:web": [],
         "@platforms//os:macos": [":platform_mac"],
         "//conditions:default": [],
     }),

@@ -91,6 +91,45 @@ build:clang --per_file_copt='^projects/.*@-Wdocumentation'
 
 build --color=yes
 
+# Web (WASM/WebGL): the Emscripten toolchain (emsdk, pinned to the local
+# install; see docs/research/web-scratchpad.md). The scene's WebGL backend
+# draws on an OffscreenCanvas in a worker (PROXY_TO_PTHREAD). Off BCR. The
+# cc_toolchain resolution flag lets the wasm_cc_binary pick the emscripten
+# toolchain via its transition.
+build:web --incompatible_enable_cc_toolchain_resolution
+# Marks the web build for Bazel selects that can't see Emscripten's __EMSCRIPTEN__
+# macro: //tools/web:web matches --define=web=1 (the input platform, the scene
+# backend, the demo entry branch on it; the default arm holds for native).
+build:web --define=web=1
+# The repo's C++26 for its own C++
+build:web --config=gcc_and_clang
+# Emscripten's flags for the web build: WebGL 2, a frame preserved for
+# readback. See the verified-on-7.0.1 section of the doc. These are
+# Emscripten *link-time* settings: passing them at compile time makes clang
+# warn "linker setting ignored during compilation", which the repo's -Werror
+# turns into an error, so they're linkopts only.
+# (Quoted: a bare # in a .bazelrc line starts a comment.)
+build:web --linkopt=-sMIN_WEBGL_VERSION=2 --linkopt=-sMAX_WEBGL_VERSION=2
+build:web --linkopt=-sGL_TESTING=1
+# emcc is a script (emcc.py, Python 3.10+); the build's environment must name
+# the emsdk Python, or it falls back to a too-old one. Absolute, this machine.
+build:web --action_env=EMSDK=/Users/james/.local/share/emsdk
+build:web --action_env=EMSDK_PYTHON=/Users/james/.local/share/emsdk/python/3.13.3_64bit/bin/python3
+# EXIT_RUNTIME makes the runtime clean up when main() returns: for node runs
+# that must exit. Not for the browser's main loop (it runs off
+# requestAnimationFrame after main returns, so EXIT_RUNTIME would tear it down).
+build:node --linkopt=-sEXIT_RUNTIME
+# The full main-on-worker variant: pthreads proxied to a worker that owns the
+# OffscreenCanvas. Layered on web (the minimal proof uses web alone, main
+# thread). -pthread is a clang flag (the threading headers), so it's a copt;
+# PROXY_TO_PTHREAD and the OFFSCREEN settings are Emscripten link-time, so a
+# copt would hit the "ignored during compilation" -Werror above and they're
+# linkopts.
+build:proxy --config=web
+build:proxy --copt=-pthread --linkopt=-pthread
+build:proxy --linkopt=-sPROXY_TO_PTHREAD=1
+build:proxy --linkopt='-sOFFSCREENCANVASES_TO_PTHREAD=#canvas' --linkopt=-sOFFSCREEN_FRAMEBUFFER=1
+
 # Line coverage (bazel coverage --jobs=3 //projects/...): clang's own
 # source-based coverage, read into one LCOV report
 # (bazel-out/_coverage/_coverage_report.dat; tools/coverage/lcov_table.py

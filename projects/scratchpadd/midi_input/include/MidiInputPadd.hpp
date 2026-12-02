@@ -4,7 +4,13 @@
 #include <ScratchPadd/Base.hpp>
 #include <ScratchPadd/MidiInput/MidiInput.hpp>
 
+// No MIDI on the web for now: RtMidi is Core MIDI / ALSA / Windows MIDI, none
+// of which the browser has. Web MIDI is future work (see the doc); the padd
+// compiles for the web without RtMidi and reports, once, that there are no
+// ports, instead of listening.
+#if !defined(__EMSCRIPTEN__)
 #include <rtmidi/RtMidi.h>
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -51,9 +57,14 @@ public:
   }
   void starting() override { rescan(); }
   void repeat() override { rescan(); }
-  void finishing() override { ports_.clear(); } // stops their callbacks
+  void finishing() override {
+#if !defined(__EMSCRIPTEN__)
+    ports_.clear(); // stops their callbacks
+#endif
+  }
 
 private:
+#if !defined(__EMSCRIPTEN__)
   struct Port {
     MidiInputPadd *padd;
     std::string name;
@@ -141,6 +152,18 @@ private:
     auto *port = static_cast<Port *>(data);
     port->padd->logger().warn("{}: {}: {}", port->padd->paddName(), port->name, message);
   }
+#else
+  // The web's rescan(): no RtMidi, so there are no ports to open. It reports,
+  // once, that MIDI is unavailable (Web MIDI is future work, see the doc), so
+  // the padd's tab doesn't sit on "listening..." forever.
+  void rescan() {
+    if (!reportedNoMidi_) {
+      logger().warn("{}: no MIDI input on the web (Web MIDI is future work)", paddName());
+      reportedNoMidi_ = true;
+      setControl("ports", ScratchPadd::ControlType::String("none"));
+    }
+  }
+#endif
 
   void forward(const ScratchPadd::Audio::MidiEvent &event, const std::string &port) {
     send(ScratchPadd::MidiInput::MidiInput{.event = event, .port = port});
@@ -150,8 +173,10 @@ private:
   }
 
   ScratchPadd::PaddAddress audio_;
+#if !defined(__EMSCRIPTEN__)
   std::unique_ptr<RtMidiIn> lister_; // lists the ports
   std::map<std::string, std::unique_ptr<Port>> ports_;
-  bool reportedNoMidi_ = false;
   bool scanned_ = false;
+#endif
+  bool reportedNoMidi_ = false;
 };
