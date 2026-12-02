@@ -19,8 +19,10 @@ namespace ScratchPadd::Storage {
 namespace {
 
 #if !defined(__NDS__) && !defined(__3DS__)
-// $NAME, or `fallback` (under the home folder) when it isn't set
-std::string environmentOr(const char *name, const std::string &fallback) {
+// $NAME, or `fallback` (under the home folder) when it isn't set. Not used on
+// the web (its root is fixed, see forApp's __EMSCRIPTEN__ branch), so
+// [[maybe_unused]]: the other platforms' branches need it.
+[[maybe_unused]] std::string environmentOr(const char *name, const std::string &fallback) {
   const char *value = std::getenv(name);
   if (value && *value)
     return value;
@@ -33,7 +35,9 @@ std::string environmentOr(const char *name, const std::string &fallback) {
 }
 #endif
 
-// `path` ending in a separator: `separator` if it has none
+// `path` ending in a separator: `separator` if it has none. Used on every
+// platform, including the web (Folders::under's root is slashed here), so no
+// [[maybe_unused]].
 std::string slashed(std::string path, char separator = '/') {
   if (!path.empty() && path.back() != '/' && path.back() != '\\')
     path += separator;
@@ -55,6 +59,14 @@ Folders Folders::forApp(const AppInfo &app) {
 #elif defined(_WIN32)
   const std::string local = slashed(environmentOr("LOCALAPPDATA", "\\AppData\\Local"), '\\');
   return {.files = local + name + "\\", .logs = local + name + "\\logs\\"};
+#elif defined(__EMSCRIPTEN__)
+  // The web's own folder, in the browser's virtual filesystem, named after the
+  // app like each platform's: Emscripten's MEMFS root ("/"), not a host path --
+  // a browser has no home folder. The file API (saveFile / loadFile / makeFolder)
+  // is plain C stdio that Emscripten's FS backs, so the padd runs unchanged; this
+  // is just its root. Durable across a reload is IDBFS (a follow-on): MEMFS lives
+  // only as long as the page.
+  return {.files = "/scratchpadd/" + name + "/", .logs = "/scratchpadd/" + name + "/logs/"};
 #else
   return {.files = slashed(environmentOr("XDG_DATA_HOME", "/.local/share")) + name + "/",
           .logs = slashed(environmentOr("XDG_STATE_HOME", "/.local/state")) + name + "/"};

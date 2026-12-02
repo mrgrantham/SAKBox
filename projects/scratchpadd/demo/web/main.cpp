@@ -16,12 +16,17 @@
 #include <ScratchPadd/Input/Devices.hpp>
 #include <ScratchPadd/Scene/Desktop/Display.hpp>
 #include <ScratchPadd/Scene/Scene.hpp>
+#include <ScratchPadd/Storage/Files.hpp>
+#include <ScratchPadd/Storage/Folders.hpp>
 
 #include <GL/gl.h>
 #include <emscripten.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <span>
+#include <string>
 
 namespace {
 
@@ -53,6 +58,13 @@ Renderer *g_renderer = nullptr;
 // the smoke asserts on: a keydown on the page drives a button, and it lands.
 int g_pad_active = 0;
 std::uint32_t g_pad_held = 0;
+
+// Whether the app's storage round-tripped this run: a file saved to the web's
+// folder (Emscripten's MEMFS, Folders::forApp's __EMSCRIPTEN__ root) and read
+// back matched. The cheapest un-stub: the file API (saveFile / loadFile) is plain
+// C stdio that Emscripten's FS backs, so the padd runs on the web. web_storage_
+// roundtrip is the C export the smoke asserts on.
+int g_storage_ok = 0;
 
 // One frame: clear to the environment's background and draw the overlay's text,
 // then commit it to the canvas. The loop's tick calls this; the renderer's
@@ -99,6 +111,15 @@ extern "C" EMSCRIPTEN_KEEPALIVE int web_pixel_nonzero() {
   return (px[0] || px[1] || px[2]) ? 1 : 0;
 }
 
+// Whether the app's storage round-tripped: a file saved to the web's folder
+// (Emscripten's MEMFS, Folders::forApp's __EMSCRIPTEN__ root) and read back
+// matched. The cheapest un-stub -- the file API (saveFile / loadFile) is plain C
+// stdio that Emscripten's FS backs, so the padd's own saveFile / loadFile run on
+// the web. main() runs it once before the loop; the smoke asserts this is 1, so
+// the proof is "the padd wrote and read a file in the browser", not just that
+// frames draw.
+extern "C" EMSCRIPTEN_KEEPALIVE int web_storage_roundtrip() { return g_storage_ok; }
+
 int main() {
   // The display and the renderer the main loop draws with: a page lives until it
   // is closed, and Emscripten drives the loop off requestAnimationFrame, after
@@ -111,6 +132,24 @@ int main() {
   }
   static Renderer renderer(display);  // compiles its shaders as GLSL ES 3.00
   g_renderer = &renderer;
+
+  // The app's storage round-trip, proven on the web: save a file to the web's
+  // folder (Emscripten's MEMFS, Folders::forApp's __EMSCRIPTEN__ root) and read
+  // it back, checking the bytes come back unchanged. The file API is plain C
+  // stdio that Emscripten's FS backs, so the padd's saveFile / loadFile run on
+  // the web -- the cheapest un-stub. Done once here (before the loop) so the
+  // result is set before the first frame draws; web_storage_roundtrip reports it.
+  {
+    using namespace ScratchPadd::Storage;
+    const Folders folders = Folders::forApp();
+    const std::uint8_t bytes[] = {'h', 'e', 'l', 'l', 'o'};
+    std::string error;
+    if (saveFile(folders.files + "demo.txt", {bytes, std::size(bytes)}, error)) {
+      const std::optional<Bytes> loaded = loadFile(folders.files + "demo.txt");
+      g_storage_ok = loaded && loaded->size() == std::size(bytes) &&
+                     std::equal(loaded->begin(), loaded->end(), bytes);
+    }
+  }
 
   // The main loop: each tick draws a frame. A frame rate of 0 makes Emscripten
   // drive it off requestAnimationFrame (the browser's compositor) -- the smooth

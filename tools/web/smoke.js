@@ -1,8 +1,10 @@
 // SAKBox web smoke test: load a built web target in a real (headless) browser
 // over HTTP + COOP/COEP and assert a frame actually drew -- the main loop
-// advanced and a non-zero pixel landed on the WebGL 2 canvas. Then the driven
-// end: a keydown on the page drives a button into the scene, and web_pad_active
-// (read back each frame) goes to 1.
+// advanced and a non-zero pixel landed on the WebGL 2 canvas. Then two driven
+// ends: a keydown on the page drives a button into the scene and web_pad_active
+// (read back each frame) goes to 1; and a file the app saved to its own folder
+// (Emscripten's MEMFS) reads back unchanged and web_storage_roundtrip is 1 --
+// the cheapest un-stub, the storage padd running on the web.
 //
 // Playwright + the bundled headless Chromium (the same stack the deliverable's
 // smoke test uses). Run it against a folder holding the target's web.js +
@@ -62,9 +64,13 @@ const url = process.argv[2] || 'http://127.0.0.1:8000/launcher.html';
         ready: true,
         frames: Module._web_frame_count(),
         pixel: Module._web_pixel_nonzero(),
+        storage: typeof Module._web_storage_roundtrip === 'function'
+          ? Module._web_storage_roundtrip()
+          : 0,
       };
     });
-    if (result && result.ready && result.frames > 0 && result.pixel === 1) break;
+    if (result && result.ready && result.frames > 0 && result.pixel === 1 && result.storage === 1)
+      break;
     await new Promise((r) => setTimeout(r, 200));
   }
 
@@ -92,9 +98,9 @@ const url = process.argv[2] || 'http://127.0.0.1:8000/launcher.html';
     await page.keyboard.up('w');
   }
 
-  const ok = framesOk && padActive === 1;
+  const ok = framesOk && padActive === 1 && result.storage === 1;
   console.log(ok
-    ? `WEB SMOKE: OK (${result.frames} frames, a pixel landed, a keydown drove a button into the scene -- web_pad_active=1)`
+    ? `WEB SMOKE: OK (${result.frames} frames, a pixel landed, a keydown drove a button into the scene -- web_pad_active=1; storage round-tripped -- web_storage_roundtrip=1)`
     : 'WEB SMOKE: FAIL');
   await browser.close();
   process.exit(ok ? 0 : 1);

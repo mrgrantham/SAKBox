@@ -26,6 +26,10 @@ cc_binary(
         # The debug UI's web backend (ImGuiWeb.cpp): proves a full DisplayPadd can
         # render on the web -- Dear ImGui's GL renderer, without GLFW.
         "//projects/scratchpadd/debug_ui",
+        # The app's storage (Folders / saveFile / loadFile): its file API is plain
+        # C stdio that Emscripten's FS backs, so the padd runs on the web; this is
+        # the cheapest un-stub (see the web plan in the doc). Its root is MEMFS.
+        "//projects/scratchpadd/storage:storage",
     ],
     visibility = ["//tools/web:__pkg__"],
 )
