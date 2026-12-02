@@ -854,6 +854,10 @@ and queues it for the padd. The padd's existing `forward(event, port)` (L168-173
 unchanged: it broadcasts `MidiInput{event, port}` and, with `playThrough` on (the default), sends
 `PlayMidiEvent` to `AudioPadd`.
 
+**Why a callback bridge, not a poll.** Web MIDI is *event-driven*: `MIDIInput` has no blocking `getMessage()`/queue to pull from -- there is no "connection state" to poll, only a `midimessage` event stream (plus `statechange` when ports appear or disappear). This is exactly what RtMidi hit when its own `__WEB_MIDI_API__` support was merged (thestk/rtmidi PR #212, Nov 2021): the working web build forwards each incoming `midimessage`'s `Uint8Array` to an `extern "C" EMSCRIPTEN_KEEPALIVE` function (via `MAIN_THREAD_*EM_ASM`), the page-to-C direction, not the other way. Our `webMidiEvent(name, bytes, len)` is that same shape -- the page's `midimessage` handler hands the bytes to a C export, which decodes them with `MidiEvent::fromBytes` (as the native `received` does at L144) and queues the event. It also fixes the *proof* shape: a blocking `SystemBuilder<…, MidiInputPadd, …>().start()` cannot drive the web (the page owns the main loop, and `start()` blocks), so -- like storage and input -- MIDI is proven by a free-function bridge the smoke test feeds, not by a running `System`.
+
+**References.** MDN, *Web MIDI API* -- `MIDIAccess` / `MIDIInput` / `MIDIInputMap` / `MIDIMessageEvent`, reached by `navigator.requestMIDIAccess()` (a `Promise<MIDIAccess>`, a secure-context + `midi` Permission-Policy gate); *`MIDIMessageEvent.data`* -- a `Uint8Array` of one MIDI message, the exact payload `webMidiEvent` receives; and the RtMidi `__WEB_MIDI_API__` precedent (thestk/rtmidi PR #212, merge `27b88e8`) for the callback-via-`EMSCRIPTEN_KEEPALIVE` bridge.
+
 **Header define:** `#if !defined(__EMSCRIPTEN__)` already gates RtMidi out on web; the un-stub
 flips it to a web-midi flag — `#if defined(SCRATCHPADD_WEB_MIDI)` selects `WebMidiIn`, else the
 current no-ports stub (L155-166) stays the default. The `Port`/`rescan`/`open`/`received` body
