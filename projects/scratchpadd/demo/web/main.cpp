@@ -15,6 +15,7 @@
 // the scene -- the driven end the smoke asserts on (web_pad_active).
 #include <MidiInputPadd.hpp>
 #include <ScratchPadd/Input/Devices.hpp>
+#include <ScratchPadd/Network/Loop.hpp>
 #include <ScratchPadd/Scene/Desktop/Display.hpp>
 #include <ScratchPadd/Scene/Scene.hpp>
 #include <ScratchPadd/Storage/Files.hpp>
@@ -33,6 +34,7 @@ namespace {
 
 using ScratchPadd::Input::Kind;
 using ScratchPadd::Input::readPlatformPad;
+using ScratchPadd::Network::Loop;
 using ScratchPadd::Scene::Camera;
 using ScratchPadd::Scene::Colour;
 using ScratchPadd::Scene::Display;
@@ -50,6 +52,18 @@ int g_frame = 0;
 // lives until it's closed, and static gives the renderer that lifetime without a
 // heap to manage. main binds it; drawFrame draws through it.
 Renderer *g_renderer = nullptr;
+
+// The web's network loop the main loop pumps each frame: the web-hostile Loop
+// (a std::thread that blocks in poll() on the desktops) runs on the web through
+// its cooperative pump (network/src/LoopWeb.cpp's pumpOnce + src/SocketsWeb.cpp's
+// proxy surface) -- no thread, no blocking poll. main() starts it and pumps a
+// first pass (the proxy isn't up on a smoke run, so it polls nothing and finds no
+// peers, as a desktop's loop before its first connection); g_net_started records
+// the start, and each frame drawFrame() pumps it -- the page's frame loop owning
+// the sockets, the model's point. web_net_started reports it; the loop outlives
+// main (a page lives until it's closed), so static gives it that lifetime.
+Loop *g_loop = nullptr;
+int g_net_started = 0;
 
 // Whether a pad is active this frame, and the buttons the DOM has held: the
 // "driven end" of the smoke. The page's keydown / pointer handlers write the
@@ -89,6 +103,12 @@ void drawFrame() {
   g_renderer->overlay().text(10, 32, padLine, {});
   g_renderer->endFrame();
   ++g_frame;
+
+  // Pump the web's network loop each frame: the cooperative model -- the page's
+  // frame loop owns the sockets, so the loop runs with no thread and without a
+  // blocking poll (pumpOnce, a single non-blocking pass).
+  if (g_loop)
+    g_loop->pumpOnce();
 }
 
 } // namespace
@@ -129,6 +149,13 @@ extern "C" EMSCRIPTEN_KEEPALIVE int web_storage_roundtrip() { return g_storage_o
 extern "C" EMSCRIPTEN_KEEPALIVE int web_midi_received() {
   return MidiInputPadd::receivedCount();
 }
+
+// Whether the web's network loop started and pumped on the web: the web-hostile
+// Loop (a std::thread that blocks in poll() on the desktops) ran on the web
+// through its cooperative pump -- no thread, no blocking poll -- so the proof the
+// network padd, not a stub, runs. main() starts and pumps it; web_net_started
+// reports that.
+extern "C" EMSCRIPTEN_KEEPALIVE int web_net_started() { return g_net_started; }
 
 int main() {
   // The display and the renderer the main loop draws with: a page lives until it
@@ -174,6 +201,22 @@ int main() {
   // web's rescan guards.
   static MidiInputPadd midi(nullptr);
   midi.starting();  // opens the web's port (rescan), setting the bridge's active_
+
+  // The web's network loop, proven on the web: the web-hostile Loop -- a
+  // std::thread that blocks in poll() on the desktops -- runs on the web through
+  // its cooperative pump, with no thread and no blocking poll (the proxy isn't up
+  // on a smoke run, so a pass polls nothing and finds no peers, as a desktop's
+  // loop before its first connection). Started and pumped here (before the loop,
+  // so the result is set before the first frame), then pumped each frame by
+  // drawFrame (the page's frame loop owns the sockets). web_net_started reports
+  // it. The loop outlives main, so static gives it that lifetime.
+  static Loop loop(false);  // no wake socket: the web's loop has none (the frame loop is the wake)
+  g_loop = &loop;
+  std::string error;
+  if (loop.start(error)) {
+    loop.pumpOnce();
+    g_net_started = 1;
+  }
 
   // The main loop: each tick draws a frame. A frame rate of 0 makes Emscripten
   // drive it off requestAnimationFrame (the browser's compositor) -- the smooth

@@ -6,11 +6,24 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 # controls). Plain C++, no padds; tested on desktops. Not on a DS.
 cc_library(
     name = "network",
-    srcs = [
-        "src/Loop.cpp",
-        "src/Services.cpp",
-        "src/Sockets.cpp",
-    ],
+    # The web's loop and sockets run on the page's main thread (a worker can't
+    # own the page's sockets or the GPU): LoopWeb.cpp pumps cooperatively (no
+    # thread, no blocking poll) and SocketsWeb.cpp's surface is the proxy's
+    # (non-blocking, "no peers" until it's up). Services.cpp is plain C++ (the
+    # registry), so it's shared. SCRATCHPADD_WEB_NETWORK turns the headers' web
+    # arms on (Loop's pumpOnce / running_ instead of thread_ / letGo_).
+    srcs = select({
+        "//tools/web:web": [
+            "src/LoopWeb.cpp",
+            "src/Services.cpp",
+            "src/SocketsWeb.cpp",
+        ],
+        "//conditions:default": [
+            "src/Loop.cpp",
+            "src/Services.cpp",
+            "src/Sockets.cpp",
+        ],
+    }),
     hdrs = [
         "include/ScratchPadd/Network/FrameService.hpp",
         "include/ScratchPadd/Network/LineService.hpp",
@@ -21,6 +34,10 @@ cc_library(
     ],
     linkopts = select({
         "@platforms//os:windows": ["ws2_32.lib"],
+        "//conditions:default": [],
+    }),
+    defines = select({
+        "//tools/web:web": ["SCRATCHPADD_WEB_NETWORK"],
         "//conditions:default": [],
     }),
     strip_include_prefix = "include/",

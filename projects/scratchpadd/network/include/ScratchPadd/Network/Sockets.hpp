@@ -15,11 +15,17 @@
 #include <string>
 #include <vector>
 
-// No sockets on a DS (a DS Lite can't join a WPA2 network), or on the web
-// (emscripten has no POSIX sockets; the log's network serve and the remote
-// controls are off there, as on a DS).
-#if defined(__NDS__) || defined(__EMSCRIPTEN__)
+// No sockets on a DS (a DS Lite can't join a WPA2 network). On the web,
+// Emscripten's WebSocket proxy (the build's --proxy-to-server; see
+// docs/research/web-scratchpad.md) bridges the POSIX socket API to a real
+// server on the host, so the network can run there -- but only when the build
+// opts in with SCRATCHPADD_WEB_NETWORK (and that proxy is up). Off by default,
+// the log's network serve and the remote controls are off on the web, as on a
+// DS.
+#if defined(__NDS__)
 #define SCRATCHPADD_HAS_NETWORK 0
+#elif defined(__EMSCRIPTEN__)
+#define SCRATCHPADD_HAS_NETWORK (defined(SCRATCHPADD_WEB_NETWORK) ? 1 : 0)
 #else
 #define SCRATCHPADD_HAS_NETWORK 1
 #endif
