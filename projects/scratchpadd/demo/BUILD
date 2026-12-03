@@ -48,6 +48,12 @@ cc_binary(
         # web-safe audio_core (miniaudio decodes there, no device) driven off the
         # main loop -- the un-stub this target proves runs on the web.
         "//projects/scratchpadd/audio:audio",
+        # The web's OWN input -- the on-screen keyboard, a touch screen's QWERTY
+        # the desktops never had (OnScreenKeyboard, on the CPU-side Canvas/Buttons
+        # the scene layer already builds for the web). It is not web-hostile; it
+        # is fed by the page's touch (item 8b), the proof that the web's own input
+        # -- not just the desktop's -- runs un-stubbed.
+        "//projects/scratchpadd/on_screen_keyboard",
     ],
     visibility = ["//tools/web:__pkg__"],
 )

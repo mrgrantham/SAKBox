@@ -1,11 +1,16 @@
 // The window and its input, on the web (Emscripten): the same Display the
 // desktop's backends share (scene/desktop/src/Display.cpp), but with a WebGL 2
 // context on the page's canvas instead of a GLFW window. The web has no GLFW
-// and no desktop input yet: the keyboard and mouse are stubbed (a later item
-// feeds them from the DOM), and a frame is committed to the canvas by the
-// backend's window hook (src/Window.cpp, WindowBackend.hpp) through present()
+// and no desktop input hardware, so the keyboard and mouse arrive through the
+// DOM: the page's keydown / keyup and pointer handlers (tools/web/launcher.html)
+// write the held state into the input's snapshot (input/src/PlatformWeb.cpp),
+// and this Display reads it back through readPlatformKeyboard /
+// readPlatformMouseButtonDown -- the un-stub, item 8a. A frame is committed to
+// the canvas by the backend's window hook (src/Window.cpp, WindowBackend.hpp)
+// through present()
 #include <emscripten.h>
 
+#include <ScratchPadd/Input/Devices.hpp>
 #include <ScratchPadd/Scene/Desktop/Display.hpp>
 #include <ScratchPadd/Scene/Desktop/WindowBackend.hpp>
 
@@ -58,18 +63,63 @@ bool Display::isOpen() const { return impl_->open_; }
 void Display::close() { impl_->open_ = false; }
 
 void Display::pollEvents() {
-  // The web's keyboard arrives through the DOM (a later item); until then only
-  // the press queue drains
+  // The web's keyboard arrives through the DOM (the page's keydown / keyup,
+  // item 8a), into the input's snapshot; here the press queue drains
   pressed_ = std::exchange(pressing_, {});
   if (!keyboardForApp())
     pressed_.clear();
 }
 
-// No keys or mouse on the web yet (a later item feeds them from the DOM)
-bool Display::keyDown(Key) const { return false; }
-bool Display::mouseDown(MouseButton) const { return false; }
-float Display::cursorX() const { return 0; }
-float Display::cursorY() const { return 0; }
+// The web's keyboard and mouse, the page's DOM handlers feeding them (item 8a)
+// through the input's snapshot, which this Display reads back. No GLFW: the
+// DOM is the source. The page writes the held state by the input's Key index
+// (webSetKey), so a Scene key -- its letters and digits by character, its named
+// keys by number -- maps to that index; the desktop maps the same key to a GLFW
+// code (its glfwKey), here to an input's Key (the snapshot the web fills).
+static Input::Key inputKey(Key key) {
+  switch (key) {
+  case Key::Escape: return Input::Key::Escape;
+  case Key::Enter:  return Input::Key::Enter;
+  case Key::Tab:    return Input::Key::Tab;
+  case Key::Left:   return Input::Key::Left;
+  case Key::Right:  return Input::Key::Right;
+  case Key::Up:     return Input::Key::Up;
+  case Key::Down:   return Input::Key::Down;
+  default:
+    // A letter or a digit, by its character (Scene keeps them as the char)
+    const int c = static_cast<int>(key);
+    if (c >= 'A' && c <= 'Z')
+      return static_cast<Input::Key>(c - 'A');  // A..Z -> 0..25
+    if (c >= '0' && c <= '9')
+      return static_cast<Input::Key>(static_cast<int>(Input::Key::Digit0) + (c - '0'));
+    return Input::Key::Space;  // c == ' '
+  }
+}
+
+bool Display::keyDown(Key key) const {
+  return impl_->open_ && keyboardForApp() && keyboard().isDown(inputKey(key));
+}
+
+bool Display::mouseDown(MouseButton button) const {
+  // The web's button, by its Scene number (0 left, 1 right, 2 middle), held in
+  // the input's snapshot the page's pointer handlers write
+  const int b = button == MouseButton::Left  ? 0
+                  : button == MouseButton::Right ? 1
+                                                 : 2;
+  return impl_->open_ && mouseForApp() && Input::readPlatformMouseButtonDown(b);
+}
+
+float Display::cursorX() const {
+  if (!impl_->open_ || !mouseForApp())
+    return 0;
+  return Input::readPlatformKeyboard().cursorX;
+}
+
+float Display::cursorY() const {
+  if (!impl_->open_ || !mouseForApp())
+    return 0;
+  return Input::readPlatformKeyboard().cursorY;
+}
 
 double Display::seconds() const { return emscripten_get_now() / 1000.0; }
 
@@ -90,9 +140,14 @@ Input::Keyboard Display::keyboard() const {
   Input::Keyboard keys;
   if (!impl_->open_)
     return keys;
+  // The web's keyboard and cursor, the page's DOM handlers writing them into
+  // the input's snapshot (item 8a), read back here -- the web's only source
+  Input::Keyboard platform = Input::readPlatformKeyboard();
   keys.open = true;
-  keys.cursorX = 0;
-  keys.cursorY = 0;
+  keys.cursorX = platform.cursorX;
+  keys.cursorY = platform.cursorY;
+  if (keyboardForApp())
+    keys.down = platform.down;
   return keys;
 }
 

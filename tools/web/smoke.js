@@ -15,7 +15,12 @@
 // call on the desktops) runs on the web through the header-only OfflineOutput the
 // PlatformAudioOutput seam selects, driven off the page's main loop -- so the
 // audio core the padd is built on mixes -- and web_audio_frames is > 0, the audio
-// padd, not a stub, on the web.
+// padd, not a stub, on the web. Then the web's keyboard: a keydown on the page
+// drives a key the web's Display reads back -- web_keyboard, the input the
+// desktops read from GLFW, here from the DOM; and the web's OWN input, the
+// on-screen keyboard (a touch screen's QWERTY the desktops never had): main()
+// types "Jo" on it and finishes -- web_onscreen=1 and web_onscreen_text="Jo",
+// the padd, not a stub, on the web.
 //
 // Playwright + the bundled headless Chromium (the same stack the deliverable's
 // smoke test uses). Run it against a folder holding the target's web.js +
@@ -84,6 +89,22 @@ const url = process.argv[2] || 'http://127.0.0.1:8000/launcher.html';
         audio: typeof Module._web_audio_frames === 'function'
           ? Module._web_audio_frames()
           : 0,
+        onscreen: typeof Module._web_onscreen === 'function'
+          ? Module._web_onscreen()
+          : 0,
+        // The on-screen keyboard's text, read byte by byte. Emscripten's build
+        // restricts its exported runtime methods (UTF8ToString / HEAPU8 are not
+        // attached to Module), but its integer-returning C exports are not, so
+        // this polls web_onscreen_byte (0 at the end) and decodes the bytes
+        // itself -- the test owns its own decoding, the build stays minimal.
+        onscreenText: (typeof Module._web_onscreen_byte === 'function')
+          ? (() => {
+              let i = 0, bytes = [];
+              while (Module._web_onscreen_byte(i) !== 0)
+                bytes.push(Module._web_onscreen_byte(i++));
+              return new TextDecoder('utf-8').decode(Uint8Array.of(...bytes));
+            })()
+          : '',
       };
     });
     if (result && result.ready && result.frames > 0 && result.pixel === 1 && result.storage === 1
@@ -116,6 +137,27 @@ const url = process.argv[2] || 'http://127.0.0.1:8000/launcher.html';
     await page.keyboard.up('w');
   }
 
+  // The web's keyboard (item 8a): a keydown on the page drives a key into the
+  // scene. The page's keydown handler writes the held state into the input's
+  // snapshot (Module._webSetKey, the un-stub), and each frame the web's Display
+  // reads it back (readPlatformKeyboard) -- so web_keyboard goes from 0 to 1.
+  // This is the keyboard the desktops read from GLFW, here read from the DOM.
+  // A 'z' is used: a letter that drives only the keyboard (no pad button), so
+  // this proves the keyboard, not the pad, reached the scene.
+  let keyboardActive = 0;
+  if (framesOk) {
+    await page.keyboard.down('z');
+    for (let i = 0; i < 40; i++) {
+      keyboardActive = await page.evaluate(() =>
+        (typeof Module !== 'undefined' && typeof Module._web_keyboard === 'function')
+          ? Module._web_keyboard()
+          : 0);
+      if (keyboardActive === 1) break;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    await page.keyboard.up('z');
+  }
+
   // The web's MIDI in: a synthetic channel message the bridge (midi_input/src/
   // MidiInputWeb.cpp's webMidiEvent, reached by name like the input's
   // webSetButton) decodes to a MidiEvent and counts. Feed a 3-byte note-on
@@ -132,9 +174,11 @@ const url = process.argv[2] || 'http://127.0.0.1:8000/launcher.html';
     return Module._web_midi_received();
   });
 
-  const ok = framesOk && padActive === 1 && result.storage === 1 && result.net === 1 && result.audio > 0 && midiReceived === 1;
+  const ok = framesOk && padActive === 1 && result.storage === 1 && result.net === 1 &&
+             result.audio > 0 && midiReceived === 1 && keyboardActive === 1 &&
+             result.onscreen === 1 && result.onscreenText === 'Jo';
   console.log(ok
-    ? `WEB SMOKE: OK (${result.frames} frames, a pixel landed, a keydown drove a button into the scene -- web_pad_active=1; storage round-tripped -- web_storage_roundtrip=1; a MIDI note-on reached the bridge -- web_midi_received=1; the network loop started and pumped -- web_net_started=1; the audio engine mixed ${result.audio} frames -- web_audio_frames>0)`
+    ? `WEB SMOKE: OK (${result.frames} frames, a pixel landed, a keydown drove a button into the scene -- web_pad_active=1; storage round-tripped -- web_storage_roundtrip=1; a MIDI note-on reached the bridge -- web_midi_received=1; the network loop started and pumped -- web_net_started=1; the audio engine mixed ${result.audio} frames -- web_audio_frames>0; a keydown drove a key the web read back -- web_keyboard=1; the web's own on-screen keyboard typed "Jo" and finished -- web_onscreen=1, web_onscreen_text="Jo")`
     : 'WEB SMOKE: FAIL');
   await browser.close();
   process.exit(ok ? 0 : 1);

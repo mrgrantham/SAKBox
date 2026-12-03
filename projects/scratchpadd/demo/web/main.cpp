@@ -18,7 +18,9 @@
 #include <ScratchPadd/Audio/MadeSounds.hpp>
 #include <ScratchPadd/Audio/Output.hpp>
 #include <ScratchPadd/Input/Devices.hpp>
+#include <ScratchPadd/Input/Keyboard.hpp>
 #include <ScratchPadd/Network/Loop.hpp>
+#include <ScratchPadd/OnScreenKeyboard/OnScreenKeyboard.hpp>
 #include <ScratchPadd/Scene/Desktop/Display.hpp>
 #include <ScratchPadd/Scene/Scene.hpp>
 #include <ScratchPadd/Storage/Files.hpp>
@@ -97,6 +99,13 @@ int g_storage_ok = 0;
 // that lifetime.
 ScratchPadd::Audio::Engine *g_engine = nullptr;
 ScratchPadd::Audio::OfflineOutput *g_audio_output = nullptr;
+
+// The web's own input, proven on the web (item 8b): the on-screen keyboard's
+// result. main() types "Jo" on it -- a touch on J then O, then Done -- and
+// g_onscreen_done / g_onscreen_text hold it; web_onscreen / web_onscreen_text
+// report it.
+int g_onscreen_done = 0;
+std::string g_onscreen_text;
 
 // One frame: clear to the environment's background and draw the overlay's text,
 // then commit it to the canvas. The loop's tick calls this; the renderer's
@@ -196,6 +205,50 @@ extern "C" EMSCRIPTEN_KEEPALIVE std::uint32_t web_audio_frames() {
   return g_engine ? g_engine->stats().frames.load() : 0;
 }
 
+// The web's keyboard and cursor, proven on the web (item 8a): the desktop's
+// keyboard / mouse on the web arrive through the DOM, not GLFW -- the page's
+// keydown / pointer handlers write the held state into the input's snapshot
+// (webSetKey / webSetMouse, input/src/PlatformWeb.cpp), and readPlatformKeyboard
+// / readPlatformMouseButtonDown give the web's Display them back. This reads the
+// keys the page drove, so a keydown on the page drives a key the smoke asserts
+// on -- the input the page drove reached the scene, un-stubbed.
+extern "C" EMSCRIPTEN_KEEPALIVE int web_keyboard() {
+  const ScratchPadd::Input::Keyboard keys = ScratchPadd::Input::readPlatformKeyboard();
+  for (const std::uint64_t word : keys.down)
+    if (word)
+      return 1;
+  return 0;
+}
+
+// The web's own input, proven on the web (item 8b): the on-screen keyboard's
+// outcome. The on-screen keyboard -- a touch screen's QWERTY the desktops never
+// had -- is not web-hostile: it draws on the scene's CPU-side Canvas / Buttons,
+// which already build for the web. So the proof is that the web's OWN input, not
+// just the desktop's, runs un-stubbed: main() types "Jo" on it -- a touch on J
+// then O, the first letter a capital and the next lowercase, as its ctor leaves
+// Shift on for a name's first letter, then Done -- and this reports its outcome
+// was Done, the padd, not a stub, ran on the web.
+extern "C" EMSCRIPTEN_KEEPALIVE int web_onscreen() { return g_onscreen_done; }
+
+// The text the on-screen keyboard's proof typed (item 8b): "Jo" -- the first
+// letter a capital, the next lowercase. The smoke asserts it, so the proof is
+// that the web's own input ran and produced its text, not a stub.
+extern "C" EMSCRIPTEN_KEEPALIVE const char *web_onscreen_text() {
+  return std::data(g_onscreen_text);
+}
+
+// The same text, read byte by byte -- the web's read path. Emscripten's build
+// restricts its exported runtime methods (UTF8ToString / HEAPU8 are not
+// attached to Module, and reading the const char* through one of them would
+// abort), but its integer-returning C exports are not restricted, so the smoke
+// polls this accessor (0 at the end) and decodes the bytes itself -- the test
+// owns its own decoding, the build stays minimal.
+extern "C" EMSCRIPTEN_KEEPALIVE int web_onscreen_byte(int i) {
+  if (i < 0 || static_cast<std::size_t>(i) >= g_onscreen_text.size())
+    return 0;
+  return static_cast<unsigned char>(g_onscreen_text[static_cast<std::size_t>(i)]);
+}
+
 int main() {
   // The display and the renderer the main loop draws with: a page lives until it
   // is closed, and Emscripten drives the loop off requestAnimationFrame, after
@@ -275,6 +328,25 @@ int main() {
     const std::vector<float> note = ScratchPadd::Audio::MadeSounds::note(rate);
     audioEngine.loadSamples("preview", note.data(), note.size(), rate, 1);
     audioEngine.play("preview");
+  }
+
+  // The web's own input, proven on the web: the on-screen keyboard (item 8b),
+  // a touch screen's QWERTY the desktops never had -- the input a touch screen
+  // feeds, driven here directly so the proof needs no page. It is not
+  // web-hostile -- it draws on the scene's CPU-side Canvas / Buttons, which
+  // already build for the web -- so the proof is that the web's OWN input, not
+  // just the desktop's, runs un-stubbed. Type "Jo" on it: a touch on J then O
+  // (the first letter a capital, the next lowercase, as its ctor leaves Shift on
+  // for a name's first letter), then Done; the padd's own outcome and text are
+  // the observables. The touch's (x, y) are the middles of its keys on a DS's
+  // screen -- the very ones its own test drives with.
+  {
+    ScratchPadd::OnScreenKeyboard keyboard;
+    keyboard.touch(175, 87, 0.0); // J: row 1, column 6
+    keyboard.touch(211, 57, 0.0); // O: row 0, column 8
+    keyboard.press(ScratchPadd::OnScreenKeyboard::Key::Done, 0.0);
+    g_onscreen_done = keyboard.outcome() == ScratchPadd::OnScreenKeyboard::Outcome::Done;
+    g_onscreen_text = keyboard.text();
   }
 
   // The main loop: each tick draws a frame. A frame rate of 0 makes Emscripten
