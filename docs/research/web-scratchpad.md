@@ -522,7 +522,7 @@ last — where `main()` runs — was closed by the 10am review to `PROXY_TO_PTHR
 - **Audio** (Q4) — verify miniaudio's emscripten/Web-Audio device layer first; the audio core
   is web-safe (`thread_local` + an `atomic`), so only the device layer is at stake. A thin
   `AudioWorklet` backend is the fallback — Emscripten 4.0.23+ loads its code via
-  `-sENVIRONMENT=worklet` (no separate `-sAUDIO_WORKLET`/shared-memory flag).
+  `-sENVIRONMENT=worklet` (no separate `-sAUDIO_WORKLET`/shared-memory flag). **Resolved on v2 (`950ad925`):** miniaudio compiles for Emscripten but `__EMSCRIPTEN__` forces `MA_NO_DEVICE_IO`, so the device layer is *unavailable* — the web uses the header-only `OfflineOutput` instead of an `AudioWorklet` (see the reconciliation in the un-stubbing section).
 - **Web-hostile padds** (Q5) — stub `NetworkPadd`, `storage`, `MidiInputPadd` now, gated by
   `SAKBOX_EXPECT`; the web equivalents exist (WebSockets, the File System Access API /
   IndexedDB, Web MIDI) and are "custom backends" to plan for later, not part of v1.
@@ -677,7 +677,7 @@ as done, with the native `//projects/scratchpadd/demo:demo` kept green at every 
 (`xcode-select` now points at `/Applications/Xcode.app` (Xcode 27.2), so a native build works
 without a `DEVELOPER_DIR` workaround.)
 
-## Future work — un-stubbing the web-hostile padds (deferred, for later)
+## Un-stubbing the web-hostile padds — done on v2 (was deferred; the reconciliation below records what landed, the plan text below it is the original design)
 
 For v1 the three web-hostile padds are stubbed (item 2), because their native backends can't run
 in a browser tab. Each has a web equivalent, and the user wants the paths recorded so they are not
@@ -688,6 +688,13 @@ already in place on this branch: a platform TU selected by `//tools/web:web`, ga
 `SCRATCHPADD_HAS_*`-style header define (the `SCRATCHPADD_HAS_NETWORK` pattern, `Sockets.hpp`
 L18-25), with the web TU's JS↔C bridge written as `EMSCRIPTEN_KEEPALIVE extern "C"` functions (the
 item-7 `webSet*` pattern, `input/src/PlatformWeb.cpp`).
+
+**Done on v2 (`feat/scratchpadd-web-v2`): all four, not stubs.** The smoke (`//tools/web:web_smoke`) now asserts each padd *runs* on the web, not a stub (`web_storage_roundtrip`, `web_midi_received`, `web_net_started`, `web_audio_frames`, alongside `web_pad_active` / `web_pixel_nonzero`). v2 refined the plan below in three places; the plan text keeps the *why* (each padd's web-hostility) and the *seam* it reuses — still accurate as history:
+
+- **Network — item 3, `f59806e2`.** Landed *cooperative*, not the pthread option: a new `network/src/LoopWeb.cpp` whose `start()` spawns no thread and whose `pumpOnce()` is one non-blocking pass the page's frame loop calls, plus `network/src/SocketsWeb.cpp` (the proxy's `Socket` surface — `listenTcp` / `connectTcp` / `finishConnecting` / `accept` / `send` / `receive` / `wouldBlock` / `wakeUdp` / `port`). `//tools/web:web` swaps *both* `Loop.cpp`→`LoopWeb.cpp` and `Sockets.cpp`→`SocketsWeb.cpp` via `select()`; `Services.cpp` is shared, gated on `SCRATCHPADD_WEB_NETWORK`. The plan's "run on a pthread" option was *not* taken: a blocking `poll()` on a worker is still a blocking wait, so the cooperative pump removes `std::thread` / `std::condition_variable` / blocking `poll` from the page entirely — the model the plan's own "integrate with the JS event loop" option named.
+- **Storage — item 1, `2b8326d3`.** Landed as the cheapest un-stub the plan predicted: the file API (`saveFile` / `loadFile`, plain C stdio) is backed by Emscripten's `FS`, so the padd's own `saveFile` / `loadFile` run on the web with **no `StorageWeb.cpp` and no web `storage/BUILD` arm** — just `Folders::forApp`'s `__EMSCRIPTEN__` root (MEMFS `/`, *not* the planned IDBFS mount). IDBFS (durable across reloads) is noted in the code as a *follow-on*; the in-run round-trip on MEMFS is the proof. The plan's IDBFS `syncfs` path was *not* taken for v2.
+- **MIDI — item 2, `e606b520`.** Landed as the `WebMidiIn` the plan sketched, via a new `midi_input/src/MidiInputWeb.cpp` and the `SCRATCHPADD_WEB_MIDI` gate — but the bridge is `webMidiEvent(std::uint8_t status, std::uint8_t data1, std::uint8_t data2)` *by value* (the `MIDIInput`'s `MIDIMessageEvent.data` is exactly 3 bytes for the notes the smoke feeds), not the plan's `webMidiEvent(name, bytes, len)` byte-buffer form; a static `receivedCount()` is the observable (there's no running `System` on the web to forward onto).
+- **Audio — item 4, `950ad925`.** Landed as the header-only `OfflineOutput` the plan's 3DS `NdspOutput` model already implied — *not* a Web Audio API / `AudioWorklet` device layer. miniaudio 0.11.25 compiles for Emscripten, but `__EMSCRIPTEN__` forces `MA_NO_THREADING` → `MA_NO_DEVICE_IO`, so the device layer (`ma_device` playback) is *unavailable* on the web; only `audio_core` (the `Engine` / `Mixer` / voices, which use miniaudio for *decoding*, not device I/O) is web-safe. `MixingAudioPadd`'s `PlatformAudioOutput` seam gates on the **`__EMSCRIPTEN__` compiler macro** (→ `OfflineOutput`, unlike Network/MIDI's build defines) and the page's main loop renders a block each frame; the proof is `web_audio_frames` reading `MixerStats.frames` — audio *rendered*, not "the engine exists".
 
 ### The one thing that is deeper than sockets: `Loop`'s thread and its blocking `poll()`
 
@@ -884,5 +891,4 @@ miniaudio's `ma_device` (a CoreAudio/ALSA sound device) — web-hostile, like Rt
 backend (the Web Audio API, an `AudioWorklet` or `ScriptProcessor` feeding the same `Renderer`,
 bridged via `EMSCRIPTEN_KEEPALIVE`) would replace `DeviceOutput` behind the existing
 `PlatformAudioOutput` seam (`#if defined(__3DS__) … #else …`, L27-33) — the *same* seam the 3DS's
-`NdspOutput` already uses. That is the next web-backend after the three padds. Noted, not part of
-this plan.
+`NdspOutput` already uses. That is the last of the four web-hostile padds, and v2 took it: `950ad925` puts the web's `OfflineOutput` behind this same `PlatformAudioOutput` seam (see the reconciliation above), so the full `kSystem`'s four web-hostile padds are all gone. The full `kSystem` on the web still waits on item 8 (`:ui_web`, `DisplayPadd`).
