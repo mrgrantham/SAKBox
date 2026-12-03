@@ -42,6 +42,12 @@ cc_binary(
         # this target proves runs on the web. The loop starts and pumps a no-peer
         # pass; with the proxy up, the same pass drains real connections.
         "//projects/scratchpadd/network:network",
+        # The web-hostile audio padd (DeviceOutput = miniaudio's ma_device, a
+        # blocking sound-device call): its web arm (the OfflineOutput the
+        # PlatformAudioOutput seam selects on __EMSCRIPTEN__) reuses the
+        # web-safe audio_core (miniaudio decodes there, no device) driven off the
+        # main loop -- the un-stub this target proves runs on the web.
+        "//projects/scratchpadd/audio:audio",
     ],
     visibility = ["//tools/web:__pkg__"],
 )

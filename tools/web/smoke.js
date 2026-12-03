@@ -10,7 +10,12 @@
 // desktops) running on the web through its onmidimessage bridge, not a stub; and
 // the web-hostile Network loop (a std::thread that blocks in poll() on the
 // desktops) runs on the web through its cooperative pump -- no thread, no blocking
-// poll -- so web_net_started is 1, the network padd, not a stub, on the web.
+// poll -- so web_net_started is 1, the network padd, not a stub, on the web; and
+// the web-hostile audio device (miniaudio's ma_device, a blocking sound-device
+// call on the desktops) runs on the web through the header-only OfflineOutput the
+// PlatformAudioOutput seam selects, driven off the page's main loop -- so the
+// audio core the padd is built on mixes -- and web_audio_frames is > 0, the audio
+// padd, not a stub, on the web.
 //
 // Playwright + the bundled headless Chromium (the same stack the deliverable's
 // smoke test uses). Run it against a folder holding the target's web.js +
@@ -76,10 +81,13 @@ const url = process.argv[2] || 'http://127.0.0.1:8000/launcher.html';
         net: typeof Module._web_net_started === 'function'
           ? Module._web_net_started()
           : 0,
+        audio: typeof Module._web_audio_frames === 'function'
+          ? Module._web_audio_frames()
+          : 0,
       };
     });
     if (result && result.ready && result.frames > 0 && result.pixel === 1 && result.storage === 1
-        && result.net === 1)
+        && result.net === 1 && result.audio > 0)
       break;
     await new Promise((r) => setTimeout(r, 200));
   }
@@ -124,9 +132,9 @@ const url = process.argv[2] || 'http://127.0.0.1:8000/launcher.html';
     return Module._web_midi_received();
   });
 
-  const ok = framesOk && padActive === 1 && result.storage === 1 && result.net === 1 && midiReceived === 1;
+  const ok = framesOk && padActive === 1 && result.storage === 1 && result.net === 1 && result.audio > 0 && midiReceived === 1;
   console.log(ok
-    ? `WEB SMOKE: OK (${result.frames} frames, a pixel landed, a keydown drove a button into the scene -- web_pad_active=1; storage round-tripped -- web_storage_roundtrip=1; a MIDI note-on reached the bridge -- web_midi_received=1; the network loop started and pumped -- web_net_started=1)`
+    ? `WEB SMOKE: OK (${result.frames} frames, a pixel landed, a keydown drove a button into the scene -- web_pad_active=1; storage round-tripped -- web_storage_roundtrip=1; a MIDI note-on reached the bridge -- web_midi_received=1; the network loop started and pumped -- web_net_started=1; the audio engine mixed ${result.audio} frames -- web_audio_frames>0)`
     : 'WEB SMOKE: FAIL');
   await browser.close();
   process.exit(ok ? 0 : 1);

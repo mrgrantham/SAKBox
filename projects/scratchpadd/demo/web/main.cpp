@@ -14,6 +14,9 @@
 // handlers) and shows it, so a keydown on the page drives a button that lands in
 // the scene -- the driven end the smoke asserts on (web_pad_active).
 #include <MidiInputPadd.hpp>
+#include <ScratchPadd/Audio/Engine.hpp>
+#include <ScratchPadd/Audio/MadeSounds.hpp>
+#include <ScratchPadd/Audio/Output.hpp>
 #include <ScratchPadd/Input/Devices.hpp>
 #include <ScratchPadd/Network/Loop.hpp>
 #include <ScratchPadd/Scene/Desktop/Display.hpp>
@@ -29,6 +32,7 @@
 #include <cstdio>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -81,6 +85,19 @@ std::uint32_t g_pad_held = 0;
 // roundtrip is the C export the smoke asserts on.
 int g_storage_ok = 0;
 
+// The web's audio engine: the web-hostile DeviceOutput (miniaudio's ma_device
+// playback, the desktops) is replaced by the header-only OfflineOutput, driven
+// off the page's main loop -- each frame renders a block, as the audio padd's
+// offline output does -- so the audio core the padd is built on runs on the web.
+// main() starts the engine, loads and plays a synth note (as the padd's starting
+// does with its preview note), and each frame drawFrame() renders a block and
+// updates the engine; web_audio_frames reads the mixer's frame count, so the
+// proof is "audio rendered on the web", not just "the engine exists". The engine
+// and output outlive main (a page lives until it's closed), so static gives them
+// that lifetime.
+ScratchPadd::Audio::Engine *g_engine = nullptr;
+ScratchPadd::Audio::OfflineOutput *g_audio_output = nullptr;
+
 // One frame: clear to the environment's background and draw the overlay's text,
 // then commit it to the canvas. The loop's tick calls this; the renderer's
 // endFrame presents it through the web's window (scene/webgl/src/Window.cpp,
@@ -109,6 +126,18 @@ void drawFrame() {
   // blocking poll (pumpOnce, a single non-blocking pass).
   if (g_loop)
     g_loop->pumpOnce();
+
+  // Render the web's audio each frame: the offline output's job on the web (the
+  // desktops and the 3DS play through a device; the web mixes into a buffer, as
+  // the padd's OfflineOutput does), so the mixer's frame count climbs and
+  // web_audio_frames reports it. The engine's update() collects the voices that
+  // finished, as the padd's repeat() does -- the page's frame loop owning the
+  // audio work, the cooperative model.
+  if (g_audio_output) {
+    static std::vector<float> audioBuffer(2 * 256);
+    g_audio_output->render(audioBuffer.data(), 256);
+    g_engine->update();
+  }
 }
 
 } // namespace
@@ -156,6 +185,16 @@ extern "C" EMSCRIPTEN_KEEPALIVE int web_midi_received() {
 // network padd, not a stub, runs. main() starts and pumps it; web_net_started
 // reports that.
 extern "C" EMSCRIPTEN_KEEPALIVE int web_net_started() { return g_net_started; }
+
+// How many frames the web's audio engine has mixed. The web-hostile DeviceOutput
+// (miniaudio's ma_device playback on the desktops) is replaced by the header-only
+// OfflineOutput, driven off the page's main loop, so the audio core -- the engine
+// the audio padd is built on -- runs on the web. main() starts it and plays a
+// synth note; each frame drawFrame() renders a block, and this reads the mixer's
+// frame count, so the proof is "audio rendered on the web", not a stub.
+extern "C" EMSCRIPTEN_KEEPALIVE std::uint32_t web_audio_frames() {
+  return g_engine ? g_engine->stats().frames.load() : 0;
+}
 
 int main() {
   // The display and the renderer the main loop draws with: a page lives until it
@@ -216,6 +255,26 @@ int main() {
   if (loop.start(error)) {
     loop.pumpOnce();
     g_net_started = 1;
+  }
+
+  // The web's audio, proven on the web: the web-hostile DeviceOutput (miniaudio's
+  // ma_device playback on the desktops) is replaced by the header-only OfflineOutput
+  // (driven off the page's main loop), so the audio core -- the engine the audio
+  // padd is built on -- runs on the web. main() starts it, loads and plays a synth
+  // note (as the padd's starting does with its preview note), then each frame
+  // drawFrame() renders a block and updates the engine; web_audio_frames reads the
+  // mixer's frame count, so the proof is "audio rendered on the web", not a stub.
+  // The engine and output outlive main, so static gives them that lifetime.
+  static ScratchPadd::Audio::OfflineOutput audioOutput(48000);
+  static ScratchPadd::Audio::Engine audioEngine(audioOutput);
+  g_audio_output = &audioOutput;
+  g_engine = &audioEngine;
+  std::string audioError;
+  if (audioEngine.start(audioError)) {
+    const std::uint32_t rate = audioEngine.sampleRate();
+    const std::vector<float> note = ScratchPadd::Audio::MadeSounds::note(rate);
+    audioEngine.loadSamples("preview", note.data(), note.size(), rate, 1);
+    audioEngine.play("preview");
   }
 
   // The main loop: each tick draws a frame. A frame rate of 0 makes Emscripten
