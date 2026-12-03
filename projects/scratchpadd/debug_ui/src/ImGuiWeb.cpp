@@ -33,9 +33,13 @@ void stop() {
 
 // Before ImGui::NewFrame: start the renderer's frame. No GLFW newFrame -- the
 // frame's timing is Emscripten's main loop, and the window's poll is the DOM's
-// (a later item feeds it).
-void newFrame(Scene::Display &) {
+// (a later item feeds it). The desktop's newFrame (ImGuiOpenGl.cpp) sets ImGui's
+// display size from the window through GLFW's newFrame; the web has no GLFW, so
+// it takes the display's size here -- its twin of that set -- so ImGui lays out
+// and clips its windows to the canvas (a zero size would clip them to nothing).
+void newFrame(Scene::Display &display) {
   ImGui_ImplOpenGL3_NewFrame();
+  ImGui::GetIO().DisplaySize = ImVec2(display.width(), display.height());
 }
 
 // ImGui's draw data, rendered over the frame (in Display::present's last

@@ -105,10 +105,23 @@ const url = process.argv[2] || 'http://127.0.0.1:8000/launcher.html';
               return new TextDecoder('utf-8').decode(Uint8Array.of(...bytes));
             })()
           : '',
+        // The web's UI (item 9): a window rendered over the scene through the
+        // ImGui-without-GLFW backend (:ui_web). web_ui_frames counts the frames
+        // it drew; web_ui_vertices is the last frame's vertex count -- a window
+        // that laid out produced > 0.
+        ui: typeof Module._web_ui_frames === 'function'
+          ? Module._web_ui_frames()
+          : 0,
+        uiVertices: typeof Module._web_ui_vertices === 'function'
+          ? Module._web_ui_vertices()
+          : 0,
       };
     });
+    // The UI (item 9) renders a window from frame 2: the font atlas is built on
+    // the first Render(), so frame 1 draws 0 vertices. Wait until a window has
+    // actually laid out, so the proof is deterministic rather than frame-flaky.
     if (result && result.ready && result.frames > 0 && result.pixel === 1 && result.storage === 1
-        && result.net === 1 && result.audio > 0)
+        && result.net === 1 && result.audio > 0 && result.ui > 0 && result.uiVertices > 0)
       break;
     await new Promise((r) => setTimeout(r, 200));
   }
@@ -176,9 +189,10 @@ const url = process.argv[2] || 'http://127.0.0.1:8000/launcher.html';
 
   const ok = framesOk && padActive === 1 && result.storage === 1 && result.net === 1 &&
              result.audio > 0 && midiReceived === 1 && keyboardActive === 1 &&
-             result.onscreen === 1 && result.onscreenText === 'Jo';
+             result.onscreen === 1 && result.onscreenText === 'Jo' &&
+             result.ui > 0 && result.uiVertices > 0;
   console.log(ok
-    ? `WEB SMOKE: OK (${result.frames} frames, a pixel landed, a keydown drove a button into the scene -- web_pad_active=1; storage round-tripped -- web_storage_roundtrip=1; a MIDI note-on reached the bridge -- web_midi_received=1; the network loop started and pumped -- web_net_started=1; the audio engine mixed ${result.audio} frames -- web_audio_frames>0; a keydown drove a key the web read back -- web_keyboard=1; the web's own on-screen keyboard typed "Jo" and finished -- web_onscreen=1, web_onscreen_text="Jo")`
+    ? `WEB SMOKE: OK (${result.frames} frames, a pixel landed, a keydown drove a button into the scene -- web_pad_active=1; storage round-tripped -- web_storage_roundtrip=1; a MIDI note-on reached the bridge -- web_midi_received=1; the network loop started and pumped -- web_net_started=1; the audio engine mixed ${result.audio} frames -- web_audio_frames>0; a keydown drove a key the web read back -- web_keyboard=1; the web's own on-screen keyboard typed "Jo" and finished -- web_onscreen=1, web_onscreen_text="Jo"; the web's UI rendered a window over the scene -- web_ui_frames>0, web_ui_vertices>0)`
     : 'WEB SMOKE: FAIL');
   await browser.close();
   process.exit(ok ? 0 : 1);

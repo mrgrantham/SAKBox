@@ -17,6 +17,7 @@
 #include <ScratchPadd/Audio/Engine.hpp>
 #include <ScratchPadd/Audio/MadeSounds.hpp>
 #include <ScratchPadd/Audio/Output.hpp>
+#include <ScratchPadd/DebugUi/DebugUi.hpp>
 #include <ScratchPadd/Input/Devices.hpp>
 #include <ScratchPadd/Input/Keyboard.hpp>
 #include <ScratchPadd/Network/Loop.hpp>
@@ -28,6 +29,8 @@
 
 #include <GL/gl.h>
 #include <emscripten.h>
+
+#include "imgui.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -107,11 +110,32 @@ ScratchPadd::Audio::OfflineOutput *g_audio_output = nullptr;
 int g_onscreen_done = 0;
 std::string g_onscreen_text;
 
+// The web's UI, proven on the web (item 9): the ImGui-without-GLFW backend
+// (debug_ui's :ui_web, src/ImGuiWeb.cpp -- imgui's opengl3 renderer on the
+// page's WebGL 2 context, GLFW's platform half dropped). main() starts a Ui on
+// the display, and each frame drawFrame() draws a window over the scene through
+// it -- the same path a desktop's DisplayPadd uses to draw its panels over the
+// scene. g_ui_frames counts the frames the UI rendered; g_ui_vertices is the
+// last frame's vertex count -- a window that laid out produced > 0 (a 0x0
+// display would clip it to none). web_ui_frames / web_ui_vertices report them,
+// so the proof is "a window rendered on the web", not a stub. The Ui outlives
+// main (a page lives until it's closed), so static gives it that lifetime.
+ScratchPadd::DebugUi::Ui *g_ui = nullptr;
+int g_ui_frames = 0;
+int g_ui_vertices = 0;
+
 // One frame: clear to the environment's background and draw the overlay's text,
 // then commit it to the canvas. The loop's tick calls this; the renderer's
 // endFrame presents it through the web's window (scene/webgl/src/Window.cpp,
 // emscripten_webgl_commit_frame).
 void drawFrame() {
+  // The UI's frame, started first: the web's ImGui (item 9), begun before its
+  // window and before the scene, the desktop's order (display.pollEvents, then
+  // ui.newFrame, then the windows). The renderer's endFrame presents it over the
+  // scene -- Display::present runs the Ui's drawLast last, after the scene.
+  if (g_ui)
+    g_ui->newFrame();
+
   Camera camera;
   Environment environment;
   environment.background = Colour::fromUnit(0.1f, 0.2f, 0.8f);
@@ -127,7 +151,27 @@ void drawFrame() {
   char padLine[64];
   std::snprintf(padLine, sizeof(padLine), "pad active=%d  held=%u", g_pad_active, g_pad_held);
   g_renderer->overlay().text(10, 32, padLine, {});
+
+  // A window, drawn over the scene, the same path a desktop's DisplayPadd uses
+  // for its panels. A small one -- enough that ImGui lays it out (the web's
+  // newFrame set the display size, so it isn't clipped to nothing) and the
+  // renderer's endFrame, through Display::present's drawLast, renders it into the
+  // scene's WebGL 2 context before the frame commits.
+  if (g_ui) {
+    ImGui::Begin("ScratchPadd web", nullptr, ImGuiWindowFlags_NoMove);
+    ImGui::Text("on the web");
+    ImGui::End();
+  }
+
   g_renderer->endFrame();
+
+  // Capture what the UI just rendered: the frame's draw data, built by the window
+  // above and finalized by ImGui::Render (run in the Ui's drawLast, in present),
+  // so its vertex count is this frame's -- a window that laid out produced > 0.
+  if (g_ui) {
+    g_ui_vertices = ImGui::GetDrawData() ? ImGui::GetDrawData()->TotalVtxCount : 0;
+    ++g_ui_frames;
+  }
   ++g_frame;
 
   // Pump the web's network loop each frame: the cooperative model -- the page's
@@ -249,6 +293,17 @@ extern "C" EMSCRIPTEN_KEEPALIVE int web_onscreen_byte(int i) {
   return static_cast<unsigned char>(g_onscreen_text[static_cast<std::size_t>(i)]);
 }
 
+// The web's UI, proven on the web (item 9): how many frames the UI has rendered
+// over the scene, and the last frame's vertex count -- a window that laid out
+// produced > 0 (a 0x0 display would clip it to none). The web-hostile piece here
+// is GLFW: ImGui's platform backend on the desktops, which the web drops,
+// driving the same imgui opengl3 renderer -- the scene's WebGL 2 context --
+// without it (:ui_web, src/ImGuiWeb.cpp). main() starts a Ui and drawFrame draws
+// a window each frame; the smoke asserts these climb, so the proof is "a window
+// rendered on the web", not a stub.
+extern "C" EMSCRIPTEN_KEEPALIVE int web_ui_frames() { return g_ui_frames; }
+extern "C" EMSCRIPTEN_KEEPALIVE int web_ui_vertices() { return g_ui_vertices; }
+
 int main() {
   // The display and the renderer the main loop draws with: a page lives until it
   // is closed, and Emscripten drives the loop off requestAnimationFrame, after
@@ -261,6 +316,16 @@ int main() {
   }
   static Renderer renderer(display);  // compiles its shaders as GLSL ES 3.00
   g_renderer = &renderer;
+
+  // The web's UI, proven on the web (item 9): a Ui -- Dear ImGui on the scene's
+  // display, drawn over it, the same path a desktop's DisplayPadd uses to draw
+  // its panels -- running on the web through the ImGui-without-GLFW backend
+  // (:ui_web, src/ImGuiWeb.cpp). Started after the renderer is bound, so the
+  // first frame's window draws over the first scene. It outlives main, so static
+  // gives it that lifetime; its own ~Ui tears down the backend when the page
+  // closes.
+  static ScratchPadd::DebugUi::Ui ui(display);
+  g_ui = &ui;
 
   // The app's storage round-trip, proven on the web: save a file to the web's
   // folder (Emscripten's MEMFS, Folders::forApp's __EMSCRIPTEN__ root) and read
