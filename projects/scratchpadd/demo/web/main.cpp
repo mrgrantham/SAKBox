@@ -1,18 +1,21 @@
-// main.cpp - the web's entry: the full Scene::Renderer on a WebGL 2 context, the
-// desktop's OpenGL backend's twin, driven by Emscripten's main loop off
-// requestAnimationFrame. It opens the web's Display (a WebGL 2 context on the
-// page's "canvas", scene/webgl/src/Window.cpp), builds the renderer -- which
-// compiles its three shaders as GLSL ES 3.00 (scene/gl/src/GLBackend.hpp, the
-// renderer shared with the desktop's OpenGL backend) -- and, each tick, draws a
-// frame: beginFrame (clears it to the environment's background, the camera
-// seeing it) and the overlay's text, then endFrame (which, through the web's
-// Display::present and WindowBackend::show, commits it to the canvas with
-// emscripten_webgl_commit_frame). The frame count is exported so the smoke test
-// can read it (it proves frames keep being drawn in the browser); a pixel read
-// back proves a frame landed. Each frame also reads the DOM-driven pad (the
-// input/src/PlatformWeb.cpp snapshot, written by the page's keydown / pointer
-// handlers) and shows it, so a keydown on the page drives a button that lands in
-// the scene -- the driven end the smoke asserts on (web_pad_active).
+// main.cpp - the web's entry: a System the page owns -- a single main-thread
+// FramePadd, driven off requestAnimationFrame through the same seam the desktops
+// run inside start()'s blocking loop (startWorkers() once, pass() each rAF tick,
+// stop() + shutdown() on close -- item 12, the collapse). It runs the full
+// Scene::Renderer on a WebGL 2 context, the desktop's OpenGL backend's twin: the
+// FramePadd opens the web's Display (a WebGL 2 context on the page's "canvas",
+// scene/webgl/src/Window.cpp), builds the renderer -- which compiles its three
+// shaders as GLSL ES 3.00 (scene/gl/src/GLBackend.hpp, the renderer shared with
+// the desktop's OpenGL backend) -- and, each frame, draws: beginFrame (clears it
+// to the environment's background, the camera seeing it) and the overlay's text,
+// then endFrame (which, through the web's Display::present and
+// WindowBackend::show, commits it to the canvas with emscripten_webgl_commit_
+// frame). The frame count is exported so the smoke test can read it (it proves
+// frames keep being drawn in the browser); a pixel read back proves a frame
+// landed. Each frame also reads the DOM-driven pad (the input/src/PlatformWeb.
+// cpp snapshot, written by the page's keydown / pointer handlers) and shows it,
+// so a keydown on the page drives a button that lands in the scene -- the driven
+// end the smoke asserts on (web_pad_active).
 #include <MidiInputPadd.hpp>
 #include <ScratchPadd/Audio/Engine.hpp>
 #include <ScratchPadd/Audio/MadeSounds.hpp>
@@ -26,6 +29,7 @@
 #include <ScratchPadd/Scene/Scene.hpp>
 #include <ScratchPadd/Storage/Files.hpp>
 #include <ScratchPadd/Storage/Folders.hpp>
+#include <ScratchPadd/SystemImplementation.hpp>
 
 #include <GL/gl.h>
 #include <emscripten.h>
@@ -193,6 +197,171 @@ void drawFrame() {
   }
 }
 
+// The job that keeps the web's main-thread loop going: a frame. The page's
+// requestAnimationFrame drives it -- loopTick() calls pass(), and each frame's
+// handler re-queues itself with sendIncludeSender, so the loop runs forever, the
+// web's model. A job that re-queues itself runs on the NEXT pass() (takeAll
+// swaps the live queue out before the work runs), so it's one frame per rAF.
+struct FrameJob {};
+
+// The web's one-and-only main-thread padd. Its starting() -- run once, by
+// startWorkers() -- does the one-shots main used to do (build the page-lifetime
+// statics, the storage round-trip, the MIDI bridge, the network loop, the audio
+// engine, the on-screen keyboard) and then queues the first FrameJob; each
+// FrameJob handler draws a frame (the free drawFrame, the UI over the scene, the
+// loop and the audio pumped) and re-queues itself. This is the web's loop: the
+// system the page owns, driven off requestAnimationFrame instead of the blocking
+// start() the desktops run -- startWorkers() then pass() each tick, then stop()
+// and shutdown() on close, the driven path Driven_test proves the seam runs.
+class FramePadd : public ScratchPadd::Base {
+public:
+  FramePadd(ScratchPadd::System *system) : Base(system) {
+    receive<FrameJob>([this](const FrameJob &) {
+      drawFrame();
+      sendIncludeSender(FrameJob{}); // the next frame, on the next pass()
+    });
+  }
+
+  void starting() override {
+    // The display and the renderer the loop draws with: a page lives until it is
+    // closed, and Emscripten drives the loop off requestAnimationFrame, after the
+    // system's startWorkers returns -- so static gives them that lifetime, the
+    // renderer's ending before the display's.
+    static Display display(640, 480, "ScratchPadd web", true);
+    if (!display.isOpen()) {
+      printf("web: no WebGL 2 context on 'canvas'\n");
+      return;
+    }
+    static Renderer renderer(display);  // compiles its shaders as GLSL ES 3.00
+    g_renderer = &renderer;
+
+    // The web's UI, proven on the web (item 9): a Ui -- Dear ImGui on the scene's
+    // display, drawn over it, the same path a desktop's DisplayPadd uses to draw
+    // its panels -- running on the web through the ImGui-without-GLFW backend
+    // (:ui_web, src/ImGuiWeb.cpp). Started after the renderer is bound, so the
+    // first frame's window draws over the first scene. It outlives the system, so
+    // static gives it that lifetime; its own ~Ui tears down the backend when the
+    // page closes.
+    static ScratchPadd::DebugUi::Ui ui(display);
+    g_ui = &ui;
+
+    // The app's storage round-trip, proven on the web: save a file to the web's
+    // folder (Emscripten's MEMFS, Folders::forApp's __EMSCRIPTEN__ root) and read
+    // it back, checking the bytes come back unchanged. The file API is plain C
+    // stdio that Emscripten's FS backs, so the padd's saveFile / loadFile run on
+    // the web -- the cheapest un-stub. Done once here (before the first frame) so
+    // the result is set before it draws; web_storage_roundtrip reports it.
+    {
+      using namespace ScratchPadd::Storage;
+      const Folders folders = Folders::forApp();
+      const std::uint8_t bytes[] = {'h', 'e', 'l', 'l', 'o'};
+      std::string error;
+      if (saveFile(folders.files + "demo.txt", {bytes, std::size(bytes)}, error)) {
+        const std::optional<Bytes> loaded = loadFile(folders.files + "demo.txt");
+        g_storage_ok = loaded && loaded->size() == std::size(bytes) &&
+                       std::equal(loaded->begin(), loaded->end(), bytes);
+      }
+    }
+
+    // The web's MIDI in, proven on the web: a single synthetic Web MIDI port the
+    // bridge (midi_input/src/MidiInputWeb.cpp's webMidiEvent) feeds. It's opened
+    // here (before the first frame, so the bridge's active_ gate is set before the
+    // smoke feeds a message). The web-hostile MidiInputPadd -- RtMidi on the
+    // desktops, a Web MIDI bridge on the web -- is the un-stub: the bridge decodes
+    // a message the smoke dispatches and counts it, which web_midi_received
+    // reports. The bridge is a standalone counting port -- it's not in the system
+    // (its prepare() resolves AudioPadd, which the web has none) and never
+    // forwards onto a bus; the count is the observable. The padd outlives the
+    // system (a page lives until it's closed, and the bridge fires off the page's
+    // loop, after startWorkers returns), so static gives it that lifetime; its
+    // system is null, which the web's rescan guards.
+    static MidiInputPadd midi(nullptr);
+    midi.starting();  // opens the web's port (rescan), setting the bridge's active_
+
+    // The web's network loop, proven on the web: the web-hostile Loop -- a
+    // std::thread that blocks in poll() on the desktops -- runs on the web through
+    // its cooperative pump, with no thread and no blocking poll (the proxy isn't up
+    // on a smoke run, so a pass polls nothing and finds no peers, as a desktop's
+    // loop before its first connection). Started and pumped here (before the first
+    // frame, so the result is set before it), then pumped each frame by drawFrame
+    // (the page's frame loop owns the sockets). web_net_started reports it. The
+    // loop outlives the system, so static gives it that lifetime.
+    static Loop loop(false);  // no wake socket: the web's loop has none (the frame loop is the wake)
+    g_loop = &loop;
+    std::string error;
+    if (loop.start(error)) {
+      loop.pumpOnce();
+      g_net_started = 1;
+    }
+
+    // The web's audio, proven on the web: the web-hostile DeviceOutput (miniaudio's
+    // ma_device playback on the desktops) is replaced by the header-only
+    // OfflineOutput (driven off the page's main loop), so the audio core -- the
+    // engine the audio padd is built on -- runs on the web. starting() starts it,
+    // loads and plays a synth note (as the padd's starting does with its preview
+    // note), then each frame drawFrame() renders a block and updates the engine;
+    // web_audio_frames reads the mixer's frame count, so the proof is "audio
+    // rendered on the web", not a stub. The engine and output outlive the system,
+    // so static gives them that lifetime.
+    static ScratchPadd::Audio::OfflineOutput audioOutput(48000);
+    static ScratchPadd::Audio::Engine audioEngine(audioOutput);
+    g_audio_output = &audioOutput;
+    g_engine = &audioEngine;
+    std::string audioError;
+    if (audioEngine.start(audioError)) {
+      const std::uint32_t rate = audioEngine.sampleRate();
+      const std::vector<float> note = ScratchPadd::Audio::MadeSounds::note(rate);
+      audioEngine.loadSamples("preview", note.data(), note.size(), rate, 1);
+      audioEngine.play("preview");
+    }
+
+    // The web's own input, proven on the web: the on-screen keyboard (item 8b),
+    // a touch screen's QWERTY the desktops never had -- the input a touch screen
+    // feeds, driven here directly so the proof needs no page. It is not
+    // web-hostile -- it draws on the scene's CPU-side Canvas / Buttons, which
+    // already build for the web -- so the proof is that the web's OWN input, not
+    // just the desktop's, runs un-stubbed. Type "Jo" on it: a touch on J then O
+    // (the first letter a capital, the next lowercase, as its ctor leaves Shift on
+    // for a name's first letter), then Done; the padd's own outcome and text are
+    // the observables. The touch's (x, y) are the middles of its keys on a DS's
+    // screen -- the very ones its own test drives with.
+    {
+      ScratchPadd::OnScreenKeyboard keyboard;
+      keyboard.touch(175, 87, 0.0); // J: row 1, column 6
+      keyboard.touch(211, 57, 0.0); // O: row 0, column 8
+      keyboard.press(ScratchPadd::OnScreenKeyboard::Key::Done, 0.0);
+      g_onscreen_done = keyboard.outcome() == ScratchPadd::OnScreenKeyboard::Outcome::Done;
+      g_onscreen_text = keyboard.text();
+    }
+
+    sendIncludeSender(FrameJob{}); // the first frame
+  }
+
+  std::string name() override { return "FramePadd"; }
+  ScratchPadd::Runs runs() override { return ScratchPadd::Runs::OnMainThread; }
+  ScratchPadd::ControlValueMap generateControls() override { return {}; }
+};
+
+// The system the page owns: a FramePadd driven off requestAnimationFrame, the
+// web's model -- no blocking start(). main() builds and starts it (startWorkers,
+// start()'s first half), loopTick() drives it each frame (pass, start()'s loop
+// body), and web_close tears it down (stop + shutdown, start()'s teardown). It's
+// a file-scope global, not main's local, because the page's loop (rAF) and
+// web_close reach it after main returns; native's kSystem is main's local because
+// its loop runs inside start(), on the same thread that built it. It is
+// g_system -- not system -- because the C stdlib's system(const char*) is in
+// scope here and would make a bare name ambiguous.
+std::unique_ptr<ScratchPadd::System> g_system;
+
+// The page's frame: one tick of the system's main-thread loop, in place of the
+// blocking wait start() runs on the desktops. requestAnimationFrame drives it --
+// a frame rate of 0 makes Emscripten use the browser's compositor, the smooth
+// path -- forever, so the loop keeps running after main returns.
+void loopTick() {
+  if (g_system)
+    g_system->pass();
+}
+
 } // namespace
 
 extern "C" EMSCRIPTEN_KEEPALIVE int web_frame_count() { return g_frame; }
@@ -304,120 +473,41 @@ extern "C" EMSCRIPTEN_KEEPALIVE int web_onscreen_byte(int i) {
 extern "C" EMSCRIPTEN_KEEPALIVE int web_ui_frames() { return g_ui_frames; }
 extern "C" EMSCRIPTEN_KEEPALIVE int web_ui_vertices() { return g_ui_vertices; }
 
+// Tear the system the page owns down: start()'s teardown half. stop() marks the
+// intent to stop (it would let a blocking loop return; on the web there's no
+// blocking loop -- requestAnimationFrame drives it -- so it's the flag a desktop
+// sets from its signal handler) and shutdown() does the work: it stops every
+// padd (the FramePadd's on_ goes false, so its re-queued frame is discarded, not
+// drawn), finishes and cleans up. The smoke closes the page instead of calling
+// this; the stop()+shutdown() path off a platform loop is what Driven_test
+// proves -- the driven seam startWorkers() / pass() / stop() + shutdown().
+extern "C" EMSCRIPTEN_KEEPALIVE void web_close() {
+  if (g_system) {
+    g_system->stop();
+    g_system->shutdown();
+  }
+}
+
 int main() {
-  // The display and the renderer the main loop draws with: a page lives until it
-  // is closed, and Emscripten drives the loop off requestAnimationFrame, after
-  // main returns -- so static gives them that lifetime, the renderer's ending
-  // before the display's.
-  static Display display(640, 480, "ScratchPadd web", true);
-  if (!display.isOpen()) {
-    printf("web: no WebGL 2 context on 'canvas'\n");
-    return 1;
-  }
-  static Renderer renderer(display);  // compiles its shaders as GLSL ES 3.00
-  g_renderer = &renderer;
+  // Build the system the page owns and start its workers -- startWorkers(), start's
+  // first half, the platform-driven half the desktops also call. It prepares and
+  // starts every worker, then runs the one main-thread padd's starting() -- the
+  // FramePadd's, which builds the page-lifetime statics, runs the storage
+  // round-trip, opens the MIDI bridge, starts and pumps the network loop, starts
+  // the audio engine and plays a note, types "Jo" on the on-screen keyboard, and
+  // queues the first FrameJob. The rest of start() -- the blocking wait -- can't
+  // run on the web: the page owns the main loop, so the drain runs off it instead
+  // of blocking in it.
+  g_system = ScratchPadd::SystemBuilder<FramePadd>();
+  g_system->instantiate();
+  g_system->startWorkers();
 
-  // The web's UI, proven on the web (item 9): a Ui -- Dear ImGui on the scene's
-  // display, drawn over it, the same path a desktop's DisplayPadd uses to draw
-  // its panels -- running on the web through the ImGui-without-GLFW backend
-  // (:ui_web, src/ImGuiWeb.cpp). Started after the renderer is bound, so the
-  // first frame's window draws over the first scene. It outlives main, so static
-  // gives it that lifetime; its own ~Ui tears down the backend when the page
-  // closes.
-  static ScratchPadd::DebugUi::Ui ui(display);
-  g_ui = &ui;
-
-  // The app's storage round-trip, proven on the web: save a file to the web's
-  // folder (Emscripten's MEMFS, Folders::forApp's __EMSCRIPTEN__ root) and read
-  // it back, checking the bytes come back unchanged. The file API is plain C
-  // stdio that Emscripten's FS backs, so the padd's saveFile / loadFile run on
-  // the web -- the cheapest un-stub. Done once here (before the loop) so the
-  // result is set before the first frame draws; web_storage_roundtrip reports it.
-  {
-    using namespace ScratchPadd::Storage;
-    const Folders folders = Folders::forApp();
-    const std::uint8_t bytes[] = {'h', 'e', 'l', 'l', 'o'};
-    std::string error;
-    if (saveFile(folders.files + "demo.txt", {bytes, std::size(bytes)}, error)) {
-      const std::optional<Bytes> loaded = loadFile(folders.files + "demo.txt");
-      g_storage_ok = loaded && loaded->size() == std::size(bytes) &&
-                     std::equal(loaded->begin(), loaded->end(), bytes);
-    }
-  }
-
-  // The web's MIDI in, proven on the web: a single synthetic Web MIDI port the
-  // bridge (midi_input/src/MidiInputWeb.cpp's webMidiEvent) feeds. It's opened
-  // here (before the loop, so the bridge's active_ gate is set before the smoke
-  // feeds a message). The web-hostile MidiInputPadd -- RtMidi on the desktops,
-  // a Web MIDI bridge on the web -- is the un-stub: the bridge decodes a
-  // message the smoke dispatches and counts it, which web_midi_received reports.
-  // There's no running System on the web, so the event isn't forwarded onto a
-  // bus; the count is the observable. The padd outlives main (a page lives
-  // until it's closed, and the bridge fires off the page's main loop, after main
-  // returns), so static gives it that lifetime; its system is null, which the
-  // web's rescan guards.
-  static MidiInputPadd midi(nullptr);
-  midi.starting();  // opens the web's port (rescan), setting the bridge's active_
-
-  // The web's network loop, proven on the web: the web-hostile Loop -- a
-  // std::thread that blocks in poll() on the desktops -- runs on the web through
-  // its cooperative pump, with no thread and no blocking poll (the proxy isn't up
-  // on a smoke run, so a pass polls nothing and finds no peers, as a desktop's
-  // loop before its first connection). Started and pumped here (before the loop,
-  // so the result is set before the first frame), then pumped each frame by
-  // drawFrame (the page's frame loop owns the sockets). web_net_started reports
-  // it. The loop outlives main, so static gives it that lifetime.
-  static Loop loop(false);  // no wake socket: the web's loop has none (the frame loop is the wake)
-  g_loop = &loop;
-  std::string error;
-  if (loop.start(error)) {
-    loop.pumpOnce();
-    g_net_started = 1;
-  }
-
-  // The web's audio, proven on the web: the web-hostile DeviceOutput (miniaudio's
-  // ma_device playback on the desktops) is replaced by the header-only OfflineOutput
-  // (driven off the page's main loop), so the audio core -- the engine the audio
-  // padd is built on -- runs on the web. main() starts it, loads and plays a synth
-  // note (as the padd's starting does with its preview note), then each frame
-  // drawFrame() renders a block and updates the engine; web_audio_frames reads the
-  // mixer's frame count, so the proof is "audio rendered on the web", not a stub.
-  // The engine and output outlive main, so static gives them that lifetime.
-  static ScratchPadd::Audio::OfflineOutput audioOutput(48000);
-  static ScratchPadd::Audio::Engine audioEngine(audioOutput);
-  g_audio_output = &audioOutput;
-  g_engine = &audioEngine;
-  std::string audioError;
-  if (audioEngine.start(audioError)) {
-    const std::uint32_t rate = audioEngine.sampleRate();
-    const std::vector<float> note = ScratchPadd::Audio::MadeSounds::note(rate);
-    audioEngine.loadSamples("preview", note.data(), note.size(), rate, 1);
-    audioEngine.play("preview");
-  }
-
-  // The web's own input, proven on the web: the on-screen keyboard (item 8b),
-  // a touch screen's QWERTY the desktops never had -- the input a touch screen
-  // feeds, driven here directly so the proof needs no page. It is not
-  // web-hostile -- it draws on the scene's CPU-side Canvas / Buttons, which
-  // already build for the web -- so the proof is that the web's OWN input, not
-  // just the desktop's, runs un-stubbed. Type "Jo" on it: a touch on J then O
-  // (the first letter a capital, the next lowercase, as its ctor leaves Shift on
-  // for a name's first letter), then Done; the padd's own outcome and text are
-  // the observables. The touch's (x, y) are the middles of its keys on a DS's
-  // screen -- the very ones its own test drives with.
-  {
-    ScratchPadd::OnScreenKeyboard keyboard;
-    keyboard.touch(175, 87, 0.0); // J: row 1, column 6
-    keyboard.touch(211, 57, 0.0); // O: row 0, column 8
-    keyboard.press(ScratchPadd::OnScreenKeyboard::Key::Done, 0.0);
-    g_onscreen_done = keyboard.outcome() == ScratchPadd::OnScreenKeyboard::Outcome::Done;
-    g_onscreen_text = keyboard.text();
-  }
-
-  // The main loop: each tick draws a frame. A frame rate of 0 makes Emscripten
-  // drive it off requestAnimationFrame (the browser's compositor) -- the smooth
-  // path, and why the page's JavaScript can poll between frames; forever, so the
-  // loop keeps running after main returns.
-  emscripten_set_main_loop(drawFrame, 0, 1);
+  // The main loop: one tick per rAF. A frame rate of 0 makes Emscripten drive it
+  // off requestAnimationFrame (the browser's compositor) -- the smooth path, and
+  // why the page's JavaScript can poll between frames -- forever, so it keeps
+  // running after main returns. loopTick is the drain: the one FramePadd draws a
+  // frame and re-queues itself, one frame per tick, the seam the desktops run
+  // inside start()'s blocking loop.
+  emscripten_set_main_loop(loopTick, 0, 1);
   return 0;
 }

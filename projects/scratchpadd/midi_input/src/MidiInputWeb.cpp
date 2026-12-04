@@ -7,9 +7,12 @@
 // this file decodes it to a MidiEvent and counts it. That count is the proof the
 // web's MidiInputPadd runs.
 //
-// There's no running System on the web -- its start()'s blocking loop can't be
-// pumped by the page's main loop -- so the event isn't forwarded onto a bus. The
-// bridge decodes the message (MidiEvent::fromBytes, the same decode the native
+// A system now runs on the web -- a FramePadd driven off requestAnimationFrame
+// (demo/web/main.cpp), the same seam the desktops run inside start()'s blocking
+// loop. But the bridge still counts directly, and doesn't forward onto a bus:
+// the MidiInputPadd is a standalone counting port, not a worker in that system
+// (its prepare() resolves AudioPadd, which the web has none). So the bridge
+// decodes the message (MidiEvent::fromBytes, the same decode the native
 // received() uses) and, when a port is open, counts it. active_ is the gate:
 // rescan() opens the web's port and sets it, so a message that arrives before the
 // port is open (or after finishing() clears it) isn't counted.
