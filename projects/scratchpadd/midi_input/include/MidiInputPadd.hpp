@@ -4,15 +4,17 @@
 #include <ScratchPadd/Base.hpp>
 #include <ScratchPadd/MidiInput/MidiInput.hpp>
 
-// No MIDI on the web for now: RtMidi is Core MIDI / ALSA / Windows MIDI, none
-// of which the browser has. Web MIDI is future work (see the doc); the padd
-// compiles for the web without RtMidi and reports, once, that there are no
-// ports, instead of listening.
+// RtMidi is Core MIDI / ALSA / Windows MIDI, none of which the browser has, so
+// it's the native path only. The web's MIDI in is a Web MIDI bridge instead
+// (SCRATCHPADD_WEB_MIDI, in MidiInputWeb.cpp): one synthetic port fed from the
+// page's onmidimessage. Without that define the padd compiles for the web with
+// no ports and reports, once, that MIDI is unavailable, instead of listening.
 #if !defined(__EMSCRIPTEN__)
 #include <rtmidi/RtMidi.h>
 #endif
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <functional>
 #include <map>
@@ -58,13 +60,77 @@ public:
   void starting() override { rescan(); }
   void repeat() override { rescan(); }
   void finishing() override {
-#if !defined(__EMSCRIPTEN__)
+#if !defined(__EMSCRIPTEN__) || defined(SCRATCHPADD_WEB_MIDI)
     ports_.clear(); // stops their callbacks
 #endif
   }
 
+#if defined(SCRATCHPADD_WEB_MIDI)
+  // The web's bridge entry: a received Web MIDI channel message -- three bytes,
+  // status + two data -- decoded to a MidiEvent (MidiEvent::fromBytes, the same
+  // decode the native received() uses) and, when a port is open, counted. It's
+  // reached from the page's JavaScript (MidiInputWeb.cpp's webMidiEvent, an
+  // EMSCRIPTEN_KEEPALIVE export) instead of an OS callback. active_ is the gate:
+  // set when the web's rescan() opens the port, it's what webFeed checks. There's
+  // one Web MIDI stream at a time (the browser's single onmidimessage), so a
+  // single static suffices.
+  static void webFeed(std::uint8_t status, std::uint8_t data1, std::uint8_t data2);
+
+  // How many events the web bridge has received: the proof's observable, read by
+  // the web export. The native path has no bridge, so no count.
+  static int receivedCount() { return receivedCount_.load(); }
+#endif
+
 private:
-#if !defined(__EMSCRIPTEN__)
+#if defined(SCRATCHPADD_WEB_MIDI)
+  // The web's MIDI in, in place of RtMidi: a single synthetic port -- the
+  // browser's one Web MIDI onmidimessage stream -- that the bridge feeds. Its
+  // surface (openPort / closePort / isPortOpen) mirrors RtMidiIn's, so the
+  // padd's rescan / finishing are the native shape with a WebMidiIn instead of
+  // an RtMidiIn.
+  class WebMidiIn {
+   public:
+    // Opens the port, registering `userData` (the padd) as the bridge's target
+    // -- the message the bridge feeds reaches it.
+    void openPort(std::size_t, void *userData) {
+      userData_ = userData;
+      open_ = true;
+    }
+    bool closePort() {
+      open_ = false;
+      return true;
+    }
+    bool isPortOpen() const { return open_; }
+
+   private:
+    void *userData_ = nullptr;
+    bool open_ = false;
+  };
+
+  struct Port {
+    std::string name;
+    std::unique_ptr<WebMidiIn> in;
+  };
+
+  // The web's rescan(): one synthetic port (the browser's Web MIDI), opened and
+  // registered with this padd as the bridge's target. The page's onmidimessage
+  // (through webMidiEvent) feeds it. There's no "listening..." here -- the port
+  // is the bridge, always present.
+  void rescan() {
+    // Open the web MIDI port and mark this padd active -- the active_ gates the
+    // web bridge (webFeed). The native arm also reports the open port to a
+    // controlling padd through the bus; the web has no bus, so reporting is
+    // skipped here (a setControl would drag in the bus's send ->
+    // assertOnPaddThread -> throw, which the web can't link).
+    ports_.clear();
+    auto port = std::make_unique<Port>();
+    port->name = "web-midi";
+    port->in = std::make_unique<WebMidiIn>();
+    port->in->openPort(0, this);
+    ports_.push_back(std::move(port));
+    active_ = this;
+  }
+#elif !defined(__EMSCRIPTEN__)
   struct Port {
     MidiInputPadd *padd;
     std::string name;
@@ -173,10 +239,21 @@ private:
   }
 
   ScratchPadd::PaddAddress audio_;
-#if !defined(__EMSCRIPTEN__)
+#if defined(SCRATCHPADD_WEB_MIDI)
+  // The one open port (the browser's single Web MIDI stream), and the padd the
+  // bridge feeds it to: active_ (set when the web's rescan() opens the port,
+  // the gate webFeed checks) and receivedCount_ (the proof's observable).
+  std::vector<std::unique_ptr<Port>> ports_;
+  static MidiInputPadd *active_;
+  static std::atomic<int> receivedCount_;
+#elif !defined(__EMSCRIPTEN__)
   std::unique_ptr<RtMidiIn> lister_; // lists the ports
   std::map<std::string, std::unique_ptr<Port>> ports_;
   bool scanned_ = false;
 #endif
+  // The native path's and the web's no-MIDI stub's "reported once" guard. The
+  // web's bridge arm has a port always, so it never needs it.
+#if !defined(SCRATCHPADD_WEB_MIDI)
   bool reportedNoMidi_ = false;
+#endif
 };

@@ -539,13 +539,19 @@ protected:
   // before it starts, or after it finishes). The methods that change or read
   // a padd's state call it; a padd's own methods that do the same can too.
   // Another thread wanting something from a padd should send it a message.
+  // Without exceptions (the web's Emscripten build has none) the guard can't
+  // throw, so it degrades to a no-op -- the web runs one thread anyway.
   void assertOnPaddThread(const char *method) const {
+#if defined(__cpp_exceptions)
     const std::thread::id owner = ownerThread_.load();
     if (owner != std::thread::id() && owner != std::this_thread::get_id()) {
       throw std::logic_error(name_ + ": " + method +
                              "() called from another thread. A padd's state is only touched on "
                              "its own thread; send it a message instead.");
     }
+#else
+    (void)method;
+#endif
   }
 
 private:

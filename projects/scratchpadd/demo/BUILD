@@ -26,6 +26,34 @@ cc_binary(
         # The debug UI's web backend (ImGuiWeb.cpp): proves a full DisplayPadd can
         # render on the web -- Dear ImGui's GL renderer, without GLFW.
         "//projects/scratchpadd/debug_ui",
+        # The app's storage (Folders / saveFile / loadFile): its file API is plain
+        # C stdio that Emscripten's FS backs, so the padd runs on the web; this is
+        # the cheapest un-stub (see the web plan in the doc). Its root is MEMFS.
+        "//projects/scratchpadd/storage:storage",
+        # The web-hostile MidiInputPadd (RtMidi on the desktops): its web arm
+        # (midi_input's SCRATCHPADD_WEB_MIDI bridge, src/MidiInputWeb.cpp) feeds a
+        # synthetic port from the page's onmidimessage -- the un-stub this target
+        # proves runs on the web. Its @rtmidi dep is dropped on the web.
+        "//projects/scratchpadd/midi_input",
+        # The web-hostile Network (a std::thread I/O loop that blocks in poll()):
+        # its web arm (network's SCRATCHPADD_WEB_NETWORK, src/LoopWeb.cpp's
+        # cooperative pumpOnce + src/SocketsWeb.cpp's proxy surface) runs the loop
+        # on the page's main thread -- no thread, no blocking poll -- so the un-stub
+        # this target proves runs on the web. The loop starts and pumps a no-peer
+        # pass; with the proxy up, the same pass drains real connections.
+        "//projects/scratchpadd/network:network",
+        # The web-hostile audio padd (DeviceOutput = miniaudio's ma_device, a
+        # blocking sound-device call): its web arm (the OfflineOutput the
+        # PlatformAudioOutput seam selects on __EMSCRIPTEN__) reuses the
+        # web-safe audio_core (miniaudio decodes there, no device) driven off the
+        # main loop -- the un-stub this target proves runs on the web.
+        "//projects/scratchpadd/audio:audio",
+        # The web's OWN input -- the on-screen keyboard, a touch screen's QWERTY
+        # the desktops never had (OnScreenKeyboard, on the CPU-side Canvas/Buttons
+        # the scene layer already builds for the web). It is not web-hostile; it
+        # is fed by the page's touch (item 8b), the proof that the web's own input
+        # -- not just the desktop's -- runs un-stubbed.
+        "//projects/scratchpadd/on_screen_keyboard",
     ],
     visibility = ["//tools/web:__pkg__"],
 )

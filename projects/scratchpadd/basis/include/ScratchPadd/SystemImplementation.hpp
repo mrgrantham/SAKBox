@@ -65,9 +65,10 @@ private:
   // start()'s first half, factored out so a platform that drives its own loop
   // (the web's requestAnimationFrame) can run a system off it: remember the main
   // thread, prepare every padd, start the independent-thread padds, and mark the
-  // system started. After it, a native loop drains the main-thread padds in
-  // runMainThreadPadds(); a platform loop calls startMainThreadPadds() once, then
-  // runMainThreadPass() each tick, instead of that blocking wait.
+  // system started. startWorkers() adds the main-thread padds' starting() on top,
+  // so a platform calls startWorkers() once, then pass() each tick -- drain only,
+  // its cadence in place of the blocking wait -- then shutdown() on close,
+  // instead of the blocking runMainThreadPadds() a native loop runs.
   void prepareAndStartWorkers() {
     // (this is the main thread, which the padds' threads are set next to)
     Platform::rememberMainThread();
@@ -87,14 +88,10 @@ private:
     std::apply([](auto const &...worker) { (worker->startingIfMainThread(), ...); }, workers_);
   }
 
-  // One pass of the main-thread loop: drain every main-thread padd's queued work
-  // in list order, then wait for the next push to any of them (their queues all
-  // notify mainThreadSignal_) or stop(). The generation is read before the drain,
-  // so work pushed during it (often by these same padds) means the wait returns
-  // at once. A platform loop calls this once a tick instead of looping here.
-  void runMainThreadPass() {
-    const std::uint64_t seen = mainThreadSignal_.generation();
-    std::apply([](auto const &...worker) { (worker->runIfMainThread(), ...); }, workers_);
+  // Blocks until the next push to any main-thread padd (their queues all notify
+  // mainThreadSignal_) or stop(). `seen` is read before the drain, so work a padd
+  // queued while draining (often its own) means the wait returns straight away.
+  void waitForMoreWork(std::uint64_t seen) {
     mainThreadSignal_.waitForChange(seen, [this] { return stopRequested_.load(); });
   }
 
@@ -113,23 +110,15 @@ private:
       return;
     }
 
-    startMainThreadPadds();
+    // Each tick: read the generation, drain every main-thread padd's queued
+    // work in list order (pass()), then wait for the next push. The generation
+    // is read before the drain, so work a padd queued while draining (often its
+    // own) returns from the wait straight away.
     while (!stopping()) {
-      runMainThreadPass();
+      const std::uint64_t seen = mainThreadSignal_.generation();
+      pass();
+      waitForMoreWork(seen);
     }
-  }
-
-  // Runs on start()'s thread once stop() is requested: stops every padd
-  // (joining background threads after their finishing()), then runs
-  // finishing() for main-thread padds and cleanup() for every padd, and
-  // finally marks the system stopped so waitForStop() returns.
-  void shutdown() {
-    // Ends each padd's repeat timer and work loop. A background padd runs
-    // finishing() on its own thread before stop() joins it.
-    std::apply([](auto const &...worker) { (worker->stop(), ...); }, workers_);
-    std::apply([](auto const &...worker) { (worker->finishingIfMainThread(), ...); }, workers_);
-    std::apply([](auto const &...worker) { (worker->cleanupWrapper(), ...); }, workers_);
-    notifyStopped();
   }
 
 public:
@@ -170,13 +159,13 @@ public:
   }
 
   // Runs the system on the calling thread until stop() is called, then shuts
-  // it down on this thread: every padd is stopped (background padds run
-  // finishing() on their own threads), then finishing() runs for main-thread
-  // padds, then cleanup() for every padd.
+  // it down on this thread: startWorkers() prepares and starts every worker,
+  // runMainThreadPadds() runs the main-thread loop, and shutdown() stops every
+  // padd (background padds run finishing() on their own threads), then
+  // finishing() for main-thread padds, then cleanup() for every padd.
   void start() override {
     logger().info("Starting system");
-    prepareAndStartWorkers();
-
+    startWorkers();
     runMainThreadPadds();
     shutdown();
   }
@@ -187,6 +176,37 @@ public:
   void stop() override {
     stopRequested_ = true;
     mainThreadSignal_.notify(); // wakes the main-thread loop to shut down
+  }
+
+  // The platform-driven half of start(): prepare and start every worker, then
+  // run every main-thread padd's starting() once. start() calls this first,
+  // then the blocking runMainThreadPadds(); a platform that owns its own loop
+  // (the web's requestAnimationFrame) calls it once, then pass() each tick.
+  void startWorkers() override {
+    prepareAndStartWorkers();
+    startMainThreadPadds();
+  }
+
+  // One tick of the main-thread loop, drain only: run every main-thread padd's
+  // queued work in list order, without waiting. start()'s blocking loop calls
+  // this then waitForMoreWork(); a platform that owns its own loop calls it
+  // each tick, its cadence in place of the blocking wait.
+  void pass() override {
+    std::apply([](auto const &...worker) { (worker->runIfMainThread(), ...); }, workers_);
+  }
+
+  // The teardown start() runs after its loop ends (a platform that drove the
+  // system calls it on close): stops every padd, joining background threads
+  // after their finishing(), then runs finishing() for main-thread padds and
+  // cleanup() for every padd, and marks the system stopped so waitForStop()
+  // returns.
+  void shutdown() override {
+    // Ends each padd's repeat timer and work loop. A background padd runs
+    // finishing() on its own thread before stop() joins it.
+    std::apply([](auto const &...worker) { (worker->stop(), ...); }, workers_);
+    std::apply([](auto const &...worker) { (worker->finishingIfMainThread(), ...); }, workers_);
+    std::apply([](auto const &...worker) { (worker->cleanupWrapper(), ...); }, workers_);
+    notifyStopped();
   }
 
   // Waits until start() has finished shutting the system down.

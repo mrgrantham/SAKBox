@@ -102,6 +102,26 @@ cc_test(
   ":basis"],
 )
 
+# The driven path (startWorkers(), pass(), stop()+shutdown()) a platform that
+# owns its own loop runs instead of start()'s blocking loop, with threads and
+# without (SCRATCHPADD_NO_THREADS): the same test built twice, as Runs is
+cc_test(
+  name = "Driven_test",
+  size = "small",
+  srcs = ["tests/Driven_test.cpp"],
+  deps = ["@gtest//:gtest_main",
+  ":basis"],
+)
+
+cc_test(
+  name = "DrivenUnthreaded_test",
+  size = "small",
+  srcs = ["tests/Driven_test.cpp"],
+  local_defines = ["SCRATCHPADD_NO_THREADS"],
+  deps = ["@gtest//:gtest_main",
+  ":basis"],
+)
+
 # The sources, for builds outside Bazel's C++ rules (the 3DS and DS apps,
 # staged into devkitPro's Makefiles; see //tools/devkitpro)
 filegroup(

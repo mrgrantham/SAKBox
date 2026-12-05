@@ -1,8 +1,26 @@
 // SAKBox web smoke test: load a built web target in a real (headless) browser
 // over HTTP + COOP/COEP and assert a frame actually drew -- the main loop
-// advanced and a non-zero pixel landed on the WebGL 2 canvas. Then the driven
-// end: a keydown on the page drives a button into the scene, and web_pad_active
-// (read back each frame) goes to 1.
+// advanced and a non-zero pixel landed on the WebGL 2 canvas. Then two driven
+// ends: a keydown on the page drives a button into the scene and web_pad_active
+// (read back each frame) goes to 1; a file the app saved to its own folder
+// (Emscripten's MEMFS) reads back unchanged and web_storage_roundtrip is 1 --
+// the cheapest un-stub, the storage padd running on the web; and a synthetic
+// MIDI message the bridge (midi_input's webMidiEvent) decodes and counts, so
+// web_midi_received is 1 -- the web-hostile MidiInputPadd (RtMidi on the
+// desktops) running on the web through its onmidimessage bridge, not a stub; and
+// the web-hostile Network loop (a std::thread that blocks in poll() on the
+// desktops) runs on the web through its cooperative pump -- no thread, no blocking
+// poll -- so web_net_started is 1, the network padd, not a stub, on the web; and
+// the web-hostile audio device (miniaudio's ma_device, a blocking sound-device
+// call on the desktops) runs on the web through the header-only OfflineOutput the
+// PlatformAudioOutput seam selects, driven off the page's main loop -- so the
+// audio core the padd is built on mixes -- and web_audio_frames is > 0, the audio
+// padd, not a stub, on the web. Then the web's keyboard: a keydown on the page
+// drives a key the web's Display reads back -- web_keyboard, the input the
+// desktops read from GLFW, here from the DOM; and the web's OWN input, the
+// on-screen keyboard (a touch screen's QWERTY the desktops never had): main()
+// types "Jo" on it and finishes -- web_onscreen=1 and web_onscreen_text="Jo",
+// the padd, not a stub, on the web.
 //
 // Playwright + the bundled headless Chromium (the same stack the deliverable's
 // smoke test uses). Run it against a folder holding the target's web.js +
@@ -62,9 +80,49 @@ const url = process.argv[2] || 'http://127.0.0.1:8000/launcher.html';
         ready: true,
         frames: Module._web_frame_count(),
         pixel: Module._web_pixel_nonzero(),
+        storage: typeof Module._web_storage_roundtrip === 'function'
+          ? Module._web_storage_roundtrip()
+          : 0,
+        net: typeof Module._web_net_started === 'function'
+          ? Module._web_net_started()
+          : 0,
+        audio: typeof Module._web_audio_frames === 'function'
+          ? Module._web_audio_frames()
+          : 0,
+        onscreen: typeof Module._web_onscreen === 'function'
+          ? Module._web_onscreen()
+          : 0,
+        // The on-screen keyboard's text, read byte by byte. Emscripten's build
+        // restricts its exported runtime methods (UTF8ToString / HEAPU8 are not
+        // attached to Module), but its integer-returning C exports are not, so
+        // this polls web_onscreen_byte (0 at the end) and decodes the bytes
+        // itself -- the test owns its own decoding, the build stays minimal.
+        onscreenText: (typeof Module._web_onscreen_byte === 'function')
+          ? (() => {
+              let i = 0, bytes = [];
+              while (Module._web_onscreen_byte(i) !== 0)
+                bytes.push(Module._web_onscreen_byte(i++));
+              return new TextDecoder('utf-8').decode(Uint8Array.of(...bytes));
+            })()
+          : '',
+        // The web's UI (item 9): a window rendered over the scene through the
+        // ImGui-without-GLFW backend (:ui_web). web_ui_frames counts the frames
+        // it drew; web_ui_vertices is the last frame's vertex count -- a window
+        // that laid out produced > 0.
+        ui: typeof Module._web_ui_frames === 'function'
+          ? Module._web_ui_frames()
+          : 0,
+        uiVertices: typeof Module._web_ui_vertices === 'function'
+          ? Module._web_ui_vertices()
+          : 0,
       };
     });
-    if (result && result.ready && result.frames > 0 && result.pixel === 1) break;
+    // The UI (item 9) renders a window from frame 2: the font atlas is built on
+    // the first Render(), so frame 1 draws 0 vertices. Wait until a window has
+    // actually laid out, so the proof is deterministic rather than frame-flaky.
+    if (result && result.ready && result.frames > 0 && result.pixel === 1 && result.storage === 1
+        && result.net === 1 && result.audio > 0 && result.ui > 0 && result.uiVertices > 0)
+      break;
     await new Promise((r) => setTimeout(r, 200));
   }
 
@@ -92,9 +150,49 @@ const url = process.argv[2] || 'http://127.0.0.1:8000/launcher.html';
     await page.keyboard.up('w');
   }
 
-  const ok = framesOk && padActive === 1;
+  // The web's keyboard (item 8a): a keydown on the page drives a key into the
+  // scene. The page's keydown handler writes the held state into the input's
+  // snapshot (Module._webSetKey, the un-stub), and each frame the web's Display
+  // reads it back (readPlatformKeyboard) -- so web_keyboard goes from 0 to 1.
+  // This is the keyboard the desktops read from GLFW, here read from the DOM.
+  // A 'z' is used: a letter that drives only the keyboard (no pad button), so
+  // this proves the keyboard, not the pad, reached the scene.
+  let keyboardActive = 0;
+  if (framesOk) {
+    await page.keyboard.down('z');
+    for (let i = 0; i < 40; i++) {
+      keyboardActive = await page.evaluate(() =>
+        (typeof Module !== 'undefined' && typeof Module._web_keyboard === 'function')
+          ? Module._web_keyboard()
+          : 0);
+      if (keyboardActive === 1) break;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    await page.keyboard.up('z');
+  }
+
+  // The web's MIDI in: a synthetic channel message the bridge (midi_input/src/
+  // MidiInputWeb.cpp's webMidiEvent, reached by name like the input's
+  // webSetButton) decodes to a MidiEvent and counts. Feed a 3-byte note-on
+  // (middle C: 0x90 status + 0x40 key + 0x40 velocity) and read it back -- the
+  // count is a synchronous static the bridge increments in the same call, so one
+  // read shows it. This proves the web-hostile MidiInputPadd (RtMidi on the
+  // desktops) runs on the web through its onmidimessage bridge, not a stub.
+  const midiReceived = await page.evaluate(() => {
+    if (typeof Module === 'undefined' || typeof Module._webMidiEvent !== 'function' ||
+        typeof Module._web_midi_received !== 'function') {
+      return 0;
+    }
+    Module._webMidiEvent(0x90, 0x40, 0x40);
+    return Module._web_midi_received();
+  });
+
+  const ok = framesOk && padActive === 1 && result.storage === 1 && result.net === 1 &&
+             result.audio > 0 && midiReceived === 1 && keyboardActive === 1 &&
+             result.onscreen === 1 && result.onscreenText === 'Jo' &&
+             result.ui > 0 && result.uiVertices > 0;
   console.log(ok
-    ? `WEB SMOKE: OK (${result.frames} frames, a pixel landed, a keydown drove a button into the scene -- web_pad_active=1)`
+    ? `WEB SMOKE: OK (${result.frames} frames, a pixel landed, a keydown drove a button into the scene -- web_pad_active=1; storage round-tripped -- web_storage_roundtrip=1; a MIDI note-on reached the bridge -- web_midi_received=1; the network loop started and pumped -- web_net_started=1; the audio engine mixed ${result.audio} frames -- web_audio_frames>0; a keydown drove a key the web read back -- web_keyboard=1; the web's own on-screen keyboard typed "Jo" and finished -- web_onscreen=1, web_onscreen_text="Jo"; the web's UI rendered a window over the scene -- web_ui_frames>0, web_ui_vertices>0)`
     : 'WEB SMOKE: FAIL');
   await browser.close();
   process.exit(ok ? 0 : 1);

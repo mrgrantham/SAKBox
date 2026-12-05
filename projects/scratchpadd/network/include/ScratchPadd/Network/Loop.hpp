@@ -48,7 +48,18 @@ public:
   bool start(std::string &error);
   // Lets go of every service (each connection's disconnected()) and joins
   void stop();
+#if defined(SCRATCHPADD_WEB_NETWORK)
+  // The web's loop runs on the main thread (a worker can't be spawned, and the
+  // page's requestAnimationFrame loop owns the sockets): start() doesn't start a
+  // thread, and pumpOnce() -- the page's frame loop calls it each frame -- does
+  // one non-blocking pass: applies the pending requests, checks the sockets for
+  // anything ready, and drains it. "Running" is then the time between start()
+  // and stop()
+  bool running() const { return running_; }
+  void pumpOnce();
+#else
   bool running() const { return thread_.joinable(); }
+#endif
 
   // From any thread. attach() returns at once; detach() returns once the
   // loop has let go of `service` (its connections closed), so it can go.
@@ -73,16 +84,20 @@ private:
   bool wakeSocket_;
   Socket waker_;
   std::string wakerProblem_;
-  std::thread thread_;
-  std::atomic<bool> stopping_{false};
   std::uint32_t nextConnection_ = 1;
 
   mutable std::mutex mutex_; // the requests, and the states
-  std::condition_variable letGo_;
   std::vector<Service *> toAttach_, toDetach_;
-  std::vector<Service *> detached_;                 // let go since asked
   std::vector<std::unique_ptr<Attached>> attached_; // (the loop's thread only)
   std::vector<ServiceState> states_;
+#if !defined(SCRATCHPADD_WEB_NETWORK)
+  std::thread thread_;            // (the native loop's thread; the web has none)
+  std::atomic<bool> stopping_{false};
+  std::condition_variable letGo_; // (detach()'s "let go" signal)
+  std::vector<Service *> detached_; // let go since asked
+#else
+  bool running_ = false; // (the web's loop: true between start() and stop())
+#endif
 };
 
 } // namespace ScratchPadd::Network

@@ -70,10 +70,18 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-# Playback through the system's sound device (desktops), with miniaudio
+# Playback through the system's sound device (desktops), with miniaudio. The web
+# has no sound device: its output is the header-only OfflineOutput (in
+# audio_core), driven off the page's main loop, so the web arm compiles nothing
+# here -- the device's miniaudio ma_device (DeviceOutput.cpp) is the web-hostile
+# part it drops. The web build of AudioPadd's MixingAudioPadd.hpp (the
+# PlatformAudioOutput seam) selects OfflineOutput instead, on __EMSCRIPTEN__.
 cc_library(
     name = "audio_device",
-    srcs = ["device/src/DeviceOutput.cpp"],
+    srcs = select({
+        "//tools/web:web": [],
+        "//conditions:default": ["device/src/DeviceOutput.cpp"],
+    }),
     hdrs = ["device/include/ScratchPadd/Audio/DeviceOutput.hpp"],
     strip_include_prefix = "device/include/",
     visibility = ["//visibility:public"],

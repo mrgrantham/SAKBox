@@ -10,13 +10,26 @@ cc_library(
 )
 
 # MidiInputPadd: MIDI from keyboards and controllers, with RtMidi (desktops).
-# On the web there's no RtMidi (Web MIDI is future work, see the doc), so the
-# @rtmidi dep is dropped for the web arm.
+# On the web there's no RtMidi -- the browser's MIDI is the Web MIDI API's
+# onmidimessage stream -- so the @rtmidi dep is dropped for the web arm and
+# src/MidiInputWeb.cpp's bridge (SCRATCHPADD_WEB_MIDI) feeds the port instead.
 cc_library(
     name = "midi_input",
+    srcs = select({
+        "//tools/web:web": ["src/MidiInputWeb.cpp"],
+        "//conditions:default": [],
+    }),
     hdrs = ["include/MidiInputPadd.hpp"],
     strip_include_prefix = "include/",
     visibility = ["//visibility:public"],
+    # SCRATCHPADD_WEB_MIDI turns the header's web bridge on (the WebMidiIn, the
+    # webFeed / webMidiEvent entry, the active_ / receivedCount_ statics). It's
+    # propagated to consumers -- demo/web/main.cpp's proof needs it to see the
+    # bridge's surface. The native arm has no bridge, so it's not defined there.
+    defines = select({
+        "//tools/web:web": ["SCRATCHPADD_WEB_MIDI"],
+        "//conditions:default": [],
+    }),
     deps = select({
         "//tools/web:web": [
             ":midi_input_messages",

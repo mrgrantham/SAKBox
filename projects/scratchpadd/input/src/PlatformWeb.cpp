@@ -10,6 +10,7 @@
 // KEEPALIVE setters below, and this file only holds and reads the snapshot.
 #if defined(__EMSCRIPTEN__)
 #include <ScratchPadd/Input/Devices.hpp>
+#include <ScratchPadd/Input/Keyboard.hpp>
 
 #include <emscripten.h>
 
@@ -25,6 +26,17 @@ struct Snapshot {
   std::uint16_t leftTrigger = 0, rightTrigger = 0; // 0..65535
   Touch touch{};
   bool gamepad = false; // a pad (not just the keyboard) is connected
+
+  // The web's own keyboard and cursor (item 8a): the page's keydown /
+  // pointer handlers write these (webSetKey / webSetMouse), and
+  // readPlatformKeyboard / readPlatformMouseButtonDown give the web's
+  // Display them back. The keys are one bool per Key (a-z 0..25, 0-9
+  // 26..35, then the rest, as Key numbers); the cursor two ints; the
+  // buttons a 3-bit set (left, right, middle).
+  std::array<bool, kKeys> keyDown{};
+  int cursorX = 0;
+  int cursorY = 0;
+  std::array<bool, 3> mouseDown{};
 };
 
 Snapshot &snapshot() {
@@ -63,6 +75,25 @@ EMSCRIPTEN_KEEPALIVE void webSetTouch(bool down, std::int16_t x, std::int16_t y)
 EMSCRIPTEN_KEEPALIVE void webSetGamepad(bool connected) {
   snapshot().gamepad = connected;
 }
+
+// The page's keydown / keyup write one key's held state by its Key index
+// (0..kKeys-1): a-z are 0..25, 0-9 are 26..35, then the named keys.
+EMSCRIPTEN_KEEPALIVE void webSetKey(int key, int down) {
+  Snapshot &s = snapshot();
+  if (key >= 0 && key < int(s.keyDown.size()))
+    s.keyDown[key] = down != 0;
+}
+
+// The page's pointer handlers write the cursor and, on a down / up, the
+// button held (0 left, 1 right, 2 middle; button = -1 a move, no button).
+// Same snapshot as the touch, so one read gives the cursor and the keys
+EMSCRIPTEN_KEEPALIVE void webSetMouse(int x, int y, int button, int down) {
+  Snapshot &s = snapshot();
+  s.cursorX = x;
+  s.cursorY = y;
+  if (button >= 0 && button < int(s.mouseDown.size()))
+    s.mouseDown[button] = down != 0;
+}
 } // extern "C"
 
 Gamepad readPlatformPad() {
@@ -86,6 +117,28 @@ Gamepad readPlatformPad() {
   pad.rightTrigger = s.rightTrigger;
   pad.touch = s.touch;
   return pad;
+}
+
+// The web's keyboard and cursor now, as a Keyboard: the held keys in down
+// (one bit per Key, the page's keydown / keyup), the cursor in cursorX /
+// cursorY (the page's pointermove). Open, as the web always has a
+// keyboard.
+Keyboard readPlatformKeyboard() {
+  const Snapshot &s = snapshot();
+  Keyboard keyboard;
+  for (std::size_t i = 0; i < s.keyDown.size(); i++)
+    keyboard.set(static_cast<Key>(i), s.keyDown[i]);
+  keyboard.cursorX = static_cast<float>(s.cursorX);
+  keyboard.cursorY = static_cast<float>(s.cursorY);
+  keyboard.open = true;
+  return keyboard;
+}
+
+// The web's mouse button `button` (0 left, 1 right, 2 middle) held now,
+// read from the same snapshot the cursor comes from.
+bool readPlatformMouseButtonDown(int button) {
+  const Snapshot &s = snapshot();
+  return button >= 0 && button < int(s.mouseDown.size()) && s.mouseDown[button];
 }
 
 } // namespace ScratchPadd::Input

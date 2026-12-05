@@ -47,17 +47,65 @@ function setTouch(down, x, y) {
   if (typeof Module !== 'undefined' && typeof Module._webSetTouch === 'function')
     Module._webSetTouch(down ? 1 : 0, x, y);
 }
+// The web's keyboard and cursor (item 8a): the DOM is the web's only input
+// hardware, so the page's keydown / keyup write a key's held state into the
+// input's snapshot by its Key index, and the pointer writes the cursor and the
+// held button -- the un-stub the web's Display reads back (readPlatformKeyboard
+// / readPlatformMouseButtonDown). webSetKey / webSetMouse are reached by name,
+// as the input's webSet* are.
+function setKey(key, down) {
+  if (typeof Module !== 'undefined' && typeof Module._webSetKey === 'function')
+    Module._webSetKey(key, down ? 1 : 0);
+}
+function setMouse(x, y, button, down) {
+  if (typeof Module !== 'undefined' && typeof Module._webSetMouse === 'function')
+    Module._webSetMouse(x, y, button, down ? 1 : 0);
+}
+// A key's index as the input's Key (a-z 0..25, 0-9 26..35, then the named
+// keys in the enum's order): the page's keydown / keyup reach the keyboard
+// through this.
+function keyIndex(key) {
+  if (key.length === 1) {
+    const c = key.charCodeAt(0);
+    if (c >= 97 && c <= 122) return c - 97;        // a-z -> 0..25
+    if (c >= 48 && c <= 57) return 26 + (c - 48);   // 0-9 -> 26..35
+  }
+  const named = {
+    ' ': 36, 'Enter': 37, 'Tab': 38, 'Escape': 39, 'Backspace': 40,
+    'ArrowLeft': 41, 'ArrowRight': 42, 'ArrowUp': 43, 'ArrowDown': 44,
+    'Shift': 45, 'Control': 49, 'Alt': 47,
+  };
+  return named[key];
+}
+// The DOM's button (0 left, 1 middle, 2 right) to the input's (0 left, 1
+// right, 2 middle); -1 a move with no button.
+function mouseButton(b) { return b === 1 ? 2 : b === 2 ? 1 : 0; }
 window.addEventListener('keydown', (e) => {
   const b = keyToButton[e.key];
   if (b !== undefined) { setButton(b, true); e.preventDefault(); }
+  const k = keyIndex(e.key);
+  if (k !== undefined) { setKey(k, true); e.preventDefault(); }
 });
 window.addEventListener('keyup', (e) => {
   const b = keyToButton[e.key];
   if (b !== undefined) { setButton(b, false); e.preventDefault(); }
+  const k = keyIndex(e.key);
+  if (k !== undefined) { setKey(k, false); e.preventDefault(); }
 });
-window.addEventListener('pointerdown', (e) => { pointerDown = true; setTouch(true, e.clientX, e.clientY); });
-window.addEventListener('pointermove', (e) => { if (pointerDown) setTouch(true, e.clientX, e.clientY); });
-window.addEventListener('pointerup', (e) => { pointerDown = false; setTouch(false, e.clientX, e.clientY); });
+window.addEventListener('pointerdown', (e) => {
+  pointerDown = true;
+  setTouch(true, e.clientX, e.clientY);
+  setMouse(e.clientX, e.clientY, mouseButton(e.button), true);
+});
+window.addEventListener('pointermove', (e) => {
+  if (pointerDown) setTouch(true, e.clientX, e.clientY);
+  setMouse(e.clientX, e.clientY, -1, 0);
+});
+window.addEventListener('pointerup', (e) => {
+  pointerDown = false;
+  setTouch(false, e.clientX, e.clientY);
+  setMouse(e.clientX, e.clientY, mouseButton(e.button), false);
+});
 </script>
 <script src="web.js"></script>
 <script>
