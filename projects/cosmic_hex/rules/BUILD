@@ -125,10 +125,13 @@ cc_test(
     ],
 )
 
+# The game's setup. (Not Setup_test, nor anything with "setup", "install",
+# "update" or "patch" anywhere in its name: Windows takes such a program
+# for an installer and won't run it without elevation.)
 cc_test(
-    name = "Setup_test",
+    name = "GameStart_test",
     size = "small",
-    srcs = ["tests/Setup_test.cpp"],
+    srcs = ["tests/GameStart_test.cpp"],
     deps = [
         ":rules",
         ":test_games",

@@ -23,7 +23,7 @@ rsync -a --chmod=u+w --delete --delete-excluded --filter=":- .gitignore" --exclu
 cd "$work" || exit 1
 case "$compiler" in
   gcc) export CC=gcc-14 CXX=g++-14 ;;
-  clang) export CC=clang-18 CXX=clang++-18 ;;
+  clang) export CC=clang-19 CXX=clang++-19 ;;
 esac
 # The desktop's X server, for the tests that open a window (passed on to
 # them: Bazel gives tests only the environment it's told to). The VM has a

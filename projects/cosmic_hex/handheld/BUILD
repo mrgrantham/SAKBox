@@ -42,8 +42,6 @@ cc_library(
         "src/BoardFocus.cpp",
         "src/BoardMotion.cpp",
         "src/BoardPicture.cpp",
-        "src/Hud.cpp",
-        "src/GamePictures.cpp",
         "src/RecipePixels.cpp",
         "src/RollDice.cpp",
         "src/BoardPieces.cpp",
@@ -51,7 +49,6 @@ cc_library(
         "src/BuildMenu.cpp",
         "src/CardChoices.cpp",
         "src/CardFace.cpp",
-        "src/CardPlaces.cpp",
         "src/CardsHeld.cpp",
         "src/ChoiceScreens.cpp",
         "src/ButtonMenu.cpp",
@@ -86,7 +83,6 @@ cc_library(
         "src/TableSnapshot.cpp",
         "src/Tips.cpp",
         "src/TopShows.cpp",
-        "src/TopViews.cpp",
         "src/TradeArrival.cpp",
         "src/TradeRoom.cpp",
         "src/TurnLog.cpp",
@@ -128,8 +124,6 @@ cc_library(
         "include/CosmicHex/Handheld/PointsBars.hpp",
         "include/CosmicHex/Handheld/ResultsScreen.hpp",
         "include/CosmicHex/Handheld/PlatformProfile.hpp",
-        "include/CosmicHex/Handheld/Hud.hpp",
-        "include/CosmicHex/Handheld/GamePictures.hpp",
         "include/CosmicHex/Handheld/RecipePixels.hpp",
         "include/CosmicHex/Handheld/RollDice.hpp",
         "include/CosmicHex/Handheld/ScreenFlow.hpp",
@@ -147,7 +141,6 @@ cc_library(
         "include/CosmicHex/Handheld/Tips.hpp",
         "include/CosmicHex/Handheld/TopShows.hpp",
         "include/CosmicHex/Handheld/TextMeasure.hpp",
-        "include/CosmicHex/Handheld/TopViews.hpp",
         "include/CosmicHex/Handheld/TradeArrival.hpp",
         "include/CosmicHex/Handheld/TradeRoom.hpp",
         "include/CosmicHex/Handheld/TurnLog.hpp",
@@ -160,7 +153,6 @@ cc_library(
         "//projects/scratchpadd/banner",
         "//projects/scratchpadd/buttons",
         "//projects/scratchpadd/on_screen_keyboard",
-        "//projects/scratchpadd/picture_slot",
         "//projects/scratchpadd/still_frames",
         "//projects/scratchpadd/canvas",
         "//projects/scratchpadd/scene/overlay_text",
@@ -180,6 +172,41 @@ cc_library(
         # (the instrument's note, loaded as a sound too: GameSoundSamples)
         "//projects/scratchpadd/audio/made_sounds_pcm16:made_sounds_ima_adpcm",
     ] + [":game_sound_" + sound for sound in GAME_SOUNDS],
+)
+
+# The game's drawing on the top screen, the code that calls a renderer: the
+# views over the board (TopViews), the HUD (Hud), where cards go on the
+# screen (CardPlaces) and the pictures loaded once (GamePictures). What
+# uses it links a renderer too: a backend (on desktops,
+# //projects/scratchpadd/scene/desktop), as the scene layer's programs do.
+# Kept apart from the game so that what doesn't draw links no renderer: on
+# Linux, a test linking a library that calls one, with no backend, doesn't
+# link. The consoles build these sources with the rest (src/).
+cc_library(
+    name = "drawing",
+    srcs = [
+        "src/CardPlaces.cpp",
+        "src/GamePictures.cpp",
+        "src/Hud.cpp",
+        "src/TopViews.cpp",
+    ],
+    hdrs = [
+        "include/CosmicHex/Handheld/CardPlaces.hpp",
+        "include/CosmicHex/Handheld/GamePictures.hpp",
+        "include/CosmicHex/Handheld/Hud.hpp",
+        "include/CosmicHex/Handheld/TopViews.hpp",
+    ],
+    strip_include_prefix = "include/",
+    visibility = ["//projects/cosmic_hex:__subpackages__"],
+    deps = [
+        ":handheld",
+        "//projects/cosmic_hex/art",
+        "//projects/cosmic_hex/dice",
+        "//projects/cosmic_hex/rules",
+        "//projects/scratchpadd/motion",
+        "//projects/scratchpadd/picture_slot",
+        "//projects/scratchpadd/scene",
+    ],
 )
 
 # The app's parts that need no console (source/): the table's padd and its
@@ -266,8 +293,6 @@ cc_test(
     ],
 )
 
-# The game's pictures loaded with the DS's texture memory emulated: needs a
-# window (tagged display), as Renderer_test does
 cc_test(
     name = "CardFace_test",
     size = "small",
@@ -278,12 +303,15 @@ cc_test(
     ],
 )
 
+# The game's pictures loaded with the DS's texture memory emulated: needs a
+# window (tagged display), as Renderer_test does
 cc_test(
     name = "GamePictures_test",
     size = "small",
     srcs = ["tests/GamePictures_test.cpp"],
     tags = ["display"],
     deps = [
+        ":drawing",
         ":handheld",
         "//projects/expected_capabilities",
         "//projects/scratchpadd/scene/desktop",
@@ -395,6 +423,7 @@ cc_test(
     size = "small",
     srcs = ["tests/CardPlaces_test.cpp"],
     deps = [
+        ":drawing",
         ":handheld",
         "//projects/scratchpadd/scene/desktop",  # (links a renderer; draws nothing)
         "@gtest//:gtest_main",
@@ -406,6 +435,7 @@ cc_test(
     size = "small",
     srcs = ["tests/Hud_test.cpp"],
     deps = [
+        ":drawing",
         ":handheld",
         "//projects/scratchpadd/scene/desktop",  # (links a renderer; draws nothing)
         "@gtest//:gtest_main",
@@ -417,7 +447,9 @@ cc_test(
     size = "small",
     srcs = ["tests/PointsBars_test.cpp"],
     deps = [
+        ":drawing",
         ":handheld",
+        "//projects/scratchpadd/scene/desktop",  # (links a renderer; draws nothing)
         "@gtest//:gtest_main",
     ],
 )
@@ -520,7 +552,6 @@ cc_test(
     srcs = ["tests/TradeArrival_test.cpp"],
     deps = [
         ":handheld",
-        "//projects/scratchpadd/scene/desktop",  # (links a renderer; draws nothing)
         "//projects/scratchpadd/scene/overlay_text",
         "//projects/scratchpadd/utilities",  # (GameClock: Animations Quick)
         "@gtest//:gtest_main",
@@ -731,6 +762,7 @@ cc_test(
     size = "small",
     srcs = ["tests/DiscoveryLayout_test.cpp"],
     deps = [
+        ":drawing",
         ":handheld",
         "//projects/scratchpadd/scene/desktop",  # (links a renderer; draws nothing)
         "//projects/scratchpadd/scene/overlay_text",
@@ -748,6 +780,7 @@ cc_test(
     size = "small",
     srcs = ["tests/OtherPlayerLayout_test.cpp"],
     deps = [
+        ":drawing",
         ":handheld",
         "//projects/scratchpadd/scene/desktop",  # (links a renderer; draws nothing)
         "//projects/scratchpadd/scene/overlay_text",
@@ -761,6 +794,7 @@ cc_test(
     srcs = ["tests/TopViews_test.cpp"],
     tags = ["display"],
     deps = [
+        ":drawing",
         ":handheld",
         ":test_pictures",
         "//projects/expected_capabilities",

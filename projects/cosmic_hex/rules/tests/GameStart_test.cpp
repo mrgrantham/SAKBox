@@ -33,7 +33,7 @@ bool anythingTurnedOver(const State &state) {
 
 // A starting hand: startCards each, dealt one at a time round the table
 // from the first player, in place of one of each
-TEST(SetupTest, AStartingHandIsDealtRoundTheTable) {
+TEST(GameStartTest, AStartingHandIsDealtRoundTheTable) {
   Settings settings;
   settings.startCards = 2;
   State state = newGame(3, settings, 1);
@@ -58,7 +58,7 @@ TEST(SetupTest, AStartingHandIsDealtRoundTheTable) {
 }
 
 // A seat bonus comes on top of a dealt hand, by turn order
-TEST(SetupTest, ASeatBonusOnTopOfADealtHand) {
+TEST(GameStartTest, ASeatBonusOnTopOfADealtHand) {
   Settings settings;
   settings.startCards = 1;
   settings.seatBonus = {0, 2, 0, 0};
@@ -69,7 +69,7 @@ TEST(SetupTest, ASeatBonusOnTopOfADealtHand) {
 
 // With corners, the dealt hand comes first and the placements follow,
 // from the first player
-TEST(SetupTest, WithCornersThePlacementsFollowTheDeal) {
+TEST(GameStartTest, WithCornersThePlacementsFollowTheDeal) {
   Settings settings = cornerSettings();
   settings.startCards = 1;
   State state = newGame(3, settings, 2);
@@ -82,7 +82,7 @@ TEST(SetupTest, WithCornersThePlacementsFollowTheDeal) {
 
 // Snake order for three: colonies 2, 0, 1 from the first player, ships 1,
 // 0, 2 back; then the first player's home income
-TEST(SetupTest, SnakeOrderForThree) {
+TEST(GameStartTest, SnakeOrderForThree) {
   State state = newGame(3, cornerSettings(), 2);
   std::vector<int> colonies, ships;
   while (state.phase == Phase::PlaceColony || state.phase == Phase::PlaceShip) {
@@ -101,7 +101,7 @@ TEST(SetupTest, SnakeOrderForThree) {
 
 // The first player can go without their first home income (firstSkipsIncome):
 // after the placements, their turn starts at the roll
-TEST(SetupTest, TheFirstMaySkipTheirIncomeAfterThePlacements) {
+TEST(GameStartTest, TheFirstMaySkipTheirIncomeAfterThePlacements) {
   Settings settings = cornerSettings();
   settings.firstSkipsIncome = true;
   State state = newGame(2, settings, 1);
@@ -113,7 +113,7 @@ TEST(SetupTest, TheFirstMaySkipTheirIncomeAfterThePlacements) {
 
 // Placing a starting ship turns nothing over (but for the deep-space
 // start), even beside a face-down tile; its colony's own corner is a place
-TEST(SetupTest, PlacingAShipTurnsNothingOver) {
+TEST(GameStartTest, PlacingAShipTurnsNothingOver) {
   State state = newGame(4, cornerSettings(), 0);
   while (state.phase == Phase::PlaceColony)
     ASSERT_TRUE(Game::apply(state, Game::legalActions(state).front()));
@@ -144,7 +144,7 @@ TEST(SetupTest, PlacingAShipTurnsNothingOver) {
 }
 
 // A starting ship goes within startShipReach edges of its colony
-TEST(SetupTest, AStartingShipsReachIsASetting) {
+TEST(GameStartTest, AStartingShipsReachIsASetting) {
   const auto places = [](int reach) {
     Settings settings = cornerSettings();
     settings.startShipReach = reach;
@@ -161,7 +161,7 @@ TEST(SetupTest, AStartingShipsReachIsASetting) {
 
 // The deep-space start: a ship placed by no tile at all goes on at once,
 // to the next player
-TEST(SetupTest, ADeepSpaceShipByNothingGoesOn) {
+TEST(GameStartTest, ADeepSpaceShipByNothingGoesOn) {
   Settings settings = cornerSettings();
   settings.deepSpaceStart = true;
   State state = newGame(2, settings, 0);
@@ -189,7 +189,7 @@ TEST(SetupTest, ADeepSpaceShipByNothingGoesOn) {
 // is a turn's); the first player's first turn has its trading after the
 // roll. (On after the roll, the placer traded in the setup, and trading
 // marked done then was never reset: the first turn had none)
-TEST(SetupTest, AHideoutFoundPlacingLeavesTheFirstTurnItsTrading) {
+TEST(GameStartTest, AHideoutFoundPlacingLeavesTheFirstTurnItsTrading) {
   Settings settings = cornerSettings();
   settings.deepSpaceStart = true;
   settings.playerTrading = true;
@@ -233,7 +233,7 @@ TEST(SetupTest, AHideoutFoundPlacingLeavesTheFirstTurnItsTrading) {
 
 // Choosing homes: a home claimed by a colony is no longer offered, and
 // a home colony's corners follow the distance rule
-TEST(SetupTest, AChosenHomeIsTaken) {
+TEST(GameStartTest, AChosenHomeIsTaken) {
   Settings settings = cornerSettings();
   settings.chooseHome = true;
   State state = newGame(2, settings, 0);
@@ -248,7 +248,7 @@ TEST(SetupTest, AChosenHomeIsTaken) {
 // The homes a board has for each count: three players play on three, never
 // a four-home board with one left empty; four on four, two on four (the
 // opposite pair). A misfit says why and which boards fit
-TEST(SetupTest, ABoardHasTheHomesItsPlayersNeed) {
+TEST(GameStartTest, ABoardHasTheHomesItsPlayersNeed) {
   EXPECT_EQ(homesFor(2), 4);
   EXPECT_EQ(homesFor(3), 3);
   EXPECT_EQ(homesFor(4), 4);

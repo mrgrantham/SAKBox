@@ -6,7 +6,7 @@ Builds and tests the repo on Linux, in a Docker container, with GCC or Clang, so
 | --- | --- |
 | `check.py` | Builds the image, runs the build and tests in it, and prints Bazel's summary |
 | `Dockerfile.gcc` | GCC 14 (the official `gcc:14` image) |
-| `Dockerfile.clang` | Clang 18 on Ubuntu 24.04, with GCC 14's standard library (libstdc++), as Clang on Ubuntu uses by default |
+| `Dockerfile.clang` | Clang 19 (Ubuntu's `clang-19`) on Ubuntu 24.04, with GCC 14's standard library (libstdc++), as Clang on Ubuntu uses by default; Clang 18, Ubuntu's default, doesn't have libstdc++'s `std::expected` (the top-level README's prerequisites) |
 
 Both images add the X11, Mesa and ALSA packages the README's Linux notes list, Python, and [Bazelisk](https://github.com/bazelbuild/bazelisk) 1.25.0, which runs the Bazel version in `.bazelversion`.
 
@@ -22,7 +22,10 @@ python3 tools/linux_check/check.py clang                     # ... with Clang (a
 python3 tools/linux_check/check.py gcc //projects/waffles/...  # just these targets
 python3 tools/linux_check/check.py gcc --log                 # the last run's full output
 python3 tools/linux_check/check.py gcc --x86-64 //projects/waffles/demos/jumper/...  # on x86-64
+python3 tools/linux_check/check.py gcc --build-only          # build, don't run the tests
 ```
+
+`--build-only` builds without running the tests: quicker, and it still finds what only GCC's warnings or Linux's linker reject. `tools/checks/full_check.sh` runs it with GCC on every full check (the top-level README's [Before merging](../../README.md#before-merging)); with Docker's cache warm and few changes it takes from about a quarter of a minute to a few minutes.
 
 With no targets it builds and tests everything, except:
 

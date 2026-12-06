@@ -13,17 +13,21 @@
 #      before the show it follows, every sound in line with its show, and
 #      no one's cards shown to another; people=N: N people passing the
 #      console round)
+#   4. everything built with GCC on Linux, in Docker      linux-gcc.log
+#      (tools/linux_check, --build-only: what only GCC's warnings or
+#      Linux's linker reject), beside step 3
 # Exit 0 only when every step passed.
 #
 # Settings by environment: JOBS (bazel jobs, default 4), GAMES (short games a
 # pace, default 20), PACES (default "plain quick quick-bots buttons impatient
-# people=3").
+# people=3"), LINUX (0 leaves out step 4, default 1).
 set -u
 cd "$(dirname "$0")/../.."
 OUT=${1:-/tmp/full_check}
 JOBS=${JOBS:-4}
 GAMES=${GAMES:-20}
 PACES=${PACES:-"plain quick quick-bots buttons impatient people=3"}
+LINUX=${LINUX:-1}
 mkdir -p "$OUT"
 rm -f "$OUT"/*.log "$OUT/summary.txt"
 status=0
@@ -48,15 +52,30 @@ else
   grep -E 'error' "$OUT/consoles.log" | head -5 | sed 's/^/  /' | tee -a "$OUT/summary.txt"
 fi
 
+# 4. The Linux build with GCC, started now and run beside step 3: it's in
+# Docker's own VM, and step 3 is mostly one build and short games
+if [ "$LINUX" != 0 ]; then
+  (
+    begun=$(date +%s)
+    python3 tools/linux_check/check.py gcc --build-only
+    built=$?
+    echo "took $(( $(date +%s) - begun )) s"
+    exit $built
+  ) >"$OUT/linux-gcc.log" 2>&1 &
+  linux=$!
+fi
+
 # 3. Scripted play: one optimised build, then every pace at once
 target=//projects/cosmic_hex/handheld:scripted_play
 if bazel build -c opt --jobs="$JOBS" "$target" >"$OUT/play-build.log" 2>&1; then
   binary=$(bazel cquery -c opt --output=files "$target" 2>/dev/null | head -1)
+  plays=()
   for pace in $PACES; do
     flag=""; [ "$pace" != plain ] && flag="--${pace/=/ }"
     "$binary" "$GAMES" 1 --short --quiet $flag >"$OUT/play-$pace.log" 2>&1 &
+    plays+=($!)
   done
-  wait
+  wait "${plays[@]}"
   for pace in $PACES; do
     line=$(grep -m1 'cut short' "$OUT/play-$pace.log")
     stalls=$(grep -m1 'stalls' "$OUT/play-$pace.log")
@@ -73,6 +92,17 @@ if bazel build -c opt --jobs="$JOBS" "$target" >"$OUT/play-build.log" 2>&1; then
 else
   status=1
   note "play: the optimised build FAILED (see play-build.log)"
+fi
+
+# 4. (its result)
+if [ "$LINUX" = 0 ]; then
+  note "linux gcc: left out (LINUX=0)"
+elif wait "$linux"; then
+  note "linux gcc: built ($(tail -1 "$OUT/linux-gcc.log"))"
+else
+  status=1
+  note "linux gcc: FAILED (see linux-gcc.log)"
+  grep -E "^(ERROR|.*error:)|Docker isn't running" "$OUT/linux-gcc.log" | head -5 | sed 's/^/  /' | tee -a "$OUT/summary.txt"
 fi
 
 note "took $(( $(date +%s) - started )) s; $([ $status = 0 ] && echo ALL PASSED || echo SOMETHING FAILED)"

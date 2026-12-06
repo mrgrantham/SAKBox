@@ -7,7 +7,8 @@ A Swiss-Army Knife Toolbox: a Bazel monorepo of C++ projects, examples, and the 
 **Prerequisites**
 
 - [Bazelisk](https://github.com/bazelbuild/bazelisk) (recommended), which installs and runs the Bazel version pinned in `.bazelversion` (9.2.0). A plain Bazel 9 install also works.
-- A compiler that accepts `-std=c++26`: a recent Xcode on macOS (tested with Apple clang 21), clang 17+ / gcc 14+ on Linux, or clang-cl 19+ on Windows.
+- A compiler that accepts `-std=c++26`: a recent Xcode on macOS (tested with Apple clang 21), clang 19+ / gcc 14+ on Linux, or clang-cl 19+ on Windows.
+  - Clang on Linux needs 19 or later with GCC's standard library (libstdc++ 14): libstdc++ declares `std::expected`, which the repo uses, only when the compiler reports full C++20 concepts (`__cpp_concepts >= 202002L`), and Clang 18 reports less. Ubuntu 24.04 has `clang-19` in its own archive.
   - The repo's own code (`projects/` and `tools/`) builds as C++26 (set in `.bazelrc`); libraries build in the standard their own builds give, usually C++17.
   - The code under `projects/` also builds with `-pedantic-errors` (no compiler extensions), `-Werror` (no warnings), `-Wsuggest-override` (overriding functions must say `override`) and `-Wnon-virtual-dtor` (a class with virtual functions has a virtual destructor); with Clang, also `-Wsuggest-destructor-override` (destructors too) and `-Wdocumentation` (doc comments must match the code). See [Code conventions](#code-conventions).
   - GCC doesn't have the Clang-only checks and rejects them as unknown options, so `.bazelrc` keeps them in a `clang` config: macOS turns it on itself (it always builds with Clang), and on Linux you add `--config=clang` when building with Clang, for example `bazel build --config=clang //...`.
@@ -205,6 +206,14 @@ Then each `git commit` checks the staged C++ files under `projects/`: it stops t
 - `git commit --no-verify` skips it for one commit.
 - Without clang-format installed, it skips the formatting check and says so. Without clang-tidy installed or a `compile_commands.json`, or with a stale build (headers missing), it says so and lets the commit through. A new source file isn't in `compile_commands.json` until you rerun `tools/compile_commands/refresh.py`; the hook tells you when it skips one.
 
+### Before merging
+
+The Mac's build and tests don't see everything: GCC warns about things Clang doesn't, Linux links each library on its own (a library calling code no target on the link line has fails there, and not on a Mac), and Windows has its own rules. So:
+
+- **`tools/checks/full_check.sh [OUT_DIR]`** before every merge: the tests, the consoles' apps, Cosmic Hex's scripted play, and everything built with GCC on Linux in Docker (`tools/linux_check`'s `--build-only`, run beside the scripted play), with a summary in `OUT_DIR/summary.txt`. The Linux build needs Docker running; `LINUX=0` leaves it out.
+- **The VM checks** (`tools/vm_check`: `check.py ubuntu gcc`, `check.py ubuntu clang`, `check.py windows`) before merging anything that touches the build: `BUILD` files, `.bazelrc`, `MODULE.bazel`, toolchains, `tools/`, or which libraries depend on which. They run the window, Vulkan and MIDI tests the container can't, and Windows.
+- **The VM checks once a week** too, changed build or not, so what comes in some other way (a test that only fails on Linux or Windows, an update to the VM's system) is found within the week rather than piling up.
+
 ### git blame past mechanical changes
 
 `.git-blame-ignore-revs` lists commits that change many lines without changing what they do, such as renaming Waffles' `G` prefix to `W`, so `git blame` shows who last really changed each line. GitHub reads it itself; for a local checkout, turn it on once per clone:
@@ -223,7 +232,7 @@ Development and testing happen on **macOS** (Apple Silicon, Xcode).
 
 ### Linux
 
-Tested on 2026-10-21 with GCC 14 and with Clang 18 (`--config=clang`, on GCC 14's standard library, as Ubuntu sets it up), each on ARM64 in Docker: everything builds and all the tests pass, except the 3DS apps, which need Docker themselves (not available inside the container). Results that are exact on one platform can differ slightly on another; see [Floating-point results across platforms](#floating-point-results-across-platforms).
+Tested on 2026-10-21 with GCC 14 and with Clang 18 (`--config=clang`, on GCC 14's standard library, as Ubuntu sets it up), each on ARM64 in Docker: everything builds and all the tests pass, except the 3DS apps, which need Docker themselves (not available inside the container). Since the repo uses `std::expected`, Clang needs 19 (see the prerequisites); on 2026-12-06 everything built in Docker with GCC 14 and with Clang 19. Results that are exact on one platform can differ slightly on another; see [Floating-point results across platforms](#floating-point-results-across-platforms).
 
 To repeat the check from macOS (or anywhere with Docker), use [`tools/linux_check`](tools/linux_check/README.md):
 
@@ -233,7 +242,7 @@ python3 tools/linux_check/check.py gcc     # or clang
 
 It builds and tests the repo inside a Linux container and prints Bazel's summary, including any test cases that skipped inside tests that passed (see [`tools/build_summary`](tools/build_summary/print_build_summary.py)). Give Docker enough memory (Colima: `colima start --memory 8`) or Bazel runs out.
 
-The container has no display or MIDI system, so the tests that open a window are left out and the MIDI input test skips. It does have Vulkan (Mesa's lavapipe), so a Vulkan test that skips there fails instead (see [`SKIP_OR_FAIL_WITHOUT`](#code-conventions)). With Parallels Desktop, [`tools/vm_check`](tools/vm_check/README.md) runs the same build in an Ubuntu VM with a desktop, and those tests run too (tested on 2026-11-05 on Ubuntu 24.04 ARM64, with GCC 14 and Clang 18: everything builds and all the tests pass):
+The container has no display or MIDI system, so the tests that open a window are left out and the MIDI input test skips. It does have Vulkan (Mesa's lavapipe), so a Vulkan test that skips there fails instead (see [`SKIP_OR_FAIL_WITHOUT`](#code-conventions)). With Parallels Desktop, [`tools/vm_check`](tools/vm_check/README.md) runs the same build in an Ubuntu VM with a desktop, and those tests run too (tested on 2026-12-06 on Ubuntu 24.04 ARM64, with GCC 14 and Clang 19: everything builds and all the tests pass, but the two Metal tests, which skip off a Mac):
 
 ``` bash
 python3 tools/vm_check/check.py ubuntu gcc   # or clang
@@ -267,13 +276,14 @@ sudo apt install libxkbcommon0 libxkbcommon-x11-0 libsm6 libice6 libxrender1 lib
 
 ### Windows
 
-Builds with **clang-cl** (Clang with MSVC's command line and libraries), from Visual Studio 2022 Build Tools. Tested on 2026-11-06 on Windows 11 for ARM64, in a Parallels VM: everything builds, and the tests pass, the window tests too. What it needs:
+Builds with **clang-cl** (Clang with MSVC's command line and libraries), from Visual Studio 2022 Build Tools. Tested on 2026-12-06 on Windows 11 for ARM64, in a Parallels VM: everything builds, and the tests pass, the window tests too. What it needs:
 
 - Visual Studio 2022 Build Tools with "Desktop development with C++", its ARM64 (or x64) tools and its Clang ("C++ Clang Compiler for Windows"), which brings clang-cl. Bazel finds them; set `BAZEL_VC` and `BAZEL_LLVM` if they're somewhere else.
 - Git for Windows: Bazel runs its build steps' shell commands with Git's bash (set `BAZEL_SH` to its `bash.exe`).
 - Python (for the repo's tools), and Bazelisk.
 - **Developer Mode** on (Settings, System, For developers): it lets an ordinary account make symbolic links, which Bazel's runfiles (the files a test reads) and rules_python's tools are made of.
 - Short paths: Windows' limit is 260 characters, so point Bazel's output somewhere short, `bazel --output_user_root=C:\b test //...`.
+- Programs and tests with "setup", "install", "update" or "patch" anywhere in their names (`Setup_test`, `GameSetup_test`) don't run: Windows takes an executable with such a name and no manifest for an installer and asks for elevation (error 740). Name them otherwise (Cosmic Hex's rules test their setup in `GameStart_test`).
 
 `.bazelrc` turns on its `clang_cl` config on Windows: the clang-cl toolchain (`//tools/windows:clang_cl`), the few flags clang-cl spells its own way (`/clang:-std=c++26` for the repo's own code, `-Werror=pedantic` in place of `-pedantic-errors`), `M_PI` and the other maths constants (`_USE_MATH_DEFINES`), runfiles, and the Clang-only checks. Code that divides 128-bit integers (flexmath's `FlexPoint`) links Clang's runtime helpers, which lld-link doesn't add itself (`//tools/windows:clang_builtins`).
 

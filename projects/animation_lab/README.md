@@ -134,6 +134,10 @@ from Blender. Each is centred and 1 across, and its hull is what Tumble
 lands on. `Settings` (`include/AnimationLab/Settings.hpp`) is everything
 that makes one motion; it's what the history keeps.
 
+The window is tagged `blender`, as the models are (`tools/assets`), so
+builds where there's no Blender (Linux on ARM64, such as the Linux and VM
+checks) leave it out with them.
+
 Files go in the app's folder (`Storage::Folders`; on a Mac
 `~/Library/Application Support/animation_lab/`): `history.txt`, and saved
 motions as `motions/NAME.txt` (read back with `readText`).

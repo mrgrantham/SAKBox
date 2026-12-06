@@ -839,7 +839,7 @@ Each test file is named after what it tests, as `<Source>_test.cpp` (see the top
 - **`utilities:ThreadPriority_test`**: Each platform's thread priorities, read back with its own call: macOS's quality-of-service classes, Windows' levels, Linux's nice values (raising one refused without privileges)
 - **`utilities:Logger_test`**: The log line: time, level and `[name]` in columns, messages starting in the same column, a long name kept whole
 - **`texture_recipe:svg_to_recipe_test`, `texture_recipe:TextureRecipe_test`**: SVG drawings converted, and recipes read and drawn: see [`texture_recipe`](texture_recipe/README.md#tests)
-- **`utilities:EventTimer_test`**: Repeating and one-shot timers, stopping; a repeat running at the rate asked for (2 ms: 250 ticks in half a second, not the 166 a timer that counted each interval from the last tick gave on macOS), and ticks a slow event ran over skipped
+- **`utilities:EventTimer_test`**: Repeating and one-shot timers, stopping; a repeat running at the rate asked for (2 ms: 250 ticks in half a second, not the 166 a timer that counted each interval from the last tick gave on macOS), and ticks a slow event ran over skipped; those two timing checks have three tries each, passing if one meets the bound (a busy machine only makes them late; a timer that drifts misses every time)
 
 ## Known Limitations
 

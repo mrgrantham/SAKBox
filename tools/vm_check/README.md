@@ -19,7 +19,7 @@ Both VMs need **Parallels Tools** installed in them (Parallels offers them when 
 **Ubuntu**
 
 1. **A VM:** Ubuntu 24.04 for ARM64 (tested with 24.04.1 and Parallels Desktop 27). Give it enough for Bazel: 8 CPUs and 16 GB of memory were used (`prlctl set NAME --cpus 8 --memsize 16384`, with the VM shut down); Ubuntu's default 2 GB isn't enough.
-2. **The tools in it:** `python3 tools/vm_check/check.py ubuntu --setup`. It installs, as the Linux check's Docker images have, GCC 14 and Clang 18 (with GCC 14's standard library), the X11, Mesa, Vulkan (Mesa's drivers, with lavapipe) and ALSA packages from the top-level README's [Linux](../../README.md#linux) notes, Python, rsync, and [Bazelisk](https://github.com/bazelbuild/bazelisk) 1.25.0 (as `/usr/local/bin/bazelisk`, so a `bazel` already in the VM doesn't matter). It also makes the desktop user (the VM's first account) log in by itself at boot, on X11 rather than Wayland, so windows can open with no one at the VM, and turns off the screen's blanking after 15 idle minutes, so they're seen. Restart the VM once after it.
+2. **The tools in it:** `python3 tools/vm_check/check.py ubuntu --setup`. It installs, as the Linux check's Docker images have, GCC 14 and Clang 19 (with GCC 14's standard library; Ubuntu's `clang-19`, as Clang 18 doesn't have its `std::expected`), the X11, Mesa, Vulkan (Mesa's drivers, with lavapipe) and ALSA packages from the top-level README's [Linux](../../README.md#linux) notes, Python, rsync, and [Bazelisk](https://github.com/bazelbuild/bazelisk) 1.25.0 (as `/usr/local/bin/bazelisk`, so a `bazel` already in the VM doesn't matter). It also makes the desktop user (the VM's first account) log in by itself at boot, on X11 rather than Wayland, so windows can open with no one at the VM, and turns off the screen's blanking after 15 idle minutes, so they're seen. Restart the VM once after it.
 
 **Windows**
 
@@ -29,6 +29,8 @@ Both VMs need **Parallels Tools** installed in them (Parallels offers them when 
 Running `--setup` again is harmless: it skips what's there.
 
 ## Using it
+
+Run the three (`ubuntu gcc`, `ubuntu clang`, `windows`) before merging anything that touches the build, and once a week besides (the top-level README's [Before merging](../../README.md#before-merging)).
 
 ``` bash
 python3 tools/vm_check/check.py ubuntu gcc                        # build and test everything with GCC
@@ -45,6 +47,8 @@ It uses the one Parallels VM with that OS; with more than one, name it with `--v
 - **Your checkout is safe.** `check.py` shares it with the VM read-only (a Parallels shared folder named `SAKBox`: `/media/psf/SAKBox` in Ubuntu, `\\Mac\SAKBox` in Windows; it adds the share if it isn't there). The VM copies it, leaving out what git ignores and `.git` (`~/sakbox-gcc`, `~/sakbox-clang`, `C:\sakbox\clang-cl`), and builds there. So it tests your working tree, uncommitted changes too.
 - **Later runs are quick.** Each copy keeps its own Bazel cache in the VM (on Windows in `C:\b`, short for Windows' 260-character path limit). The first run downloads everything and builds from scratch.
 - **Test times can be off** in a run just after the VM was resumed: Parallels sets the VM's clock forward as it catches up, and a test running then can show 30 s for 1.
+- **Ubuntu's clock** is kept by NTP (`--setup` runs `timedatectl set-ntp true`): Parallels sets it as the VM resumes, but not always after a long suspend (the VM was once 25 days behind), and a clock that far off can make downloads fail their certificate checks.
+- **From a git worktree too.** In Windows, `windows_run.py` lists the share's files through an empty git repository of the VM's own (`C:\sakbox\listing`), the share as its working tree, so it doesn't need the checkout's `.git`: in a worktree that's a file naming a folder on the Mac, which the VM can't reach. (Ubuntu's copy, `rsync` reading the `.gitignore` files, doesn't use git.)
 - **The logs** stay in the VM beside each copy: `~/sakbox-gcc.log`, `C:\sakbox\clang-cl.log` (`--log` prints it), and the summary beside it.
 - **A Windows Firewall prompt** for `whttp_test` appears on the Windows desktop the first time it runs: one of Waffles' HTTP tests has a server listen on the network (0.0.0.0) to check the address it bound to. Either answer works; Cancel keeps the test off the network, and Windows remembers it.
 - **The window tests** draw with the VM's OpenGL: in Ubuntu, Parallels' virtual GPU through Mesa (virgl), OpenGL 4.0; in Windows, Parallels' own driver. Both are enough for the scene layer's OpenGL 3.3. In Ubuntu they reach the desktop's X server through `DISPLAY` and `XAUTHORITY`, which `ubuntu_run.sh` passes on to the tests (`--test_env`: Bazel gives tests only the environment it's told to; before that, the window tests skipped there).

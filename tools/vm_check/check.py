@@ -313,8 +313,11 @@ def main(argv):
     state = info["State"]
     guest = guest_class(info["Name"])
     print(f"Using {guest.vm} ({state}).", flush=True)
-    if setup:
-        # Parallels pauses an idle VM, which stops a long build's checks
+    pause_idle = info.get("Startup and Shutdown", {}).get("Pause idle")
+    if setup and pause_idle != "off":
+        # Parallels pauses an idle VM, which stops a long build's checks.
+        # (Only when it's on: Parallels won't change it while the VM is
+        # suspended.)
         prlctl("set", guest.vm, "--pause-idle", "off")
     bring_up(guest, state)
     try:

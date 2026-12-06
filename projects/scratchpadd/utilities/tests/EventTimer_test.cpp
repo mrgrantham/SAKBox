@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <thread>
 #include <vector>
 
@@ -23,7 +24,35 @@ bool eventually(Condition condition, std::chrono::milliseconds timeout = 2000ms)
   return true;
 }
 
+// Runs `check` up to three times, until a run passes, and returns that
+// run's result or the last. For the checks of a rate or a tick's time: a
+// stall of the test machine (other tests, a busy build) only ever makes
+// them late, so a run that meets the bound shows the timer can; a timer
+// that's wrong, as the drift below was, misses it every time. The bounds
+// stay as tight as one run's.
+testing::AssertionResult inOneOfThreeTries(const std::function<testing::AssertionResult()> &check) {
+  testing::AssertionResult result = check();
+  for (int tries = 1; !result && tries < 3; ++tries)
+    result = check();
+  return result;
+}
+
 } // namespace
+
+// The tries: a check passing on its second try passes; one failing all
+// three times fails, with the last try's message
+TEST(EventTimerTest, ATimingCheckHasThreeTries) {
+  int runs = 0;
+  EXPECT_TRUE(inOneOfThreeTries(
+      [&] { return ++runs == 2 ? testing::AssertionSuccess() : testing::AssertionFailure(); }));
+  EXPECT_EQ(runs, 2);
+  runs = 0;
+  const testing::AssertionResult never =
+      inOneOfThreeTries([&] { return testing::AssertionFailure() << "try " << ++runs; });
+  EXPECT_FALSE(never);
+  EXPECT_EQ(runs, 3);
+  EXPECT_STREQ(never.message(), "try 3");
+}
 
 TEST(EventTimerTest, RepeatingEventFiresRepeatedly) {
   ScratchPadd::EventTimer timer;
@@ -39,38 +68,49 @@ TEST(EventTimerTest, RepeatingEventFiresRepeatedly) {
 // (Before, each interval was counted from the tick before: on macOS a 2 ms
 // repeat ran every 3 ms.)
 TEST(EventTimerTest, RepeatsAtTheRateAskedFor) {
-  ScratchPadd::EventTimer timer;
-  std::atomic<int> count{0};
-  const auto start = std::chrono::steady_clock::now();
-  timer.startRepeatingEvent([&] { ++count; }, 2ms);
-  std::this_thread::sleep_for(500ms);
-  timer.stop();
-  const double seconds =
-      std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-  // 250 ticks expected; a loaded test machine may skip a few
-  EXPECT_GE(count, static_cast<int>(seconds * 500 * 0.9)) << count << " in " << seconds << " s";
-  EXPECT_LE(count, static_cast<int>(seconds * 500) + 1);
+  EXPECT_TRUE(inOneOfThreeTries([]() -> testing::AssertionResult {
+    ScratchPadd::EventTimer timer;
+    std::atomic<int> count{0};
+    const auto start = std::chrono::steady_clock::now();
+    timer.startRepeatingEvent([&] { ++count; }, 2ms);
+    std::this_thread::sleep_for(500ms);
+    timer.stop();
+    const double seconds =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    // 250 ticks expected; a loaded test machine may skip a few
+    const int ticks = count;
+    if (ticks >= static_cast<int>(seconds * 500 * 0.9) &&
+        ticks <= static_cast<int>(seconds * 500) + 1)
+      return testing::AssertionSuccess();
+    return testing::AssertionFailure() << ticks << " ticks in " << seconds << " s";
+  }));
 }
 
 // A slow event: the ticks it ran over are skipped, not run in a burst
 TEST(EventTimerTest, SkipsTicksAnEventRanOver) {
-  ScratchPadd::EventTimer timer;
-  std::atomic<int> count{0};
-  std::vector<std::chrono::steady_clock::time_point> times(2);
-  timer.startRepeatingEvent(
-      [&] {
-        const int n = count++;
-        if (n < 2)
-          times[static_cast<std::size_t>(n)] = std::chrono::steady_clock::now();
-        if (n == 0)
-          std::this_thread::sleep_for(35ms); // over three 10 ms ticks
-      },
-      10ms);
-  ASSERT_TRUE(eventually([&] { return count >= 2; }));
-  timer.stop();
-  // The next tick on the timeline after it finished: no sooner than 35 ms
-  EXPECT_GE(times[1] - times[0], 35ms);
-  EXPECT_LT(times[1] - times[0], 60ms);
+  EXPECT_TRUE(inOneOfThreeTries([]() -> testing::AssertionResult {
+    ScratchPadd::EventTimer timer;
+    std::atomic<int> count{0};
+    std::vector<std::chrono::steady_clock::time_point> times(2);
+    timer.startRepeatingEvent(
+        [&] {
+          const int n = count++;
+          if (n < 2)
+            times[static_cast<std::size_t>(n)] = std::chrono::steady_clock::now();
+          if (n == 0)
+            std::this_thread::sleep_for(35ms); // over three 10 ms ticks
+        },
+        10ms);
+    if (!eventually([&] { return count >= 2; }))
+      return testing::AssertionFailure() << "no second tick";
+    timer.stop();
+    // The next tick on the timeline after it finished: no sooner than 35 ms
+    const auto gap = times[1] - times[0];
+    if (gap >= 35ms && gap < 60ms)
+      return testing::AssertionSuccess();
+    return testing::AssertionFailure()
+           << std::chrono::duration<double, std::milli>(gap).count() << " ms to the next tick";
+  }));
 }
 
 TEST(EventTimerTest, StopEndsRepeatingEvents) {

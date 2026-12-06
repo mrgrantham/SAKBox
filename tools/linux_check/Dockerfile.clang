@@ -1,6 +1,8 @@
-# Builds the repo with Clang 18, as a Linux user with Clang would (see
+# Builds the repo with Clang 19, as a Linux user with Clang would (see
 # README.md). It uses GCC 14's standard library (libstdc++), as Clang on
-# Ubuntu does by default.
+# Ubuntu does by default. (Clang 19 from Ubuntu's archive, not its default
+# 18: libstdc++ 14 has std::expected only for a Clang that reports full
+# C++20 concepts, 19 on.)
 FROM ubuntu:24.04
 
 # Clang, GCC 14's standard library, the packages the README's Linux notes
@@ -9,7 +11,7 @@ FROM ubuntu:24.04
 # for the repo's tools, what Blender needs even headless (it exports models
 # in the build, on x86-64), and git and curl for Bazel's downloads (several libraries come from git)
 RUN apt-get update -qq \
- && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq clang-18 libstdc++-14-dev g++-14 \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq clang-19 libstdc++-14-dev g++-14 \
       libxinerama-dev libxrandr-dev libxcursor-dev libxi-dev \
       libglu1-mesa-dev libgl1-mesa-dev libegl1-mesa-dev libasound2-dev python3 \
       libvulkan1 mesa-vulkan-drivers \
@@ -23,4 +25,4 @@ RUN curl -fsSL -o /usr/local/bin/bazel \
  && chmod +x /usr/local/bin/bazel
 
 # Bazel's toolchain uses the compiler CC names
-ENV CC=clang-18 CXX=clang++-18
+ENV CC=clang-19 CXX=clang++-19

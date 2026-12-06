@@ -9,12 +9,15 @@ and the errors. The full output of the last run is kept in the volume
 (--log prints it).
 
 Usage:
-  python3 tools/linux_check/check.py gcc|clang [--x86-64] [TARGET ...]
+  python3 tools/linux_check/check.py gcc|clang [--x86-64] [--build-only] [TARGET ...]
   python3 tools/linux_check/check.py gcc|clang [--x86-64] --log
 
 The container runs on Docker's own architecture (ARM64 on Apple silicon).
 --x86-64 runs it as x86-64 instead, under Docker's emulation, which is much
 slower: name the targets to check rather than building everything.
+--build-only builds without running the tests (bazel build: quicker, and
+it still finds what only GCC or Linux's linker rejects; full_check.sh uses
+it).
 
 It leaves out the 3DS apps (tagged devkitpro), which need Docker themselves,
 and that isn't available inside the container; doesn't run the tests that
@@ -48,11 +51,13 @@ def skipped(x86_64):
 EXPECTED_CAPABILITIES = ["--test_env=SAKBOX_EXPECT=vulkan"]
 LOG = "/root/.cache/last-run.log"
 
-# Run inside the container: copy the checkout, build and test, keep the log,
-# and print the lines that matter (tools/build_summary)
+# Run inside the container: copy the checkout, build and test (or build:
+# Bazel's command is the first argument), keep the log, and print the lines
+# that matter (tools/build_summary)
 INSIDE = r"""
 mkdir /src && cd /repo && tar --exclude="./bazel-*" -cf - . | (cd /src && tar xf -) && cd /src
-bazel test --keep_going --curses=no --color=no "$@" > {log} 2>&1
+command=$1; shift
+bazel "$command" --keep_going --curses=no --color=no "$@" > {log} 2>&1
 status=$?
 python3 tools/build_summary/print_build_summary.py {log}
 exit $status
@@ -69,7 +74,8 @@ def main(argv):
         return 2
     compiler, rest = argv[0], argv[1:]
     x86_64 = "--x86-64" in rest
-    rest = [arg for arg in rest if arg != "--x86-64"]
+    command = "build" if "--build-only" in rest else "test"
+    rest = [arg for arg in rest if arg not in ("--x86-64", "--build-only")]
     # An emulated x86-64 container has its own image and cache
     platform = ["--platform", "linux/amd64"] if x86_64 else []
     suffix = "-x86-64" if x86_64 else ""
@@ -109,11 +115,12 @@ def main(argv):
     flags = ((["--config=clang"] if compiler == "clang" else []) + skipped(x86_64)
              + EXPECTED_CAPABILITIES)
     targets = rest or DEFAULT_TARGETS
-    print(f"Building and testing with {compiler}{' on x86-64' if x86_64 else ''}: "
+    doing = "Building" if command == "build" else "Building and testing"
+    print(f"{doing} with {compiler}{' on x86-64' if x86_64 else ''}: "
           f"{' '.join(targets)}", flush=True)
     return subprocess.run([docker, "run", "--rm", *platform, "-v", f"{REPO}:/repo:ro", "-v",
-                           f"{volume}:/root/.cache", image, "bash", "-c", INSIDE, "inside", *flags,
-                           "--", *targets]).returncode
+                           f"{volume}:/root/.cache", image, "bash", "-c", INSIDE, "inside",
+                           command, *flags, "--", *targets]).returncode
 
 
 if __name__ == "__main__":

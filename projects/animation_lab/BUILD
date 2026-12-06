@@ -75,6 +75,8 @@ cc_test(
 # one), each way's settings, the shape flying the motion in 3D, the plots,
 # the bake, and Save
 #   bazel run -c opt //projects/animation_lab:animation_lab
+# (tagged blender: it shows models from Blender, so builds that leave
+# Blender's models out, where there's no Blender, leave it out too)
 cc_binary(
     name = "animation_lab",
     srcs = [
@@ -85,6 +87,7 @@ cc_binary(
         "app/LabWindowPadd.hpp",
         "app/main.cpp",
     ],
+    tags = ["blender"],
     deps = [
         ":lab",
         "//projects/cosmic_hex/art",

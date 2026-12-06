@@ -2,7 +2,7 @@
 scheduled task run as the user at the desktop).
 
 Copies the checkout from the VM's read-only share of it into
-C:\\sakbox\\COMPILER: the files git has, and new ones it doesn't ignore.
+C:\\sakbox\\COMPILER: its files, leaving out what git ignores and .git.
 Runs bazel test there, with Bazel's output in C:\\b (short paths: Windows'
 limit is 260 characters), and keeps the log and Bazel's summary beside the
 copy, and last its exit code (the sign it's finished).
@@ -20,6 +20,9 @@ GIT = r"C:\Program Files\Git\cmd\git.exe"
 BASH = r"C:\Program Files\Git\bin\bash.exe"
 BAZELISK = r"C:\tools\bazelisk.exe"
 OUTPUT_ROOT = r"C:\b"
+# An empty git repository in the VM that lists the share's files
+# (checkout_files)
+LISTING = r"C:\sakbox\listing"
 # Visual Studio Build Tools: MSVC's libraries and the Windows SDK, and its
 # Clang (clang-cl) for ARM64
 VC = r"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC"
@@ -38,11 +41,25 @@ EXPECTED_CAPABILITIES = "display,vulkan,midi"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
-def checkout_files(share):
-    """The checkout's files: what git has, and new files it doesn't ignore."""
-    listed = subprocess.run(
-        [GIT, "-c", "safe.directory=*", "-C", share, "ls-files", "-z", "--cached", "--others",
-         "--exclude-standard"], capture_output=True, check=True, creationflags=NO_WINDOW).stdout
+def checkout_files(share, listing=LISTING, git=GIT):
+    """The checkout's files, leaving out what its .gitignore files ignore
+    and .git.
+
+    Listed through LISTING, an empty repository of the VM's own, with the
+    share as its working tree: with nothing in its index every file is new,
+    and git leaves out the ignored ones as usual. The checkout's own
+    repository can't be used: a git worktree's .git is a file naming a
+    folder on the Mac, which the VM can't reach.
+    """
+    def run_git(*args):
+        return subprocess.run([git, "-c", "safe.directory=*", *args], capture_output=True,
+                              check=True, creationflags=NO_WINDOW).stdout
+
+    git_dir = pathlib.Path(listing, ".git")
+    if not git_dir.is_dir():
+        run_git("init", "--quiet", str(listing))
+    listed = run_git("--git-dir", str(git_dir), "--work-tree", share, "ls-files", "-z",
+                     "--others", "--exclude-standard")
     return sorted({name for name in listed.decode().split("\0") if name})
 
 

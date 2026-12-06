@@ -9,16 +9,23 @@
 set -euo pipefail
 user="$1"
 
-# GCC 14 and Clang 18 with GCC 14's standard library, as the Docker images
-# have; the X11, Mesa, Vulkan and ALSA packages the top-level README's Linux
-# notes list; Python for the repo's tools; rsync to copy the checkout
+# GCC 14 and Clang 19 with GCC 14's standard library, as the Docker images
+# have (Clang 19, not Ubuntu's default 18: libstdc++ 14 has std::expected
+# only for a Clang that reports full C++20 concepts, 19 on); the X11, Mesa,
+# Vulkan and ALSA packages the top-level README's Linux notes list; Python
+# for the repo's tools; rsync to copy the checkout; and systemd's time sync
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq g++-14 clang-18 libstdc++-14-dev \
+apt-get install -y -qq g++-14 clang-19 libstdc++-14-dev \
   libxinerama-dev libxrandr-dev libxcursor-dev libxi-dev \
   libglu1-mesa-dev libgl1-mesa-dev libegl1-mesa-dev libasound2-dev \
   libvulkan1 mesa-vulkan-drivers \
-  python3 git curl ca-certificates rsync >/dev/null
+  python3 git curl ca-certificates rsync systemd-timesyncd >/dev/null
+
+# Keep the clock right with NTP (it was off: Parallels sets the clock as the
+# VM resumes, but not always after a long suspend, and the VM was once 25
+# days behind)
+timedatectl set-ntp true
 
 # Bazelisk, which runs the Bazel version in .bazelversion. Downloaded beside
 # it and moved into place, which works while it's running; prlctl exec's

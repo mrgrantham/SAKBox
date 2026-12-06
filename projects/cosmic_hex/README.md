@@ -591,7 +591,7 @@ Whole games played through the app's own code with no screens, player 0 by a scr
 
 ### The code
 
-What the app plays and draws is in `handheld/`, tested on the Mac:
+What the app plays and draws is in `handheld/`, tested on the Mac. The code that calls a renderer, `TopViews`, `Hud`, `CardPlaces` and `GamePictures`, is a library of its own (`handheld:drawing`), so the rest of the game (`handheld`) and its tests link no renderer; a target using `drawing` links a backend too (on desktops `//projects/scratchpadd/scene/desktop`). On Linux a test linking a library that calls a renderer, with no backend, doesn't link. The consoles' Makefiles build every file in `src/`, as before.
 
 | Part | What it does |
 | --- | --- |
@@ -702,7 +702,7 @@ bazel test //projects/cosmic_hex/...
 - **`NetTable_test`** plays over the bridge on localhost: the host's device and three that join, each a system as on its own device. Games over eight seeds (seven end in a win; the eighth's four scripted people build too little, and it stops at 4,000 moves, still in step) and one whole game under the agreed rules, every device in step and the log agreeing; a stale move refused; a device dropped on its move and back (the game waiting, then catching it up); a bot taking the seat of one that doesn't come back; the host leaving; another rules version refused; a game through a slower link (`LinkSimulator`: 15 ms and up to 15 more each way, a 300 ms stall about every 2 s, screens taking 20 ms to show a move). It prints the bytes each kind of message took. Also run 3 times under ThreadSanitizer, with `HostTable_test`.
 - **`TableWire_test`** sends every message through its bytes and back, pins an intent's, and refuses bytes that aren't a message.
 
-Each part of the turn has tests of its own, through `Game::apply` and `Game::legalActions` (`Scoring_test`, `Contracts_test`, `Production_test`, `Exploring_test`, `Setup_test`, `Trading_test`, `BuildingAndMoving_test`), pinning the rules as written; the rules' tests build their games with `rules/tests/TestGames.hpp`.
+Each part of the turn has tests of its own, through `Game::apply` and `Game::legalActions` (`Scoring_test`, `Contracts_test`, `Production_test`, `Exploring_test`, `GameStart_test`, `Trading_test`, `BuildingAndMoving_test`), pinning the rules as written; the rules' tests build their games with `rules/tests/TestGames.hpp`.
 
 Coverage:
 
