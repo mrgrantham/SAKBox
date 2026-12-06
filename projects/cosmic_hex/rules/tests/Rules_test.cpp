@@ -1011,7 +1011,7 @@ TEST(RulesTest, PayoutsAreWhatARollPays) {
   int checked = 0;
   for (int i = 0; i < 3000 && checked < 6; ++i) {
     if (state.phase == Phase::RollDraw && state.round > 2) {
-      for (const auto [a, b] :
+      for (const auto &[a, b] :
            {std::pair{1, 1}, std::pair{2, 3}, std::pair{4, 4}, std::pair{5, 6}}) {
         std::array<Resources, kMaxPlayers> expected{};
         for (int p = 0; p < state.players; ++p)

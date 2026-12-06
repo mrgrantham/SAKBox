@@ -36,7 +36,7 @@ TEST(TextureTilesTest, InsideATileItsPixelsAreInMortonOrderFromTheBottom) {
 
 // Every pixel has a place of its own, inside the texture
 TEST(TextureTilesTest, EveryPixelHasItsOwnPlace) {
-  for (const auto [width, height] : {std::pair{8, 8}, std::pair{32, 16}, std::pair{16, 64}}) {
+  for (const auto &[width, height] : {std::pair{8, 8}, std::pair{32, 16}, std::pair{16, 64}}) {
     std::vector<int> used(static_cast<std::size_t>(width) * height, 0);
     for (int y = 0; y < height; ++y)
       for (int x = 0; x < width; ++x) {

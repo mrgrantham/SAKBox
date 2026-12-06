@@ -343,8 +343,9 @@ TEST(TableGameTest, PlayOnAndPlayDrawsStopWhereTheScreensLook) {
     const TableGame::Made made = game.playOn();
     ASSERT_NE(made, TableGame::Made::Nothing);
     // (a player's move ends it: the last made was that player's, not a draw)
-    if (made == TableGame::Made::PlayerMove)
+    if (made == TableGame::Made::PlayerMove) {
       EXPECT_GT(game.played().size(), before);
+    }
   }
   EXPECT_GT(checked, 10);
 }

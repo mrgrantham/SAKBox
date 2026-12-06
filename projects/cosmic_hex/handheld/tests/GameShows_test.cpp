@@ -282,8 +282,9 @@ TEST(GameShowsTest, TheDiceWaitForTheShowsBeforeThem) {
   ASSERT_TRUE(stage.framesUntil([&] {
     const bool showsBefore =
         stage.shows.cardPlay().current() != nullptr || stage.shows.homePay().current() != nullptr;
-    if (showsBefore)
+    if (showsBefore) {
       EXPECT_TRUE(stage.shows.roll().idle()) << "the dice thrown under a show, at " << stage.now;
+    }
     return !stage.shows.roll().idle();
   }));
   ASSERT_TRUE(stage.framesUntil([&] { return !stage.rolled.empty(); }));
@@ -309,8 +310,9 @@ TEST(GameShowsTest, AShowWaitsForTheDiceOut) {
   bool cardSeen = false;
   ASSERT_TRUE(stage.framesUntil([&] {
     const bool card = stage.shows.cardPlay().moving(stage.shows.showsNow());
-    if (card)
+    if (card) {
       EXPECT_TRUE(stage.shows.roll().idle()) << "a card played over the dice, at " << stage.now;
+    }
     cardSeen = cardSeen || card;
     return cardSeen && !stage.shows.holding();
   }));
@@ -359,8 +361,9 @@ TEST(GameShowsTest, ABannerWhileAShowPlaysWaitsForIt) {
   EXPECT_FALSE(stage.shows.banner().showing(stage.shows.gameNow()));
   EXPECT_TRUE(stage.shows.held(Hold::Stage)); // (a banner waiting holds the table too)
   ASSERT_TRUE(stage.framesUntil([&] {
-    if (stage.shows.cardPlay().moving(stage.shows.showsNow()))
+    if (stage.shows.cardPlay().moving(stage.shows.showsNow())) {
       EXPECT_FALSE(stage.shows.banner().showing(stage.shows.gameNow()));
+    }
     return !stage.shows.holding();
   }));
   const auto plays = stage.entries(ShowKind::CardPlay);
@@ -802,8 +805,9 @@ TEST(GameShowsTest, TheCardsToKeepOpenOnceDealt) {
   ASSERT_TRUE(stage.shows.dealt().on());
   ASSERT_TRUE(stage.framesUntil([&] {
     const bool dealing = stage.shows.dealt().dealing(stage.shows.showsNow());
-    if (dealing)
+    if (dealing) {
       EXPECT_NE(screen.mode(), BottomScreen::Mode::Keep) << "at " << stage.now;
+    }
     return !dealing;
   }));
   stage.frame();

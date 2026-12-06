@@ -591,10 +591,12 @@ void drawOthers(Canvas &canvas, const std::vector<PlayerView> &others, int chose
   canvas.clear(kBackground);
   canvas.textCentred(static_cast<float>(canvas.width()) / 2, 40 * k,
                      "Other players: touch one, or left and right", kDim);
-  othersPanel(canvas.width(), others, chosen)
-      .draw(canvas, {.face = kRow, .edge = kEdge, .words = kWords, .focus = kChosen});
+  // (one panel, kept while its tabs are read: a reference into a temporary's
+  // buttons would dangle before C++23's longer-lived range temporaries)
+  const ScratchPadd::Buttons::Panel panel = othersPanel(canvas.width(), others, chosen);
+  panel.draw(canvas, {.face = kRow, .edge = kEdge, .words = kWords, .focus = kChosen});
   // Each tab's words: the name in the player's colour, the points under it
-  for (const auto &tab : othersPanel(canvas.width(), others, chosen).buttons()) {
+  for (const auto &tab : panel.buttons()) {
     const auto &a = tab.area;
     const auto view = std::find_if(others.begin(), others.end(),
                                    [&](const PlayerView &v) { return v.player == tab.id; });

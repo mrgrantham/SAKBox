@@ -190,7 +190,7 @@ TEST(ResultsScreenTest, AHiddenCharterIsChosenAndSaidInWords) {
 // player's column; pictures written out mid-turn and done
 TEST(ResultsScreenTest, LaidOutInsideTheScreenOnEachConsole) {
   const State state = aWonGame();
-  for (const auto [w, h] : {std::pair{256, 192}, std::pair{320, 240}}) {
+  for (const auto &[w, h] : {std::pair{256, 192}, std::pair{320, 240}}) {
     const TestPictures::AsConsole asConsole(w);
     const ChoiceScreens::ResultsLayout l = ChoiceScreens::resultsLayout(w, h, 4, 2);
     EXPECT_LE(l.columnLeft + 4 * l.columnWidth, static_cast<float>(w));

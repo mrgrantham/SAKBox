@@ -19,8 +19,9 @@ template <typename T> void expectRoundTrip(const T &message) {
   ASSERT_TRUE(back.has_value()) << wireName<T>();
   EXPECT_EQ(*back, message) << wireName<T>();
   // (one byte short, or one over: not one)
-  if (!bytes.empty())
+  if (!bytes.empty()) {
     EXPECT_FALSE(decode<T>(bytes.substr(0, bytes.size() - 1)).has_value()) << wireName<T>();
+  }
   EXPECT_FALSE(decode<T>(bytes + "x").has_value()) << wireName<T>();
 }
 

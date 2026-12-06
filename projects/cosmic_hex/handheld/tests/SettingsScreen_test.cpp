@@ -52,7 +52,7 @@ TEST(SettingsScreenTest, AnEmptyNameIsKeptAndBackLeaves) {
 // On both consoles' screens (pictures in the test's outputs), the keyboard
 // too; Back where every screen has it
 TEST(SettingsScreenTest, ItDraws) {
-  for (const auto [w, h] : {std::pair{256, 192}, std::pair{320, 240}}) {
+  for (const auto &[w, h] : {std::pair{256, 192}, std::pair{320, 240}}) {
     const TestPictures::AsConsole asConsole(w);
     SettingsScreen settings(w, h);
     settings.open("James", true, Animations::Full, Bots::Quick);
@@ -128,7 +128,7 @@ TEST(SettingsScreenTest, TipsGoRound) {
 // on both consoles' screens: what's under each row's button middle is that
 // row's (a touch there changes it)
 TEST(SettingsScreenTest, TheRowsAreApartAboveTheFoot) {
-  for (const auto [w, h] : {std::pair{256, 192}, std::pair{320, 240}}) {
+  for (const auto &[w, h] : {std::pair{256, 192}, std::pair{320, 240}}) {
     const TestPictures::AsConsole asConsole(w);
     const float k = static_cast<float>(w) / 256;
     const FootButtons::Area back = FootButtons::backArea(w);

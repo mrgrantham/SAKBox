@@ -229,8 +229,9 @@ void expectAllInStep(DirectTable &table, const std::string &what) {
     EXPECT_TRUE(seat.secrets().empty())
         << what << " device " << d << ": " << seat.secrets().front();
     EXPECT_EQ(seat.applied(), table.host().moves()) << what << " device " << d;
-    if (table.host().over())
+    if (table.host().over()) {
       EXPECT_EQ(seat.logAgrees(), std::optional<bool>(true)) << what << " device " << d;
+    }
     EXPECT_EQ(publicChecksum(seat.view()), publicChecksum(table.host().game()->state()))
         << what << " device " << d;
     EXPECT_EQ(seat.view().winner, table.host().game()->state().winner) << what << " device " << d;

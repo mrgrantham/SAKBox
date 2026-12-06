@@ -140,11 +140,13 @@ bool playAndFollow(std::uint64_t seed, Tally &tally, bool closely) {
                Game::writeAction(action) + "), seat " + std::to_string(seat);
       };
       // No one's stream carries another's card
-      if (turn != seat && seen[i].kind == Kind::DealContracts)
+      if (turn != seat && seen[i].kind == Kind::DealContracts) {
         EXPECT_TRUE(seen[i].a == kUnknownCard && (seen[i].b == kUnknownCard || seen[i].b < 0))
             << where() << ": " << Game::writeAction(seen[i]);
-      if (turn != seat && seen[i].kind == Kind::KeepContract)
+      }
+      if (turn != seat && seen[i].kind == Kind::KeepContract) {
         EXPECT_EQ(seen[i].a, kUnknownCard) << where();
+      }
       State &view = views[i];
       if (!Game::apply(view, seen[i])) {
         ADD_FAILURE() << where() << ": the view refused " << Game::writeAction(seen[i]);
@@ -159,15 +161,17 @@ bool playAndFollow(std::uint64_t seed, Tally &tally, bool closely) {
       // Its own cards as they are; none of another's
       for (int p = 0; p < host.players; ++p) {
         const auto &held = view.player[static_cast<std::size_t>(p)].contracts;
-        if (p == seat)
+        if (p == seat) {
           EXPECT_EQ(held, host.player[static_cast<std::size_t>(p)].contracts) << where();
-        else
+        } else {
           EXPECT_TRUE(allUnknown(held)) << where();
+        }
       }
-      if (view.turn != seat)
+      if (view.turn != seat) {
         EXPECT_TRUE(std::ranges::all_of(view.offered, [](int id) {
           return id == kUnknownCard || id < 0;
         })) << where();
+      }
       // The whole open state the same (fields the checksum might miss)
       if (closely && viewFor(view, kOnlooker) != viewFor(host, kOnlooker)) {
         ADD_FAILURE() << where() << ": the open state differs, the checksum the same";

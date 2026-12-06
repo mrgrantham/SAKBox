@@ -91,7 +91,7 @@ TEST(ContractsTest, KindsOfPlanet) {
 // Stations on 2 of a named kind (gas giants, ice moons, nebulae, asteroid
 // belts, lush planets), or 2 of any one kind
 TEST(ContractsTest, TwoOfAKind) {
-  for (const auto [charter, kind] :
+  for (const auto &[charter, kind] :
        {std::pair{1, PlanetKind::GasGiant}, std::pair{11, PlanetKind::IceMoon},
         std::pair{12, PlanetKind::Nebula}, std::pair{15, PlanetKind::AsteroidBelt},
         std::pair{16, PlanetKind::LushPlanet}}) {

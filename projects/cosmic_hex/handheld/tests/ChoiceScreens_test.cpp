@@ -48,7 +48,7 @@ TEST(ChoiceScreensTest, EachConsolesPicturesAreInItsFont) {
 }
 
 TEST(ChoiceScreensTest, TheBuildScreen) {
-  for (const auto [w, h] : {std::pair{256, 192}, std::pair{320, 240}}) {
+  for (const auto &[w, h] : {std::pair{256, 192}, std::pair{320, 240}}) {
     const TestPictures::AsConsole asConsole(w);
     State state = TestTables::atFirstMain();
     state.player[static_cast<std::size_t>(state.turn)].resources = {2, 2, 1, 1, 1};
@@ -99,7 +99,7 @@ TEST(ChoiceScreensTest, TheLogOfTurns) {
                      .what = t % 3 == 0 ? "passed"
                                         : "built a ship, moved a ship x2, traded 4 fuel for 1 "
                                           "water, bought a card, revealed Occupier"});
-  for (const auto [w, h] : {std::pair{256, 192}, std::pair{320, 240}}) {
+  for (const auto &[w, h] : {std::pair{256, 192}, std::pair{320, 240}}) {
     const TestPictures::AsConsole asConsole(w);
     const ChoiceScreens::LogLayout l = ChoiceScreens::logLayout(w, h, turns, 0);
     ASSERT_FALSE(l.lines.empty());

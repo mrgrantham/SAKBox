@@ -47,9 +47,11 @@ TEST(PlayerNamesTest, TwoNamesStartingAlikeTakeMoreLetters) {
   // (Atlas and Altair are both stars; with "Al" playing, Altair needs three)
   for (std::uint64_t seed = 1; seed < 200; ++seed) {
     const PlayerNames names = PlayerNames::forGame(4, 0, "Al", seed);
-    for (int p = 1; p < 4; ++p)
-      if (names[p] == "Altair")
+    for (int p = 1; p < 4; ++p) {
+      if (names[p] == "Altair") {
         EXPECT_EQ(names.initialsOf(p), "ALT");
+      }
+    }
     EXPECT_TRUE(names.initialsOf(0) == "AL" || names.initialsOf(0) == "A");
   }
   EXPECT_EQ(PlayerNames::forGame(4, 0, "", 3).initialsOf(0), "Y");

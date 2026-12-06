@@ -233,8 +233,9 @@ public:
       EXPECT_TRUE(seat.secrets.empty()) << what << " device " << d << ": " << seat.secrets.front();
       EXPECT_EQ(seat.applied, moves) << what << " device " << d;
       EXPECT_EQ(seat.checksum, checksum) << what << " device " << d;
-      if (over)
+      if (over) {
         EXPECT_EQ(seat.logAgrees, std::optional<bool>(true)) << what << " device " << d;
+      }
     }
   }
 

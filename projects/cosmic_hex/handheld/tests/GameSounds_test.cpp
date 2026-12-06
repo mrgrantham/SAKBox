@@ -74,9 +74,11 @@ TEST(GameSoundsTest, EveryMomentHasItsSoundAndPriority) {
 // play (GameSoundsMemory_test measures it in the DS's AudioPadd)
 TEST(GameSoundsTest, TheSoundsAreSmall) {
   EXPECT_LE(GameSoundSamples::bytes(), kDsProfile.soundBytes);
-  for (const GameSoundSamples::Rendered &sound : GameSoundSamples::all())
-    if (!sound.instruments)
+  for (const GameSoundSamples::Rendered &sound : GameSoundSamples::all()) {
+    if (!sound.instruments) {
       EXPECT_LE(GameSoundSamples::seconds(sound), 0.35) << sound.name; // (short: each)
+    }
+  }
 }
 
 // The shows that were silent sound with what's already there: the nine

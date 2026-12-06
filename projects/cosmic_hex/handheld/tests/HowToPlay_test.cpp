@@ -176,8 +176,9 @@ TEST_P(HowToPlayLayoutTest, EveryPageFitsAboveTheFoot) {
       for (const std::string &words : row.words)
         EXPECT_LE(row.wordsLeft + screen.measure.width(words, 1), static_cast<float>(screen.width))
             << words;
-      if (pictured)
+      if (pictured) {
         EXPECT_GE(row.wordsLeft, row.picture.x + row.picture.w) << pages[p].title;
+      }
       below = std::max(wordsBottom, pictured ? row.picture.y + row.picture.h : 0.0f);
     }
   }

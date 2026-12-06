@@ -261,11 +261,11 @@ TEST(BoardPictureTest, MarksAnywhereStayInsideThePicture) {
   const State state = aGame();
   BoardPicture picture(256, 192);
   for (int zoom = 1; zoom <= BoardPicture::kMostZoom; ++zoom)
-    for (const auto pan : {std::pair{-1000.0f, -1000.0f},
-                           {1000.0f, 1000.0f},
-                           {0.0f, 0.0f},
-                           {-1000.0f, 1000.0f},
-                           {1000.0f, -1000.0f}}) {
+    for (const auto &pan : {std::pair{-1000.0f, -1000.0f},
+                            {1000.0f, 1000.0f},
+                            {0.0f, 0.0f},
+                            {-1000.0f, 1000.0f},
+                            {1000.0f, -1000.0f}}) {
       picture.setZoom(zoom);
       picture.pan(pan.first, pan.second);
       for (const Corner corner : boardCorners()) {
@@ -348,7 +348,7 @@ TEST(BoardPictureTest, OnlyTheFacesOnScreenAreSharpWithinTheBudget) {
   picture.setZoomBudget(kDsProfile.boardZoomBytes);
   picture.setZoom(2);
   EXPECT_EQ(picture.mostSharpFaces(), 8);
-  for (const auto pan :
+  for (const auto &pan :
        {std::pair{-1000.0f, -1000.0f}, {2000.0f, 0.0f}, {0.0f, 2000.0f}, {-2000.0f, 0.0f}}) {
     picture.pan(pan.first, pan.second);
     picture.draw(state);
@@ -445,11 +445,11 @@ TEST(BoardPictureTest, ZoomedInItStaysWithinItsMemory) {
   const State state = aGame();
   const auto panAround = [&](BoardPicture &picture) {
     picture.setZoom(2);
-    for (const auto pan : {std::pair{-1000.0f, -1000.0f},
-                           {2000.0f, 0.0f},
-                           {0.0f, 2000.0f},
-                           {-2000.0f, 0.0f},
-                           {1000.0f, -1000.0f}}) {
+    for (const auto &pan : {std::pair{-1000.0f, -1000.0f},
+                            {2000.0f, 0.0f},
+                            {0.0f, 2000.0f},
+                            {-2000.0f, 0.0f},
+                            {1000.0f, -1000.0f}}) {
       picture.pan(pan.first, pan.second);
       picture.draw(state);
       for (int frame = 0; frame < 200 && !picture.ready(); ++frame)
