@@ -1,12 +1,12 @@
-load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
-load("@emsdk//emscripten_toolchain:wasm_rules.bzl", "wasm_cc_binary")
+load("@rules_cc//cc:defs.bzl", "cc_library")
+load("//tools/web:web.bzl", "WEBGL2_LINKOPTS", "web_binary")
 
 # The scene layer's WebGL 2 backend, for the web (Emscripten): the same
 # Scene::Renderer, the desktop extras (Desktop.hpp) and its part of the window
 # (WindowBackend.hpp) as the desktop's OpenGL backend, but with a WebGL 2
 # context on the page's "canvas" instead of a GLFW window. It's chosen on the
 # web by //projects/scratchpadd/scene/desktop (its deps select on
-# //tools/web:web), which apps depend on.
+# @platforms//os:emscripten), which apps depend on.
 #
 # The renderer itself is shared with the desktop's OpenGL backend
 # (//projects/scratchpadd/scene/gl:renderer): GL's calls are the same in both,
@@ -29,6 +29,7 @@ cc_library(
     # Its window hooks (src/Window.cpp) are called from the window library,
     # which links after it: kept whole, so GNU ld finds them
     alwayslink = True,
+    target_compatible_with = ["@platforms//os:emscripten"],
     visibility = ["//projects/scratchpadd:__subpackages__"],
     deps = [
         # The shared renderer, the window's headers (Display.hpp,
@@ -44,22 +45,17 @@ cc_library(
 # The web backend's smoke: the full Scene::Renderer on a WebGL 2 context
 # (web/scene_smoke.cpp) -- the same renderer, headers and shaders, on Emscripten.
 # A library can't prove its GLSL ES 3.00 shaders compile and its window links, so
-# this wasm_cc_binary is the gate (the :webgl library itself can't be built alone:
-# Emscripten's headers reach it only through a wasm_cc_binary's toolchain
+# this program is the gate (the :webgl library itself can't be built alone:
+# Emscripten's headers reach it only through a web_binary's toolchain
 # transition, as the demo's :web-wasm). It opens the web's Display, builds the
 # renderer (compiling its three shaders as GLSL ES 3.00) and draws one frame; the
 # main loop is a later item.
-cc_binary(
+web_binary(
     name = "smoke",
     srcs = ["web/scene_smoke.cpp"],
+    linkopts = WEBGL2_LINKOPTS,
     visibility = ["//tools/web:__pkg__"],
     deps = [
         ":webgl",
     ],
-)
-
-wasm_cc_binary(
-    name = "smoke-wasm",
-    cc_target = ":smoke",
-    visibility = ["//tools/web:__pkg__"],
 )

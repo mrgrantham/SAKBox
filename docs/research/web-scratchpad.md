@@ -1,5 +1,7 @@
 # A browser build of the ScratchPadd demos
 
+> **Changed since this was written (2026-12-06), see [the decisions](../decisions.md):** emsdk comes from the Bazel Central Registry, not a local path; the web's `select`s use `@platforms//os:emscripten` (the platform `wasm_cc_binary` builds for) in place of `--define=web=1` and `//tools/web:web`; and the web takes the DS's no-network loop again, so `LoopWeb.cpp`, `SocketsWeb.cpp` and `Loop::pumpOnce` are gone.
+
 A WebAssembly target for the ScratchPadd demos (`//projects/scratchpadd/demo`), so the
 editable scratchpad, the scene and the padds run in a browser tab. The toolchain is
 Emscripten; the scene gains a **WebGL backend**; threads run as **Emscripten pthreads

@@ -23,7 +23,6 @@
 #include <ScratchPadd/DebugUi/DebugUi.hpp>
 #include <ScratchPadd/Input/Devices.hpp>
 #include <ScratchPadd/Input/Keyboard.hpp>
-#include <ScratchPadd/Network/Loop.hpp>
 #include <ScratchPadd/OnScreenKeyboard/OnScreenKeyboard.hpp>
 #include <ScratchPadd/Scene/Desktop/Display.hpp>
 #include <ScratchPadd/Scene/Scene.hpp>
@@ -47,7 +46,6 @@ namespace {
 
 using ScratchPadd::Input::Kind;
 using ScratchPadd::Input::readPlatformPad;
-using ScratchPadd::Network::Loop;
 using ScratchPadd::Scene::Camera;
 using ScratchPadd::Scene::Colour;
 using ScratchPadd::Scene::Display;
@@ -65,18 +63,6 @@ int g_frame = 0;
 // lives until it's closed, and static gives the renderer that lifetime without a
 // heap to manage. main binds it; drawFrame draws through it.
 Renderer *g_renderer = nullptr;
-
-// The web's network loop the main loop pumps each frame: the web-hostile Loop
-// (a std::thread that blocks in poll() on the desktops) runs on the web through
-// its cooperative pump (network/src/LoopWeb.cpp's pumpOnce + src/SocketsWeb.cpp's
-// proxy surface) -- no thread, no blocking poll. main() starts it and pumps a
-// first pass (the proxy isn't up on a smoke run, so it polls nothing and finds no
-// peers, as a desktop's loop before its first connection); g_net_started records
-// the start, and each frame drawFrame() pumps it -- the page's frame loop owning
-// the sockets, the model's point. web_net_started reports it; the loop outlives
-// main (a page lives until it's closed), so static gives it that lifetime.
-Loop *g_loop = nullptr;
-int g_net_started = 0;
 
 // Whether a pad is active this frame, and the buttons the DOM has held: the
 // "driven end" of the smoke. The page's keydown / pointer handlers write the
@@ -178,12 +164,6 @@ void drawFrame() {
   }
   ++g_frame;
 
-  // Pump the web's network loop each frame: the cooperative model -- the page's
-  // frame loop owns the sockets, so the loop runs with no thread and without a
-  // blocking poll (pumpOnce, a single non-blocking pass).
-  if (g_loop)
-    g_loop->pumpOnce();
-
   // Render the web's audio each frame: the offline output's job on the web (the
   // desktops and the 3DS play through a device; the web mixes into a buffer, as
   // the padd's OfflineOutput does), so the mixer's frame count climbs and
@@ -206,13 +186,12 @@ struct FrameJob {};
 
 // The web's one-and-only main-thread padd. Its starting() -- run once, by
 // startWorkers() -- does the one-shots main used to do (build the page-lifetime
-// statics, the storage round-trip, the MIDI bridge, the network loop, the audio
-// engine, the on-screen keyboard) and then queues the first FrameJob; each
-// FrameJob handler draws a frame (the free drawFrame, the UI over the scene, the
-// loop and the audio pumped) and re-queues itself. This is the web's loop: the
-// system the page owns, driven off requestAnimationFrame instead of the blocking
-// start() the desktops run -- startWorkers() then pass() each tick, then stop()
-// and shutdown() on close, the driven path Driven_test proves the seam runs.
+// statics, the storage round-trip, the MIDI bridge, the audio engine, the on-screen keyboard) and
+// then queues the first FrameJob; each FrameJob handler draws a frame (the free drawFrame, the UI
+// over the scene, the audio pumped) and re-queues itself. This is the web's loop: the system the
+// page owns, driven off requestAnimationFrame instead of the blocking start() the desktops run --
+// startWorkers() then pass() each tick, then stop() and shutdown() on close, the driven path
+// Driven_test proves the seam runs.
 class FramePadd : public ScratchPadd::Base {
 public:
   FramePadd(ScratchPadd::System *system) : Base(system) {
@@ -232,7 +211,7 @@ public:
       printf("web: no WebGL 2 context on 'canvas'\n");
       return;
     }
-    static Renderer renderer(display);  // compiles its shaders as GLSL ES 3.00
+    static Renderer renderer(display); // compiles its shaders as GLSL ES 3.00
     g_renderer = &renderer;
 
     // The web's UI, proven on the web (item 9): a Ui -- Dear ImGui on the scene's
@@ -276,23 +255,7 @@ public:
     // loop, after startWorkers returns), so static gives it that lifetime; its
     // system is null, which the web's rescan guards.
     static MidiInputPadd midi(nullptr);
-    midi.starting();  // opens the web's port (rescan), setting the bridge's active_
-
-    // The web's network loop, proven on the web: the web-hostile Loop -- a
-    // std::thread that blocks in poll() on the desktops -- runs on the web through
-    // its cooperative pump, with no thread and no blocking poll (the proxy isn't up
-    // on a smoke run, so a pass polls nothing and finds no peers, as a desktop's
-    // loop before its first connection). Started and pumped here (before the first
-    // frame, so the result is set before it), then pumped each frame by drawFrame
-    // (the page's frame loop owns the sockets). web_net_started reports it. The
-    // loop outlives the system, so static gives it that lifetime.
-    static Loop loop(false);  // no wake socket: the web's loop has none (the frame loop is the wake)
-    g_loop = &loop;
-    std::string error;
-    if (loop.start(error)) {
-      loop.pumpOnce();
-      g_net_started = 1;
-    }
+    midi.starting(); // opens the web's port (rescan), setting the bridge's active_
 
     // The web's audio, proven on the web: the web-hostile DeviceOutput (miniaudio's
     // ma_device playback on the desktops) is replaced by the header-only
@@ -397,16 +360,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE int web_storage_roundtrip() { return g_storage_o
 // (midi_input/src/MidiInputWeb.cpp): main() opens the web's port, the smoke
 // feeds a synthetic note-on (Module._webMidiEvent), and this reports it -- the
 // proof the padd, not a stub, runs.
-extern "C" EMSCRIPTEN_KEEPALIVE int web_midi_received() {
-  return MidiInputPadd::receivedCount();
-}
-
-// Whether the web's network loop started and pumped on the web: the web-hostile
-// Loop (a std::thread that blocks in poll() on the desktops) ran on the web
-// through its cooperative pump -- no thread, no blocking poll -- so the proof the
-// network padd, not a stub, runs. main() starts and pumps it; web_net_started
-// reports that.
-extern "C" EMSCRIPTEN_KEEPALIVE int web_net_started() { return g_net_started; }
+extern "C" EMSCRIPTEN_KEEPALIVE int web_midi_received() { return MidiInputPadd::receivedCount(); }
 
 // How many frames the web's audio engine has mixed. The web-hostile DeviceOutput
 // (miniaudio's ma_device playback on the desktops) is replaced by the header-only
@@ -493,7 +447,7 @@ int main() {
   // first half, the platform-driven half the desktops also call. It prepares and
   // starts every worker, then runs the one main-thread padd's starting() -- the
   // FramePadd's, which builds the page-lifetime statics, runs the storage
-  // round-trip, opens the MIDI bridge, starts and pumps the network loop, starts
+  // round-trip, opens the MIDI bridge, starts
   // the audio engine and plays a note, types "Jo" on the on-screen keyboard, and
   // queues the first FrameJob. The rest of start() -- the blocking wait -- can't
   // run on the web: the page owns the main loop, so the drain runs off it instead

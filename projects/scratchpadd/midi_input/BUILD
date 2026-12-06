@@ -16,7 +16,7 @@ cc_library(
 cc_library(
     name = "midi_input",
     srcs = select({
-        "//tools/web:web": ["src/MidiInputWeb.cpp"],
+        "@platforms//os:emscripten": ["src/MidiInputWeb.cpp"],
         "//conditions:default": [],
     }),
     hdrs = ["include/MidiInputPadd.hpp"],
@@ -27,11 +27,11 @@ cc_library(
     # propagated to consumers -- demo/web/main.cpp's proof needs it to see the
     # bridge's surface. The native arm has no bridge, so it's not defined there.
     defines = select({
-        "//tools/web:web": ["SCRATCHPADD_WEB_MIDI"],
+        "@platforms//os:emscripten": ["SCRATCHPADD_WEB_MIDI"],
         "//conditions:default": [],
     }),
     deps = select({
-        "//tools/web:web": [
+        "@platforms//os:emscripten": [
             ":midi_input_messages",
             "//projects/scratchpadd/audio:audio_messages",
             "//projects/scratchpadd/basis",

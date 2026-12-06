@@ -79,7 +79,7 @@ filegroup(
 cc_library(
     name = "audio_device",
     srcs = select({
-        "//tools/web:web": [],
+        "@platforms//os:emscripten": [],
         "//conditions:default": ["device/src/DeviceOutput.cpp"],
     }),
     hdrs = ["device/include/ScratchPadd/Audio/DeviceOutput.hpp"],

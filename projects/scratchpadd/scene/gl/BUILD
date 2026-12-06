@@ -28,7 +28,7 @@ cc_library(
     ] + select({
         # The GL calls' declarations: GLEW on the desktop; on the web they
         # come from Emscripten's gl3.h, which its toolchain supplies
-        "//tools/web:web": [],
+        "@platforms//os:emscripten": [],
         "//conditions:default": ["@glew"],
     }),
 )

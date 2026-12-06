@@ -10,6 +10,23 @@ is **not hermetic** -- node, the headless Chromium and the Playwright module liv
 outside Bazel's sandbox -- so it is tagged `manual` (kept out of `//...` sweeps)
 and **skips, not fails, when that infra is absent.**
 
+## Requirements
+
+- **To build:** nothing to install. `MODULE.bazel` takes `emsdk` from the Bazel Central Registry, and Bazel downloads Emscripten's prebuilt binaries (Linux and macOS, x86-64 and ARM64; Windows x86-64 only), the Python its `emcc` runs on (rules_python's) and Node.js (rules_nodejs') the first time a web program is built. A desktop, DS or 3DS build never fetches them.
+- **`--config=web`:** the web's programs (`web_binary` in `web.bzl`: `//tools/web:hello-web-wasm`, `//projects/scratchpadd/scene/webgl:smoke-wasm`, `//projects/scratchpadd/demo:web-wasm`) build only with it, so `bazel build //...` and `bazel test //...` skip them; `bazel build --config=web //...` builds them with everything else. Code that differs on the web selects on `@platforms//os:emscripten`.
+- **To run the smoke test:** Node.js, the `playwright` npm module (found through `NODE_PATH`) and a Chromium: Playwright's own, or Google Chrome through `SAKBOX_BROWSER`. Without them the test skips.
+
+## Your own emsdk
+
+To build the web with an emsdk checkout of your own (another version, or one you've changed), point Bazel at its Bazel module in `.bazelrc.user` at the top of the repo, which `.bazelrc` reads if it's there and git ignores:
+
+```
+common --override_module=emsdk=/path/to/emsdk/bazel
+common --lockfile_mode=off
+```
+
+The second line keeps Bazel from writing your module into the shared `MODULE.bazel.lock`.
+
 ## Entry points
 
 ```sh
@@ -26,11 +43,13 @@ bazel run //tools/web:serve --config=web
 #    `lsof -ti:8000 | xargs kill`). A second serve on a busy port prints a
 #    clean "port is busy" message instead of a traceback.
 
-# 3. Assert a frame drew, in a headless browser:
+# 3. Assert a frame drew, in a headless browser (here with Google Chrome, and
+#    Playwright installed in a folder of your own: npm install playwright):
 bazel test //tools/web:web_smoke --config=web \
-    --test_env=SAKBOX_NODE=/opt/homebrew/bin/node \
-    --test_env=NODE_PATH=$HOME/.local/playwright-mcp/node_modules \
-    --test_env=SAKBOX_BROWSER=$HOME/Library/Caches/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-mac-arm64/chrome-headless-shell
+    --test_env=SAKBOX_NODE=$(which node) \
+    --test_env=NODE_PATH=/path/to/that/folder/node_modules \
+    "--test_env=SAKBOX_BROWSER=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+#    (by hand, after step 1: SAKBOX_NODE=... NODE_PATH=... SAKBOX_BROWSER=... bash tools/web/web_smoke.sh)
 ```
 
 With `SAKBOX_BROWSER` unset, the harness uses Playwright's own bundled Chromium.
@@ -67,4 +86,5 @@ build and starts the HTTP server.
 | `smoke.js` | Playwright: load the page, poll `Module._web_frame_count()` / `_web_pixel_nonzero()`. |
 | `serve.py` | the HTTP + COOP/COEP server. |
 | `launcher.html` | the hand-written page (`Module = {canvas: ...}`; loads `web.js`). |
+| `web.bzl` | `web_binary`, a web program and the files its page loads, built only with `--config=web`; `WEBGL2_LINKOPTS`, Emscripten's settings for a program that draws. |
 | `hello.cc` | a trivial target proving the emscripten toolchain compiles for wasm. |

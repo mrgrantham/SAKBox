@@ -106,6 +106,8 @@
     "https://bcr.bazel.build/modules/egl-registry/0.0.0-20250527/source.json": "61778a668126614d951ef0fecda3b25a4506d1142248458ea6aabc48427b4781",
     "https://bcr.bazel.build/modules/eigen/5.0.1.bcr.2/MODULE.bazel": "393a9b0df436c276387471dca1712b52d3d03973f1f3f5fe806385a1b1f6f4b5",
     "https://bcr.bazel.build/modules/eigen/5.0.1.bcr.2/source.json": "9b0db51137b0517e2c55fe21f87e0957abe6eb195cf39c59a8e7c3f2af5a91b9",
+    "https://bcr.bazel.build/modules/emsdk/7.0.1/MODULE.bazel": "da86f75dacadabecffbdcc4490e157e9f25f1a49167a52944c8d991d17591e7a",
+    "https://bcr.bazel.build/modules/emsdk/7.0.1/source.json": "52d6303fdb970ee8ae4b666cc0d58decd49bfc3e242018bb3a1f01b5ef3b8221",
     "https://bcr.bazel.build/modules/fast_float/8.2.4/MODULE.bazel": "38f33a09e0c1f4d91aa68f2434e13d1d1b3e4a1522078204a389bb264c781a73",
     "https://bcr.bazel.build/modules/fast_float/8.2.4/source.json": "ce06290cf97317011fe09366b7cfef8d9de3413cdf8f343d95a493865f62e6ec",
     "https://bcr.bazel.build/modules/fmt/11.2.0.bcr.1/MODULE.bazel": "3a90c5cfcb4650166bebc6dac8c4ebcfcbf629f5cfa36267e208dd65be886eec",
@@ -427,7 +429,7 @@
     "@@emsdk+//:emscripten_cache.bzl%emscripten_cache": {
       "general": {
         "bzlTransitiveDigest": "3DgiP8fPZPy6qdtRGjf4cPNZFohfnP8gP3DSqOJ/bTQ=",
-        "usagesDigest": "Wumb60qDypM9QHKA5+Cs4/aQv1+7m0KYkbwgCNHwDyA=",
+        "usagesDigest": "Ao1SC36ysQld5SNdI+Xy+sW/qZSu1W3/kIAnN5W6BfM=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
           "emscripten_cache": {
@@ -445,8 +447,8 @@
     },
     "@@emsdk+//:emscripten_deps.bzl%emscripten_deps": {
       "general": {
-        "bzlTransitiveDigest": "xwwuuxzcsEKFUTZzu98WHUoyL87OLP6oKEVpLrmL4y4=",
-        "usagesDigest": "pScS8m1ohrSU6WUv5F2v4dwTZjA7FRjEtY9HkFcfQPA=",
+        "bzlTransitiveDigest": "pJo4EmDdj6phWKai5abaSvbjeYULdB1yrbGYGTxR/xE=",
+        "usagesDigest": "bY1Do+vG3VoVmGD58VZGh23SyrKk8/XURQdQ1FXD4ag=",
         "recordedInputs": [
           "REPO_MAPPING:bazel_features+,bazel_features_globals bazel_features++version_extension+bazel_features_globals",
           "REPO_MAPPING:bazel_features+,bazel_features_version bazel_features++version_extension+bazel_features_version",
@@ -582,7 +584,7 @@
     "@@rules_nodejs+//nodejs:extensions.bzl%node": {
       "general": {
         "bzlTransitiveDigest": "4pUxCNc22K4I+6+4Nxu52Hur12tFRfa1JMsN5mdDv60=",
-        "usagesDigest": "9N8UWiegO7PnNVbCzz1Eeuo+eZVkQ4V+T3AtK4oAcos=",
+        "usagesDigest": "7BU43tSXp4/rseg7MkNCHbpvnI7aHHDEv50BdPuzFsc=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
           "nodejs_linux_amd64": {

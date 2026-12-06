@@ -8,9 +8,6 @@
 // MIDI message the bridge (midi_input's webMidiEvent) decodes and counts, so
 // web_midi_received is 1 -- the web-hostile MidiInputPadd (RtMidi on the
 // desktops) running on the web through its onmidimessage bridge, not a stub; and
-// the web-hostile Network loop (a std::thread that blocks in poll() on the
-// desktops) runs on the web through its cooperative pump -- no thread, no blocking
-// poll -- so web_net_started is 1, the network padd, not a stub, on the web; and
 // the web-hostile audio device (miniaudio's ma_device, a blocking sound-device
 // call on the desktops) runs on the web through the header-only OfflineOutput the
 // PlatformAudioOutput seam selects, driven off the page's main loop -- so the
@@ -71,7 +68,9 @@ const url = process.argv[2] || 'http://127.0.0.1:8000/launcher.html';
     result = await page.evaluate(() => {
       // The C exports are C-linkage, so they arrive as Module._web_frame_count
       // / Module._web_pixel_nonzero (a C++ name would be mangled, __Z15...).
-      if (typeof Module === 'undefined' ||
+      // They exist before the WebAssembly is ready (launcher.html's
+      // runtimeReady), and a debug build stops on a call made then.
+      if (typeof Module === 'undefined' || !Module.runtimeReady ||
           typeof Module._web_frame_count !== 'function' ||
           typeof Module._web_pixel_nonzero !== 'function') {
         return { ready: false };
@@ -82,9 +81,6 @@ const url = process.argv[2] || 'http://127.0.0.1:8000/launcher.html';
         pixel: Module._web_pixel_nonzero(),
         storage: typeof Module._web_storage_roundtrip === 'function'
           ? Module._web_storage_roundtrip()
-          : 0,
-        net: typeof Module._web_net_started === 'function'
-          ? Module._web_net_started()
           : 0,
         audio: typeof Module._web_audio_frames === 'function'
           ? Module._web_audio_frames()
@@ -121,7 +117,7 @@ const url = process.argv[2] || 'http://127.0.0.1:8000/launcher.html';
     // the first Render(), so frame 1 draws 0 vertices. Wait until a window has
     // actually laid out, so the proof is deterministic rather than frame-flaky.
     if (result && result.ready && result.frames > 0 && result.pixel === 1 && result.storage === 1
-        && result.net === 1 && result.audio > 0 && result.ui > 0 && result.uiVertices > 0)
+        && result.audio > 0 && result.ui > 0 && result.uiVertices > 0)
       break;
     await new Promise((r) => setTimeout(r, 200));
   }
@@ -187,12 +183,12 @@ const url = process.argv[2] || 'http://127.0.0.1:8000/launcher.html';
     return Module._web_midi_received();
   });
 
-  const ok = framesOk && padActive === 1 && result.storage === 1 && result.net === 1 &&
+  const ok = framesOk && padActive === 1 && result.storage === 1 &&
              result.audio > 0 && midiReceived === 1 && keyboardActive === 1 &&
              result.onscreen === 1 && result.onscreenText === 'Jo' &&
              result.ui > 0 && result.uiVertices > 0;
   console.log(ok
-    ? `WEB SMOKE: OK (${result.frames} frames, a pixel landed, a keydown drove a button into the scene -- web_pad_active=1; storage round-tripped -- web_storage_roundtrip=1; a MIDI note-on reached the bridge -- web_midi_received=1; the network loop started and pumped -- web_net_started=1; the audio engine mixed ${result.audio} frames -- web_audio_frames>0; a keydown drove a key the web read back -- web_keyboard=1; the web's own on-screen keyboard typed "Jo" and finished -- web_onscreen=1, web_onscreen_text="Jo"; the web's UI rendered a window over the scene -- web_ui_frames>0, web_ui_vertices>0)`
+    ? `WEB SMOKE: OK (${result.frames} frames, a pixel landed, a keydown drove a button into the scene -- web_pad_active=1; storage round-tripped -- web_storage_roundtrip=1; a MIDI note-on reached the bridge -- web_midi_received=1; the audio engine mixed ${result.audio} frames -- web_audio_frames>0; a keydown drove a key the web read back -- web_keyboard=1; the web's own on-screen keyboard typed "Jo" and finished -- web_onscreen=1, web_onscreen_text="Jo"; the web's UI rendered a window over the scene -- web_ui_frames>0, web_ui_vertices>0)`
     : 'WEB SMOKE: FAIL');
   await browser.close();
   process.exit(ok ? 0 : 1);

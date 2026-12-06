@@ -1,14 +1,14 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 load("@build_bazel_rules_apple//apple:macos.bzl", "macos_application")
-load("@emsdk//emscripten_toolchain:wasm_rules.bzl", "wasm_cc_binary")
+load("//tools/web:web.bzl", "WEBGL2_LINKOPTS", "web_binary")
 
 # The web build: the full Scene::Renderer on a WebGL 2 context (see
 # web/main.cpp), driven by Emscripten's main loop off requestAnimationFrame. It
-# compiles for wasm through the emsdk toolchain (off BCR; see MODULE.bazel) and
-# builds with --config=web. The native demo above is untouched.
+# compiles for wasm through the emsdk toolchain (see MODULE.bazel) and builds
+# with --config=web (:web-wasm, the files the page loads).
 # Visible to //tools/web: the web smoke test and the serve launcher stage and
 # load this build (their `data` dependency on :web-wasm).
-cc_binary(
+web_binary(
     name = "web",
     srcs = ["web/main.cpp"],
     # The scene layer's WebGL 2 backend (its renderer, window and web Display),
@@ -35,13 +35,6 @@ cc_binary(
         # synthetic port from the page's onmidimessage -- the un-stub this target
         # proves runs on the web. Its @rtmidi dep is dropped on the web.
         "//projects/scratchpadd/midi_input",
-        # The web-hostile Network (a std::thread I/O loop that blocks in poll()):
-        # its web arm (network's SCRATCHPADD_WEB_NETWORK, src/LoopWeb.cpp's
-        # cooperative pumpOnce + src/SocketsWeb.cpp's proxy surface) runs the loop
-        # on the page's main thread -- no thread, no blocking poll -- so the un-stub
-        # this target proves runs on the web. The loop starts and pumps a no-peer
-        # pass; with the proxy up, the same pass drains real connections.
-        "//projects/scratchpadd/network:network",
         # The web-hostile audio padd (DeviceOutput = miniaudio's ma_device, a
         # blocking sound-device call): its web arm (the OfflineOutput the
         # PlatformAudioOutput seam selects on __EMSCRIPTEN__) reuses the
@@ -55,12 +48,7 @@ cc_binary(
         # -- not just the desktop's -- runs un-stubbed.
         "//projects/scratchpadd/on_screen_keyboard",
     ],
-    visibility = ["//tools/web:__pkg__"],
-)
-
-wasm_cc_binary(
-    name = "web-wasm",
-    cc_target = ":web",
+    linkopts = WEBGL2_LINKOPTS,
     visibility = ["//tools/web:__pkg__"],
 )
 

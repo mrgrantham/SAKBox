@@ -91,30 +91,15 @@ build:clang --per_file_copt='^projects/.*@-Wdocumentation'
 
 build --color=yes
 
-# Web (WASM/WebGL): the Emscripten toolchain (emsdk, pinned to the local
-# install; see docs/research/web-scratchpad.md). The scene's WebGL backend
-# draws on an OffscreenCanvas in a worker (PROXY_TO_PTHREAD). Off BCR. The
-# cc_toolchain resolution flag lets the wasm_cc_binary pick the emscripten
-# toolchain via its transition.
+# The web (WebAssembly and WebGL 2; see tools/web/README.md): --config=web
+# builds the web's programs too (tools/web/web.bzl's web_binary), which are
+# skipped without it. Emscripten is the Bazel Central Registry's emsdk module
+# (MODULE.bazel), fetched the first time a web program is built; its emcc runs
+# on rules_python's own Python. To use your own emsdk, see .bazelrc.user below.
+build:web --//tools/web:build_web
 build:web --incompatible_enable_cc_toolchain_resolution
-# Marks the web build for Bazel selects that can't see Emscripten's __EMSCRIPTEN__
-# macro: //tools/web:web matches --define=web=1 (the input platform, the scene
-# backend, the demo entry branch on it; the default arm holds for native).
-build:web --define=web=1
 # The repo's C++26 for its own C++
 build:web --config=gcc_and_clang
-# Emscripten's flags for the web build: WebGL 2, a frame preserved for
-# readback. See the verified-on-7.0.1 section of the doc. These are
-# Emscripten *link-time* settings: passing them at compile time makes clang
-# warn "linker setting ignored during compilation", which the repo's -Werror
-# turns into an error, so they're linkopts only.
-# (Quoted: a bare # in a .bazelrc line starts a comment.)
-build:web --linkopt=-sMIN_WEBGL_VERSION=2 --linkopt=-sMAX_WEBGL_VERSION=2
-build:web --linkopt=-sGL_TESTING=1
-# emcc is a script (emcc.py, Python 3.10+); the build's environment must name
-# the emsdk Python, or it falls back to a too-old one. Absolute, this machine.
-build:web --action_env=EMSDK=/Users/james/.local/share/emsdk
-build:web --action_env=EMSDK_PYTHON=/Users/james/.local/share/emsdk/python/3.13.3_64bit/bin/python3
 # EXIT_RUNTIME makes the runtime clean up when main() returns: for node runs
 # that must exit. Not for the browser's main loop (it runs off
 # requestAnimationFrame after main returns, so EXIT_RUNTIME would tear it down).
@@ -122,9 +107,9 @@ build:node --linkopt=-sEXIT_RUNTIME
 # The full main-on-worker variant: pthreads proxied to a worker that owns the
 # OffscreenCanvas. Layered on web (the minimal proof uses web alone, main
 # thread). -pthread is a clang flag (the threading headers), so it's a copt;
-# PROXY_TO_PTHREAD and the OFFSCREEN settings are Emscripten link-time, so a
-# copt would hit the "ignored during compilation" -Werror above and they're
-# linkopts.
+# PROXY_TO_PTHREAD and the OFFSCREEN settings are Emscripten link-time: as
+# copts, clang would warn "linker setting ignored during compilation", which
+# the repo's -Werror makes an error.
 build:proxy --config=web
 build:proxy --copt=-pthread --linkopt=-pthread
 build:proxy --linkopt=-sPROXY_TO_PTHREAD=1
@@ -157,3 +142,9 @@ build:asan-ubsan --test_env=ASAN_OPTIONS=detect_leaks=0
 # (the sanitizers make tests several times slower: Waffles' whole suite ran
 # past its time; five times Bazel's usual limits, short to eternal)
 build:asan-ubsan --test_timeout=300,1500,4500,18000
+
+# Settings of your own, for your machine only (git ignores the file): for
+# example, to build the web with your own emsdk checkout's Bazel module,
+#   common --override_module=emsdk=/path/to/emsdk/bazel
+# (see tools/web/README.md).
+try-import %workspace%/.bazelrc.user

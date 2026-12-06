@@ -9,10 +9,9 @@ cc_library(
     name = "desktop",
     visibility = ["//visibility:public"],
     deps = select({
-        # The web: WebGL 2, chosen by //tools/web:web (build:web's --define=web=1).
-        # It's not one of the backend's values: the web is its own toolchain, so
-        # it's selected by the web define, not the backend flag
-        "//tools/web:web": ["//projects/scratchpadd/scene/webgl"],
+        # The web: WebGL 2. It's not one of the backend's values: the web is its
+        # own platform, so it's selected by that, not the backend flag
+        "@platforms//os:emscripten": ["//projects/scratchpadd/scene/webgl"],
         ":metal": ["//projects/scratchpadd/scene/metal"],
         ":vulkan": ["//projects/scratchpadd/scene/vulkan"],
         "//conditions:default": ["//projects/scratchpadd/scene/gl"],
@@ -83,13 +82,13 @@ cc_library(
     # scene/webgl), so this library is header-only there, exposing Display.hpp
     # and WindowBackend.hpp for it
     srcs = select({
-        "//tools/web:web": [],
+        "@platforms//os:emscripten": [],
         "//conditions:default": ["src/Display.cpp"],
     }),
     hdrs = glob(["include/**/*.hpp"]),
     linkopts = select({
         # The web links no desktop frameworks: WebGL is Emscripten's runtime
-        "//tools/web:web": [],
+        "@platforms//os:emscripten": [],
         "@platforms//os:windows": [
             "-DEFAULTLIB:user32.lib",
             "-DEFAULTLIB:gdi32.lib",
@@ -111,7 +110,7 @@ cc_library(
         "//projects/scratchpadd/scene/overlay_text",
     ] + select({
         # No GLFW on the web: the window's hooks come from the WebGL backend
-        "//tools/web:web": [],
+        "@platforms//os:emscripten": [],
         "//conditions:default": ["@glfw"],
     }),
 )
