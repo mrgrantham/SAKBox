@@ -29,6 +29,8 @@
 //                   (its AudioPadd's player, its channels a recording, mixed
 //                   down: RecordingChannels), to OUT.wav, to hear the mix
 //     --for SECONDS a game stopped there (with --listen: a render that long)
+// It exits 1 if a game didn't end by the win (unless --for stopped it): the
+// scripted player builds and trades well enough that every game ends.
 #include <AudioPadd/HardwareChannelsPlayer.hpp>
 #include <AudioPadd/RecordingChannels.hpp>
 #include <CosmicHex/Handheld/GameSoundSamples.hpp>
@@ -104,6 +106,7 @@ int main(int argc, char **argv) {
   std::uint64_t first = 1;
   ScriptedGameSettings settings;
   bool quiet = false, trace = false, everyShow = false;
+  bool stopAt = false; // (--for: a game stopped there, not a failure)
   std::string listenTo;
   int numbers = 0;
   for (int i = 1; i < argc; ++i) {
@@ -137,9 +140,10 @@ int main(int argc, char **argv) {
       trace = true;
     else if (arg == "--listen" && i + 1 < argc)
       listenTo = argv[++i];
-    else if (arg == "--for" && i + 1 < argc)
+    else if (arg == "--for" && i + 1 < argc) {
       settings.mostSeconds = std::strtod(argv[++i], nullptr);
-    else if (numbers++ == 0)
+      stopAt = true;
+    } else if (numbers++ == 0)
       games = static_cast<int>(std::strtol(argv[i], nullptr, 10));
     else
       first = std::strtoull(argv[i], nullptr, 10);
@@ -266,5 +270,5 @@ int main(int argc, char **argv) {
       std::printf("%15zu", n);
     std::printf("\n");
   }
-  return 0;
+  return finished == static_cast<std::size_t>(games) || stopAt ? 0 : 1;
 }

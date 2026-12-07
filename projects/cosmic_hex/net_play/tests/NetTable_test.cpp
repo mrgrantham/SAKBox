@@ -166,8 +166,7 @@ public:
     return onPaddThread(hostTable(), [&](HostTablePadd &p) { return p.start(options_.players); });
   }
   // The game played to its end, every device told (those in `away` aside);
-  // false if it isn't within `within`, or by `mostMoves` (four scripted
-  // people now and then build too little for anyone to win)
+  // false if it isn't within `within`, or by `mostMoves` (a game stuck)
   bool playToTheEnd(std::chrono::milliseconds within, const std::vector<int> &away = {},
                     std::uint32_t mostMoves = 4000) {
     bool stuck = false;
@@ -292,16 +291,12 @@ constexpr std::uint64_t kSeeds[] = {1, 2, 3, 5, 6, 7, 8, 9};
 // step after every move, the host's log at the end replaying to the result;
 // the first game's bytes by kind of message. The people's moves are the
 // scripted player's, made as each device's view arrives, so a game's path
-// depends on the timing, and four scripted people now and then build too
-// little for anyone to win: such a game stops at 4,000 moves, still in
-// step, and most end
+// depends on the timing; every game ends all the same
 TEST(NetTableTest, FourDevicesPlayWholeGames) {
-  int ended = 0;
   for (const std::uint64_t seed : kSeeds) {
     LinkedTable table({.seed = seed});
     ASSERT_TRUE(table.start(4)) << "seed " << seed;
-    const bool end = table.playToTheEnd(120s);
-    ended += end ? 1 : 0;
+    EXPECT_TRUE(table.playToTheEnd(120s)) << "seed " << seed << ": " << table.hostMoves();
     table.expectInStep("seed " + std::to_string(seed));
     const std::vector<std::string> refusals =
         onPaddThread(table.hostTable(), [](HostTablePadd &p) { return p.table().refusals(); });
@@ -312,8 +307,6 @@ TEST(NetTableTest, FourDevicesPlayWholeGames) {
       printTraffic(table.traffic(), table.hostMoves());
     }
   }
-  EXPECT_GE(ended, 6);
-  std::printf("%d of %zu games ended\n", ended, std::size(kSeeds));
 }
 
 // One whole game under the agreed rules, its bytes by kind of message

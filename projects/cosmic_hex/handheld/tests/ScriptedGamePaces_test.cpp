@@ -1,7 +1,7 @@
 // Short whole games (ScriptedGame_test's) at the other paces: Quick
 // animations, quick bots, a DS's slower frames, four bots watched, three
-// people passing the console round, and an impatient player pressing B
-// while things animate. Every show is seen whole unless
+// and four people passing the console round, and an impatient player
+// pressing B while things animate. Every show is seen whole unless
 // the player skipped it, and B never skips a show still to come (the
 // README's "Scripted play"); every sound in line with its show, and with
 // Animations Off only the results and the touches sound (the README's
@@ -74,6 +74,17 @@ TEST(ScriptedGamePacesTest, ThreePeoplePassingTheConsole) {
   expectSeenWhole(runs);
   for (const PlayedGame &run : runs) {
     EXPECT_GT(run.game->passes(), 10) << nameOf(run.settings);
+    EXPECT_EQ(run.game->secretsShown(), std::vector<std::string>{}) << nameOf(run.settings);
+    EXPECT_EQ(run.game->stalls(), 0) << nameOf(run.settings);
+  }
+}
+
+// Four people and no bots: the scripted player in every seat, building and
+// trading well enough that every game ends by the win, as with bots
+TEST(ScriptedGamePacesTest, FourPeopleAndNoBots) {
+  const std::vector<PlayedGame> runs = playedAt(41, {.people = 4});
+  expectSeenWhole(runs);
+  for (const PlayedGame &run : runs) {
     EXPECT_EQ(run.game->secretsShown(), std::vector<std::string>{}) << nameOf(run.settings);
     EXPECT_EQ(run.game->stalls(), 0) << nameOf(run.settings);
   }

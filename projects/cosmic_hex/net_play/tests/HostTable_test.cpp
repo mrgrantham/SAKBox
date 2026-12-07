@@ -133,8 +133,7 @@ public:
     deliver();
   }
   // Ticks until the game's over (and every device has its end), or
-  // `mostMoves` are made (four scripted people now and then build too
-  // little for anyone to win: an economy stuck, not the network)
+  // `mostMoves` are made (a game stuck: a failure)
   bool playToTheEnd(std::uint32_t mostMoves = 4000) {
     for (int i = 0; i < 1000000 && host_.moves() <= mostMoves; ++i) {
       if (host_.over() && everyoneOver())
@@ -241,16 +240,14 @@ void expectAllInStep(DirectTable &table, const std::string &what) {
 } // namespace
 
 // Four people, each on a device, the host's own person one of them: whole
-// short games over many seeds, every move checked on every device. Four
-// scripted people now and then never win (they build too little): those
-// stop at 4,000 moves, still in step, and most games end
+// short games over many seeds, each played to its end, every move checked
+// on every device
 TEST(HostTableTest, PeoplePlayWholeGamesInStep) {
-  int ended = 0;
   std::uint32_t moves = 0;
   for (std::uint64_t seed = 1; seed <= 40; ++seed) {
     DirectTable table({.seed = seed});
     table.start();
-    ended += table.playToTheEnd() ? 1 : 0;
+    EXPECT_TRUE(table.playToTheEnd()) << "seed " << seed << ": " << table.said();
     moves += table.host().moves();
     expectAllInStep(table, "seed " + std::to_string(seed));
     EXPECT_TRUE(table.host().refusals().empty())
@@ -258,8 +255,7 @@ TEST(HostTableTest, PeoplePlayWholeGamesInStep) {
     for (int d = 1; d <= table.devices(); ++d)
       EXPECT_EQ(table.player(static_cast<DeviceSeat>(d)).stalls(), 0) << "seed " << seed;
   }
-  EXPECT_GE(ended, 30);
-  std::cout << "40 games of four people: " << ended << " ended, " << moves << " moves\n";
+  std::cout << "40 games of four people: " << moves << " moves\n";
 }
 
 // Two people and two bots, three players with one person: the bots' moves

@@ -9,10 +9,10 @@
 #   1. bazel test //...                                   tests.log
 #   2. the DS and 3DS apps built                          consoles.log
 #   3. scripted play, optimised, the paces in parallel    play-<pace>.log
-#      (each pace: no show cut short unasked, no stalls, no choice opened
-#      before the show it follows, every sound in line with its show, and
-#      no one's cards shown to another; people=N: N people passing the
-#      console round)
+#      (each pace: every game ended by the win, no show cut short unasked,
+#      no stalls, no choice opened before the show it follows, every sound
+#      in line with its show, and no one's cards shown to another;
+#      people=N: N people passing the console round, people=4 no bots)
 #   4. everything built with GCC on Linux, in Docker      linux-gcc.log
 #      (tools/linux_check, --build-only: what only GCC's warnings or
 #      Linux's linker reject), beside step 3
@@ -24,14 +24,14 @@
 #
 # Settings by environment: JOBS (bazel jobs, default 4), GAMES (short games a
 # pace, default 20), PACES (default "plain quick quick-bots buttons impatient
-# people=3"), LINUX (0 leaves out step 4, default 1), WEB (0 leaves out step
+# people=3 people=4"), LINUX (0 leaves out step 4, default 1), WEB (0 leaves out step
 # 5, default 1).
 set -u
 cd "$(dirname "$0")/../.."
 OUT=${1:-/tmp/full_check}
 JOBS=${JOBS:-4}
 GAMES=${GAMES:-20}
-PACES=${PACES:-"plain quick quick-bots buttons impatient people=3"}
+PACES=${PACES:-"plain quick quick-bots buttons impatient people=3 people=4"}
 LINUX=${LINUX:-1}
 WEB=${WEB:-1}
 mkdir -p "$OUT"
@@ -91,6 +91,7 @@ if bazel build -c opt --jobs="$JOBS" "$target" >"$OUT/play-build.log" 2>&1; then
     note "play $pace: $line${stalls:+; $stalls}${early:+; $early}${sounds:+; $sounds}${secrets:+; $secrets}"
     echo "$secrets" | grep -q ' 0 secrets shown' || status=1
     echo "$line" | grep -q ', 0 cut short' || status=1
+    echo "$line" | grep -Eq '^([0-9]+) games \(\1 finished\)' || status=1
     [ -n "$stalls" ] && ! echo "$stalls" | grep -q ' 0 stalls' && status=1
     echo "$early" | grep -q ' 0 choices before their shows' || status=1
     echo "$sounds" | grep -q ' 0 out of line' || status=1
