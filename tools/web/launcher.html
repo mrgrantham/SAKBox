@@ -56,21 +56,19 @@ const keyToButton = {
   ' ': 3,            // FaceBottom
 };
 let pointerDown = false;
+// (input before the program is ready is dropped: see runtimeReady above. A
+// browser can send a pointermove as the page loads.)
 function setButton(button, down) {
-  if (typeof Module !== 'undefined' && typeof Module._webSetButton === 'function')
-    Module._webSetButton(button, down ? 1 : 0);
+  if (Module.runtimeReady) Module._webSetButton(button, down ? 1 : 0);
 }
 function setTouch(down, x, y) {
-  if (typeof Module !== 'undefined' && typeof Module._webSetTouch === 'function')
-    Module._webSetTouch(down ? 1 : 0, x, y);
+  if (Module.runtimeReady) Module._webSetTouch(down ? 1 : 0, x, y);
 }
 function setKey(key, down) {
-  if (typeof Module !== 'undefined' && typeof Module._webSetKey === 'function')
-    Module._webSetKey(key, down ? 1 : 0);
+  if (Module.runtimeReady) Module._webSetKey(key, down ? 1 : 0);
 }
 function setMouse(x, y, button, down) {
-  if (typeof Module !== 'undefined' && typeof Module._webSetMouse === 'function')
-    Module._webSetMouse(x, y, button, down ? 1 : 0);
+  if (Module.runtimeReady) Module._webSetMouse(x, y, button, down ? 1 : 0);
 }
 // A key's index as the input's Key (a-z 0..25, 0-9 26..35, then the named
 // keys in the enum's order): the page's keydown / keyup reach the keyboard
