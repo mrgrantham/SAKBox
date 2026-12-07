@@ -104,9 +104,12 @@ build:web --config=gcc_and_clang
 # that must exit. Not for the browser's main loop (it runs off
 # requestAnimationFrame after main returns, so EXIT_RUNTIME would tear it down).
 build:node --linkopt=-sEXIT_RUNTIME
-# The full main-on-worker variant: pthreads proxied to a worker that owns the
-# OffscreenCanvas. Layered on web (the minimal proof uses web alone, main
-# thread). -pthread is a clang flag (the threading headers), so it's a copt;
+# The web with threads: main() and the padds on workers (pthreads), main() on
+# one that owns the OffscreenCanvas, so padds can have threads of their own.
+# Layered on web, which runs on the page's thread with no threads; the page
+# must be served with COOP/COEP (tools/web/serve.py). Its smoke test is
+# web_smoke with --config=proxy, told to expect threads.
+# -pthread is a clang flag (the threading headers), so it's a copt;
 # PROXY_TO_PTHREAD and the OFFSCREEN settings are Emscripten link-time: as
 # copts, clang would warn "linker setting ignored during compilation", which
 # the repo's -Werror makes an error.
@@ -114,6 +117,7 @@ build:proxy --config=web
 build:proxy --copt=-pthread --linkopt=-pthread
 build:proxy --linkopt=-sPROXY_TO_PTHREAD=1
 build:proxy --linkopt='-sOFFSCREENCANVASES_TO_PTHREAD=#canvas' --linkopt=-sOFFSCREEN_FRAMEBUFFER=1
+test:proxy --test_env=SAKBOX_WEB_THREADS=1
 
 # Line coverage (bazel coverage --jobs=3 //projects/...): clang's own
 # source-based coverage, read into one LCOV report

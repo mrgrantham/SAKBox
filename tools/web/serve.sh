@@ -46,8 +46,8 @@ if ! WEB_DIR="$(find_web_dir)"; then
 fi
 
 # Stage the build (web.js + companions) next to the hand-written launcher in a
-# throwaway folder and serve that. COOP/COEP are mandatory for the full build's
-# proxy worker's SharedArrayBuffer; serve.py sets them for this proof too.
+# throwaway folder and serve that. COOP/COEP are mandatory for the proxy build's
+# (--config=proxy) workers' SharedArrayBuffer; serve.py sets them for both builds.
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/sakbox-serve.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
 for f in web.js web.wasm web.data web.symbols; do

@@ -12,9 +12,10 @@
 
 // MIDI from keyboards and controllers: RtMidi's ports on desktops (Core MIDI
 // on macOS, ALSA on Linux, Windows MIDI), opening new ones within a second of
-// their being plugged in, and the browser's Web MIDI on the web
-// (MidiPorts.hpp). Each event is broadcast as a MidiInput message and, with
-// the playThrough control on (the default), played on AudioPadd's instrument.
+// their being plugged in, and the browser's Web MIDI on the web, opening as
+// the page says a device was plugged in (MidiPorts.hpp). Each event is
+// broadcast as a MidiInput message and, with the playThrough control on (the
+// default), played on AudioPadd's instrument.
 //
 // The ports call back on their own thread; the callback only queues the event
 // for this padd's thread.
@@ -51,7 +52,7 @@ public:
         [this](const ScratchPadd::Audio::MidiEvent &event, const std::string &port) {
           push([this, event, port] { forward(event, port); });
         },
-        portFilter(), logger());
+        [this] { push([this] { rescan(); }); }, portFilter(), logger());
     rescan();
   }
   void repeat() override { rescan(); }

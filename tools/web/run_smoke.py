@@ -11,8 +11,8 @@ What it does
   1. Copies the built target's web.js + web.wasm (+ .data/.symbols if present)
      and the HTML launcher into a throwaway folder.
   2. Serves that folder over HTTP with the cross-origin-isolation headers
-     (serve.py): COOP/COEP give the page a SharedArrayBuffer, which the full
-     build's proxy worker needs. file:// is never used (no SharedArrayBuffer,
+     (serve.py): COOP/COEP give the page a SharedArrayBuffer, which the
+     proxy build's (--config=proxy) workers need. file:// is never used (no SharedArrayBuffer,
      and a cross-origin .wasm fetch would be blocked).
   3. Drives tools/web/smoke.js with Playwright's bundled headless Chromium and
      exits with its code: 0 = a frame drew, non-zero = fail / driver error.

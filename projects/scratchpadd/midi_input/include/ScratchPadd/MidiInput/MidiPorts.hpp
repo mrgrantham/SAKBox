@@ -23,14 +23,18 @@ public:
   // Each event a port receives, with the port's name, on the thread the port
   // calls back on (RtMidi's own; the page's on the web)
   using Received = std::function<void(const Audio::MidiEvent &event, const std::string &port)>;
+  // Ports were plugged in or out, where the platform says so (the web's
+  // page; on any thread): the owner calls rescan() on its own
+  using Changed = std::function<void()>;
   // Which ports to listen on, by name
   using Filter = std::function<bool(const std::string &name)>;
 
-  // How often to look for ports plugged in or out (none where they can't be)
+  // How often to look for ports plugged in or out, where the platform
+  // doesn't say (none on the web, whose page calls Changed instead)
   static std::optional<std::chrono::milliseconds> rescanInterval();
 
   // Problems are logged to `logger`
-  MidiPorts(Received received, Filter filter, spdlog::logger &logger);
+  MidiPorts(Received received, Changed changed, Filter filter, spdlog::logger &logger);
   // Closes every port, so none calls back after
   ~MidiPorts();
   MidiPorts(const MidiPorts &) = delete;

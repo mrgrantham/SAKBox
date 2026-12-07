@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A tiny static server that sets COOP/COEP headers on every response.
 
-Emscripten pthreads (the full build's proxy worker) need SharedArrayBuffer,
+Emscripten pthreads (the --config=proxy build's workers) need SharedArrayBuffer,
 which the web only exposes behind Cross-Origin-Isolation -- i.e. with
 Cross-Origin-Embedder-Policy: require-corp and
 Cross-Origin-Opener-Policy: same-origin. The browser refuses file:// for these,

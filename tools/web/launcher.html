@@ -18,8 +18,30 @@
 var Module = {
   canvas: document.getElementById('canvas'),
   runtimeReady: false,
-  onRuntimeInitialized: () => { Module.runtimeReady = true; },
+  onRuntimeInitialized: () => { Module.runtimeReady = true; startMidi(); },
 };
+
+// The page's MIDI (Web MIDI), for MidiInputPadd's web port
+// (midi_input/src/MidiPortsWeb.cpp): each input's messages go to the
+// program's webMidiEvent, and on each device plugged in or out (statechange)
+// webMidiInputs hears how many inputs are connected.
+function startMidi() {
+  if (!navigator.requestMIDIAccess) return;
+  navigator.requestMIDIAccess().then((access) => {
+    const update = () => {
+      let connected = 0;
+      for (const input of access.inputs.values()) {
+        if (input.state !== 'connected') continue;
+        connected++;
+        input.onmidimessage = (e) =>
+          Module._webMidiEvent(e.data[0], e.data[1] ?? 0, e.data[2] ?? 0);
+      }
+      Module._webMidiInputs(connected);
+    };
+    access.onstatechange = update;
+    update();
+  }, () => {}); // (no MIDI: the browser has none, or it wasn't allowed)
+}
 </script>
 <script>
 // The page's input: its handlers call the program's setters

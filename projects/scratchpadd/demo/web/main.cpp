@@ -2,7 +2,10 @@
 // requestAnimationFrame (startWorkers() once, pass() each frame) because the
 // page owns the main loop and start() would block it. Its FramePadd draws the
 // scene and ImGui on a WebGL 2 canvas, and the C exports below report what ran
-// so the smoke test (tools/web/smoke.js) can check it in a browser.
+// so the smoke test (tools/web/smoke.js) can check it in a browser. It builds
+// both ways (.bazelrc): --config=web, on the page's thread with no threads,
+// and --config=proxy, on a worker with threads (PROXY_TO_PTHREAD), where
+// MidiInputPadd gets a thread of its own.
 #include <MidiInputPadd.hpp>
 #include <ScratchPadd/Audio/Engine.hpp>
 #include <ScratchPadd/Audio/MadeSounds.hpp>
@@ -30,6 +33,13 @@
 #include <string>
 #include <vector>
 
+// The web's two builds: threads only with -pthread (Threads.hpp)
+#if defined(__EMSCRIPTEN_PTHREADS__)
+static_assert(ScratchPadd::kHasThreads, "--config=proxy has threads");
+#else
+static_assert(!ScratchPadd::kHasThreads, "--config=web has no threads");
+#endif
+
 namespace {
 
 using ScratchPadd::Input::Kind;
@@ -51,6 +61,10 @@ ScratchPadd::Audio::OfflineOutput *g_audio_output = nullptr;
 // What the exports report (C names, Module._web_frame_count..., since
 // Emscripten's build has no Module.ccall)
 int g_frame = 0;
+
+// Whether a frame landed: a pixel read back isn't black. Read in the frame,
+// on the thread with the WebGL context (a worker's, in the proxy build).
+int g_pixel_nonzero = 0;
 
 // How many times the display has seen X pressed (keyPressed: once a press)
 int g_x_presses = 0;
@@ -114,6 +128,12 @@ void drawFrame() {
   }
 
   g_renderer->endFrame();
+
+  if (!g_pixel_nonzero) {
+    GLubyte px[4] = {0, 0, 0, 0};
+    glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    g_pixel_nonzero = (px[0] || px[1] || px[2]) ? 1 : 0;
+  }
 
   // (ImGui rendered in endFrame, through the Display's drawLast)
   if (g_ui) {
@@ -205,14 +225,6 @@ public:
   ScratchPadd::ControlValueMap generateControls() override { return {}; }
 };
 
-// MidiInputPadd on the page's thread: this build of the web has no threads
-// for one of its own
-class PageMidiInputPadd : public MidiInputPadd {
-public:
-  using MidiInputPadd::MidiInputPadd;
-  ScratchPadd::Runs runs() override { return ScratchPadd::Runs::OnMainThread; }
-};
-
 // Counts the MidiInput messages on the bus, for the smoke test
 class MidiListenerPadd : public ScratchPadd::Base {
 public:
@@ -242,13 +254,10 @@ extern "C" EMSCRIPTEN_KEEPALIVE int web_frame_count() { return g_frame; }
 // Whether the page's keys hold a pad button
 extern "C" EMSCRIPTEN_KEEPALIVE int web_pad_active() { return g_pad_active; }
 
-// Whether a frame landed: a pixel read back isn't black. The canvas keeps
-// its drawing buffer (scene/webgl/src/Window.cpp), so this works headless.
-extern "C" EMSCRIPTEN_KEEPALIVE int web_pixel_nonzero() {
-  GLubyte px[4] = {0, 0, 0, 0};
-  glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
-  return (px[0] || px[1] || px[2]) ? 1 : 0;
-}
+extern "C" EMSCRIPTEN_KEEPALIVE int web_pixel_nonzero() { return g_pixel_nonzero; }
+
+// Whether this build has threads (--config=proxy) or not (--config=web)
+extern "C" EMSCRIPTEN_KEEPALIVE int web_has_threads() { return ScratchPadd::kHasThreads; }
 
 extern "C" EMSCRIPTEN_KEEPALIVE int web_storage_roundtrip() { return g_storage_ok; }
 
@@ -300,7 +309,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE void web_close() {
 }
 
 int main() {
-  g_system = ScratchPadd::SystemBuilder<FramePadd, PageMidiInputPadd, MidiListenerPadd>();
+  g_system = ScratchPadd::SystemBuilder<FramePadd, MidiInputPadd, MidiListenerPadd>();
   g_system->instantiate();
   g_system->startWorkers();
 

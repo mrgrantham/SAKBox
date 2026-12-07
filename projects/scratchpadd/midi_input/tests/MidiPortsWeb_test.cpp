@@ -1,7 +1,9 @@
-// MidiInputPadd with the web's port (src/MidiPortsWeb.cpp), on a desktop: a
-// message the page hands it (receiveWebMidi, what the webMidiEvent export
-// calls) is broadcast as MidiInput and played on AudioPadd's instrument, as
-// a keyboard's is through RtMidi.
+// MidiInputPadd with the web's port (src/MidiPortsWeb.cpp), on a desktop:
+// the port opens when the page says a MIDI input was plugged in
+// (setWebMidiInputs, what the webMidiInputs export calls) and closes when it's
+// unplugged, and a message the page hands it (receiveWebMidi, what the
+// webMidiEvent export calls) is broadcast as MidiInput and played on
+// AudioPadd's instrument, as a keyboard's is through RtMidi.
 #include <MidiInputPadd.hpp>
 #include <ScratchPadd/MidiInput/WebMidi.hpp>
 #include <ScratchPadd/ScratchPadd.hpp>
@@ -16,6 +18,7 @@ using ScratchPadd::Audio::MidiEvent;
 using ScratchPadd::Audio::PlayMidiEvent;
 using ScratchPadd::MidiInput::MidiInput;
 using ScratchPadd::MidiInput::receiveWebMidi;
+using ScratchPadd::MidiInput::setWebMidiInputs;
 
 namespace {
 
@@ -58,9 +61,11 @@ template <typename System, typename Done> bool passUntil(System &system, Done do
 
 } // namespace
 
-// A note from the page reaches listeners, with the web's port, and the
-// instrument; a message that isn't a channel message is dropped
-TEST(MidiPortsWebTest, ThePagesMessagesReachTheBus) {
+// No input plugged in, nothing is heard; once the page says one is, a note
+// from the page reaches listeners, with the web's port, and the instrument
+// (a message that isn't a channel message is dropped); once it's unplugged,
+// nothing is heard again
+TEST(MidiPortsWebTest, APluggedInDevicesMessagesReachTheBus) {
   ScratchPadd::SystemImplementation<MidiInputPadd, ListenerPadd, InstrumentPadd> system;
   system.instantiate();
   receiveWebMidi(0x90, 60, 100); // no port open yet: dropped
@@ -68,9 +73,16 @@ TEST(MidiPortsWebTest, ThePagesMessagesReachTheBus) {
   auto &listener = *std::get<std::unique_ptr<ListenerPadd>>(system.workers());
   auto &instrument = *std::get<std::unique_ptr<InstrumentPadd>>(system.workers());
   auto &midi = *std::get<std::unique_ptr<MidiInputPadd>>(system.workers());
-  // MidiInputPadd opens the port in its starting(), on its own thread
+  // MidiInputPadd makes its port in its starting(), on its own thread
   ASSERT_TRUE(passUntil(system, [&] { return midi.isRunning(); }));
+  // Its rescan() has run once the padd has no work left
+  const auto rescanned = [&] { return midi.pendingWorkCount() == 0; };
 
+  receiveWebMidi(0x90, 60, 100); // no input plugged in: dropped
+  ASSERT_TRUE(passUntil(system, rescanned));
+
+  setWebMidiInputs(1); // a keyboard plugged in: MidiInputPadd rescans
+  ASSERT_TRUE(passUntil(system, rescanned));
   receiveWebMidi(0xF8, 0, 0); // a clock tick: not a channel message
   receiveWebMidi(0x91, 64, 90);
   ASSERT_TRUE(
@@ -82,7 +94,19 @@ TEST(MidiPortsWebTest, ThePagesMessagesReachTheBus) {
   EXPECT_EQ(listener.heard[0].port, "web-midi");
   ASSERT_EQ(instrument.played.size(), 1u);
   EXPECT_EQ(instrument.played[0].data1, 64);
+
+  setWebMidiInputs(0); // unplugged: the port closes
+  ASSERT_TRUE(passUntil(system, rescanned));
+  receiveWebMidi(0x90, 60, 100);
+  ASSERT_TRUE(passUntil(system, rescanned));
+  for (int i = 0; i < 10; i++)
+    system.pass();
+  EXPECT_EQ(listener.heard.size(), 1u);
+
+  setWebMidiInputs(1);
+  ASSERT_TRUE(passUntil(system, rescanned));
   system.shutdown();
+  setWebMidiInputs(0);
 
   receiveWebMidi(0x90, 60, 100); // the port closed with the padd: dropped
   EXPECT_EQ(listener.heard.size(), 1u);
