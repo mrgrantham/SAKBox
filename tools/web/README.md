@@ -3,8 +3,21 @@
 Drives the web demo (`//projects/scratchpadd/demo:web-wasm`, ScratchPadd on the
 web: see its README's "On the web") in a headless browser and checks what it
 reports: frames and a pixel drawn, the pad and keyboard, a key pressed once, a
-click reaching ImGui, a file round-tripped, audio mixed, MIDI on the bus and the
-on-screen keyboard.
+click reaching ImGui, a file round-tripped, audio mixed, a MIDI device plugged in
+after the start (a stand-in Web MIDI) and its note on the bus, the on-screen
+keyboard, and whether the build has threads.
+
+## The two builds
+
+| | `--config=web` | `--config=proxy` |
+| --- | --- | --- |
+| Where `main()` and the main-thread padds run | the page's thread | a worker (`PROXY_TO_PTHREAD`) that owns the canvas |
+| Threads | none: every padd on the page's thread, `repeat()` from `pass()` | yes (`-pthread`): a padd can have its own |
+| Headers it needs | none | COOP/COEP (`serve.py` sends them) |
+
+Both are run by the smoke test (below). `.bazelrc`'s `test:proxy` sets
+`SAKBOX_WEB_THREADS=1`, so the test expects threads in that build and none in
+the other; the demo's `static_assert` checks the same when it compiles.
 
 This is the web equivalent of [`../vm_check`](../vm_check/): a harness that
 drives an external tool (here, headless Chromium) and asserts on its result. It
@@ -51,7 +64,9 @@ bazel test //tools/web:web_smoke --config=web \
     --test_env=SAKBOX_NODE=$(which node) \
     --test_env=NODE_PATH=/path/to/that/folder/node_modules \
     "--test_env=SAKBOX_BROWSER=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-#    (by hand, after step 1: SAKBOX_NODE=... NODE_PATH=... SAKBOX_BROWSER=... bash tools/web/web_smoke.sh)
+#    and the build with threads: the same with --config=proxy
+#    (by hand, after step 1: SAKBOX_NODE=... NODE_PATH=... SAKBOX_BROWSER=... bash tools/web/web_smoke.sh,
+#    with SAKBOX_WEB_THREADS=1 for a proxy build)
 ```
 
 With `SAKBOX_BROWSER` unset, the harness uses Playwright's own bundled Chromium.
@@ -60,7 +75,7 @@ Without the node/Playwright toolchain, `web_smoke` prints a skip banner and exit
 
 ## Why COOP/COEP and HTTP, not file://
 
-The full build runs the WebGL context and the render loop on a worker
+The proxy build runs the WebGL context and the render loop on a worker
 (`PROXY_TO_PTHREAD`), which needs a `SharedArrayBuffer`; that only exists in a
 cross-origin-isolated page. `serve.py` sets `Cross-Origin-Opener-Policy` +
 `Cross-Origin-Embedder-Policy` on every response. The default build runs on the
@@ -87,6 +102,6 @@ build and starts the HTTP server.
 | `run_smoke.py` | stages the build next to the launcher, serves it, drives `smoke.js`. |
 | `smoke.js` | Playwright: load the page, drive its input and read the demo's exports. |
 | `serve.py` | the HTTP + COOP/COEP server. |
-| `launcher.html` | the hand-written page (`Module = {canvas: ...}`; loads `web.js`), whose key and pointer handlers feed the program's input. |
+| `launcher.html` | the hand-written page (`Module = {canvas: ...}`; loads `web.js`), whose key and pointer handlers feed the program's input, and whose Web MIDI handlers its MIDI. |
 | `web.bzl` | `web_binary`, a web program and the files its page loads, built only with `--config=web`; `WEBGL2_LINKOPTS`, Emscripten's settings for a program that draws. |
 | `hello.cc` | a trivial target proving the emscripten toolchain compiles for wasm. |

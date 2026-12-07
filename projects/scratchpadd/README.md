@@ -146,11 +146,12 @@ public:
 
 On a console that decides what runs: a thread runs until it waits, and only a higher one can interrupt it (neither the DS's calico nor the 3DS's kernel shares the CPU between threads of the same priority, and every `std::thread` on a 3DS starts on its application core). Without priorities a busy padd (a ragdoll's physics with many contacts) kept the main thread, and with it the buttons, waiting. `System::start()` reads the main thread's priority, and the others are set next to it. On a desktop it's a hint to a scheduler that shares several cores out anyway, and matters only when they're busy.
 
-**Platforms without threads.** Some C++ libraries are built without threads (for some bare-metal targets, say). `Threads.hpp` works out at compile time whether the C++ library has them, as `SCRATCHPADD_HAS_THREADS` (1 or 0; `ScratchPadd::kHasThreads` in code): 0 where libstdc++ lacks `_GLIBCXX_HAS_GTHREADS` or libc++ has threads turned off, and wherever `SCRATCHPADD_NO_THREADS` is defined. (The 3DS and the DS have threads: see [On the Nintendo 3DS and DS](#on-the-nintendo-3ds-and-ds).) Where it's 0:
+**Platforms without threads.** Some C++ libraries are built without threads (for some bare-metal targets, say). `Threads.hpp` works out at compile time whether the C++ library has them, as `SCRATCHPADD_HAS_THREADS` (1 or 0; `ScratchPadd::kHasThreads` in code): 0 where libstdc++ lacks `_GLIBCXX_HAS_GTHREADS` or libc++ has threads turned off, on the web built without `-pthread` (`--config=web`: Emscripten's libc++ reports threads either way, but a `std::thread` fails when it starts), and wherever `SCRATCHPADD_NO_THREADS` is defined. (The 3DS and the DS have threads: see [On the Nintendo 3DS and DS](#on-the-nintendo-3ds-and-ds). So does the web's `--config=proxy`: see [On the web](#on-the-web).) Where it's 0:
 
 - `Runs::Urgently`, `Steadily` and `WhenIdle` don't exist, so **a padd whose `runs()` returns one doesn't compile** (the compiler says `no member named 'Steadily' in 'ScratchPadd::Runs'`). A padd can't ask for a thread the platform can't give it.
 - `kDefaultRuns` is `Runs::OnMainThread`, so a padd that doesn't override `runs()` builds and runs on either kind of platform.
-- `RunsUnthreaded_test` builds with `SCRATCHPADD_NO_THREADS` and checks both. That's as far as it goes: the rest of ScratchPadd (its locks, and the timer threads behind `repeat()`) still uses threads, so ScratchPadd as a whole needs a C++ library with them.
+- `repeat()` has no timer thread: the main-thread loop queues it when it's due, on each `pass()` and in `start()`'s loop (which waits only until the next is due).
+- `RunsUnthreaded_test` and `DrivenUnthreaded_test` build with `SCRATCHPADD_NO_THREADS` and check these.
 
 `start()` blocks until `stop()` is called. `stop()` only requests shutdown and returns immediately, so it is safe from any thread, including from inside a padd: the demo's `DisplayPadd` calls `system_->stop()` when its window closes. `start()` then shuts down on its own thread, in order: every padd stops (background padds run `finishing()` on their own threads), main-thread padds run `finishing()`, and every padd runs `cleanup()`. `start()` returns once that is done. A padd stopped while it was still starting (another stopped the system from its `starting()`) stays stopped: its `repeat()` timer isn't started and it doesn't turn itself back on. Tests start the system on a separate thread and call `waitForStart()` to wait until every padd is running.
 
@@ -512,10 +513,13 @@ An app depends on `//projects/scratchpadd/scene/desktop` and includes `ScratchPa
 
 [`scene/webgl`](scene/webgl), with Emscripten: the OpenGL backend's renderer (`scene/gl:renderer`, its shaders read as GLSL ES 3.00) on a WebGL 2 context on the page's canvas. An app depends on `//projects/scratchpadd/scene/desktop` as on a desktop, which picks it on the web. The demo's web build ([`demo/web/main.cpp`](demo/web/main.cpp)) shows what runs:
 
-- **A system the page owns,** driven off `requestAnimationFrame` (`startWorkers()`, then `pass()` each frame: see [Lifecycle](#lifecycle)), as `start()` would block the page's loop. Padds run on the page's thread (`Runs::OnMainThread`): this build has no threads to give one of its own.
+- **A system the page owns,** driven off `requestAnimationFrame` (`startWorkers()`, then `pass()` each frame: see [Lifecycle](#lifecycle)), as `start()` would block the page's loop.
+- **Two builds,** both run by the smoke test, and a `static_assert` in the demo checks which has threads:
+  - `--config=web`: on the page's thread, with no threads ([Platforms without threads](#threads)): every padd runs there by default, and `repeat()` comes from `pass()`.
+  - `--config=proxy`: with threads (`-pthread`), `main()` on a worker that owns the canvas (`PROXY_TO_PTHREAD`), so a padd can have a thread of its own (the demo's `MidiInputPadd` does). The page must be served with COOP/COEP, as `//tools/web:serve` does.
 - **The scene and ImGui,** the debug UI's windows drawn over it and used with the mouse and keyboard.
 - **Input from the page:** its key and pointer events, through the input's web snapshot ([`input`](input/README.md#each-platform)): the pad (a few keys as buttons), the Display's keys, presses (`keyPressed`) and cursor, and ImGui's.
-- **MIDI from the page** (`MidiInputPadd`'s web port), sent on the bus as on a desktop.
+- **MIDI from the page** (`MidiInputPadd`'s web port, through Web MIDI), sent on the bus as on a desktop; a device plugged in while the page is open is found as the browser reports it.
 - **Files** in Emscripten's file system, and **the audio engine** mixing on an `OfflineOutput`.
 
 What doesn't yet: sound out (the mix isn't played), the network (as on a DS), files kept after the page closes (the file system is in memory), the browser's Gamepad API, and resizing or a HiDPI canvas.
@@ -525,6 +529,7 @@ To build and see it:
 ```bash
 bazel build //projects/scratchpadd/demo:web-wasm --config=web
 bazel run //tools/web:serve --config=web       # serves it and prints the URL to open
+bazel run //tools/web:serve --config=proxy     # the build with threads
 ```
 
 - **`--config=web`:** the web's programs build only with it, so `bazel build //...` skips them.
@@ -632,7 +637,7 @@ miniaudio (public domain or MIT-0), TinySoundFont (MIT) and stb_vorbis (public d
 
 `MidiInputPadd` (`//projects/scratchpadd/midi_input`) plays MIDI keyboards and controllers, on desktops, with [RtMidi](https://github.com/thestk/rtmidi) 6.0.0 (MIT-style, downloaded by Bazel): Core MIDI on macOS, ALSA on Linux, Windows MIDI on Windows.
 
-- **Its ports are its platform's** (`MidiPorts.hpp`): RtMidi's on desktops (`src/MidiPortsRtMidi.cpp`), and on the web the browser's one stream (`src/MidiPortsWeb.cpp`), which the page feeds through the `webMidiEvent` export. The build picks one, so the padd is the same on both.
+- **Its ports are its platform's** (`MidiPorts.hpp`): RtMidi's on desktops (`src/MidiPortsRtMidi.cpp`), and on the web the browser's one stream (`src/MidiPortsWeb.cpp`), which the page feeds through the `webMidiEvent` export. On the web the port is open while a device is connected: the page tells `webMidiInputs` how many on each Web MIDI `statechange`, and the padd looks again then, instead of every second. The build picks one, so the padd is the same on both.
 
 - It listens on every MIDI input port, and opens ones plugged in later within a second (it looks again every second, by port name), letting go of ones unplugged. Its `ports` control lists them. To listen on only some, set `MidiInputPadd::portFilter()` (a test of each port's name) before the system starts. MIDI ports belong to the whole machine, not one program, so the tests use it to hear only their own virtual keyboard: Bazel runs tests side by side, and without it each would play the others' notes.
 - Each note, controller or other channel message is broadcast as `MidiInput{event, port}` (`:midi_input_messages`), for any padd to handle, and, with the `playThrough` control on (the default), played on AudioPadd's instrument with `PlayMidiEvent`. The demo includes it, so a keyboard plugged in plays the demo's instrument (FluidR3Mono once loaded).
