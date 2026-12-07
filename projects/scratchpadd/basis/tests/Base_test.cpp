@@ -37,6 +37,9 @@ class TestSystem : public ScratchPadd::System {
   void instantiate() override { spdlog::info("Test instantiate()"); }
   void start() override { spdlog::info("Test start()"); }
   void stop() override { spdlog::info("Test stop()"); }
+  void startWorkers() override {}
+  void pass() override {}
+  void shutdown() override {}
   void send(ScratchPadd::Base *sender, ScratchPadd::Message message) override {
     spdlog::info("Test send()");
   }
@@ -74,7 +77,7 @@ TEST(BaseTest, SystemStartsAndStops) {
   spsystem->waitForStart();
 
   spdlog::info("Getting workers");
-  auto &workers = spsystem->getWorkers();
+  auto &workers = spsystem->workers();
 
   auto &senderPadd = std::get<std::unique_ptr<TestSenderPadd>>(workers);
   auto &receiverPadd = std::get<std::unique_ptr<TestReceiverPadd>>(workers);

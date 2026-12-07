@@ -61,10 +61,10 @@ template <typename... Padds> struct Running {
     thread.join();
   }
   template <typename Padd> Padd &padd() {
-    return *std::get<std::unique_ptr<Padd>>(system.getWorkers());
+    return *std::get<std::unique_ptr<Padd>>(system.workers());
   }
   void settle() {
-    std::apply([](auto &...p) { (p->waitForWorkCompletion(), ...); }, system.getWorkers());
+    std::apply([](auto &...p) { (p->waitForWorkCompletion(), ...); }, system.workers());
   }
 };
 

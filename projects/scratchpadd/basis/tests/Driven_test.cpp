@@ -1,19 +1,15 @@
-// The driven path a platform that owns its own loop (the web's
-// requestAnimationFrame) runs instead of start(): startWorkers() prepares and
-// starts the workers and runs each main-thread padd's starting() once, pass()
-// drains the main-thread padds' queued work once -- a job that re-queues itself
-// runs on the NEXT pass(), not the one that ran it -- and stop() then
-// shutdown() tear the system down. It is the same code start() runs (startWorkers()
-// then the blocking loop then shutdown()), so a system driven this way is the
-// web's, and the same test runs natively. Built as usual, with threads, and
-// DrivenUnthreaded_test with SCRATCHPADD_NO_THREADS, as the Runs test is: a
-// platform without threads runs every padd on the thread that drove it, which
-// is the web's.
+// The driven path a platform that owns its loop (the web's
+// requestAnimationFrame) runs instead of start(): startWorkers() once, pass()
+// each tick, then shutdown(). Built twice, as the Runs test is: with threads,
+// and as DrivenUnthreaded_test with SCRATCHPADD_NO_THREADS, where every padd
+// runs on the thread that drives the system.
 #include <ScratchPadd/ScratchPadd.hpp>
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -26,6 +22,10 @@ struct Tick {};
 // own padd.
 struct FirstTick {};
 struct SecondTick {};
+
+// A question for EchoPadd, and its answer
+struct Ping {};
+struct Pong {};
 
 // The order the padds' jobs ran in, for DrainsInListOrder. The padds are
 // main-thread, so they run on the thread that drives the system, and a plain
@@ -82,12 +82,38 @@ public:
   ScratchPadd::ControlValueMap generateControls() override { return {}; }
 };
 
+// Answers each Ping with a Pong, on a thread of its own where there are
+// threads (kDefaultRuns: Steadily), and on the driving thread where there
+// aren't. Records that finishing() ran, and on which thread.
+class EchoPadd : public ScratchPadd::Base {
+public:
+  EchoPadd(ScratchPadd::System *system) : Base(system) {
+    receive<Ping>([this](const Ping &) { send(Pong{}); });
+  }
+  void finishing() override { finishedOn = std::this_thread::get_id(); }
+  std::string name() override { return "EchoPadd"; }
+  ScratchPadd::ControlValueMap generateControls() override { return {}; }
+  std::thread::id finishedOn;
+};
+
+// A main-thread padd that asks EchoPadd once and counts the answers
+class AskerPadd : public ScratchPadd::Base {
+public:
+  AskerPadd(ScratchPadd::System *system) : Base(system) {
+    receive<Pong>([this](const Pong &) { pongs++; });
+  }
+  void starting() override { send(Ping{}); }
+  std::string name() override { return "AskerPadd"; }
+  ScratchPadd::Runs runs() override { return ScratchPadd::Runs::OnMainThread; }
+  ScratchPadd::ControlValueMap generateControls() override { return {}; }
+  int pongs = 0;
+};
+
 } // namespace
 
-// startWorkers() runs starting() and queues the first tick, each pass() runs one
-// tick, and a job that re-queues itself runs on the next pass(), so after
-// kTimes passes the padd has ticked kTimes times. stop() then shutdown() tear it
-// down: finishing() runs and the system stops running.
+// startWorkers() runs starting(), which queues the first tick; each pass()
+// runs one tick, so after kTimes passes the padd has ticked kTimes times.
+// shutdown() runs finishing() and the system stops running.
 TEST(DrivenTest, DrivesTheMainThreadPadds) {
   ScratchPadd::SystemImplementation<FramePadd> system;
   system.instantiate();
@@ -97,18 +123,16 @@ TEST(DrivenTest, DrivesTheMainThreadPadds) {
   for (int i = 0; i < FramePadd::kTimes; i++) {
     system.pass();
   }
-  const auto &frame = *std::get<std::unique_ptr<FramePadd>>(system.getWorkers());
+  const auto &frame = *std::get<std::unique_ptr<FramePadd>>(system.workers());
   EXPECT_EQ(frame.ticks, FramePadd::kTimes);
   EXPECT_FALSE(frame.finished); // shutdown() hasn't run yet
-  system.stop();
   system.shutdown();
   EXPECT_FALSE(system.isRunning());
   EXPECT_TRUE(frame.finished);
 }
 
-// pass() drains the main-thread padds' queued work in the order the system lists
-// them: FirstPadd's job runs before SecondPadd's -- the order the web relies on
-// (the UI, then the loop, then the audio, each a padd, drained in that order).
+// pass() drains the main-thread padds' queued work in the order the system
+// lists them
 TEST(DrivenTest, DrainsInListOrder) {
   order.clear();
   ScratchPadd::SystemImplementation<FirstPadd, SecondPadd> system;
@@ -116,6 +140,30 @@ TEST(DrivenTest, DrainsInListOrder) {
   system.startWorkers(); // each starting() queues its own job
   system.pass();
   EXPECT_EQ(order, (std::vector<std::string>{"first", "second"}));
-  system.stop();
   system.shutdown();
+}
+
+// A driven system can have a padd on a thread of its own: its answer reaches
+// the main-thread padd on a later pass(), and shutdown() joins its thread
+// after its finishing(). Without threads it runs on the driving thread.
+TEST(DrivenTest, DrivesAlongsideAPaddOnItsOwnThread) {
+  ScratchPadd::SystemImplementation<AskerPadd, EchoPadd> system;
+  system.instantiate();
+  system.startWorkers(); // AskerPadd's starting() sends the Ping
+  const auto &asker = *std::get<std::unique_ptr<AskerPadd>>(system.workers());
+  const auto &echo = *std::get<std::unique_ptr<EchoPadd>>(system.workers());
+  const auto giveUpAt = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (asker.pongs == 0 && std::chrono::steady_clock::now() < giveUpAt) {
+    system.pass();
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  EXPECT_EQ(asker.pongs, 1);
+  system.shutdown();
+  EXPECT_FALSE(system.isRunning());
+  EXPECT_FALSE(echo.isRunning());
+  if (ScratchPadd::kHasThreads) {
+    EXPECT_NE(echo.finishedOn, std::this_thread::get_id());
+  } else {
+    EXPECT_EQ(echo.finishedOn, std::this_thread::get_id());
+  }
 }

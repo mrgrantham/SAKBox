@@ -72,8 +72,8 @@ TEST(GameSoundsMemoryTest, TheSoundsFitTheDsShareOfMemory) {
   system.instantiate();
   std::thread mainThread([&] { system.start(); });
   system.waitForStart();
-  auto &loader = *std::get<std::unique_ptr<Loader>>(system.getWorkers());
-  auto &audio = *std::get<std::unique_ptr<HardwareChannelsAudioPadd>>(system.getWorkers());
+  auto &loader = *std::get<std::unique_ptr<Loader>>(system.workers());
+  auto &audio = *std::get<std::unique_ptr<HardwareChannelsAudioPadd>>(system.workers());
   const auto settled = [&] {
     return eventually([&] { return loader.pendingWorkCount() + audio.pendingWorkCount() == 0; });
   };

@@ -120,7 +120,7 @@ public:
   }
 
   template <typename Padd> Padd &padd() {
-    return *std::get<std::unique_ptr<Padd>>(system.getWorkers());
+    return *std::get<std::unique_ptr<Padd>>(system.workers());
   }
 
   // True once every padd has worked through its queue, within two seconds.

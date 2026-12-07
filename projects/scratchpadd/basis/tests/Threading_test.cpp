@@ -63,7 +63,7 @@ public:
   }
 
   template <typename Padd> Padd &padd() {
-    return *std::get<std::unique_ptr<Padd>>(system.getWorkers());
+    return *std::get<std::unique_ptr<Padd>>(system.workers());
   }
 };
 
@@ -128,7 +128,7 @@ TEST(ThreadingTest, TestStopFromAnotherThread) {
 TEST(ThreadingTest, TestStartStopHandoffBetweenThreads) {
   ScratchPadd::SystemImplementation<BackgroundA> system;
   system.instantiate();
-  auto &padd = *std::get<std::unique_ptr<BackgroundA>>(system.getWorkers());
+  auto &padd = *std::get<std::unique_ptr<BackgroundA>>(system.workers());
 
   for (int i = 0; i < 200; ++i) {
     std::thread starter([&] { ScratchPadd::PaddTestAccess::notifyStart(padd); });
@@ -325,7 +325,7 @@ TEST(ThreadingTest, StoppedWhileStartingStaysStopped) {
   system.instantiate();
   auto finished = std::async(std::launch::async, [&] { system.start(); });
   ASSERT_EQ(finished.wait_for(5s), std::future_status::ready) << "start() never returned";
-  EXPECT_FALSE(std::get<std::unique_ptr<SlowStarterPadd>>(system.getWorkers())->isRunning());
+  EXPECT_FALSE(std::get<std::unique_ptr<SlowStarterPadd>>(system.workers())->isRunning());
 }
 
 namespace {

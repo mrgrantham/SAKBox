@@ -41,7 +41,7 @@ TEST(GamePaddTest, PublishesThePadWithTheKeyboard) {
   system.instantiate();
   std::thread mainThread([&] { system.start(); });
   system.waitForStart();
-  auto &window = *std::get<std::unique_ptr<WindowPadd>>(system.getWorkers());
+  auto &window = *std::get<std::unique_ptr<WindowPadd>>(system.workers());
 
   // Published from the start (the platform's pad, if one's connected)
   const auto deadline = std::chrono::steady_clock::now() + 5s;

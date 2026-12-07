@@ -24,7 +24,7 @@ TEST(AboutPaddTest, ShowsTheAppAndHowEachPaddRuns) {
   system.instantiate();
   std::thread running([&] { system.start(); });
   system.waitForStart();
-  auto &about = *std::get<std::unique_ptr<ScratchPadd::AboutPadd>>(system.getWorkers());
+  auto &about = *std::get<std::unique_ptr<ScratchPadd::AboutPadd>>(system.workers());
   auto info = [&](const std::string &name) {
     return ScratchPadd::onPaddThread(about, [&](ScratchPadd::AboutPadd &padd) {
       return ScratchPadd::PaddTestAccess::control<ScratchPadd::ControlType::Info>(padd, name).value;

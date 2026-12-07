@@ -766,6 +766,11 @@ private:
       pendingWork_--;
     }
     ++workLoopPasses_;
+    // (the lock, so a waitForWorkCompletion() between checking and waiting
+    // can't miss this)
+    {
+      std::lock_guard<std::mutex> lk(workCompletionMutex_);
+    }
     workCompletionConditionVariable_.notify_all();
   }
 

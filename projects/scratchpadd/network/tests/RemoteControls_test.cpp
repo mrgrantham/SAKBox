@@ -102,12 +102,12 @@ TEST(RemoteControlsTest, ControlsFromAfar) {
       "Owner", {.controlName = "speed", .controlTypeValue = ScratchPadd::ControlType::Double(4)}));
   EXPECT_TRUE(eventually([&] {
     return system.padds().size() == 3 &&
-           std::get<std::unique_ptr<OwnerPadd>>(system.getWorkers())->speed() == 4.0;
+           std::get<std::unique_ptr<OwnerPadd>>(system.workers())->speed() == 4.0;
   }));
   EXPECT_TRUE(eventually([&] { return speedSent() == 4.0; }));
 
   // NetworkPadd's tab: the service, and its client
-  auto &network = *std::get<std::unique_ptr<Network::NetworkPadd>>(system.getWorkers());
+  auto &network = *std::get<std::unique_ptr<Network::NetworkPadd>>(system.workers());
   auto tab = [&] {
     return ScratchPadd::onPaddThread(network, [](Network::NetworkPadd &p) {
       const auto controls = ScratchPadd::PaddTestAccess::snapshot(p).controlMap;

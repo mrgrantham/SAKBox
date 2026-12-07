@@ -100,7 +100,7 @@ TEST(ActionBindingsPaddTest, RemapsArePublishedSavedAndReadBack) {
     system.instantiate();
     std::thread mainThread([&] { system.start(); }); // (start() runs until stop())
     system.waitForStart();
-    auto &panel = *std::get<std::unique_ptr<PadAndPanel>>(system.getWorkers());
+    auto &panel = *std::get<std::unique_ptr<PadAndPanel>>(system.workers());
 
     // The defaults, for the Xbox pad in hand
     ASSERT_TRUE(eventually(panel, [](const Input::SharedBindings<Ship, 2> &b) {
@@ -134,7 +134,7 @@ TEST(ActionBindingsPaddTest, RemapsArePublishedSavedAndReadBack) {
   again.instantiate();
   std::thread againThread([&] { again.start(); });
   again.waitForStart();
-  auto &panel = *std::get<std::unique_ptr<PadAndPanel>>(again.getWorkers());
+  auto &panel = *std::get<std::unique_ptr<PadAndPanel>>(again.workers());
   EXPECT_TRUE(eventually(panel, [](const Input::SharedBindings<Ship, 2> &shared) {
     return shared.remapped &&
            shared.bindings.of(Ship::Confirm)[0] == Input::Binding::of(Input::Button::FaceRight);

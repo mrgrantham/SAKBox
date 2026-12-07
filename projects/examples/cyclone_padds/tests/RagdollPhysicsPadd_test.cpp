@@ -123,10 +123,10 @@ struct RunningSystem {
     system.stop();
     mainThread.join();
   }
-  ViewerPadd &viewer() { return *std::get<std::unique_ptr<ViewerPadd>>(system.getWorkers()); }
-  AudioStandIn &audio() { return *std::get<std::unique_ptr<AudioStandIn>>(system.getWorkers()); }
+  ViewerPadd &viewer() { return *std::get<std::unique_ptr<ViewerPadd>>(system.workers()); }
+  AudioStandIn &audio() { return *std::get<std::unique_ptr<AudioStandIn>>(system.workers()); }
   RagdollPhysicsPadd &physics() {
-    return *std::get<std::unique_ptr<RagdollPhysicsPadd>>(system.getWorkers());
+    return *std::get<std::unique_ptr<RagdollPhysicsPadd>>(system.workers());
   }
 };
 

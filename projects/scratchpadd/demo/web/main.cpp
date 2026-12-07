@@ -436,10 +436,8 @@ extern "C" EMSCRIPTEN_KEEPALIVE int web_ui_vertices() { return g_ui_vertices; }
 // this; the stop()+shutdown() path off a platform loop is what Driven_test
 // proves -- the driven seam startWorkers() / pass() / stop() + shutdown().
 extern "C" EMSCRIPTEN_KEEPALIVE void web_close() {
-  if (g_system) {
-    g_system->stop();
+  if (g_system)
     g_system->shutdown();
-  }
 }
 
 int main() {

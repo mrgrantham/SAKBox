@@ -102,9 +102,9 @@ cc_test(
   ":basis"],
 )
 
-# The driven path (startWorkers(), pass(), stop()+shutdown()) a platform that
-# owns its own loop runs instead of start()'s blocking loop, with threads and
-# without (SCRATCHPADD_NO_THREADS): the same test built twice, as Runs is
+# The driven path (startWorkers(), pass(), shutdown()) a platform that owns
+# its own loop runs instead of start(), with threads and without
+# (SCRATCHPADD_NO_THREADS): the same test built twice, as Runs is
 cc_test(
   name = "Driven_test",
   size = "small",

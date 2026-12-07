@@ -34,6 +34,11 @@ private:
   std::atomic<bool> on_{false};
   // Set by stop(); start() then shuts the system down on its own thread.
   std::atomic<bool> stopRequested_{false};
+  // Where the system is in its life, so misuse fails an assert: start() and
+  // startWorkers() once and not both, pass() only while driven, shutdown()
+  // once. Asserts are compiled out of release builds, so it costs nothing there.
+  enum class Lifecycle { Built, Started, Driven, ShutDown };
+  std::atomic<Lifecycle> lifecycle_{Lifecycle::Built};
   // Shared by the main-thread padds' queues: a push to any of them, or
   // stop(), wakes the main-thread loop.
   WakeSignal mainThreadSignal_;
@@ -62,32 +67,6 @@ private:
                   sender ? sender->paddName() : std::string("outside any padd"));
   }
 
-  // start()'s first half, factored out so a platform that drives its own loop
-  // (the web's requestAnimationFrame) can run a system off it: remember the main
-  // thread, prepare every padd, start the independent-thread padds, and mark the
-  // system started. startWorkers() adds the main-thread padds' starting() on top,
-  // so a platform calls startWorkers() once, then pass() each tick -- drain only,
-  // its cadence in place of the blocking wait -- then shutdown() on close,
-  // instead of the blocking runMainThreadPadds() a native loop runs.
-  void prepareAndStartWorkers() {
-    // (this is the main thread, which the padds' threads are set next to)
-    Platform::rememberMainThread();
-    // Prepare all workers
-    std::apply([](auto const &...worker) { (worker->prepareWrapper(), ...); }, workers_);
-
-    // Start workers on independant threads
-    std::apply([](auto const &...worker) { (worker->runIfIndependentThread(), ...); }, workers_);
-
-    // Only report started once every padd thread exists, so a stop() from
-    // another thread after waitForStart() sees them all.
-    notifyStarted();
-  }
-
-  // Runs every main-thread padd's starting() once, before the first pass.
-  void startMainThreadPadds() {
-    std::apply([](auto const &...worker) { (worker->startingIfMainThread(), ...); }, workers_);
-  }
-
   // Blocks until the next push to any main-thread padd (their queues all notify
   // mainThreadSignal_) or stop(). `seen` is read before the drain, so work a padd
   // queued while draining (often its own) means the wait returns straight away.
@@ -95,10 +74,14 @@ private:
     mainThreadSignal_.waitForChange(seen, [this] { return stopRequested_.load(); });
   }
 
-  // The main-thread padds share this loop: each pass runs every one's queued
-  // work in list order, then sleeps until work is pushed to any of them (their
-  // queues all notify mainThreadSignal_) or stop() is called. With no
-  // main-thread padds it just waits for stop().
+  // Runs every main-thread padd's queued work once, in list order
+  void drainMainThreadPadds() {
+    std::apply([](auto const &...worker) { (worker->runIfMainThread(), ...); }, workers_);
+  }
+
+  // start()'s loop, which the main-thread padds share: drain, then sleep until
+  // work is pushed to any of them or stop() is called. With no main-thread
+  // padds it just waits for stop().
   void runMainThreadPadds() {
     const auto stopping = [this] { return stopRequested_.load(); };
     const bool anyMainThreadPadds = std::apply(
@@ -110,19 +93,16 @@ private:
       return;
     }
 
-    // Each tick: read the generation, drain every main-thread padd's queued
-    // work in list order (pass()), then wait for the next push. The generation
-    // is read before the drain, so work a padd queued while draining (often its
-    // own) returns from the wait straight away.
     while (!stopping()) {
       const std::uint64_t seen = mainThreadSignal_.generation();
-      pass();
+      drainMainThreadPadds();
       waitForMoreWork(seen);
     }
   }
 
 public:
-  const std::tuple<std::unique_ptr<Workers>...> &getWorkers() const { return workers_; }
+  // Every padd, by its class: std::get<std::unique_ptr<Padd>>(system.workers())
+  const std::tuple<std::unique_ptr<Workers>...> &workers() const { return workers_; }
 
   // Check that all workers are implemented with unique strings used for their
   // names, as these are used to send messages to specific padds or avoid
@@ -159,50 +139,54 @@ public:
   }
 
   // Runs the system on the calling thread until stop() is called, then shuts
-  // it down on this thread: startWorkers() prepares and starts every worker,
-  // runMainThreadPadds() runs the main-thread loop, and shutdown() stops every
-  // padd (background padds run finishing() on their own threads), then
-  // finishing() for main-thread padds, then cleanup() for every padd.
+  // it down on this thread: startWorkers(), then the main-thread padds' loop,
+  // then shutdown().
   void start() override {
+    assert(lifecycle_ == Lifecycle::Built && "start() runs a system once, and not one driven");
     logger().info("Starting system");
     startWorkers();
+    lifecycle_ = Lifecycle::Started;
     runMainThreadPadds();
     shutdown();
   }
 
-  // Asks start() to shut the system down and returns immediately; start()
+  // Asks the system to shut down and returns immediately: start() then
   // returns once every padd has finished. Safe to call from any thread,
-  // including from inside a padd.
+  // including from inside a padd, and more than once.
   void stop() override {
     stopRequested_ = true;
     mainThreadSignal_.notify(); // wakes the main-thread loop to shut down
   }
 
-  // The platform-driven half of start(): prepare and start every worker, then
-  // run every main-thread padd's starting() once. start() calls this first,
-  // then the blocking runMainThreadPadds(); a platform that owns its own loop
-  // (the web's requestAnimationFrame) calls it once, then pass() each tick.
+  // Prepares every padd, starts the ones with threads of their own, then runs
+  // each main-thread padd's starting(). This thread becomes the main thread.
   void startWorkers() override {
-    prepareAndStartWorkers();
-    startMainThreadPadds();
+    assert(lifecycle_ == Lifecycle::Built && "startWorkers() runs once, and not after start()");
+    lifecycle_ = Lifecycle::Driven;
+    Platform::rememberMainThread();
+    std::apply([](auto const &...worker) { (worker->prepareWrapper(), ...); }, workers_);
+    std::apply([](auto const &...worker) { (worker->runIfIndependentThread(), ...); }, workers_);
+    // Started once every padd thread exists, so a stop() from another thread
+    // after waitForStart() sees them all
+    notifyStarted();
+    std::apply([](auto const &...worker) { (worker->startingIfMainThread(), ...); }, workers_);
   }
 
-  // One tick of the main-thread loop, drain only: run every main-thread padd's
-  // queued work in list order, without waiting. start()'s blocking loop calls
-  // this then waitForMoreWork(); a platform that owns its own loop calls it
-  // each tick, its cadence in place of the blocking wait.
+  // Runs every main-thread padd's queued work once, without waiting. Work
+  // queued meanwhile (a job re-queuing itself) runs on the next pass().
   void pass() override {
-    std::apply([](auto const &...worker) { (worker->runIfMainThread(), ...); }, workers_);
+    assert(lifecycle_ == Lifecycle::Driven && "pass() drives a system after startWorkers()");
+    drainMainThreadPadds();
   }
 
-  // The teardown start() runs after its loop ends (a platform that drove the
-  // system calls it on close): stops every padd, joining background threads
-  // after their finishing(), then runs finishing() for main-thread padds and
-  // cleanup() for every padd, and marks the system stopped so waitForStop()
-  // returns.
+  // Stops every padd (a padd with its own thread runs finishing() there
+  // before it's joined), runs finishing() for main-thread padds and cleanup()
+  // for every padd, and marks the system stopped so waitForStop() returns.
   void shutdown() override {
-    // Ends each padd's repeat timer and work loop. A background padd runs
-    // finishing() on its own thread before stop() joins it.
+    assert((lifecycle_ == Lifecycle::Driven || lifecycle_ == Lifecycle::Started) &&
+           "shutdown() once, after startWorkers()");
+    lifecycle_ = Lifecycle::ShutDown;
+    stop();
     std::apply([](auto const &...worker) { (worker->stop(), ...); }, workers_);
     std::apply([](auto const &...worker) { (worker->finishingIfMainThread(), ...); }, workers_);
     std::apply([](auto const &...worker) { (worker->cleanupWrapper(), ...); }, workers_);
@@ -225,16 +209,16 @@ public:
     std::apply([](auto const &...worker) { (worker->waitForStart(), ...); }, workers_);
   }
 
-  // For testing only. We assume that the work will settle
-  // on its own.
-  // TODO: Update to ensure that all lambda's have been completed
+  // Waits until no padd has work queued or running, for tests. Work a padd
+  // queues for another while this waits is waited for too.
   void waitForWorkCompletion() {
-    int pendingWorkCount = 0;
-    do {
-      pendingWorkCount = std::apply(
-          [](auto const &...worker) { return (worker->pendingWorkCount() + ...); }, workers_);
-      // logger().info("pendingWorkCount: {}",pendingWorkCount);
-    } while (pendingWorkCount);
+    const auto pendingWork = [this] {
+      return std::apply([](auto const &...worker) { return (worker->pendingWorkCount() + ...); },
+                        workers_);
+    };
+    while (pendingWork() != 0) {
+      std::apply([](auto const &...worker) { (worker->waitForWorkCompletion(), ...); }, workers_);
+    }
   }
 
   bool isRunning() override { return on_; }
@@ -317,7 +301,7 @@ public:
 };
 
 // A system of the padds `Padds`, owned by the caller: keep it as the
-// concrete type (waitForStart(), getWorkers()...) or as a
+// concrete type (waitForStart(), workers()...) or as a
 // std::unique_ptr<System>, the interface, which it converts to
 template <typename... Padds> std::unique_ptr<SystemImplementation<Padds...>> SystemBuilder() {
   return std::make_unique<SystemImplementation<Padds...>>();

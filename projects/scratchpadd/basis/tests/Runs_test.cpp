@@ -64,7 +64,7 @@ TEST(RunsTest, DefaultSuitsThePlatform) {
   ScratchPadd::SystemImplementation<Sender, DefaultPadd> system;
   system.instantiate();
   system.start(); // returns when DefaultPadd stops it
-  const auto &padd = *std::get<std::unique_ptr<DefaultPadd>>(system.getWorkers());
+  const auto &padd = *std::get<std::unique_ptr<DefaultPadd>>(system.workers());
   if (ScratchPadd::kHasThreads) {
     EXPECT_NE(padd.ranOn, std::this_thread::get_id());
   } else {
@@ -115,7 +115,7 @@ TEST(RunsTest, EachPaddsThreadHasItsPriority) {
       system;
   system.instantiate();
   system.start(); // returns when the third has reported
-  const auto &workers = system.getWorkers();
+  const auto &workers = system.workers();
   EXPECT_EQ(std::get<0>(workers)->priority, priorityOfAThreadSetTo(ThreadPriority::High));
   EXPECT_EQ(std::get<1>(workers)->priority, priorityOfAThreadSetTo(ThreadPriority::Normal));
   EXPECT_EQ(std::get<2>(workers)->priority, priorityOfAThreadSetTo(ThreadPriority::Low));

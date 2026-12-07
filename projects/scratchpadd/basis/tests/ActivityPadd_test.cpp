@@ -42,7 +42,7 @@ template <typename... Padds> struct Running {
     thread.join();
   }
   template <typename Padd> Padd &padd() {
-    return *std::get<std::unique_ptr<Padd>>(system.getWorkers());
+    return *std::get<std::unique_ptr<Padd>>(system.workers());
   }
 };
 

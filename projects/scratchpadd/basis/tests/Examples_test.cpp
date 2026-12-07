@@ -120,7 +120,7 @@ TEST(ExamplesTest, QuickStartTickerReachesPrinter) {
   std::thread mainThread([&] { system.start(); }); // the README's main()
   system.waitForStart();
 
-  auto &printer = *std::get<std::unique_ptr<Printer>>(system.getWorkers());
+  auto &printer = *std::get<std::unique_ptr<Printer>>(system.workers());
   EXPECT_TRUE(eventually([&] { return printer.received().size() >= 2; }));
 
   system.stop();
@@ -135,7 +135,7 @@ TEST(ExamplesTest, QuickStartTickerReachesPrinter) {
 TEST(ExamplesTest, ControlsHaveDefaultsAndAcceptChanges) {
   ScratchPadd::SystemImplementation<Mover> system;
   system.instantiate();
-  auto &mover = *std::get<std::unique_ptr<Mover>>(system.getWorkers());
+  auto &mover = *std::get<std::unique_ptr<Mover>>(system.workers());
 
   EXPECT_DOUBLE_EQ(mover.speed(), 1.0);
 
@@ -155,8 +155,8 @@ TEST(ExamplesTest, ControlsHaveDefaultsAndAcceptChanges) {
 TEST(ExamplesTest, SharedStateIsTheNewestPublished) {
   ScratchPadd::SystemImplementation<PadReader, Steerer> system;
   system.instantiate();
-  auto &pads = *std::get<std::unique_ptr<PadReader>>(system.getWorkers());
-  auto &steerer = *std::get<std::unique_ptr<Steerer>>(system.getWorkers());
+  auto &pads = *std::get<std::unique_ptr<PadReader>>(system.workers());
+  auto &steerer = *std::get<std::unique_ptr<Steerer>>(system.workers());
 
   // (Not started, so the test's thread may act for both padds.)
   EXPECT_EQ(steerer.read().version, 0u);

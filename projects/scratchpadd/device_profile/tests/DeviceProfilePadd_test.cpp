@@ -71,7 +71,7 @@ TEST(DeviceProfilePaddTest, PublishedAdjustedSavedAndReset) {
   system.instantiate();
   std::thread mainThread([&] { system.start(); });
   system.waitForStart();
-  auto &reader = *std::get<std::unique_ptr<Reader>>(system.getWorkers());
+  auto &reader = *std::get<std::unique_ptr<Reader>>(system.workers());
 
   ASSERT_TRUE(
       eventually(reader, [](const ScratchPadd::State<DeviceProfile> &p) { return p.version > 0; }));

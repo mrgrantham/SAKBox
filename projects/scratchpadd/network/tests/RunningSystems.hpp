@@ -54,7 +54,7 @@ public:
   Running(const Running &) = delete;
   Running &operator=(const Running &) = delete;
   template <typename Padd> Padd &padd() {
-    return *std::get<std::unique_ptr<Padd>>(system.getWorkers());
+    return *std::get<std::unique_ptr<Padd>>(system.workers());
   }
 };
 

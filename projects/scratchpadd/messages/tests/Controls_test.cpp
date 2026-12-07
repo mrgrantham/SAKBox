@@ -95,7 +95,7 @@ TEST(ControlsTest, TestControlRequest) {
   spsystem->waitForStart();
 
   logger->info("Getting workers");
-  auto &workers = spsystem->getWorkers();
+  auto &workers = spsystem->workers();
 
   auto &controlGenPadd = std::get<std::unique_ptr<ControlGeneratorPadd>>(workers);
   auto &controlExpPadd = std::get<std::unique_ptr<ControlExposurePadd>>(workers);
@@ -136,7 +136,7 @@ TEST(ControlsTest, TestControlChange) {
   spsystem->waitForStart(); // Waits untill all workers are about to enter there work loop
 
   logger->info("Getting workers");
-  auto &workers = spsystem->getWorkers();
+  auto &workers = spsystem->workers();
 
   auto &controlGenPadd = std::get<std::unique_ptr<ControlGeneratorPadd>>(workers);
   auto &controlExpPadd = std::get<std::unique_ptr<ControlExposurePadd>>(workers);
@@ -338,7 +338,7 @@ public:
     mainThread.join();
   }
   template <typename Padd> Padd &padd() {
-    return *std::get<std::unique_ptr<Padd>>(system.getWorkers());
+    return *std::get<std::unique_ptr<Padd>>(system.workers());
   }
   // True once every padd has worked through its queue (replies included).
   bool settles() {
@@ -520,7 +520,7 @@ TEST(ControlsTest, ControlAccessor) {
   using Access = ScratchPadd::PaddTestAccess;
   ScratchPadd::SystemImplementation<OwnerA> system;
   system.instantiate();
-  auto &owner = *std::get<std::unique_ptr<OwnerA>>(system.getWorkers());
+  auto &owner = *std::get<std::unique_ptr<OwnerA>>(system.workers());
   EXPECT_EQ(Access::control<Controls::Integer>(owner, "count").value, 5);
   EXPECT_THROW(Access::control<Controls::Boolean>(owner, "count"), std::bad_variant_access);
   EXPECT_THROW(Access::control<Controls::Integer>(owner, "missing"), std::out_of_range);

@@ -250,7 +250,7 @@ struct Running {
     MidiInputPadd::portFilter() = [](const std::string &) { return true; };
   }
   template <typename Padd> Padd &padd() {
-    return *std::get<std::unique_ptr<Padd>>(system.getWorkers());
+    return *std::get<std::unique_ptr<Padd>>(system.workers());
   }
   float loudest(std::uint32_t frames) {
     std::vector<float> out(2 * frames);

@@ -17,28 +17,25 @@ public:
   // Virtual, so a system deleted through this interface is destroyed in full
   virtual ~System() = default;
   virtual void instantiate() = 0;
-  // Blocks on the calling thread, running every main-thread padd until stop(),
-  // then shuts the system down. Native platforms call this from a worker thread.
+  // Runs the system on the calling thread until stop(), then shuts it down:
+  // startWorkers(), the main-thread padds' loop, then shutdown(). Every
+  // platform calls it on its main thread today, except the web.
   virtual void start() = 0;
   // Asks start() to shut the system down; it returns once every padd has
-  // finished.
+  // finished. Safe from any thread.
   virtual void stop() = 0;
-  // A platform that owns its own event loop (the web's requestAnimationFrame)
-  // drives the system instead of the blocking start(): it calls startWorkers()
-  // once to prepare and start every worker and run each main-thread padd's
-  // starting() once, then pass() each tick to drain their queued work, then
-  // stop() and shutdown() to close. The default no-ops are the native
-  // platform's: start() blocks, so these are not driven and calling them does
-  // nothing. A job that re-queues itself lands on the next pass().
-  virtual void startWorkers() {}
-  // Drains every main-thread padd's queued work once, in list order, without
-  // waiting: one tick of the main-thread loop, which a platform that owns its
-  // own loop calls each tick in place of the blocking wait start() does.
-  virtual void pass() {}
-  // Stops every padd and cleans up, the teardown start() runs after its loop
-  // ends. A platform that drove the system calls this on close, in place of
-  // the teardown start() runs.
-  virtual void shutdown() {}
+  // A platform that owns its loop (the web's requestAnimationFrame) drives
+  // the system instead of calling start(): startWorkers() once, pass() each
+  // tick, then shutdown(), all from the thread that called startWorkers().
+  // Never together with start(), which runs them itself.
+  //
+  // Prepares and starts every padd, running each main-thread padd's
+  // starting() on this thread.
+  virtual void startWorkers() = 0;
+  // Runs every main-thread padd's queued work once, without waiting
+  virtual void pass() = 0;
+  // Stops every padd and cleans up (stop() included)
+  virtual void shutdown() = 0;
   // Queues `message` for every padd that handles its type, except `sender`
   virtual void send(Base *sender, Message message) = 0;
   // Queues `message` for every padd that handles its type, `sender` (which

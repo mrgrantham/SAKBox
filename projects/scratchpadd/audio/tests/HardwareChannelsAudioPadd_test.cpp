@@ -90,9 +90,9 @@ struct Running {
       return std::make_unique<RecordingChannels>();
     };
   }
-  Asker &asker() { return *std::get<std::unique_ptr<Asker>>(system.getWorkers()); }
+  Asker &asker() { return *std::get<std::unique_ptr<Asker>>(system.workers()); }
   HardwareChannelsAudioPadd &padd() {
-    return *std::get<std::unique_ptr<HardwareChannelsAudioPadd>>(system.getWorkers());
+    return *std::get<std::unique_ptr<HardwareChannelsAudioPadd>>(system.workers());
   }
   bool settles() {
     return eventually([&] { return padd().pendingWorkCount() + asker().pendingWorkCount() == 0; });
