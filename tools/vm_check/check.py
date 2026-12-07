@@ -37,6 +37,9 @@ import time
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 DEFAULT_TARGETS = ["//..."]
+# The web's smoke test (tools/web), which a full run adds where the VM can
+# build the web (`manual`, so //... leaves it out)
+WEB_SMOKE = "//tools/web:web_smoke"
 LEFT_OUT = "-devkitpro,-blender"
 # The checkout's share's name in Parallels
 SHARE_NAME = "SAKBox"
@@ -80,6 +83,9 @@ class Ubuntu:
     os = "ubuntu"
     compilers = ("gcc", "clang")
     share = f"/media/psf/{SHARE_NAME}"
+    # A full run builds the web too and runs its smoke test, in the headless
+    # Chrome ubuntu_setup.sh installs
+    web = True
 
     def __init__(self, vm):
         self.vm = vm
@@ -139,6 +145,8 @@ class Windows:
     os = "win-11"
     compilers = ("clang-cl",)
     share = rf"\\Mac\{SHARE_NAME}"
+    # No web: Emscripten has no Windows ARM64 build
+    web = False
 
     def __init__(self, vm):
         self.vm = vm
@@ -333,7 +341,12 @@ def main(argv):
         flags = [f"--build_tag_filters={LEFT_OUT}", f"--test_tag_filters={LEFT_OUT}"]
         # Bazel's own flags (--runs_per_test=10, say) go before the targets
         flags += [arg for arg in rest if arg.startswith("--")]
-        targets = [arg for arg in rest if not arg.startswith("--")] or DEFAULT_TARGETS
+        targets = [arg for arg in rest if not arg.startswith("--")]
+        if not targets:
+            targets = DEFAULT_TARGETS
+            if guest.web:
+                flags.append("--config=web")
+                targets = [*targets, WEB_SMOKE]
         print(f"Building and testing with {compiler}: {' '.join(targets)}", flush=True)
         name, command, status_file, summary, as_user = guest.build(compiler, flags, targets)
         status = run_detached(guest, name, command, status_file, as_user)

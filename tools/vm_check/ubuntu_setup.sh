@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Sets up an Ubuntu 24.04 ARM64 VM for check.py, as root (check.py ubuntu
 # --setup runs it): the compilers and packages the Linux check's Docker
-# images have, Bazelisk, and a desktop that logs in by itself on X11 and
-# never blanks, for the tests that open a window. Running it again is
-# harmless.
+# images have, Bazelisk, a headless Chrome for the web smoke test, and a
+# desktop that logs in by itself on X11 and never blanks, for the tests that
+# open a window. Running it again is harmless.
 #
 # Usage: ubuntu_setup.sh USER (the VM's desktop user)
 set -euo pipefail
@@ -34,6 +34,32 @@ curl -fsSL -o /usr/local/bin/bazelisk.new \
   "https://github.com/bazelbuild/bazelisk/releases/download/v1.25.0/bazelisk-linux-$(dpkg --print-architecture)"
 chmod 755 /usr/local/bin/bazelisk.new
 mv /usr/local/bin/bazelisk.new /usr/local/bin/bazelisk
+
+# Chrome for Testing's headless browser, chrome-headless-shell, for the web
+# smoke test (//tools/web:web_smoke), which finds it on the PATH: Google
+# Chrome has no Linux ARM64 build, and Ubuntu's chromium is a snap, kept
+# from the hidden folders Bazel's tests run in. The version playwright-core
+# (tools/web/package.json) is made for, with the libraries Playwright lists
+# for Chromium on Ubuntu 24.04.
+chrome=159.0.8154.6
+chrome_dir=/opt/chrome-headless-shell-$chrome
+apt-get install -y -qq unzip \
+  libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 libcairo2 \
+  libcups2t64 libdbus-1-3 libdrm2 libgbm1 libglib2.0-0t64 libnspr4 libnss3 \
+  libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 \
+  libxkbcommon0 libxrandr2 >/dev/null
+if [ ! -x "$chrome_dir/chrome-headless-shell-linux-arm64/chrome-headless-shell" ]; then
+  curl -fsSL -o /tmp/chrome-headless-shell.zip \
+    "https://storage.googleapis.com/chrome-for-testing-public/$chrome/linux-arm64/chrome-headless-shell-linux-arm64.zip"
+  echo "e1262e9f4f244c441dcb54aa0e9abe4cf7b266ab02dc666fd975bd55aba9b3dc  /tmp/chrome-headless-shell.zip" |
+    sha256sum -c --quiet
+  unzip -q -o /tmp/chrome-headless-shell.zip -d "$chrome_dir"
+  rm /tmp/chrome-headless-shell.zip
+  # (readable by the desktop's user: prlctl exec's umask is 077)
+  chmod -R a+rX "$chrome_dir"
+fi
+ln -sf "$chrome_dir/chrome-headless-shell-linux-arm64/chrome-headless-shell" \
+  /usr/local/bin/chrome-headless-shell
 
 # Log the desktop user in at boot, on X11 (Ubuntu's default is Wayland), so
 # windows can open with no one at the VM
