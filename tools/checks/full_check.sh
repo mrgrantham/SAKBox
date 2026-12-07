@@ -16,11 +16,17 @@
 #   4. everything built with GCC on Linux, in Docker      linux-gcc.log
 #      (tools/linux_check, --build-only: what only GCC's warnings or
 #      Linux's linker reject), beside step 3
+#   5. the web demo built and smoke-tested, single-threaded   web-web.log
+#      and threaded (--config=web, --config=proxy)            web-proxy.log
+#      (it builds either way; without node, Playwright and a browser the
+#      test itself skips: see tools/web/README.md)
 # Exit 0 only when every step passed.
 #
 # Settings by environment: JOBS (bazel jobs, default 4), GAMES (short games a
 # pace, default 20), PACES (default "plain quick quick-bots buttons impatient
-# people=3"), LINUX (0 leaves out step 4, default 1).
+# people=3"), LINUX (0 leaves out step 4, default 1), WEB (0 leaves out step
+# 5, default 1). The web smoke test reads SAKBOX_NODE (default: node on the
+# PATH), NODE_PATH and SAKBOX_BROWSER from the environment.
 set -u
 cd "$(dirname "$0")/../.."
 OUT=${1:-/tmp/full_check}
@@ -28,6 +34,7 @@ JOBS=${JOBS:-4}
 GAMES=${GAMES:-20}
 PACES=${PACES:-"plain quick quick-bots buttons impatient people=3"}
 LINUX=${LINUX:-1}
+WEB=${WEB:-1}
 mkdir -p "$OUT"
 rm -f "$OUT"/*.log "$OUT/summary.txt"
 status=0
@@ -92,6 +99,29 @@ if bazel build -c opt --jobs="$JOBS" "$target" >"$OUT/play-build.log" 2>&1; then
 else
   status=1
   note "play: the optimised build FAILED (see play-build.log)"
+fi
+
+# 5. The web: single-threaded and threaded
+if [ "$WEB" = 0 ]; then
+  note "web: left out (WEB=0)"
+else
+  web_env=(--test_env=SAKBOX_NODE="${SAKBOX_NODE:-$(command -v node)}")
+  [ -n "${NODE_PATH:-}" ] && web_env+=(--test_env=NODE_PATH="$NODE_PATH")
+  [ -n "${SAKBOX_BROWSER:-}" ] && web_env+=(--test_env=SAKBOX_BROWSER="$SAKBOX_BROWSER")
+  for config in web proxy; do
+    if bazel test --jobs="$JOBS" --config="$config" --test_output=all "${web_env[@]}" \
+        //tools/web:web_smoke >"$OUT/web-$config.log" 2>&1; then
+      if grep -q 'WEB SMOKE: SKIPPED' "$OUT/web-$config.log"; then
+        note "web $config: built; smoke test skipped ($(grep -m1 -o 'SKIPPED.*' "$OUT/web-$config.log"))"
+      else
+        note "web $config: built and smoke test passed"
+      fi
+    else
+      status=1
+      note "web $config: FAILED (see web-$config.log)"
+      grep -E "error|WEB SMOKE" "$OUT/web-$config.log" | head -5 | sed 's/^/  /' | tee -a "$OUT/summary.txt"
+    fi
+  done
 fi
 
 # 4. (its result)
