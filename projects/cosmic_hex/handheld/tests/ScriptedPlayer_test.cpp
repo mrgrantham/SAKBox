@@ -1,9 +1,12 @@
 // The scripted player (ScriptedPlayer) on each of the touch panel's
 // screens: the dice thrown when they wait, a marked place touched then
-// Confirm, the build screen gone down to the row it chose, the turn ended
-// after three tries, a card picked or kept, an offer answered, Back when it
-// gets nowhere; and the same seed, the same inputs
+// Confirm, the build screen gone down to the row worth most, the bank
+// traded with for the next build, the turn ended after three tries, a card
+// picked or kept, an offer answered as the bots' trading rule would, Back
+// when it gets nowhere; and the same seed, the same inputs
+#include <CosmicHex/Handheld/BuildMenu.hpp>
 #include <CosmicHex/Handheld/ScriptedPlayer.hpp>
+#include <CosmicHex/TradingRule.hpp>
 
 #include "TestTables.hpp"
 
@@ -11,6 +14,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -140,8 +144,9 @@ TEST(ScriptedPlayerTest, PlacesOnAMarkedCornerThenConfirms) {
 }
 
 // Something to build: Build touched, then down the build screen to the row
-// chosen (one it can build), then Build
-TEST(ScriptedPlayerTest, BuildsARowItCanBuild) {
+// worth most of those it can build (a colony, a station, a ship, a card:
+// the bots' trading rule's order), then Build
+TEST(ScriptedPlayerTest, BuildsWhatsWorthMostFirst) {
   State state = TestTables::atFirstMain();
   state.player[static_cast<std::size_t>(state.turn)].resources = {5, 5, 5, 5, 5};
   Panel panel;
@@ -149,10 +154,7 @@ TEST(ScriptedPlayerTest, BuildsARowItCanBuild) {
   const auto build = panel.screen.buttonAt(Button::Build);
   ASSERT_TRUE(build.has_value());
   ScriptedPlayer player(2);
-  // (each try on the board builds four times in five)
-  ScriptedInput input;
-  for (int tries = 0; tries < 3 && said(input) != tapOn(*build); ++tries)
-    input = player.next(snapshot, panel.screen, panel.map, false);
+  ScriptedInput input = player.next(snapshot, panel.screen, panel.map, false);
   ASSERT_EQ(said(input), tapOn(*build));
   panel.screen.tap(input.x, input.y, std::nullopt);
   ASSERT_EQ(panel.screen.mode(), Mode::Build);
@@ -166,6 +168,44 @@ TEST(ScriptedPlayerTest, BuildsARowItCanBuild) {
   ASSERT_GE(downs, 1u); // (the first press chooses the top row)
   ASSERT_LE(downs, rows.size());
   EXPECT_TRUE(rows[downs - 1].canBuild);
+  for (const Buildable what : {Buildable::Colony, Buildable::Station, Buildable::Ship}) {
+    if (rows[downs - 1].what == what)
+      break;
+    EXPECT_FALSE(std::ranges::find(rows, what, &BuildRow::what)->canBuild)
+        << nameOf(what) << " could be built, and is worth more";
+  }
+}
+
+// Nothing to build (no ship to make a station), and a ship a Fuel short
+// with Minerals to spare: the trade room opened, and the bank given
+// Minerals for the Fuel (the bots' trading rule's next build and spare),
+// made by the D-pad in the room
+TEST(ScriptedPlayerTest, TradesWithTheBankForTheNextBuild) {
+  State state = TestTables::atFirstMain();
+  std::erase_if(state.ships, [&](const Ship &ship) { return ship.owner == state.turn; });
+  state.player[static_cast<std::size_t>(state.turn)].resources = {6, 0, 0, 1, 0};
+  Panel panel;
+  const TableSnapshot snapshot = yourMoveIn(state, panel);
+  for (const BuildRow &row : buildRows(state))
+    ASSERT_FALSE(row.canBuild) << nameOf(row.what) << ": " << row.note;
+  const auto trade = panel.screen.buttonAt(Button::Trade);
+  ASSERT_TRUE(trade.has_value());
+  ScriptedPlayer player(3);
+  ScriptedInput input = player.next(snapshot, panel.screen, panel.map, false);
+  ASSERT_EQ(said(input), tapOn(*trade));
+  panel.screen.tap(input.x, input.y, std::nullopt);
+  ASSERT_EQ(panel.screen.mode(), Mode::Trade);
+  std::optional<Action> made;
+  for (int i = 0; i < 40 && !made; ++i) {
+    input = player.next(snapshot, panel.screen, panel.map, false);
+    ASSERT_EQ(input.kind, ScriptedInput::Kind::Press) << said(input);
+    made = panel.screen.press(input.key).play;
+  }
+  ASSERT_TRUE(made.has_value());
+  EXPECT_EQ(made->kind, Action::Kind::Trade);
+  EXPECT_EQ(made->a, static_cast<int>(Resource::Minerals));
+  EXPECT_EQ(made->b, static_cast<int>(Resource::Fuel));
+  EXPECT_EQ(player.stalls(), 0);
 }
 
 // Three tries on the board in a turn (a build, a ship touched), then End
@@ -214,15 +254,42 @@ TEST(ScriptedPlayerTest, ChoosesACardToKeepThenKeepsIt) {
   EXPECT_EQ(said(player.next(snapshot, panel.screen, panel.map, false)), pressOf(Key::Confirm));
 }
 
-// An offer to you: accepted at first, declined if that got nowhere
-TEST(ScriptedPlayerTest, AnswersAnOfferThenDeclinesIfStuck) {
-  const State state = TestTables::offeredToYou();
-  ASSERT_EQ(state.phase, Phase::TradeReply);
+// An offer to you, your hand the first (each kind 0 to 2) that the bots'
+// trading rule answers with `answer` (accepting or declining)
+std::optional<State> offerAnswered(Action::Kind answer) {
+  State state = TestTables::offeredToYou();
+  for (int code = 0; code < 243; ++code) {
+    Resources &hand = state.player[static_cast<std::size_t>(Game::currentPlayer(state))].resources;
+    for (int r = 0, c = code; r < kResources; ++r, c /= 3)
+      hand[static_cast<std::size_t>(r)] = c % 3;
+    if (tradingRuleMove(state).kind == answer)
+      return state;
+  }
+  return std::nullopt;
+}
+
+// An offer to you the bots' rule would take: accepted at first, declined
+// if that got nowhere
+TEST(ScriptedPlayerTest, AcceptsAnOfferTheBotsWouldThenDeclinesIfStuck) {
+  const std::optional<State> state = offerAnswered(Action::Kind::AcceptTrade);
+  ASSERT_TRUE(state.has_value());
+  ASSERT_EQ(state->phase, Phase::TradeReply);
   Panel panel;
-  const TableSnapshot snapshot = yourMoveIn(state, panel);
+  const TableSnapshot snapshot = yourMoveIn(*state, panel);
   ASSERT_EQ(panel.screen.mode(), Mode::Trade);
   ScriptedPlayer player(8);
   EXPECT_EQ(said(player.next(snapshot, panel.screen, panel.map, false)), pressOf(Key::Confirm));
+  EXPECT_EQ(said(player.next(snapshot, panel.screen, panel.map, false)), pressOf(Key::Back));
+}
+
+// An offer to you the bots' rule wouldn't take: declined
+TEST(ScriptedPlayerTest, DeclinesAnOfferTheBotsWouldnt) {
+  const std::optional<State> state = offerAnswered(Action::Kind::DeclineTrade);
+  ASSERT_TRUE(state.has_value());
+  Panel panel;
+  const TableSnapshot snapshot = yourMoveIn(*state, panel);
+  ASSERT_EQ(panel.screen.mode(), Mode::Trade);
+  ScriptedPlayer player(8);
   EXPECT_EQ(said(player.next(snapshot, panel.screen, panel.map, false)), pressOf(Key::Back));
 }
 

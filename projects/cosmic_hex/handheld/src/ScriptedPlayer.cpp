@@ -2,10 +2,12 @@
 
 #include <CosmicHex/Handheld/BuildMenu.hpp>
 #include <CosmicHex/Handheld/Tips.hpp>
+#include <CosmicHex/TradingRule.hpp>
 
 #include <SeededRandom/Seed.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -53,6 +55,29 @@ std::uint64_t lookOf(const TableSnapshot &snapshot, const BottomScreen &screen) 
            static_cast<std::uint64_t>(screen.trade().give()[static_cast<std::size_t>(r)] +
                                       8 * screen.trade().get()[static_cast<std::size_t>(r)]);
   return look;
+}
+
+// What's worth building most first, in the bots' trading rule's order
+// (tradeNeedsOf: a colony, a station, a ship, a card): the points, then
+// what makes more of them
+constexpr std::array<Buildable, 4> kBuildOrder = {Buildable::Colony, Buildable::Station,
+                                                  Buildable::Ship, Buildable::Card};
+
+// A trade with the bank that brings the next build closer, as the bots'
+// trading rule reckons it (tradeNeedsOf): what's held most beyond the
+// build, at the bank's rate, for what the build is shortest of; none when
+// the build isn't near or can't be spared for
+std::optional<ScriptedPlayer::BankDeal> bankDeal(const State &state, int player) {
+  const TradeNeeds needs = tradeNeedsOf(state, player);
+  if (!needs.wantsSomething)
+    return std::nullopt;
+  const auto most = [](const Resources &r) {
+    return static_cast<int>(std::max_element(r.begin(), r.end()) - r.begin());
+  };
+  const ScriptedPlayer::BankDeal deal{.give = most(needs.spare), .get = most(needs.shortfall)};
+  if (needs.spare[static_cast<std::size_t>(deal.give)] < tradeRateOf(state, player))
+    return std::nullopt;
+  return deal;
 }
 
 Key keyOf(BoardFocus::Direction direction) {
@@ -121,7 +146,7 @@ ScriptedInput ScriptedPlayer::next(const TableSnapshot &snapshot, const BottomSc
   case Mode::Keep:
     return press(screen.keepChosen() < 0 ? Key::Right : Key::Confirm);
   case Mode::Trade:
-    return trading(screen);
+    return trading(snapshot, screen);
   case Mode::Cards:
   case Mode::Others:
   case Mode::Log:
@@ -130,10 +155,10 @@ ScriptedInput ScriptedPlayer::next(const TableSnapshot &snapshot, const BottomSc
   return press(Key::Back);
 }
 
-// On the board: the dice thrown when they wait; else something built, a
-// ship moved, or (three tries on, or nothing to do) the turn ended. Buttons
-// only, the pointer on its way somewhere goes on there first, and the bank
-// is traded with now and then
+// On the board: the dice thrown when they wait; else the most worth
+// building built, or the bank traded with when it brings the next build
+// closer, or a ship moved, or (three tries on, or nothing to do) the turn
+// ended. Buttons only, the pointer on its way somewhere goes on there first
 ScriptedInput ScriptedPlayer::onTheBoard(const TableSnapshot &snapshot, const BottomScreen &screen,
                                          const BoardPicture &map, bool yourRollWaits) {
   using Button = BoardButtons::Button;
@@ -151,17 +176,21 @@ ScriptedInput ScriptedPlayer::onTheBoard(const TableSnapshot &snapshot, const Bo
     ++tries_;
     // Something to build: the build screen, and down to its row
     const std::vector<BuildRow> rows = buildRows(state);
-    for (int i = static_cast<int>(rows.size()) - 1; i >= 0; --i)
-      if (rows[static_cast<std::size_t>(i)].canBuild && chance(80))
-        if (const auto build = use(screen, Button::Build)) {
-          buildRow_ = i;
-          buildSteps_ = 0;
-          return *build;
-        }
-    // (buttons only: the bank, once a round, now and then)
-    if (buttonsOnly_ && tradedRound_ != state.round && chance(30))
+    for (const Buildable what : kBuildOrder) {
+      const auto row = std::ranges::find(rows, what, &BuildRow::what);
+      if (row == rows.end() || !row->canBuild)
+        continue;
+      if (const auto build = use(screen, Button::Build)) {
+        buildRow_ = static_cast<int>(row - rows.begin());
+        buildSteps_ = 0;
+        return *build;
+      }
+      break;
+    }
+    // Nothing to build yet: the bank, if a trade brings the next build closer
+    if (const auto deal = bankDeal(state, state.turn))
       if (const auto trade = use(screen, Button::Trade)) {
-        tradedRound_ = state.round;
+        deal_ = deal;
         tradeMade_ = false;
         return *trade;
       }
@@ -274,18 +303,20 @@ std::optional<ScriptedInput> ScriptedPlayer::reach(const BottomScreen &screen) {
   return press(Key::Back);
 }
 
-// The trade room: an offer to you accepted if it can be, else declined.
-// Buttons only, the bank traded with when this player opened it: the kind
-// held most given, the next kind got, each row's card reached by the D-pad
-// and added with A, then the go button (or, when the deal can't be made,
-// Back); then out of the room
-ScriptedInput ScriptedPlayer::trading(const BottomScreen &screen) {
+// The trade room: an offer to you accepted if the bots' trading rule
+// would take it (tradingRuleMove) and it can be, else declined. The bank
+// traded with when this player opened it for a deal (bankDeal): each row's
+// card reached by the D-pad and added with A, then the go button (or, when
+// the deal can't be made, Back); then out of the room
+ScriptedInput ScriptedPlayer::trading(const TableSnapshot &snapshot, const BottomScreen &screen) {
   using Row = ChoiceScreens::TradeFocus::Row;
   using ActionButton = ChoiceScreens::ActionButton;
   const TradeRoom &room = screen.trade();
-  if (room.answering())
-    return press(sameLook_ == 0 ? Key::Confirm : Key::Back);
-  if (!buttonsOnly_ || tradeMade_)
+  if (room.answering()) {
+    const bool take = tradingRuleMove(snapshot.state).kind == Action::Kind::AcceptTrade;
+    return press(take && sameLook_ == 0 ? Key::Confirm : Key::Back);
+  }
+  if (!deal_ || tradeMade_)
     return press(Key::Back);
   const ChoiceScreens::TradeFocus &focus = screen.tradeFocus();
   // (a press toward a row and a card on it; none once there)
@@ -301,9 +332,7 @@ ScriptedInput ScriptedPlayer::trading(const BottomScreen &screen) {
       return *step;
     return press(Key::Left); // (the bank's tab is the first)
   }
-  const Resources &held = room.held();
-  const int give = static_cast<int>(std::max_element(held.begin(), held.end()) - held.begin());
-  const int get = (give + 1) % kResources;
+  const int give = deal_->give, get = deal_->get;
   if (room.get()[static_cast<std::size_t>(get)] == 0) {
     if (const auto step = toward(Row::Get, get))
       return *step;
