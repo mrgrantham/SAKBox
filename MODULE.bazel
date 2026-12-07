@@ -21,6 +21,25 @@ use_repo(cc_configure, "local_config_cc")
 # built. To use your own emsdk, see tools/web/README.md.
 bazel_dep(name = "emsdk", version = "7.0.1")
 
+# Node.js and npm packages for the web smoke test (//tools/web:web_smoke):
+# aspect's rules_js, which runs the Node rules_nodejs brings (the one the
+# emsdk module above already uses for Emscripten), with the packages pinned
+# in tools/web/pnpm-lock.yaml: only playwright-core, Playwright without its
+# browsers, as the test drives the machine's Chrome or Chromium. The packages
+# are downloaded only when the smoke test is built.
+bazel_dep(name = "aspect_rules_js", version = "3.6.1")
+
+npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(
+    name = "npm",
+    pnpm_lock = "//tools/web:pnpm-lock.yaml",
+)
+use_repo(npm, "npm")
+
+# rules_js' pnpm, to remake the lockfile (see tools/web/README.md)
+pnpm = use_extension("@aspect_rules_js//npm:extensions.bzl", "pnpm")
+use_repo(pnpm, "pnpm")
+
 # Libraries from the Bazel Central Registry
 # fmt, spdlog and fmtlog are kept on the same fmt major version (11).
 # fmt 10 does not compile with Apple clang 21 in C++20 mode.

@@ -1,0 +1,8 @@
+{
+  "name": "sakbox-web-smoke",
+  "private": true,
+  "description": "The npm packages the web smoke test (//tools/web:web_smoke) runs on, pinned in pnpm-lock.yaml",
+  "dependencies": {
+    "playwright-core": "1.65.1"
+  }
+}

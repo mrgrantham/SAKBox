@@ -18,15 +18,14 @@
 #      Linux's linker reject), beside step 3
 #   5. the web demo built and smoke-tested, single-threaded   web-web.log
 #      and threaded (--config=web, --config=proxy)            web-proxy.log
-#      (it builds either way; without node, Playwright and a browser the
-#      test itself skips: see tools/web/README.md)
+#      (in the machine's Chrome or Chromium; without one the test itself
+#      skips: see tools/web/README.md)
 # Exit 0 only when every step passed.
 #
 # Settings by environment: JOBS (bazel jobs, default 4), GAMES (short games a
 # pace, default 20), PACES (default "plain quick quick-bots buttons impatient
 # people=3"), LINUX (0 leaves out step 4, default 1), WEB (0 leaves out step
-# 5, default 1). The web smoke test reads SAKBOX_NODE (default: node on the
-# PATH), NODE_PATH and SAKBOX_BROWSER from the environment.
+# 5, default 1).
 set -u
 cd "$(dirname "$0")/../.."
 OUT=${1:-/tmp/full_check}
@@ -105,11 +104,8 @@ fi
 if [ "$WEB" = 0 ]; then
   note "web: left out (WEB=0)"
 else
-  web_env=(--test_env=SAKBOX_NODE="${SAKBOX_NODE:-$(command -v node)}")
-  [ -n "${NODE_PATH:-}" ] && web_env+=(--test_env=NODE_PATH="$NODE_PATH")
-  [ -n "${SAKBOX_BROWSER:-}" ] && web_env+=(--test_env=SAKBOX_BROWSER="$SAKBOX_BROWSER")
   for config in web proxy; do
-    if bazel test --jobs="$JOBS" --config="$config" --test_output=all "${web_env[@]}" \
+    if bazel test --jobs="$JOBS" --config="$config" --test_output=all \
         //tools/web:web_smoke >"$OUT/web-$config.log" 2>&1; then
       if grep -q 'WEB SMOKE: SKIPPED' "$OUT/web-$config.log"; then
         note "web $config: built; smoke test skipped ($(grep -m1 -o 'SKIPPED.*' "$OUT/web-$config.log"))"

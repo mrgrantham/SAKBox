@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The web smoke test (`bazel test //tools/web:web_smoke --config=web`): the web
-# demo in a headless browser, through run_smoke.py and smoke.js. Node,
-# Playwright and the browser come from the environment (--test_env), not
-# Bazel, so without them it prints a banner and passes rather than fail.
+# demo in a headless browser, through run_smoke.py and smoke.js. Node and
+# playwright-core come through Bazel; the browser is the machine's, and
+# without one run_smoke.py prints a banner and passes rather than fail.
 set -uo pipefail
 
 # Co-shipped resources (run_smoke.py, serve.py, smoke.js, launcher.html) are `data`
@@ -24,20 +24,6 @@ find_web_dir() {
     return 1
 }
 
-NODE="${SAKBOX_NODE:-node}"
-
-# Skip (not fail) when the web toolchain is absent. The harness itself reports a
-# clean pass, so a skip is the only outcome we manufacture here.
-if ! "$NODE" -e 'require.resolve("playwright")' >/dev/null 2>&1; then
-    echo "WEB SMOKE: SKIPPED -- node/Playwright unavailable."
-    echo "  (set SAKBOX_NODE + NODE_PATH, e.g. the playwright-mcp module dir, to run it)"
-    exit 0
-fi
-if [ -n "${SAKBOX_BROWSER:-}" ] && [ ! -x "${SAKBOX_BROWSER}" ]; then
-    echo "WEB SMOKE: SKIPPED -- SAKBOX_BROWSER=${SAKBOX_BROWSER} not found."
-    exit 0
-fi
-
 if WEB_DIR="$(find_web_dir)"; then
     export SAKBOX_WEB_DIR="$WEB_DIR"
     echo "WEB SMOKE: using built web target at $WEB_DIR"
@@ -48,6 +34,6 @@ else
     exit 1
 fi
 
-# run_smoke.py stages the build into a temp dir, serves it over HTTP + COOP/COEP,
-# and drives smoke.js, exiting with the smoke's code.
+# run_smoke.py finds the browser, stages the build into a temp dir, serves it
+# over HTTP + COOP/COEP, and drives smoke.js, exiting with the smoke's code.
 exec python3 -B "$RES/run_smoke.py"

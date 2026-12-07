@@ -8,20 +8,22 @@
 // expected: SAKBOX_WEB_THREADS=1 for --config=proxy (.bazelrc sets it), unset
 // or 0 for --config=web.
 //
-//   node smoke.js <page-url>
+//   bazel run //tools/web:smoke -- <page-url> <browser>
 //
-// Defaults to http://127.0.0.1:8000/launcher.html. Exits 0 when every check
-// passed, 1 otherwise, 2 on a driver error.
-const { chromium } = require('playwright');
+// The browser is a Chrome or Chromium's program (run_smoke.py finds the
+// machine's). Exits 0 when every check passed, 1 otherwise, 2 on a driver
+// error.
+const { chromium } = require('playwright-core');
 
-const url = process.argv[2] || 'http://127.0.0.1:8000/launcher.html';
+const url = process.argv[2];
+const browserPath = process.argv[3];
 const wantThreads = process.env.SAKBOX_WEB_THREADS === '1' ? 1 : 0;
 
 (async () => {
   const logs = [];
-  // A software GL (SwiftShader), for a WebGL 2 context with no GPU. The
-  // browser is SAKBOX_CHROME's, or Playwright's own.
+  // A software GL (SwiftShader), for a WebGL 2 context with no GPU
   const launchOpts = {
+    executablePath: browserPath,
     headless: true,
     args: [
       '--use-gl=angle',
@@ -31,9 +33,6 @@ const wantThreads = process.env.SAKBOX_WEB_THREADS === '1' ? 1 : 0;
       '--ignore-gpu-blocklist',
     ],
   };
-  if (process.env.SAKBOX_CHROME) {
-    launchOpts.executablePath = process.env.SAKBOX_CHROME;
-  }
   const browser = await chromium.launch(launchOpts);
   const page = await browser.newPage();
   page.on('console', (m) => logs.push(`[console] ${m.text()}`));

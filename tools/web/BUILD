@@ -1,6 +1,8 @@
+load("@aspect_rules_js//js:defs.bzl", "js_binary")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@npm//:defs.bzl", "npm_link_all_packages")
 load(":web.bzl", "web_binary")
 
 # Whether to build the web's programs (web_binary in web.bzl), which
@@ -25,9 +27,24 @@ web_binary(
     srcs = ["hello.cc"],
 )
 
+# The npm packages in pnpm-lock.yaml (playwright-core), as
+# :node_modules/NAME
+npm_link_all_packages(name = "node_modules")
+
+# smoke.js on Bazel's Node, with playwright-core: what web_smoke runs, through
+# run_smoke.py. `bazel run //tools/web:smoke -- URL BROWSER` runs it on a page
+# you serve.
+js_binary(
+    name = "smoke",
+    data = [":node_modules/playwright-core"],
+    entry_point = "smoke.js",
+    tags = ["manual"],
+)
+
 # The web smoke test: the web demo in a headless browser (smoke.js says what
-# it checks). Node, Playwright and the browser are outside Bazel, so it's
-# `manual` and skips without them; README.md says how to name them.
+# it checks). Node and playwright-core come through Bazel; the browser is the
+# machine's Chrome or Chromium (run_smoke.py finds it), so it's `manual` and
+# skips without one.
 sh_test(
     name = "web_smoke",
     srcs = ["web_smoke.sh"],
@@ -35,9 +52,10 @@ sh_test(
         "launcher.html",
         "run_smoke.py",
         "serve.py",
-        "smoke.js",
+        ":smoke",
         "//projects/scratchpadd/demo:web-wasm",
     ],
+    env = {"SAKBOX_SMOKE": "$(rootpath :smoke)"},
     tags = [
         "manual",
         "web",

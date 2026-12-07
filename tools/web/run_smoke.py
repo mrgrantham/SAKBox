@@ -14,18 +14,18 @@ What it does
      (serve.py): COOP/COEP give the page a SharedArrayBuffer, which the
      proxy build's (--config=proxy) workers need. file:// is never used (no SharedArrayBuffer,
      and a cross-origin .wasm fetch would be blocked).
-  3. Drives tools/web/smoke.js with Playwright's bundled headless Chromium and
+  3. Drives tools/web/smoke.js (the :smoke target, on Bazel's Node with
+     playwright-core) in the machine's Chrome or Chromium, headless, and
      exits with its code: 0 = a frame drew, non-zero = fail / driver error.
 
-The browser and the node that runs Playwright live outside Bazel's sandbox, so
-they are located from the environment and overridable by a `bazel test`
---test_env (the Bazel action that runs this sets them to the machine's
-install):
-  SAKBOX_NODE      the node that runs smoke.js   (default: `node` on PATH)
-  SAKBOX_BROWSER   the headless Chromium binary  (default: Playwright's bundled one)
+The browser is found in the usual places on macOS, Linux and Windows
+(BROWSERS below); SAKBOX_BROWSER names another (`bazel test`
+--test_env=SAKBOX_BROWSER=...). With none, the test prints a banner and
+passes rather than fail.
 
-Usage: python3 run_smoke.py <page-url>
-   With no URL it serves the build output itself (the Bazel test case).
+Usage: python3 run_smoke.py [WEB_DIR]
+   With no WEB_DIR it serves the build output (the Bazel test sets
+   SAKBOX_WEB_DIR and SAKBOX_SMOKE).
 """
 
 import os
@@ -48,11 +48,47 @@ LAUNCHER = HERE / "launcher.html"
 # ones that exist are copied.
 WEB_ARTIFACTS = ("web.js", "web.wasm", "web.data", "web.symbols")
 
-# The node that runs Playwright, and the headless Chromium it launches, both
-# live outside Bazel's sandbox, so locate them from the environment (the Bazel
-# action that runs this test sets them to the machine's install).
-NODE = os.environ.get("SAKBOX_NODE") or "node"
-BROWSER = os.environ.get("SAKBOX_BROWSER")  # None -> Playwright's bundled Chromium
+# Where Chrome, Chromium or Edge (Chromium too) is usually installed: on macOS
+# and Windows its program's path, on Linux its command's name, looked for on
+# the PATH and in /usr/bin and /usr/local/bin (a test's PATH can be short).
+# The first found is used. chrome-headless-shell is Chrome for Testing's
+# headless browser, which tools/vm_check's Ubuntu setup installs (Google
+# Chrome has no Linux ARM64 build).
+BROWSERS = {
+    "darwin": [
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Chromium.app/Contents/MacOS/Chromium",
+        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    ],
+    "linux": [
+        "google-chrome",
+        "google-chrome-stable",
+        "chromium",
+        "chromium-browser",
+        "chrome-headless-shell",
+        "microsoft-edge",
+    ],
+    "win32": [
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    ],
+}
+
+
+def find_browser():
+    """The browser to run: SAKBOX_BROWSER, or the first of BROWSERS that's
+    installed. None when there's none, or SAKBOX_BROWSER names nothing."""
+    named = os.environ.get("SAKBOX_BROWSER")
+    if named:
+        return named if os.path.isfile(named) else None
+    search = os.pathsep.join([os.environ.get("PATH", ""), "/usr/local/bin", "/usr/bin"])
+    for browser in BROWSERS.get(sys.platform, []):
+        found = shutil.which(browser, path=search) if sys.platform == "linux" else browser
+        if found and os.path.isfile(found):
+            return found
+    return None
 
 
 def free_port():
@@ -76,6 +112,15 @@ def stage(web_dir, dest):
 
 
 def main():
+    browser = find_browser()
+    if browser is None:
+        named = os.environ.get("SAKBOX_BROWSER")
+        print(f"WEB SMOKE: SKIPPED -- SAKBOX_BROWSER={named} not found." if named else
+              "WEB SMOKE: SKIPPED -- no Chrome or Chromium found.\n"
+              "  (install one, or name it with --test_env=SAKBOX_BROWSER=...: see tools/web/README.md)")
+        return 0
+    print(f"WEB SMOKE: browser {browser}", flush=True)
+
     # Where the built web target's web.js lives, in priority order:
     #   1. SAKBOX_WEB_DIR -- the Bazel test sets this to the target's output in
     #      its runfiles (run_smoke.py's REPO default is the *source* repo, which
@@ -94,7 +139,7 @@ def main():
     # same origin, so it must be served, not read from disk.
     workdir = tempfile.mkdtemp(prefix="sakbox-web-smoke-")
     copied = stage(web_dir, workdir)
-    print(f"staged {', '.join(copied)} in {workdir}")
+    print(f"staged {', '.join(copied)} in {workdir}", flush=True)
     if "web.js" not in copied:
         print(f"web.js not found under {web_dir}; is the target built?", file=sys.stderr)
         return 1
@@ -116,14 +161,8 @@ def main():
             return 1
 
         url = f"http://127.0.0.1:{port}/{LAUNCHER.name}"
-        env = dict(os.environ)
-        if BROWSER:
-            # Launch this Chromium directly, rather than Playwright's auto-discovery.
-            env["SAKBOX_CHROME"] = BROWSER
-        proc = subprocess.run(
-            [NODE, str(HERE / "smoke.js"), url],
-            env=env,
-        )
+        # (the :smoke target's launcher, by its path in the test's runfiles)
+        proc = subprocess.run([os.path.abspath(os.environ["SAKBOX_SMOKE"]), url, browser])
         return proc.returncode
     finally:
         server.terminate()

@@ -20,16 +20,21 @@ Both are run by the smoke test (below). `.bazelrc`'s `test:proxy` sets
 the other; the demo's `static_assert` checks the same when it compiles.
 
 This is the web equivalent of [`../vm_check`](../vm_check/): a harness that
-drives an external tool (here, headless Chromium) and asserts on its result. It
-is **not hermetic** -- node, the headless Chromium and the Playwright module live
-outside Bazel's sandbox -- so it is tagged `manual` (kept out of `//...` sweeps)
-and **skips, not fails, when that infra is absent.**
+drives an external tool (here, a headless Chrome or Chromium) and asserts on its
+result. Node and Playwright come through Bazel, but the browser is the machine's,
+so it is **not hermetic**: it is tagged `manual` (kept out of `//...` sweeps)
+and **skips, not fails, when there's no browser.**
 
 ## Requirements
 
 - **To build:** nothing to install. `MODULE.bazel` takes `emsdk` from the Bazel Central Registry, and Bazel downloads Emscripten's prebuilt binaries (Linux and macOS, x86-64 and ARM64; Windows x86-64 only), the Python its `emcc` runs on (rules_python's) and Node.js (rules_nodejs') the first time a web program is built. A desktop, DS or 3DS build never fetches them.
 - **`--config=web`:** the web's programs (`web_binary` in `web.bzl`: `//tools/web:hello-web-wasm`, `//projects/scratchpadd/scene/webgl:smoke-wasm`, `//projects/scratchpadd/demo:web-wasm`) build only with it, so `bazel build //...` and `bazel test //...` skip them; `bazel build --config=web //...` builds them with everything else. Code that differs on the web selects on `@platforms//os:emscripten`.
-- **To run the smoke test:** Node.js, the `playwright` npm module (found through `NODE_PATH`) and a Chromium: Playwright's own, or Google Chrome through `SAKBOX_BROWSER`. Without them the test skips.
+- **To run the smoke test:** Google Chrome, Chromium or Microsoft Edge installed where they usually are, and nothing else to set up. Node.js is rules_nodejs' (the one the emsdk module uses for Emscripten), and Playwright is `playwright-core` (Playwright without its browsers), pinned in `pnpm-lock.yaml` and fetched by aspect's rules_js, both the first time the test is built. `run_smoke.py` looks for the browser in these places, and uses the first it finds:
+  - **macOS:** Google Chrome, Chromium, then Microsoft Edge in `/Applications`.
+  - **Linux:** `google-chrome`, `google-chrome-stable`, `chromium`, `chromium-browser`, `chrome-headless-shell` (Chrome for Testing's headless browser, which the Ubuntu VM's setup installs: Google Chrome has no Linux ARM64 build), then `microsoft-edge`, on the `PATH` or in `/usr/local/bin` or `/usr/bin`.
+  - **Windows:** Google Chrome, then Microsoft Edge (which Windows has), in `C:\Program Files` and `C:\Program Files (x86)`.
+
+  `--test_env=SAKBOX_BROWSER=/path/to/its/program` names another. Without a browser the test prints `WEB SMOKE: SKIPPED` and passes.
 
 ## Your own emsdk
 
@@ -58,20 +63,29 @@ bazel run //tools/web:serve --config=web
 #    `lsof -ti:8000 | xargs kill`). A second serve on a busy port prints a
 #    clean "port is busy" message instead of a traceback.
 
-# 3. Assert a frame drew, in a headless browser (here with Google Chrome, and
-#    Playwright installed in a folder of your own: npm install playwright):
-bazel test //tools/web:web_smoke --config=web \
-    --test_env=SAKBOX_NODE=$(which node) \
-    --test_env=NODE_PATH=/path/to/that/folder/node_modules \
-    "--test_env=SAKBOX_BROWSER=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-#    and the build with threads: the same with --config=proxy
-#    (by hand, after step 1: SAKBOX_NODE=... NODE_PATH=... SAKBOX_BROWSER=... bash tools/web/web_smoke.sh,
-#    with SAKBOX_WEB_THREADS=1 for a proxy build)
+# 3. Assert a frame drew, in a headless browser (the machine's Chrome or Chromium)
+bazel test //tools/web:web_smoke --config=web
+#    and the build with threads:
+bazel test //tools/web:web_smoke --config=proxy
+#    (smoke.js alone, on a page served as in step 2:
+#    bazel run //tools/web:smoke -- http://127.0.0.1:8000/launcher.html /path/to/the/browser)
 ```
 
-With `SAKBOX_BROWSER` unset, the harness uses Playwright's own bundled Chromium.
-Without the node/Playwright toolchain, `web_smoke` prints a skip banner and exits
-0 (Bazel has no separate skip status; the `manual` tag keeps it out of sweeps).
+Without a browser, `web_smoke` prints a skip banner and exits 0 (Bazel has no
+separate skip status; the `manual` tag keeps it out of sweeps).
+
+## The npm packages
+
+`package.json` names the one package the test needs, `playwright-core`, at an
+exact version, and `pnpm-lock.yaml` pins it (and would pin anything it depended
+on); `pnpm-workspace.yaml` says no package runs an install script, as rules_js
+asks. `MODULE.bazel` reads the lockfile (rules_js' `npm_translate_lock`), and
+`BUILD` links the packages as `:node_modules/NAME`. To change the version, edit
+`package.json` and remake the lockfile with rules_js' own pnpm:
+
+```sh
+bazel run -- @pnpm//:pnpm --dir $PWD/tools/web install --lockfile-only
+```
 
 ## Why COOP/COEP and HTTP, not file://
 
@@ -97,10 +111,11 @@ build and starts the HTTP server.
 | File | Role |
 | --- | --- |
 | `demo/web/main.cpp` | the web demo (in `projects/scratchpadd/demo/web/`), and the C exports the smoke test reads. |
-| `web_smoke.sh` | the `web_smoke` test wrapper: locates the build, skips when infra is absent, else runs the harness. |
+| `web_smoke.sh` | the `web_smoke` test wrapper: locates the build and runs the harness. |
 | `serve.sh` | the `serve` launcher: stage + serve + print the URL. |
-| `run_smoke.py` | stages the build next to the launcher, serves it, drives `smoke.js`. |
-| `smoke.js` | Playwright: load the page, drive its input and read the demo's exports. |
+| `run_smoke.py` | finds the browser (skips without one), stages the build next to the launcher, serves it, drives `smoke.js`. |
+| `smoke.js` | Playwright (`:smoke`, on Bazel's Node): load the page, drive its input and read the demo's exports. |
+| `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml` | the npm packages `smoke.js` needs, pinned (above). |
 | `serve.py` | the HTTP + COOP/COEP server. |
 | `launcher.html` | the hand-written page (`Module = {canvas: ...}`; loads `web.js`), whose key and pointer handlers feed the program's input, and whose Web MIDI handlers its MIDI. |
 | `web.bzl` | `web_binary`, a web program and the files its page loads, built only with `--config=web`; `WEBGL2_LINKOPTS`, Emscripten's settings for a program that draws. |
