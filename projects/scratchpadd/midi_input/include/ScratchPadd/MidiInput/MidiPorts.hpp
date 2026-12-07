@@ -34,7 +34,7 @@ public:
   static std::optional<std::chrono::milliseconds> rescanInterval();
 
   // Problems are logged to `logger`
-  MidiPorts(Received received, Changed changed, Filter filter, spdlog::logger &logger);
+  MidiPorts(Received received, const Changed &changed, Filter filter, spdlog::logger &logger);
   // Closes every port, so none calls back after
   ~MidiPorts();
   MidiPorts(const MidiPorts &) = delete;

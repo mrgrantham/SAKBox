@@ -42,10 +42,9 @@ std::atomic<const MidiPorts::Changed *> changedPorts{nullptr};
 // The page says when inputs come and go: nothing to look for
 std::optional<std::chrono::milliseconds> MidiPorts::rescanInterval() { return std::nullopt; }
 
-MidiPorts::MidiPorts(Received received, Changed changed, Filter filter, spdlog::logger &)
-    : ports_(std::make_unique<Ports>(Ports{.received = std::move(received),
-                                           .changed = std::move(changed),
-                                           .filter = std::move(filter)})) {
+MidiPorts::MidiPorts(Received received, const Changed &changed, Filter filter, spdlog::logger &)
+    : ports_(std::make_unique<Ports>(Ports{
+          .received = std::move(received), .changed = changed, .filter = std::move(filter)})) {
   changedPorts = &ports_->changed;
 }
 

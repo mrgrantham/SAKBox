@@ -69,7 +69,7 @@ std::optional<std::chrono::milliseconds> MidiPorts::rescanInterval() {
   return std::chrono::seconds(1);
 }
 
-MidiPorts::MidiPorts(Received received, Changed, Filter filter, spdlog::logger &logger)
+MidiPorts::MidiPorts(Received received, const Changed &, Filter filter, spdlog::logger &logger)
     : ports_(std::make_unique<Ports>(
           Ports{.received = std::move(received), .filter = std::move(filter), .logger = logger})) {}
 
