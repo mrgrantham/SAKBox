@@ -122,6 +122,8 @@ void Display::pollEvents() {
     pressed_.clear();
 }
 
+bool Display::keyPressed(Key key) const { return pressed_.contains(static_cast<int>(key)); }
+
 bool Display::keyDown(Key key) const {
   return impl_->open_ && keyboardForApp() && keyboard().isDown(inputKey(key));
 }
