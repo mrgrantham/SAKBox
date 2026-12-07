@@ -167,3 +167,20 @@ TEST(DrivenTest, DrivesAlongsideAPaddOnItsOwnThread) {
     EXPECT_EQ(echo.finishedOn, std::this_thread::get_id());
   }
 }
+
+// shutdown() runs once: a second call is misuse, and fails an assert (in
+// builds that keep asserts; release builds don't check)
+#if !defined(NDEBUG) && GTEST_HAS_DEATH_TEST
+TEST(DrivenDeathTest, ShutdownTwiceAsserts) {
+  GTEST_FLAG_SET(death_test_style, "threadsafe");
+  EXPECT_DEATH(
+      {
+        ScratchPadd::SystemImplementation<FramePadd> system;
+        system.instantiate();
+        system.startWorkers();
+        system.shutdown();
+        system.shutdown();
+      },
+      "shutdown\\(\\) once");
+}
+#endif

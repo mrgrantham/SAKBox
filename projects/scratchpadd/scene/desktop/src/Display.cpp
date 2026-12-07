@@ -140,9 +140,7 @@ GLFWwindow *Display::glfw() const { return impl_->window_; }
 
 void *Display::surface() const { return impl_->surface_.get(); }
 
-void Display::setSurface(std::shared_ptr<void> surface) {
-  impl_->surface_ = std::move(surface);
-}
+void Display::setSurface(std::shared_ptr<void> surface) { impl_->surface_ = std::move(surface); }
 
 void Display::keyCallback(GLFWwindow *window, int key, int, int action, int) {
   if (action == GLFW_PRESS)
@@ -163,15 +161,19 @@ void Display::pollEvents() {
     pressed_.clear();
 }
 
+bool Display::keyPressed(Key key) const { return pressed_.contains(glfwKey(key)); }
+
 bool Display::keyDown(Key key) const {
-  return impl_->window_ && keyboardForApp() && glfwGetKey(impl_->window_, glfwKey(key)) == GLFW_PRESS;
+  return impl_->window_ && keyboardForApp() &&
+         glfwGetKey(impl_->window_, glfwKey(key)) == GLFW_PRESS;
 }
 
 bool Display::mouseDown(MouseButton button) const {
   const int glfwButton = button == MouseButton::Left    ? GLFW_MOUSE_BUTTON_LEFT
                          : button == MouseButton::Right ? GLFW_MOUSE_BUTTON_RIGHT
                                                         : GLFW_MOUSE_BUTTON_MIDDLE;
-  return impl_->window_ && mouseForApp() && glfwGetMouseButton(impl_->window_, glfwButton) == GLFW_PRESS;
+  return impl_->window_ && mouseForApp() &&
+         glfwGetMouseButton(impl_->window_, glfwButton) == GLFW_PRESS;
 }
 
 float Display::cursorX() const {

@@ -58,7 +58,7 @@ public:
   void pollEvents();
   bool keyDown(Key key) const;
   // Whether `key` went down since the last pollEvents (each press once)
-  bool keyPressed(Key key) const { return pressed_.contains(static_cast<int>(key)); }
+  bool keyPressed(Key key) const;
   bool mouseDown(MouseButton button) const;
   // Where the cursor is, in points from the top-left
   float cursorX() const;
