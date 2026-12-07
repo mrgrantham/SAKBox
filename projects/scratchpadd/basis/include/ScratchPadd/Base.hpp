@@ -586,6 +586,9 @@ private:
   std::atomic<std::thread::id> ownerThread_;
   std::thread workerThread_;
   EventTimer repeatingTimer_;
+  // Without threads there's no timer thread: when the next repeat() is due,
+  // which the main-thread loop checks (queueRepeatIfDue)
+  WorkQueue::Clock::time_point nextRepeat_ = WorkQueue::Clock::time_point::max();
   // Wakes this padd's own thread when work arrives. Main-thread padds are
   // switched to the system's shared signal instead (useWakeSignal).
   WakeSignal ownSignal_;
@@ -714,9 +717,14 @@ private:
   // Called by the system's main-thread loop, which does the waiting.
   void runIfMainThread() {
     if (usesMainThread() && on_) {
+      queueRepeatIfDue();
       processWork();
     }
   }
+
+  // When the next repeat() is due, where the main-thread loop times them
+  // (without threads); max() where a timer thread does, or there's none
+  WorkQueue::Clock::time_point nextRepeatDue() const { return nextRepeat_; }
 
   void startingIfMainThread() {
     if (usesMainThread()) {
@@ -819,24 +827,52 @@ private:
   // messages sent to it wait behind (more of them the longer it runs). The
   // flag is cleared as the repeat() starts, so a tick during it queues the
   // next one.
+  //
+  // Without threads there's no timer thread: the main-thread loop queues
+  // each repeat() when it's due instead (queueRepeatIfDue), on each pass().
   void startRepeater() {
-    if (repeatInterval_) {
-      logger().info("repeat() interval set to {}ms for {}", repeatIntervalMilliseconds(), name_);
-      repeatingTimer_.startRepeatingEvent(
-          [this] {
-            if (!repeatWaiting_.exchange(true)) {
-              queue(
-                  [this] {
-                    repeatWaiting_ = false;
-                    repeat();
-                  },
-                  JobKind::Repeat);
-            }
-          },
-          repeatInterval_.value());
-    } else {
+    if (!repeatInterval_) {
       logger().info("No repeat() interval set for: {}", name_);
+      return;
     }
+    logger().info("repeat() interval set to {}ms for {}", repeatIntervalMilliseconds(), name_);
+    if constexpr (kHasThreads) {
+      repeatingTimer_.startRepeatingEvent([this] { queueRepeat(); }, repeatInterval_.value());
+    } else {
+      nextRepeat_ = WorkQueue::Clock::now() + repeatIntervalTicks();
+    }
+  }
+
+  // A tick of the repeat timer: queues a repeat() unless one is waiting
+  void queueRepeat() {
+    if (!repeatWaiting_.exchange(true)) {
+      queue(
+          [this] {
+            repeatWaiting_ = false;
+            repeat();
+          },
+          JobKind::Repeat);
+    }
+  }
+
+  // Without threads, the timer: queues a repeat() if it's due, on the same
+  // fixed timeline as EventTimer's, skipping the ticks it missed
+  void queueRepeatIfDue() {
+    const auto now = WorkQueue::Clock::now();
+    if (now < nextRepeat_) {
+      return;
+    }
+    queueRepeat();
+    while (nextRepeat_ <= now) {
+      nextRepeat_ += repeatIntervalTicks();
+    }
+  }
+
+  // The repeat interval in the clock's ticks (at least one)
+  WorkQueue::Clock::duration repeatIntervalTicks() const {
+    return std::max<WorkQueue::Clock::duration>(
+        std::chrono::ceil<WorkQueue::Clock::duration>(*repeatInterval_),
+        WorkQueue::Clock::duration{1});
   }
 
   void stop() {

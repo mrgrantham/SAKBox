@@ -11,11 +11,16 @@
 // _LIBCPP_HAS_NO_THREADS when it hasn't), and it's 0 wherever
 // SCRATCHPADD_NO_THREADS is defined (RunsUnthreaded_test does, to check a
 // build without threads on a desktop). The 3DS and DS have threads: libctru's,
-// and calico's (devkitPro's DS system library) behind std::thread.
+// and calico's (devkitPro's DS system library) behind std::thread. The web
+// has them only when built with -pthread (--config=proxy, which defines
+// __EMSCRIPTEN_PTHREADS__): Emscripten's libc++ reports threads either way,
+// but without -pthread a std::thread fails when it starts.
 
 #include <version> // the C++ library's configuration macros
 
 #if defined(SCRATCHPADD_NO_THREADS)
+#define SCRATCHPADD_HAS_THREADS 0
+#elif defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
 #define SCRATCHPADD_HAS_THREADS 0
 #elif defined(__GLIBCXX__) && !defined(_GLIBCXX_HAS_GTHREADS)
 #define SCRATCHPADD_HAS_THREADS 0

@@ -70,8 +70,21 @@ private:
   // Blocks until the next push to any main-thread padd (their queues all notify
   // mainThreadSignal_) or stop(). `seen` is read before the drain, so work a padd
   // queued while draining (often its own) means the wait returns straight away.
+  // Without threads, no timer thread pushes a repeat(), so it also returns
+  // when the next is due.
   void waitForMoreWork(std::uint64_t seen) {
-    mainThreadSignal_.waitForChange(seen, [this] { return stopRequested_.load(); });
+    const auto stopping = [this] { return stopRequested_.load(); };
+    if constexpr (kHasThreads) {
+      mainThreadSignal_.waitForChange(seen, stopping);
+    } else {
+      const auto due = std::apply(
+          [](auto const &...worker) { return std::min({worker->nextRepeatDue()...}); }, workers_);
+      if (due == WorkQueue::Clock::time_point::max()) {
+        mainThreadSignal_.waitForChange(seen, stopping);
+      } else {
+        mainThreadSignal_.waitForChangeUntil(seen, due, stopping);
+      }
+    }
   }
 
   // Runs every main-thread padd's queued work once, in list order

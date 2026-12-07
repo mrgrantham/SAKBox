@@ -45,6 +45,14 @@ public:
     condition_.wait(lk, [&] { return generation_ != seen || stopping(); });
   }
 
+  // The same, but returning at `deadline` too
+  template <typename Stopping>
+  void waitForChangeUntil(std::uint64_t seen, std::chrono::steady_clock::time_point deadline,
+                          Stopping stopping) {
+    std::unique_lock<std::mutex> lk(mutex_);
+    condition_.wait_until(lk, deadline, [&] { return generation_ != seen || stopping(); });
+  }
+
 private:
   mutable std::mutex mutex_;
   std::condition_variable condition_;

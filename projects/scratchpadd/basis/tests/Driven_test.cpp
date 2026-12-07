@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -109,6 +110,20 @@ public:
   int pongs = 0;
 };
 
+// A main-thread padd with a repeat(), counting its runs
+class RepeatingPadd : public ScratchPadd::Base {
+public:
+  RepeatingPadd(ScratchPadd::System *system) : Base(system) {}
+  std::string name() override { return "RepeatingPadd"; }
+  ScratchPadd::Runs runs() override { return ScratchPadd::Runs::OnMainThread; }
+  ScratchPadd::ControlValueMap generateControls() override { return {}; }
+  std::optional<std::chrono::duration<double>> repeatInterval() override {
+    return std::chrono::milliseconds(5);
+  }
+  void repeat() override { repeats++; }
+  int repeats = 0;
+};
+
 } // namespace
 
 // startWorkers() runs starting(), which queues the first tick; each pass()
@@ -184,3 +199,20 @@ TEST(DrivenDeathTest, ShutdownTwiceAsserts) {
       "shutdown\\(\\) once");
 }
 #endif
+
+// A repeat() runs from pass(): queued by the timer's thread where there are
+// threads, and where there aren't (the web's default build), by pass()
+// itself when it's due.
+TEST(DrivenTest, RepeatsFromPass) {
+  ScratchPadd::SystemImplementation<RepeatingPadd> system;
+  system.instantiate();
+  system.startWorkers();
+  const auto &padd = *std::get<std::unique_ptr<RepeatingPadd>>(system.workers());
+  const auto giveUpAt = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (padd.repeats < 3 && std::chrono::steady_clock::now() < giveUpAt) {
+    system.pass();
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  EXPECT_GE(padd.repeats, 3);
+  system.shutdown();
+}

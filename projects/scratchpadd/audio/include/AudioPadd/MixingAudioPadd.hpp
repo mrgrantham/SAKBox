@@ -161,8 +161,11 @@ public:
   }
 
   std::string name() override { return __CLASS_NAME__; }
-  // Ahead of the main thread: mixing late is a gap in the sound
+#if SCRATCHPADD_HAS_THREADS
+  // Ahead of the main thread: mixing late is a gap in the sound. (Without
+  // threads, as on the web's default build, it mixes on the main thread.)
   ScratchPadd::Runs runs() override { return ScratchPadd::Runs::Urgently; }
+#endif
 
   ScratchPadd::ControlValueMap generateControls() override { return audioPaddControls(); }
 

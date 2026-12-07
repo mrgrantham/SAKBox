@@ -7,6 +7,8 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <chrono>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -56,6 +58,23 @@ public:
   void starting() override { send(Ping{}); }
 };
 
+// A main-thread padd whose repeat() stops the system on its third run
+class RepeatingPadd : public ScratchPadd::Base {
+public:
+  RepeatingPadd(ScratchPadd::System *system) : Base(system) {}
+  std::string name() override { return "RepeatingPadd"; }
+  ScratchPadd::Runs runs() override { return ScratchPadd::Runs::OnMainThread; }
+  ScratchPadd::ControlValueMap generateControls() override { return {}; }
+  std::optional<std::chrono::duration<double>> repeatInterval() override {
+    return std::chrono::milliseconds(5);
+  }
+  void repeat() override {
+    if (++repeats == 3)
+      system_->stop();
+  }
+  int repeats = 0;
+};
+
 } // namespace
 
 // A padd that doesn't override runs() gets a thread of its own where there
@@ -70,6 +89,16 @@ TEST(RunsTest, DefaultSuitsThePlatform) {
   } else {
     EXPECT_EQ(padd.ranOn, std::this_thread::get_id());
   }
+}
+
+// A repeat() comes on time in start()'s loop with nothing else to do: from
+// the timer's thread where there are threads, and where there aren't, from
+// the loop itself, which waits only until the next is due
+TEST(RunsTest, RepeatsInStartsLoop) {
+  ScratchPadd::SystemImplementation<RepeatingPadd> system;
+  system.instantiate();
+  system.start(); // returns on the third repeat()
+  EXPECT_EQ(std::get<std::unique_ptr<RepeatingPadd>>(system.workers())->repeats, 3);
 }
 
 #if SCRATCHPADD_HAS_THREADS
