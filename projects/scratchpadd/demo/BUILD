@@ -31,10 +31,7 @@ web_binary(
         # C stdio that Emscripten's FS backs, so the padd runs on the web; this is
         # the cheapest un-stub (see the web plan in the doc). Its root is MEMFS.
         "//projects/scratchpadd/storage:storage",
-        # The web-hostile MidiInputPadd (RtMidi on the desktops): its web arm
-        # (midi_input's SCRATCHPADD_WEB_MIDI bridge, src/MidiInputWeb.cpp) feeds a
-        # synthetic port from the page's onmidimessage -- the un-stub this target
-        # proves runs on the web. Its @rtmidi dep is dropped on the web.
+        # MidiInputPadd, with the browser's MIDI port (src/MidiPortsWeb.cpp)
         "//projects/scratchpadd/midi_input",
         # The web-hostile audio padd (DeviceOutput = miniaudio's ma_device, a
         # blocking sound-device call): its web arm (the OfflineOutput the

@@ -198,29 +198,25 @@ const url = process.argv[2] || 'http://127.0.0.1:8000/launcher.html';
     }
   }
 
-  // The web's MIDI in: a synthetic channel message the bridge (midi_input/src/
-  // MidiInputWeb.cpp's webMidiEvent, reached by name like the input's
-  // webSetButton) decodes to a MidiEvent and counts. Feed a 3-byte note-on
-  // (middle C: 0x90 status + 0x40 key + 0x40 velocity) and read it back -- the
-  // count is a synchronous static the bridge increments in the same call, so one
-  // read shows it. This proves the web-hostile MidiInputPadd (RtMidi on the
-  // desktops) runs on the web through its onmidimessage bridge, not a stub.
-  const midiReceived = await page.evaluate(() => {
-    if (typeof Module === 'undefined' || typeof Module._webMidiEvent !== 'function' ||
-        typeof Module._web_midi_received !== 'function') {
-      return 0;
+  // The page's MIDI: a note-on handed to the webMidiEvent export goes out on
+  // the bus as a MidiInput message (MidiInputPadd's forward(), a pass() later),
+  // which the demo's listener counts.
+  let midiMessages = 0;
+  if (framesOk) {
+    await page.evaluate(() => Module._webMidiEvent(0x90, 0x40, 0x40));
+    for (let i = 0; i < 20 && midiMessages === 0; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      midiMessages = await page.evaluate(() => Module._web_midi_messages());
     }
-    Module._webMidiEvent(0x90, 0x40, 0x40);
-    return Module._web_midi_received();
-  });
+  }
 
   const ok = framesOk && padActive === 1 && result.storage === 1 &&
-             result.audio > 0 && midiReceived === 1 && keyboardActive === 1 &&
+             result.audio > 0 && midiMessages === 1 && keyboardActive === 1 &&
              result.onscreen === 1 && result.onscreenText === 'Jo' &&
              result.ui > 0 && result.uiVertices > 0 && xPresses === 1 && uiClicks === 1;
   console.log(`key presses seen: ${xPresses} (want 1); ImGui button clicks: ${uiClicks} (want 1)`);
   console.log(ok
-    ? `WEB SMOKE: OK (${result.frames} frames, a pixel landed, a keydown drove a button into the scene -- web_pad_active=1; storage round-tripped -- web_storage_roundtrip=1; a MIDI note-on reached the bridge -- web_midi_received=1; the audio engine mixed ${result.audio} frames -- web_audio_frames>0; a keydown drove a key the web read back -- web_keyboard=1; the web's own on-screen keyboard typed "Jo" and finished -- web_onscreen=1, web_onscreen_text="Jo"; the web's UI rendered a window over the scene -- web_ui_frames>0, web_ui_vertices>0)`
+    ? `WEB SMOKE: OK (${result.frames} frames, a pixel landed, a keydown drove a button into the scene -- web_pad_active=1; storage round-tripped -- web_storage_roundtrip=1; a MIDI note-on went out on the bus -- web_midi_messages=1; the audio engine mixed ${result.audio} frames -- web_audio_frames>0; a keydown drove a key the web read back -- web_keyboard=1; the web's own on-screen keyboard typed "Jo" and finished -- web_onscreen=1, web_onscreen_text="Jo"; the web's UI rendered a window over the scene -- web_ui_frames>0, web_ui_vertices>0)`
     : 'WEB SMOKE: FAIL');
   await browser.close();
   process.exit(ok ? 0 : 1);

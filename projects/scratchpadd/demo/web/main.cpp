@@ -85,6 +85,9 @@ std::uint32_t g_pad_held = 0;
 // roundtrip is the C export the smoke asserts on.
 int g_storage_ok = 0;
 
+// How many MidiInput messages MidiListenerPadd has heard
+int g_midi_messages = 0;
+
 // The web's audio engine: the web-hostile DeviceOutput (miniaudio's ma_device
 // playback, the desktops) is replaced by the header-only OfflineOutput, driven
 // off the page's main loop -- each frame renders a block, as the audio padd's
@@ -261,21 +264,6 @@ public:
       }
     }
 
-    // The web's MIDI in, proven on the web: a single synthetic Web MIDI port the
-    // bridge (midi_input/src/MidiInputWeb.cpp's webMidiEvent) feeds. It's opened
-    // here (before the first frame, so the bridge's active_ gate is set before the
-    // smoke feeds a message). The web-hostile MidiInputPadd -- RtMidi on the
-    // desktops, a Web MIDI bridge on the web -- is the un-stub: the bridge decodes
-    // a message the smoke dispatches and counts it, which web_midi_received
-    // reports. The bridge is a standalone counting port -- it's not in the system
-    // (its prepare() resolves AudioPadd, which the web has none) and never
-    // forwards onto a bus; the count is the observable. The padd outlives the
-    // system (a page lives until it's closed, and the bridge fires off the page's
-    // loop, after startWorkers returns), so static gives it that lifetime; its
-    // system is null, which the web's rescan guards.
-    static MidiInputPadd midi(nullptr);
-    midi.starting(); // opens the web's port (rescan), setting the bridge's active_
-
     // The web's audio, proven on the web: the web-hostile DeviceOutput (miniaudio's
     // ma_device playback on the desktops) is replaced by the header-only
     // OfflineOutput (driven off the page's main loop), so the audio core -- the
@@ -320,6 +308,26 @@ public:
   }
 
   std::string name() override { return "FramePadd"; }
+  ScratchPadd::Runs runs() override { return ScratchPadd::Runs::OnMainThread; }
+  ScratchPadd::ControlValueMap generateControls() override { return {}; }
+};
+
+// MidiInputPadd on the page's thread: this build of the web has no threads
+// for one of its own
+class PageMidiInputPadd : public MidiInputPadd {
+public:
+  using MidiInputPadd::MidiInputPadd;
+  ScratchPadd::Runs runs() override { return ScratchPadd::Runs::OnMainThread; }
+};
+
+// Counts the MidiInput messages on the bus, for the smoke test
+class MidiListenerPadd : public ScratchPadd::Base {
+public:
+  MidiListenerPadd(ScratchPadd::System *system) : Base(system) {
+    receive<ScratchPadd::MidiInput::MidiInput>(
+        [](const ScratchPadd::MidiInput::MidiInput &) { ++g_midi_messages; });
+  }
+  std::string name() override { return "MidiListenerPadd"; }
   ScratchPadd::Runs runs() override { return ScratchPadd::Runs::OnMainThread; }
   ScratchPadd::ControlValueMap generateControls() override { return {}; }
 };
@@ -374,12 +382,8 @@ extern "C" EMSCRIPTEN_KEEPALIVE int web_pixel_nonzero() {
 // frames draw.
 extern "C" EMSCRIPTEN_KEEPALIVE int web_storage_roundtrip() { return g_storage_ok; }
 
-// How many events the web's MIDI bridge has received. The web-hostile MidiInput
-// Padd (RtMidi on the desktops) runs on the web through its onmidimessage bridge
-// (midi_input/src/MidiInputWeb.cpp): main() opens the web's port, the smoke
-// feeds a synthetic note-on (Module._webMidiEvent), and this reports it -- the
-// proof the padd, not a stub, runs.
-extern "C" EMSCRIPTEN_KEEPALIVE int web_midi_received() { return MidiInputPadd::receivedCount(); }
+// How many MidiInput messages the page's MIDI has sent on the bus
+extern "C" EMSCRIPTEN_KEEPALIVE int web_midi_messages() { return g_midi_messages; }
 
 // How many frames the web's audio engine has mixed. The web-hostile DeviceOutput
 // (miniaudio's ma_device playback on the desktops) is replaced by the header-only
@@ -476,7 +480,7 @@ int main() {
   // queues the first FrameJob. The rest of start() -- the blocking wait -- can't
   // run on the web: the page owns the main loop, so the drain runs off it instead
   // of blocking in it.
-  g_system = ScratchPadd::SystemBuilder<FramePadd>();
+  g_system = ScratchPadd::SystemBuilder<FramePadd, PageMidiInputPadd, MidiListenerPadd>();
   g_system->instantiate();
   g_system->startWorkers();
 

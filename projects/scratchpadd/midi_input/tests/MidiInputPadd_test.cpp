@@ -11,6 +11,7 @@
 #include <ScratchPadd/Testing.hpp>
 
 #include <gtest/gtest.h>
+#include <rtmidi/RtMidi.h>
 
 #if defined(_WIN32)
 #ifndef NOMINMAX

@@ -9,42 +9,63 @@ cc_library(
     deps = ["//projects/scratchpadd/audio:audio_midi_event"],
 )
 
-# MidiInputPadd: MIDI from keyboards and controllers, with RtMidi (desktops).
-# On the web there's no RtMidi -- the browser's MIDI is the Web MIDI API's
-# onmidimessage stream -- so the @rtmidi dep is dropped for the web arm and
-# src/MidiInputWeb.cpp's bridge (SCRATCHPADD_WEB_MIDI) feeds the port instead.
+# MidiInputPadd: MIDI from keyboards and controllers, through the ports of
+# its platform (MidiPorts.hpp): RtMidi's on desktops, the browser's Web MIDI on
+# the web
 cc_library(
     name = "midi_input",
     srcs = select({
-        "@platforms//os:emscripten": ["src/MidiInputWeb.cpp"],
-        "//conditions:default": [],
+        "@platforms//os:emscripten": ["src/MidiPortsWeb.cpp"],
+        "//conditions:default": ["src/MidiPortsRtMidi.cpp"],
     }),
-    hdrs = ["include/MidiInputPadd.hpp"],
+    hdrs = [
+        "include/MidiInputPadd.hpp",
+        "include/ScratchPadd/MidiInput/MidiPorts.hpp",
+        "include/ScratchPadd/MidiInput/WebMidi.hpp",
+    ],
     strip_include_prefix = "include/",
     visibility = ["//visibility:public"],
-    # SCRATCHPADD_WEB_MIDI turns the header's web bridge on (the WebMidiIn, the
-    # webFeed / webMidiEvent entry, the active_ / receivedCount_ statics). It's
-    # propagated to consumers -- demo/web/main.cpp's proof needs it to see the
-    # bridge's surface. The native arm has no bridge, so it's not defined there.
-    defines = select({
-        "@platforms//os:emscripten": ["SCRATCHPADD_WEB_MIDI"],
-        "//conditions:default": [],
-    }),
-    deps = select({
-        "@platforms//os:emscripten": [
-            ":midi_input_messages",
-            "//projects/scratchpadd/audio:audio_messages",
-            "//projects/scratchpadd/basis",
-        ],
-        "//conditions:default": [
-            ":midi_input_messages",
-            "//projects/scratchpadd/audio:audio_messages",
-            "//projects/scratchpadd/basis",
-            "@rtmidi",
-        ],
+    deps = [
+        ":midi_input_messages",
+        "//projects/scratchpadd/audio:audio_messages",
+        "//projects/scratchpadd/basis",
+    ] + select({
+        "@platforms//os:emscripten": [],
+        "//conditions:default": ["@rtmidi"],
     }),
 )
 
+# MidiInputPadd with the web's port, built on a desktop so its test runs
+# there
+cc_library(
+    name = "midi_input_with_web_port",
+    testonly = True,
+    srcs = ["src/MidiPortsWeb.cpp"],
+    hdrs = [
+        "include/MidiInputPadd.hpp",
+        "include/ScratchPadd/MidiInput/MidiPorts.hpp",
+        "include/ScratchPadd/MidiInput/WebMidi.hpp",
+    ],
+    strip_include_prefix = "include/",
+    deps = [
+        ":midi_input_messages",
+        "//projects/scratchpadd/audio:audio_messages",
+        "//projects/scratchpadd/basis",
+    ],
+)
+
+# The web's port: messages the page hands it reach listening padds and
+# AudioPadd's instrument
+cc_test(
+    name = "MidiPortsWeb_test",
+    size = "small",
+    srcs = ["tests/MidiPortsWeb_test.cpp"],
+    deps = [
+        ":midi_input_with_web_port",
+        "//projects/scratchpadd/basis",
+        "@gtest//:gtest_main",
+    ],
+)
 cc_test(
     name = "MidiInputPadd_test",
     size = "small",
