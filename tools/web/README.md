@@ -1,8 +1,10 @@
 # Web smoke harness
 
-Drives the web build (`//projects/scratchpadd/demo:web-wasm`, a WASM/WebGL 2
-proof for the SAKBox scratchpad web port) in a real headless browser and asserts
-that a frame actually drew on the WebGL 2 canvas.
+Drives the web demo (`//projects/scratchpadd/demo:web-wasm`, ScratchPadd on the
+web: see its README's "On the web") in a headless browser and checks what it
+reports: frames and a pixel drawn, the pad and keyboard, a key pressed once, a
+click reaching ImGui, a file round-tripped, audio mixed, MIDI on the bus and the
+on-screen keyboard.
 
 This is the web equivalent of [`../vm_check`](../vm_check/): a harness that
 drives an external tool (here, headless Chromium) and asserts on its result. It
@@ -61,8 +63,8 @@ Without the node/Playwright toolchain, `web_smoke` prints a skip banner and exit
 The full build runs the WebGL context and the render loop on a worker
 (`PROXY_TO_PTHREAD`), which needs a `SharedArrayBuffer`; that only exists in a
 cross-origin-isolated page. `serve.py` sets `Cross-Origin-Opener-Policy` +
-`Cross-Origin-Embedder-Policy` on every response. The main-thread proof in
-`demo/web/main.cpp` does not use the proxy, but one server covers both paths.
+`Cross-Origin-Embedder-Policy` on every response. The default build runs on the
+page's main thread and doesn't need them, but one server covers both.
 
 ## The raw target is not runnable with `bazel run`
 
@@ -79,12 +81,12 @@ build and starts the HTTP server.
 
 | File | Role |
 | --- | --- |
-| `demo/web/main.cpp` | the WebGL 2 proof (in `projects/scratchpadd/demo/web/`). |
+| `demo/web/main.cpp` | the web demo (in `projects/scratchpadd/demo/web/`), and the C exports the smoke test reads. |
 | `web_smoke.sh` | the `web_smoke` test wrapper: locates the build, skips when infra is absent, else runs the harness. |
 | `serve.sh` | the `serve` launcher: stage + serve + print the URL. |
 | `run_smoke.py` | stages the build next to the launcher, serves it, drives `smoke.js`. |
-| `smoke.js` | Playwright: load the page, poll `Module._web_frame_count()` / `_web_pixel_nonzero()`. |
+| `smoke.js` | Playwright: load the page, drive its input and read the demo's exports. |
 | `serve.py` | the HTTP + COOP/COEP server. |
-| `launcher.html` | the hand-written page (`Module = {canvas: ...}`; loads `web.js`). |
+| `launcher.html` | the hand-written page (`Module = {canvas: ...}`; loads `web.js`), whose key and pointer handlers feed the program's input. |
 | `web.bzl` | `web_binary`, a web program and the files its page loads, built only with `--config=web`; `WEBGL2_LINKOPTS`, Emscripten's settings for a program that draws. |
 | `hello.cc` | a trivial target proving the emscripten toolchain compiles for wasm. |

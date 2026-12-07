@@ -7,7 +7,7 @@ The design of ScratchPadd's scene layer, reviewed before it was built and built 
 | Area | Decision |
 | --- | --- |
 | API | A small scene layer: meshes and their transforms, a camera, materials, lines, and a 2D overlay for text and panels |
-| Backends | One per platform, chosen when building, with no virtual calls on the DS. OpenGL first, then the DS, then Metal (the default on Macs), then Vulkan (chosen with a build flag), then the 3DS. |
+| Backends | One per platform, chosen when building, with no virtual calls on the DS. OpenGL first, then the DS, then Metal (the default on Macs), then Vulkan (chosen with a build flag), then the 3DS, then WebGL 2 on the web (the OpenGL backend's renderer, not a new one). |
 | Animation | Rigid parts only: each part is a mesh with its own transform (as the ragdoll's bones are). No skinning. |
 | Surfaces on handhelds | Vertex colours and lighting; textures on the 3DS and the DS |
 | DS screens | 3D on the top screen; text on the bottom |
@@ -86,7 +86,8 @@ public:
 | --- | --- |
 | `//projects/scratchpadd/scene` | `Scene.hpp`, the overlay's font, the shared maths |
 | `//projects/scratchpadd/scene/desktop` | What desktop apps depend on (the backend the build picks) and what desktop backends share: `Display` (GLFW), the extras' API (`Desktop.hpp`), the overlay's text (phase 4) |
-| `//projects/scratchpadd/scene/gl` | The OpenGL 3.3 backend |
+| `//projects/scratchpadd/scene/gl` | The OpenGL 3.3 backend (`:gl`), and its renderer (`:renderer`), which the WebGL 2 backend shares: GL's calls are the same in both, so only GL's header and the shaders' version line differ (`src/GLBackend.hpp`) |
+| `//projects/scratchpadd/scene/webgl` | The WebGL 2 backend, on the web (Emscripten): `gl:renderer` on a WebGL 2 context on the page's canvas, chosen by `scene/desktop` on `@platforms//os:emscripten`. What WebGL 2 lacks: a polygon mode, so wireframes draw filled; an indexed colour mask, so translucent meshes aren't see-through to the screen-space outlines' edges; and `GL_MULTISAMPLE`, so antialiasing is the canvas's (its context's `antialias`). No HiDPI or resizing yet |
 | `//projects/scratchpadd/scene/metal` | The Metal backend, on Macs (phase 4) |
 | `//projects/scratchpadd/scene/vulkan` | The Vulkan backend, anywhere (MoltenVK on Macs), chosen with the build flag (phase 5) |
 | `//projects/scratchpadd/scene/spirv` | GLSL compiled to SPIR-V, for the Metal and Vulkan backends (phase 5) |

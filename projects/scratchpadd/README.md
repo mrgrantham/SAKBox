@@ -84,7 +84,7 @@ After that, each padd goes through these hooks. All except the constructor are o
 | Hook | When | Thread |
 | --- | --- | --- |
 | constructor | `instantiate()` | the thread calling `instantiate()` |
-| `prepare()` | start of `start()`, before any padd thread exists | the thread calling `start()` |
+| `prepare()` | start of `start()` (or `startWorkers()`), before any padd thread exists | the thread calling `start()` |
 | `starting()` | when the padd's work loop starts | the padd's thread |
 | `repeat()` | every `repeatInterval()`, if set, on a fixed timeline: the n-th tick is due n intervals after the start, so a late one doesn't make the next later, and ticks missed while the device was busy are skipped rather than run in a burst | the padd's thread |
 | `receive<T>()` handlers | for each message of type T | the padd's thread |
@@ -92,6 +92,19 @@ After that, each padd goes through these hooks. All except the constructor are o
 | `cleanup()` | at shutdown, after every padd's `finishing()` | the thread calling `start()` |
 
 Use `prepare()`/`cleanup()` for setup that must happen in order across padds, and `starting()`/`finishing()` for setup that belongs on the padd's own thread (an OpenGL context, for example).
+
+**`start()` runs the system on the calling thread** until `stop()`, then shuts it down: it's `startWorkers()`, then the main-thread padds' loop, then `shutdown()`. Every platform calls it on its main thread, except the web. A platform that owns its loop (the web's `requestAnimationFrame`) drives the system itself instead:
+
+```cpp
+system.startWorkers();   // once: prepare(), the padds' threads, main-thread padds' starting()
+system.pass();           // each tick: every main-thread padd's queued work, once, without waiting
+system.shutdown();       // on close: stops every padd (stop() included), finishing(), cleanup()
+```
+
+- **All three on one thread,** the one that called `startWorkers()`, which becomes the system's main thread.
+- **Never together with `start()`**, which runs them itself. A debug build asserts on misuse: `start()` or `startWorkers()` twice or both, `pass()` before `startWorkers()`, `shutdown()` twice.
+- **A job a main-thread padd queues for itself runs on the next `pass()`,** so a frame that queues the next frame draws once a tick.
+- `Driven_test` drives a system this way, with a padd on a thread of its own beside the main-thread ones.
 
 ### Threads
 
@@ -363,7 +376,7 @@ Loggers write to the terminal, and wherever `Logger::routeTo` says, for every lo
 
 ## Scene layer
 
-The `scene` package (`ScratchPadd/Scene/Scene.hpp`) draws 3D the same way on every platform: meshes loaded once and drawn by handle, each with a transform and a material, a camera, up to four directional lights, fog, lines, and an overlay of text and rectangles in screen points. Each platform has a backend, chosen when a program is built: on desktops Metal (`scene/metal`, Macs), OpenGL 3.3 (`scene/gl`) or Vulkan (`scene/vulkan`, chosen with a build flag), and the Nintendo DS's 3D hardware (`scene/ds`). Its design is in [`scene/DESIGN.md`](scene/DESIGN.md).
+The `scene` package (`ScratchPadd/Scene/Scene.hpp`) draws 3D the same way on every platform: meshes loaded once and drawn by handle, each with a transform and a material, a camera, up to four directional lights, fog, lines, and an overlay of text and rectangles in screen points. Each platform has a backend, chosen when a program is built: on desktops Metal (`scene/metal`, Macs), OpenGL 3.3 (`scene/gl`) or Vulkan (`scene/vulkan`, chosen with a build flag), WebGL 2 on the web (`scene/webgl`), and the Nintendo DS's 3D hardware (`scene/ds`). Its design is in [`scene/DESIGN.md`](scene/DESIGN.md).
 
 ```cpp
 namespace Scene = ScratchPadd::Scene;
@@ -495,9 +508,32 @@ An app depends on `//projects/scratchpadd/scene/desktop` and includes `ScratchPa
   - `Desktop::ShaderPanel`, a Shadertoy-style GLSL shader drawn into a texture of its own (`iTime`, `iResolution`, `iMouse`, `uniform_color`) to show in an ImGui window (`imageId()`), as the shader playground does. The Metal and Vulkan backends compile it to SPIR-V when it's loaded (glslang), Metal then translating it to Metal's shading language (SPIRV-Cross); `ok()` and `error()` say if it couldn't;
   - `Desktop::readPixel`, a hidden window's last frame, for tests.
 
+### On the web
+
+[`scene/webgl`](scene/webgl), with Emscripten: the OpenGL backend's renderer (`scene/gl:renderer`, its shaders read as GLSL ES 3.00) on a WebGL 2 context on the page's canvas. An app depends on `//projects/scratchpadd/scene/desktop` as on a desktop, which picks it on the web. The demo's web build ([`demo/web/main.cpp`](demo/web/main.cpp)) shows what runs:
+
+- **A system the page owns,** driven off `requestAnimationFrame` (`startWorkers()`, then `pass()` each frame: see [Lifecycle](#lifecycle)), as `start()` would block the page's loop. Padds run on the page's thread (`Runs::OnMainThread`): this build has no threads to give one of its own.
+- **The scene and ImGui,** the debug UI's windows drawn over it and used with the mouse and keyboard.
+- **Input from the page:** its key and pointer events, through the input's web snapshot ([`input`](input/README.md#each-platform)): the pad (a few keys as buttons), the Display's keys, presses (`keyPressed`) and cursor, and ImGui's.
+- **MIDI from the page** (`MidiInputPadd`'s web port), sent on the bus as on a desktop.
+- **Files** in Emscripten's file system, and **the audio engine** mixing on an `OfflineOutput`.
+
+What doesn't yet: sound out (the mix isn't played), the network (as on a DS), files kept after the page closes (the file system is in memory), the browser's Gamepad API, and resizing or a HiDPI canvas.
+
+To build and see it:
+
+```bash
+bazel build //projects/scratchpadd/demo:web-wasm --config=web
+bazel run //tools/web:serve --config=web       # serves it and prints the URL to open
+```
+
+- **`--config=web`:** the web's programs build only with it, so `bazel build //...` skips them.
+- **Nothing to install:** `MODULE.bazel` takes emsdk from the Bazel Central Registry, and Bazel downloads Emscripten the first time a web program is built.
+- **The smoke test** (`//tools/web:web_smoke`) loads it in a headless browser and checks each of the above; it needs Node.js, Playwright and a Chromium. See [`tools/web`](../../tools/web/README.md).
+
 ## Debug UI
 
-The `debug_ui` package puts Dear ImGui on a desktop `Display`, with ScratchPadd's look, for panels, sliders and stats over the scene, with ImGui's renderer for the build's desktop backend (Metal, OpenGL 3 or Vulkan). It's never compiled for the DS.
+The `debug_ui` package puts Dear ImGui on a desktop `Display`, with ScratchPadd's look, for panels, sliders and stats over the scene, with ImGui's renderer for the build's desktop backend (Metal, OpenGL 3 or Vulkan). On the web it's ImGui's OpenGL 3 renderer without GLFW (`src/ImGuiWeb.cpp`), given the page's mouse and keys each frame. It's never compiled for the DS.
 
 ```cpp
 ui_ = std::make_unique<ScratchPadd::DebugUi::Ui>(*display_); // after the renderer
@@ -595,6 +631,8 @@ miniaudio (public domain or MIT-0), TinySoundFont (MIT) and stb_vorbis (public d
 ### MIDI input
 
 `MidiInputPadd` (`//projects/scratchpadd/midi_input`) plays MIDI keyboards and controllers, on desktops, with [RtMidi](https://github.com/thestk/rtmidi) 6.0.0 (MIT-style, downloaded by Bazel): Core MIDI on macOS, ALSA on Linux, Windows MIDI on Windows.
+
+- **Its ports are its platform's** (`MidiPorts.hpp`): RtMidi's on desktops (`src/MidiPortsRtMidi.cpp`), and on the web the browser's one stream (`src/MidiPortsWeb.cpp`), which the page feeds through the `webMidiEvent` export. The build picks one, so the padd is the same on both.
 
 - It listens on every MIDI input port, and opens ones plugged in later within a second (it looks again every second, by port name), letting go of ones unplugged. Its `ports` control lists them. To listen on only some, set `MidiInputPadd::portFilter()` (a test of each port's name) before the system starts. MIDI ports belong to the whole machine, not one program, so the tests use it to hear only their own virtual keyboard: Bazel runs tests side by side, and without it each would play the others' notes.
 - Each note, controller or other channel message is broadcast as `MidiInput{event, port}` (`:midi_input_messages`), for any padd to handle, and, with the `playThrough` control on (the default), played on AudioPadd's instrument with `PlayMidiEvent`. The demo includes it, so a keyboard plugged in plays the demo's instrument (FluidR3Mono once loaded).
@@ -712,8 +750,9 @@ Hot functions are marked `[[gnu::hot]]`, which the DS builds put in ITCM, its fa
   - `run` brings them back. `ConsoleScreens::BottomScreen` clears its bitmap memory before showing it, for the same reason
 - **`//projects/scratchpadd/utilities`**: Logging, `GameClock` (a game's own time, apart from real time: it pauses, runs at a rate, and skips ahead), `AppInfo` (the app's name, title, build and platform, given by its build: a console app's devkitPro build defines its name and title, elsewhere it's the executable's), `Timer`, `EventTimer` and helpers like `VariantHandler`
 - **`//projects/scratchpadd/scene`**: The scene layer's API (`Scene.hpp`): types, meshes made in code, the overlay
-- **`//projects/scratchpadd/scene/desktop`**: What desktop apps depend on (`:desktop`: the backend the build picks, `:backend` the flag), and what every desktop backend shares (`:window`): `Display` (a GLFW window, keyboard and mouse), the desktop extras' API (`Desktop.hpp`) and the overlay's text (`overlay_text`)
-- **`//projects/scratchpadd/scene/gl`**: The OpenGL 3.3 backend: the renderer, the extras, and its context in the window
+- **`//projects/scratchpadd/scene/desktop`**: What desktop and web apps depend on (`:desktop`: the backend the build picks, `:backend` the flag), and what those backends share (`:window`): `Display` (a GLFW window, keyboard and mouse; on the web, the page's canvas), the desktop extras' API (`Desktop.hpp`) and the overlay's text (`overlay_text`)
+- **`//projects/scratchpadd/scene/gl`**: The OpenGL 3.3 backend (`:gl`: the renderer and its context in a GLFW window), and `:renderer`, the renderer and extras it shares with the WebGL 2 backend
+- **`//projects/scratchpadd/scene/webgl`**: The WebGL 2 backend, for the web: `gl:renderer` with a WebGL 2 context on the page's canvas, and the web's `Display`; `:smoke` draws a frame with it alone
 - **`//projects/scratchpadd/scene/metal`**: The Metal backend (Macs): the renderer, the extras, its layer in the window, and GLSL translated to Metal's shading language (`:glsl_to_msl`)
 - **`//projects/scratchpadd/scene/vulkan`**: The Vulkan backend (`backend=vulkan`): the renderer, the extras, its surface and swapchain in the window, and the device (`Vulkan.hpp`, for debug_ui's ImGui)
 - **`//projects/scratchpadd/scene/spirv`**: GLSL compiled to SPIR-V (glslang), with an OpenGL shader's loose uniforms found (SPIRV-Cross), for the Metal and Vulkan backends
@@ -729,12 +768,12 @@ Hot functions are marked `[[gnu::hot]]`, which the DS builds put in ITCM, its fa
 - **`//projects/scratchpadd/storage`**: An app's storage: its folders on each platform (`Folders`), whole files saved and loaded (`Files.hpp`), files that grow written in batches (`AppendFile`), and `:storage_padd`'s `StoragePadd`, which does the writing when nothing else has work
 - **`//projects/scratchpadd/network`**: An app's networking: sockets the same everywhere (POSIX, Winsock, the 3DS's soc), the I/O loop that runs services (`Loop`; `StreamService`, text out to whoever connects; `LineService`, lines both ways), and `:network_padd`'s `NetworkPadd` (runs the services registered with it) `RemoteControlsPadd` (an app's controls from another device, port 5006) and `BridgePadd` (chosen messages between devices, with seats and a join code, port 5007)
 - **`//projects/scratchpadd/remote_controls`**: A console's controls on the Mac: connects to an app's `RemoteControlsPadd` and shows them in the Controls window
-- **`//projects/scratchpadd/input`**: The controller on every platform (`Gamepad.hpp`, `Reader.hpp`), the keyboard as a pad, and `:game_padd` (`GamePadd`, publishing it as shared state); `:show_pad` prints it as it's read
+- **`//projects/scratchpadd/input`**: The controller on every platform (`Gamepad.hpp`, `Reader.hpp`), the keyboard as a pad, and `:game_padd` (`GamePadd`, publishing it as shared state); `:show_pad` prints it as it's read; `:web_input`, the page's input on the web (`WebSnapshot.hpp`)
 - **`//projects/scratchpadd/handheld`**: What those two demos share (`HandheldDemo.hpp`), and the files the DS demo carries (`:demo_files`)
 - **`//projects/scratchpadd/audio/wav_reader`**: Reads and writes WAV files (8- and 16-bit PCM, IMA-ADPCM) with integers only, for the DS (`WavReader.hpp`)
 - **`//projects/scratchpadd/ds/platform`**: What ScratchPadd needs on the DS that devkitPro lacks: `std::atomic`'s functions and a clock
 - **`//projects/scratchpadd/audio/made_sounds_pcm16`**: The sounds made in code, rendered when the program is built, as 16-bit samples (`MadeSoundsPcm16.hpp`)
-- **`//projects/scratchpadd/midi_input`**: `MidiInputPadd` (MIDI keyboards and controllers, desktops) and `:midi_input_messages`
+- **`//projects/scratchpadd/midi_input`**: `MidiInputPadd` (MIDI keyboards and controllers, desktops and the web, through its platform's `MidiPorts`) and `:midi_input_messages`
 - **`//projects/scratchpadd/texture_recipe`**: Textures drawn on the device from SVG drawings: the build turns a drawing into a recipe of filled outlines (`texture_recipe()` in `texture_recipe.bzl`), and `TextureRecipe::draw` draws it into pixels at any size, in RGBA or a palette of its own (closest colours merged, loudly, when they don't fit), with integers only, or just a band of its rows (RGBA, each pixel as the whole picture has it): see [`texture_recipe`](texture_recipe/README.md)
 - **`//projects/scratchpadd/utilities` (`FrameProfile.hpp`)**: `FrameProfile` (Gregory 10.8's in-game profiling): named sections of each frame timed, and once a second a line of frames a second and each section's average and worst milliseconds. Cosmic Hex's -watch builds show it on the top screen
 - **`//projects/scratchpadd/frame_arena`**:
@@ -744,7 +783,7 @@ Hot functions are marked `[[gnu::hot]]`, which the DS builds put in ITCM, its fa
 - **`//projects/scratchpadd/title_scene`**:
   - A game's title screen in 3D (`TitleScene.hpp`): its title in blocky letters (stb_easy_font's strokes as boxes, outlined), a model turning on its pedestal behind it, and a starfield turning slowly, drawn within a frame the game begins, so it can be shown at the start and again later
   - sources for console builds (`sources`, with `stb_easy_font.h`). Cosmic Hex's consoles use it with their rocket
-- **`//projects/scratchpadd/demo`**: The demo app
+- **`//projects/scratchpadd/demo`**: The demo app, and `:web` (`:web-wasm`, the files a page loads), the demo on the web ([On the web](#on-the-web))
 
 ## Building and Testing
 
@@ -759,9 +798,10 @@ Each test file is named after what it tests, as `<Source>_test.cpp` (see the top
 - **`basis:Examples_test`**: The examples in this README
 - **`basis:Base_test`**: Padd names, and a system starting and stopping
 - **`basis:Runs_test`, `basis:RunsUnthreaded_test`**: The same test built with threads and without (`SCRATCHPADD_NO_THREADS`): `Runs::Urgently`, `Steadily` and `WhenIdle` exist only with threads, a padd that doesn't override `runs()` gets a thread of its own with threads and runs on `start()`'s thread without, and each padd's thread has the priority its `Runs` asks for
+- **`basis:Driven_test`, `basis:DrivenUnthreaded_test`**: A system driven by its platform's loop (`startWorkers()`, `pass()`, `shutdown()`), with threads and without: a job that queues itself running once a pass, main-thread padds drained in list order, and a padd on a thread of its own answering a main-thread one, joined by `shutdown()`
 - **`basis:Threading_test`**: Padds run on the right threads; shutdown order; stopping from any thread, including inside a padd; idle padds don't spin; work wakes a padd promptly; concurrent senders lose nothing
 - **`basis:SharedState_test`**: Shared state: a default value at version 0 before anything's published, readers getting the newest with its version and time (on background and main-thread padds), each type and name its own, one publisher each, no half-written value seen while publishing and reading at once on two threads, and calls only on the padd's own thread
-- **`input:Input_test`, `input:GamePadd_test`**: The controller: see [`input`](input/README.md#tools-and-tests)
+- **`input:Input_test`, `input:GamePadd_test`, `input:WebSnapshot_test`**: The controller, and the web's input: see [`input`](input/README.md#tools-and-tests)
 - **`app_ended:EndedText_test`**: What an ended handheld app shows: the title, "has ended." or the app's message, and what a button does, wrapped at spaces to the screen's width
 - **`device_profile:DeviceProfile_test`, `device_profile:DeviceProfilePadd_test`**: The device profile, built in and adjusted: see [`device_profile`](device_profile/README.md#tests)
 - **`debug_log:Session_test`, `debug_log:LogBuffer_test`, `debug_log:LogServer_test`**: The log in a file, kept, and served: see [`debug_log`](debug_log/README.md#parts)
@@ -806,6 +846,7 @@ Each test file is named after what it tests, as `<Source>_test.cpp` (see the top
 - **`audio:ControlPreview_test`**: What each of AudioPadd's controls plays when a panel changes it (a note for master and sounds, a chord for music and for unmuting, nothing for muting or other controls), and previews spaced at least 0.3 s apart
 - **`audio:AudioPadd_test`**: AudioPadd in a running system: answers to loading and playing, `VoiceFinished` to the padd that played, failures answered with why, padds that don't listen for answers, 16-bit samples (`LoadSoundPcm16`), the volume controls and mute, a panel's changes heard (each volume, unmuting but not muting, nothing with `previews` off), stopping one voice, music or everything, four padds asking at once while the audio thread mixes, MIDI files and events, `StopMusic` stopping MIDI, and loading SoundFonts
 - **`audio:HardwareChannelsAudioPadd_test`**: The DS's AudioPadd on the Mac, its channels a recording: a sound on a channel at its rate times its pitch, volume and pan; with all sixteen busy, the one that matters least gives way, or the new one is refused and told why; music never taken over; the instrument loaded only once a note plays
+- **`midi_input:MidiPortsWeb_test`**: MidiInputPadd with the web's port, on a desktop: a message from the page reaching listeners as `MidiInput` and the instrument, one that isn't a channel message dropped, and none once the padd has finished
 - **`midi_input:MidiInputPadd_test`**:
   - With a virtual MIDI port as the keyboard (and `portFilter()` listening to it alone): a note reaching listeners with its port and playing on AudioPadd's instrument, `playThrough` off, and a keyboard unplugged (skipped without a MIDI system, as in Linux containers). Windows' MIDI has no virtual ports, so there the keyboard is a loopback pair made with [Windows MIDI Services](https://aka.ms/midi)' console (`midi loopback create`), and unplugging it removes the pair
   - it skips without those tools. Under ThreadSanitizer it uses `tests/tsan_suppressions.txt`, which hides races TSan reports inside RtMidi's Core MIDI callback because it can't see Core MIDI's own ordering
@@ -843,6 +884,7 @@ Each test file is named after what it tests, as `<Source>_test.cpp` (see the top
 
 ## Known Limitations
 
+- **The web** ([On the web](#on-the-web)): no sound out (the audio engine mixes, but nothing plays it), no network, files gone when the page closes, no gamepads (the browser's Gamepad API isn't read), and padds only on the page's thread.
 - **Dispatch is a runtime lookup.** Unlike `std::visit`, nothing checks at compile time that a type is handled, since handlers are registered while the program runs (and can change). A broadcast nobody handles is dropped, with a warning the first time for its type; a direct send to a padd without a handler is refused, with an error.
 - **The 3DS and DS:** on the DS, AudioPadd reads WAV (PCM and IMA-ADPCM) and MIDI files but not MP3, FLAC or SoundFonts, loads music whole rather than streaming it, times MIDI notes to within 10 ms, plays one instrument (a note at each pitch), and padds of the same priority don't share the CPU (above). Sounds are held fully decoded in memory (fine for effects; stream long pieces with `PlayMusic`), and so is a SoundFont. The built-in instrument is simple, and ignores MIDI's pitch-bend range setting (RPN 0).
 
@@ -851,7 +893,7 @@ Each test file is named after what it tests, as `<Source>_test.cpp` (see the top
 1. **Consoles talking to each other, without a router.** Over Wi-Fi this is done: the [message bridge](network/README.md#the-message-bridge) carries chosen messages between devices, with seats and join codes. DS local wireless (NiFi) is in progress on its own branch, as another transport under the bridge; the 3DS's own (`uds`) comes later.
 2. **Messages measured, then faster where it matters.** Today a message is one allocation (shared by its receivers) and a job queued for each receiver under a lock. In steps, each only if the one before shows it's needed:
    - **Memory statistics: done** (Gregory 6.2 and 10.9): `MemoryStats` (basis) counts allocations, the bytes in use and the most ever, in all and by padd (Base marks the thread with the padd while its job runs), while anything reads them, with the counting allocator (`memory_stats:counting_allocator`) linked; and gives the heap's own figures (size, in use, free and in how many pieces) on the DS and 3DS (newlib), macOS and Linux. `ActivityPadd` graphs them. First measured in Cosmic Hex: on a 3DS about 1.1 MB of heap, ScreenPadd about 1,550 allocations a second (26 a frame) and the bots' search about 59,000 a second while thinking; on a DS 765 KB.
-- **Message statistics built into ScratchPadd: done** (see [Controls](#controls): `MessageStats` and `MessageStatsPadd`). Per type: how often it's sent, its size, whether it's trivially copyable, and how many padds receive it. Per padd: time in handlers, the deepest queue and the longest wait. Debug builds log them each minute and mark the types that would suit streams or pooling.
+   - **Message statistics built into ScratchPadd: done** (see [Controls](#controls): `MessageStats` and `MessageStatsPadd`). Per type: how often it's sent, its size, whether it's trivially copyable, and how many padds receive it. Per padd: time in handlers, the deepest queue and the longest wait. Debug builds log them each minute and mark the types that would suit streams or pooling.
    - **A message benchmark: on a Mac, done; on a DS, to do.** `bazel run -c opt //projects/scratchpadd/basis:message_benchmark` measures a round trip between two padds (send, answer, next), a burst of messages to one padd by payload size (8 bytes to 4 KB, and payloads that allocate: a string, a vector), and a broadcast reaching 1, 4 and 8 padds, each the median of 3 runs. The DS needs its own small app, since the benchmark drives the system from a second thread.
    - **A padd contention benchmark: on a Mac, done; on a DS and 3DS, to do.** How much having many padds costs: `bazel run -c opt //projects/scratchpadd/basis:padd_contention_benchmark` shares the same work (2,000 jobs of 100 µs) among 1 to 32 padds (the speed-up, against what the cores allow), times a padd repeating every 2 ms while 0 to 32 others stay busy (how late its `repeat()` comes: median, 99th percentile and worst, at the default priority and at `Runs::Urgently`), and starts 1 to 64 idle padds (start-up time, resident memory and CPU each). The question it answers is when a device has too many padds: on a Mac, idle padds cost about 20 KB and no CPU each. The consoles need their own small app (as the message benchmark does), where a few cores (the DS one) make it matter most. If padds turn out to cost too much there, light ones could share a thread, as main-thread padds already do.
    - **Pooled message memory**, saving the allocations without changing what a message does.
