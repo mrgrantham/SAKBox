@@ -19,23 +19,15 @@ config_setting(
     visibility = ["//visibility:public"],
 )
 
-# A trivial proof that the emscripten toolchain compiles for wasm inside SAKBox.
+# The smallest web program, to check the Emscripten toolchain builds
 web_binary(
     name = "hello-web",
     srcs = ["hello.cc"],
 )
 
-# The web smoke test: load a built web target in a headless browser over HTTP +
-# COOP/COEP and assert a frame actually drew on the WebGL 2 canvas (see
-# web_smoke.sh + run_smoke.py). It is the repo's web equivalent of
-# tools/vm_check/check.py.
-#
-# It is NOT hermetic -- node, the headless Chromium and the Playwright module
-# live outside Bazel's sandbox -- so it is tagged `manual` (out of //... sweeps,
-# so it can't break a CI without a browser toolchain) and it SKIPS, not fails,
-# when that infra is absent. To run it, name them with --test_env (see
-# README.md). With SAKBOX_BROWSER unset the harness uses Playwright's own
-# bundled Chromium.
+# The web smoke test: the web demo in a headless browser (smoke.js says what
+# it checks). Node, Playwright and the browser are outside Bazel, so it's
+# `manual` and skips without them; README.md says how to name them.
 sh_test(
     name = "web_smoke",
     srcs = ["web_smoke.sh"],
@@ -52,9 +44,8 @@ sh_test(
     ],
 )
 
-# The human-facing "see the demo" launcher: stage the built web target next to
-# the hand-written launcher.html and serve it over HTTP + COOP/COEP, printing the
-# URL to open in a browser. `bazel run //tools/web:serve --config=web`.
+# Serves the web demo with launcher.html and prints the URL to open:
+# `bazel run //tools/web:serve --config=web`
 sh_binary(
     name = "serve",
     srcs = ["serve.sh"],

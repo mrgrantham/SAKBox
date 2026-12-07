@@ -5,8 +5,7 @@ non-zero pixel landed on the WebGL 2 canvas).
 
 This is the repo's web equivalent of tools/vm_check/check.py: a harness that
 drives an external tool (here, a headless Chromium) and asserts on its result.
-It is the `bazel test` target that proves a web build runs -- first the minimal
-WebGL proof (a clear lands each frame), later the full renderer port.
+It is what the `bazel test` target runs to check the web demo in a browser.
 
 What it does
   1. Copies the built target's web.js + web.wasm (+ .data/.symbols if present)

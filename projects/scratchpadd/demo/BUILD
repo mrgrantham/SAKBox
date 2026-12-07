@@ -2,49 +2,22 @@ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 load("@build_bazel_rules_apple//apple:macos.bzl", "macos_application")
 load("//tools/web:web.bzl", "WEBGL2_LINKOPTS", "web_binary")
 
-# The web build: the full Scene::Renderer on a WebGL 2 context (see
-# web/main.cpp), driven by Emscripten's main loop off requestAnimationFrame. It
-# compiles for wasm through the emsdk toolchain (see MODULE.bazel) and builds
-# with --config=web (:web-wasm, the files the page loads).
-# Visible to //tools/web: the web smoke test and the serve launcher stage and
-# load this build (their `data` dependency on :web-wasm).
+# ScratchPadd on the web (web/main.cpp): the scene, ImGui, input, MIDI,
+# storage and audio on a WebGL 2 canvas, driven off requestAnimationFrame.
+# Built with --config=web; //tools/web's smoke test and launcher load its
+# files (:web-wasm).
 web_binary(
     name = "web",
     srcs = ["web/main.cpp"],
-    # The scene layer's WebGL 2 backend (its renderer, window and web Display),
-    # shared with the desktop's OpenGL backend and compiled for the web by the
-    # emsdk toolchain transition on :web-wasm. Emscripten's runtime supplies the
-    # GL symbols (a GL call links its JS library), so no -lGL is needed, unlike
-    # the native demo.
-    #
-    # The input layer's web reader (input/web/PlatformWeb.cpp): the DOM-driven
-    # snapshot the page's handlers write, that readPlatformPad() reads back each
-    # frame (main.cpp reflects it, the smoke asserts it).
     deps = [
-        "//projects/scratchpadd/scene/webgl:webgl",
+        "//projects/scratchpadd/audio:audio",
+        "//projects/scratchpadd/debug_ui",
         "//projects/scratchpadd/input:input",
         "//projects/scratchpadd/input:web_input",
-        # The debug UI's web backend (ImGuiWeb.cpp): proves a full DisplayPadd can
-        # render on the web -- Dear ImGui's GL renderer, without GLFW.
-        "//projects/scratchpadd/debug_ui",
-        # The app's storage (Folders / saveFile / loadFile): its file API is plain
-        # C stdio that Emscripten's FS backs, so the padd runs on the web; this is
-        # the cheapest un-stub (see the web plan in the doc). Its root is MEMFS.
-        "//projects/scratchpadd/storage:storage",
-        # MidiInputPadd, with the browser's MIDI port (src/MidiPortsWeb.cpp)
         "//projects/scratchpadd/midi_input",
-        # The web-hostile audio padd (DeviceOutput = miniaudio's ma_device, a
-        # blocking sound-device call): its web arm (the OfflineOutput the
-        # PlatformAudioOutput seam selects on __EMSCRIPTEN__) reuses the
-        # web-safe audio_core (miniaudio decodes there, no device) driven off the
-        # main loop -- the un-stub this target proves runs on the web.
-        "//projects/scratchpadd/audio:audio",
-        # The web's OWN input -- the on-screen keyboard, a touch screen's QWERTY
-        # the desktops never had (OnScreenKeyboard, on the CPU-side Canvas/Buttons
-        # the scene layer already builds for the web). It is not web-hostile; it
-        # is fed by the page's touch (item 8b), the proof that the web's own input
-        # -- not just the desktop's -- runs un-stubbed.
         "//projects/scratchpadd/on_screen_keyboard",
+        "//projects/scratchpadd/scene/webgl:webgl",
+        "//projects/scratchpadd/storage:storage",
     ],
     linkopts = WEBGL2_LINKOPTS,
     visibility = ["//tools/web:__pkg__"],

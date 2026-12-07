@@ -1,25 +1,11 @@
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("//tools/web:web.bzl", "WEBGL2_LINKOPTS", "web_binary")
 
-# The scene layer's WebGL 2 backend, for the web (Emscripten): the same
-# Scene::Renderer, the desktop extras (Desktop.hpp) and its part of the window
-# (WindowBackend.hpp) as the desktop's OpenGL backend, but with a WebGL 2
-# context on the page's "canvas" instead of a GLFW window. It's chosen on the
-# web by //projects/scratchpadd/scene/desktop (its deps select on
-# @platforms//os:emscripten), which apps depend on.
-#
-# The renderer itself is shared with the desktop's OpenGL backend
-# (//projects/scratchpadd/scene/gl:renderer): GL's calls are the same in both,
-# so it compiles once, swapping GL's headers with src/GLBackend.hpp (GLEW on the
-# desktop, Emscripten's gl3.h on the web) and its shaders' #version with
-# SCRATCHPADD_GLSL_VERSION (#version 330 core vs #version 300 es). This backend
-# supplies what differs: the window (src/Window.cpp, a WebGL 2 context, no
-# GLFW) and the web's Display (src/Display.cpp, the platform-independent
-# Display's web side, behind its Pimpl).
-#
-# It's built only on the web, where Emscripten's gl3.h and html5_webgl.h (and
-# the WebGL functions they declare) come from Emscripten's runtime; it pulls no
-# GLFW or GLEW, and links no desktop frameworks. See ../DESIGN.md.
+# The scene layer's WebGL 2 backend, for the web: the renderer it shares with
+# the desktop's OpenGL backend (//projects/scratchpadd/scene/gl:renderer), with
+# a WebGL 2 context on the page's canvas for a window (src/Window.cpp) and the
+# web's Display (src/Display.cpp). //projects/scratchpadd/scene/desktop picks it
+# on the web. See ../DESIGN.md.
 cc_library(
     name = "webgl",
     srcs = [
@@ -44,14 +30,9 @@ cc_library(
     ],
 )
 
-# The web backend's smoke: the full Scene::Renderer on a WebGL 2 context
-# (web/scene_smoke.cpp) -- the same renderer, headers and shaders, on Emscripten.
-# A library can't prove its GLSL ES 3.00 shaders compile and its window links, so
-# this program is the gate (the :webgl library itself can't be built alone:
-# Emscripten's headers reach it only through a web_binary's toolchain
-# transition, as the demo's :web-wasm). It opens the web's Display, builds the
-# renderer (compiling its three shaders as GLSL ES 3.00) and draws one frame; the
-# main loop is a later item.
+# The backend on its own: opens the web's Display, builds the renderer and
+# draws one frame (web/scene_smoke.cpp). The :webgl library can't be built
+# alone, as Emscripten's headers reach it only through a web_binary.
 web_binary(
     name = "smoke",
     srcs = ["web/scene_smoke.cpp"],

@@ -24,10 +24,8 @@
 #include <vector>
 
 // The platform's sound output: the 3DS's DSP there, the sound device
-// (miniaudio) on the desktops, and -- on the web -- the no-device OfflineOutput,
-// driven off the page's main loop (single-threaded): the device's miniaudio
-// ma_device is a blocking sound-device call (the web-hostile part), so the web
-// reuses the web-safe audio_core the engine mixes through, rendered each frame.
+// (miniaudio) on the desktops, and on the web, which has no sound device yet,
+// the OfflineOutput, which mixes without playing.
 #if defined(__3DS__)
 #include <ScratchPadd/Audio/NdspOutput.hpp>
 using PlatformAudioOutput = ScratchPadd::Audio::NdspOutput;

@@ -2,8 +2,8 @@
 // hooks the desktop's OpenGL backend defines (scene/gl/src/Window.cpp), but for
 // the web. Instead of a GLFW window, a WebGL 2 context on the page's "canvas"
 // element, made current when the window opens, and a frame committed to the
-// canvas to show it. The window has no desktop input yet (a later item feeds the
-// keyboard and mouse from the DOM), so its hooks don't touch GLFW.
+// canvas to show it. The page's keyboard and mouse reach the web's Display
+// (src/Display.cpp) another way, so these hooks have no input to set up.
 #include <emscripten/html5_webgl.h>
 
 #include <ScratchPadd/Scene/Desktop/Display.hpp>
@@ -13,8 +13,8 @@ namespace ScratchPadd::Scene::WindowBackend {
 
 const std::string kName = "WebGL 2";
 
-// The one WebGL 2 context the page keeps; made in attach and current after. A
-// page has one canvas, so one context (as the demo's web/main.cpp proves).
+// The one WebGL 2 context the page keeps (it has one canvas); made in attach
+// and current after
 EMSCRIPTEN_WEBGL_CONTEXT_HANDLE context = 0;
 
 // No GLFW on the web: nothing to do before it starts
@@ -50,8 +50,6 @@ std::string attach(Display &display) {
 
 // Shows the frame: commit the canvas to the screen. The renderer has drawn into
 // the default framebuffer; this presents it
-void show(Display &) {
-  emscripten_webgl_commit_frame();
-}
+void show(Display &) { emscripten_webgl_commit_frame(); }
 
 } // namespace ScratchPadd::Scene::WindowBackend

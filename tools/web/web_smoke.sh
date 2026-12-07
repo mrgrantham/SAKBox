@@ -1,15 +1,8 @@
 #!/usr/bin/env bash
-# The web smoke test, driven as a Bazel target (`bazel test //tools/web:web_smoke
-# --config=web`). It is the web equivalent of tools/vm_check/check.py: a harness
-# that drives an external tool -- here a headless Chromium -- and asserts on its
-# result (a frame actually drew on the WebGL 2 canvas; see run_smoke.py).
-#
-# It is NOT hermetic: node, the headless Chromium and the Playwright module all
-# live outside Bazel's sandbox, so they are located from the environment (the
-# --config=web test_env pins them to this machine's install). To keep that from
-# breaking a CI or a machine with no browser toolchain, this target is tagged
-# `manual` (excluded from //... sweeps) and SKIPS -- a banner + exit 0, never a
-# failure -- when that infra is absent.
+# The web smoke test (`bazel test //tools/web:web_smoke --config=web`): the web
+# demo in a headless browser, through run_smoke.py and smoke.js. Node,
+# Playwright and the browser come from the environment (--test_env), not
+# Bazel, so without them it prints a banner and passes rather than fail.
 set -uo pipefail
 
 # Co-shipped resources (run_smoke.py, serve.py, smoke.js, launcher.html) are `data`

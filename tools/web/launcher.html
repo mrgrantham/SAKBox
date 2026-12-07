@@ -6,22 +6,15 @@
 <style>canvas{border:1px solid #888}</style>
 </head>
 <body>
-<p>SAKBox web smoke &mdash; a WebGL 2 clear lands on the canvas every frame. The frame
-   count and a read-back pixel are reported in the page title so a headless driver
-   (Playwright) can assert a frame actually drew.</p>
+<p>ScratchPadd on the web. The frame count and a read-back pixel are reported in the
+   page title once it has drawn.</p>
 <canvas id="canvas" width="640" height="480"></canvas>
 <script>
-// Emscripten 7.0.1 has no Module.ccall: the C exports are called by the page
-// directly. The main loop runs off requestAnimationFrame after main() returns, so
-// the page's JavaScript can poll between frames. Module.canvas is declared up front
-// (harmless on the main thread; required by the PROXY path, which transfers this
-// canvas to a worker as an OffscreenCanvas).
-//
-// The exports are C-linkage (extern "C"), so they arrive on Module with the
-// underscore-prefixed names Module._web_frame_count / Module._web_pixel_nonzero --
-// a C++ name would instead be mangled as __Z15web_frame_countv and uncallable.
-// They exist on Module before the WebAssembly is ready, and a debug build stops
-// on a call made then, so callers wait for runtimeReady.
+// The page calls the program's C exports directly (Module._web_frame_count...;
+// the build has no Module.ccall). They exist before the WebAssembly is ready,
+// and a debug build stops on a call made then, so callers wait for
+// runtimeReady. Module.canvas is set up front for the --config=proxy build,
+// which hands the canvas to a worker.
 var Module = {
   canvas: document.getElementById('canvas'),
   runtimeReady: false,
@@ -29,14 +22,10 @@ var Module = {
 };
 </script>
 <script>
-// The DOM is the web's input hardware: the page's handlers write the held state
-// into C's snapshot (input/web/PlatformWeb.cpp's webSet* setters, reached by name
-// because they're extern "C" -- Module._webSetButton and kin), and each frame the
-// renderer reads it back as a Gamepad and shows it. This is the "driven end":
-// input from the DOM is observable in the scene.
-//
-// A key's button (the canonical D-pad + a face button, enough to drive a button
-// end to end): the D-pad is Up/Down/Left/Right, Space a face button.
+// The page's input: its handlers call the program's setters
+// (input/web/PlatformWeb.cpp), which write the snapshot the pad, the Display
+// and ImGui read. A few keys are pad buttons too (Button's numbers): W A S D
+// the D-pad, Space the bottom face button.
 const keyToButton = {
   'w': 10, 'W': 10, // Up
   's': 11, 'S': 11, // Down
@@ -53,12 +42,6 @@ function setTouch(down, x, y) {
   if (typeof Module !== 'undefined' && typeof Module._webSetTouch === 'function')
     Module._webSetTouch(down ? 1 : 0, x, y);
 }
-// The web's keyboard and cursor (item 8a): the DOM is the web's only input
-// hardware, so the page's keydown / keyup write a key's held state into the
-// input's snapshot by its Key index, and the pointer writes the cursor and the
-// held button -- the un-stub the web's Display reads back (the input's
-// WebSnapshot.hpp). webSetKey / webSetMouse are reached by name,
-// as the input's webSet* are.
 function setKey(key, down) {
   if (typeof Module !== 'undefined' && typeof Module._webSetKey === 'function')
     Module._webSetKey(key, down ? 1 : 0);
@@ -72,7 +55,7 @@ function setMouse(x, y, button, down) {
 // through this.
 function keyIndex(key) {
   if (key.length === 1) {
-    const c = key.charCodeAt(0);
+    const c = key.toLowerCase().charCodeAt(0); // (Shift's capitals too)
     if (c >= 97 && c <= 122) return c - 97;        // a-z -> 0..25
     if (c >= 48 && c <= 57) return 26 + (c - 48);   // 0-9 -> 26..35
   }
