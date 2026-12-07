@@ -12,7 +12,7 @@
 // WindowBackend::show, commits it to the canvas with emscripten_webgl_commit_
 // frame). The frame count is exported so the smoke test can read it (it proves
 // frames keep being drawn in the browser); a pixel read back proves a frame
-// landed. Each frame also reads the DOM-driven pad (the input/src/PlatformWeb.
+// landed. Each frame also reads the DOM-driven pad (the input/web/PlatformWeb.
 // cpp snapshot, written by the page's keydown / pointer handlers) and shows it,
 // so a keydown on the page drives a button that lands in the scene -- the driven
 // end the smoke asserts on (web_pad_active).
@@ -23,6 +23,7 @@
 #include <ScratchPadd/DebugUi/DebugUi.hpp>
 #include <ScratchPadd/Input/Devices.hpp>
 #include <ScratchPadd/Input/Keyboard.hpp>
+#include <ScratchPadd/Input/WebSnapshot.hpp>
 #include <ScratchPadd/OnScreenKeyboard/OnScreenKeyboard.hpp>
 #include <ScratchPadd/Scene/Desktop/Display.hpp>
 #include <ScratchPadd/Scene/Scene.hpp>
@@ -63,10 +64,14 @@ int g_frame = 0;
 // lives until it's closed, and static gives the renderer that lifetime without a
 // heap to manage. main binds it; drawFrame draws through it.
 Renderer *g_renderer = nullptr;
+Display *g_display = nullptr;
+
+// How many times the display has seen X pressed (keyPressed: once a press)
+int g_x_presses = 0;
 
 // Whether a pad is active this frame, and the buttons the DOM has held: the
 // "driven end" of the smoke. The page's keydown / pointer handlers write the
-// snapshot (input/src/PlatformWeb.cpp's webSet* setters, reached by name because
+// snapshot (input/web/PlatformWeb.cpp's webSet* setters, reached by name because
 // they're extern "C"), and each frame the renderer reads it back as a Gamepad
 // (readPlatformPad) and shows it in the overlay. web_pad_active is the C export
 // the smoke asserts on: a keydown on the page drives a button, and it lands.
@@ -113,12 +118,19 @@ std::string g_onscreen_text;
 ScratchPadd::DebugUi::Ui *g_ui = nullptr;
 int g_ui_frames = 0;
 int g_ui_vertices = 0;
+// How many times the window's button has been clicked, and where it is (its
+// middle, in points from the canvas's top-left), for the smoke test to click
+int g_ui_clicks = 0;
+int g_ui_button_x = 0, g_ui_button_y = 0;
 
 // One frame: clear to the environment's background and draw the overlay's text,
 // then commit it to the canvas. The loop's tick calls this; the renderer's
 // endFrame presents it through the web's window (scene/webgl/src/Window.cpp,
 // emscripten_webgl_commit_frame).
 void drawFrame() {
+  g_display->pollEvents();
+  if (g_display->keyPressed(ScratchPadd::Scene::keyFor('x')))
+    ++g_x_presses;
   // The UI's frame, started first: the web's ImGui (item 9), begun before its
   // window and before the scene, the desktop's order (display.pollEvents, then
   // ui.newFrame, then the windows). The renderer's endFrame presents it over the
@@ -148,8 +160,14 @@ void drawFrame() {
   // renderer's endFrame, through Display::present's drawLast, renders it into the
   // scene's WebGL 2 context before the frame commits.
   if (g_ui) {
+    ImGui::SetNextWindowPos(ImVec2(10, 60), ImGuiCond_Always);
     ImGui::Begin("ScratchPadd web", nullptr, ImGuiWindowFlags_NoMove);
     ImGui::Text("on the web");
+    if (ImGui::Button("Click"))
+      ++g_ui_clicks;
+    const ImVec2 min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
+    g_ui_button_x = static_cast<int>((min.x + max.x) / 2);
+    g_ui_button_y = static_cast<int>((min.y + max.y) / 2);
     ImGui::End();
   }
 
@@ -213,6 +231,7 @@ public:
     }
     static Renderer renderer(display); // compiles its shaders as GLSL ES 3.00
     g_renderer = &renderer;
+    g_display = &display;
 
     // The web's UI, proven on the web (item 9): a Ui -- Dear ImGui on the scene's
     // display, drawn over it, the same path a desktop's DisplayPadd uses to draw
@@ -375,12 +394,12 @@ extern "C" EMSCRIPTEN_KEEPALIVE std::uint32_t web_audio_frames() {
 // The web's keyboard and cursor, proven on the web (item 8a): the desktop's
 // keyboard / mouse on the web arrive through the DOM, not GLFW -- the page's
 // keydown / pointer handlers write the held state into the input's snapshot
-// (webSetKey / webSetMouse, input/src/PlatformWeb.cpp), and readPlatformKeyboard
-// / readPlatformMouseButtonDown give the web's Display them back. This reads the
+// (webSetKey / webSetMouse, input/web/PlatformWeb.cpp), and the snapshot
+// gives the web's Display them back. This reads the
 // keys the page drove, so a keydown on the page drives a key the smoke asserts
 // on -- the input the page drove reached the scene, un-stubbed.
 extern "C" EMSCRIPTEN_KEEPALIVE int web_keyboard() {
-  const ScratchPadd::Input::Keyboard keys = ScratchPadd::Input::readPlatformKeyboard();
+  const ScratchPadd::Input::Keyboard keys = ScratchPadd::Input::webSnapshot().keyboard();
   for (const std::uint64_t word : keys.down)
     if (word)
       return 1;
@@ -426,6 +445,13 @@ extern "C" EMSCRIPTEN_KEEPALIVE int web_onscreen_byte(int i) {
 // rendered on the web", not a stub.
 extern "C" EMSCRIPTEN_KEEPALIVE int web_ui_frames() { return g_ui_frames; }
 extern "C" EMSCRIPTEN_KEEPALIVE int web_ui_vertices() { return g_ui_vertices; }
+extern "C" EMSCRIPTEN_KEEPALIVE int web_ui_clicks() { return g_ui_clicks; }
+extern "C" EMSCRIPTEN_KEEPALIVE int web_ui_button_x() { return g_ui_button_x; }
+extern "C" EMSCRIPTEN_KEEPALIVE int web_ui_button_y() { return g_ui_button_y; }
+
+// How many times the display has seen X pressed: once for each press,
+// however long the key is held
+extern "C" EMSCRIPTEN_KEEPALIVE int web_x_presses() { return g_x_presses; }
 
 // Tear the system the page owns down: start()'s teardown half. stop() marks the
 // intent to stop (it would let a blocking loop return; on the web there's no

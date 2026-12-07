@@ -1,5 +1,6 @@
 // Devices.hpp - each platform's controller, as plain numbers, made into a
-// Gamepad. The platform files (src/Platform*.cpp, PlatformMac.mm) read
+// Gamepad. The platform files (src/Platform*.cpp, PlatformMac.mm, and the
+// web's web/PlatformWeb.cpp) read
 // their device into these and call them; the tests call them with made-up
 // states, on any desktop. The sticks' dead zone and the press counts are
 // the Reader's, after.
@@ -16,20 +17,6 @@ namespace ScratchPadd::Input {
 // The platform's pad now (the most recently used, of several), or
 // Kind::None. Defined by the platform's file; for the Reader.
 Gamepad readPlatformPad();
-
-// The platform's keyboard and cursor now, as a Keyboard (item 8a): the web's
-// only. The page's keydown / pointer handlers write the held state into the
-// snapshot (webSetKey / webSetMouse, defined in src/PlatformWeb.cpp, extern "C"
-// so the page reaches them by a plain C name), read back here for the web's
-// Display (its keys in down, the cursor in cursorX / cursorY). The DOM has no
-// "no keyboard" state, so the read is always present (open).
-struct Keyboard;
-Keyboard readPlatformKeyboard();
-// Whether the page's mouse `button` (0 left, 1 right, 2 middle) is held (item
-// 8a): the cursor's in the Keyboard above, the buttons the page's pointer
-// handlers write to the same snapshot. The cursor's a Scene concern, so the
-// button's read here by an int, not the scene's MouseButton.
-bool readPlatformMouseButtonDown(int button);
 
 // Each button's presses and releases so far, where the platform counts them
 // itself rather than the Reader from what it reads: on a DS, a thread of its

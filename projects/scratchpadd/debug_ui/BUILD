@@ -35,9 +35,12 @@ cc_library(
         "@imgui//:imgui_stdlib",
         "@implot",
     ] + select({
-        # The web (Emscripten): the GL renderer, but not GLFW's platform backend
-        # (the web's window is a WebGL 2 context, not a GLFW window).
-        "@platforms//os:emscripten": ["@imgui//:imgui_backend_opengl3"],
+        # The web: the GL renderer, with the page's input (the web's window
+        # is a WebGL 2 context, not a GLFW window)
+        "@platforms//os:emscripten": [
+            "//projects/scratchpadd/input:web_input",
+            "@imgui//:imgui_backend_opengl3",
+        ],
         "//projects/scratchpadd/scene/desktop:metal": [
             "//projects/scratchpadd/scene/metal",
             "@imgui//:imgui_backend_metal",

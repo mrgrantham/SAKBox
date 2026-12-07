@@ -39,6 +39,8 @@ cc_library(
         "//projects/scratchpadd/scene/desktop:window",
         "//projects/scratchpadd/scene",
         "@glm",
+        # The page's keyboard and mouse
+        "//projects/scratchpadd/input:web_input",
     ],
 )
 

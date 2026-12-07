@@ -30,7 +30,7 @@ var Module = {
 </script>
 <script>
 // The DOM is the web's input hardware: the page's handlers write the held state
-// into C's snapshot (input/src/PlatformWeb.cpp's webSet* setters, reached by name
+// into C's snapshot (input/web/PlatformWeb.cpp's webSet* setters, reached by name
 // because they're extern "C" -- Module._webSetButton and kin), and each frame the
 // renderer reads it back as a Gamepad and shows it. This is the "driven end":
 // input from the DOM is observable in the scene.
@@ -56,8 +56,8 @@ function setTouch(down, x, y) {
 // The web's keyboard and cursor (item 8a): the DOM is the web's only input
 // hardware, so the page's keydown / keyup write a key's held state into the
 // input's snapshot by its Key index, and the pointer writes the cursor and the
-// held button -- the un-stub the web's Display reads back (readPlatformKeyboard
-// / readPlatformMouseButtonDown). webSetKey / webSetMouse are reached by name,
+// held button -- the un-stub the web's Display reads back (the input's
+// WebSnapshot.hpp). webSetKey / webSetMouse are reached by name,
 // as the input's webSet* are.
 function setKey(key, down) {
   if (typeof Module !== 'undefined' && typeof Module._webSetKey === 'function')
@@ -86,6 +86,13 @@ function keyIndex(key) {
 // The DOM's button (0 left, 1 middle, 2 right) to the input's (0 left, 1
 // right, 2 middle); -1 a move with no button.
 function mouseButton(b) { return b === 1 ? 2 : b === 2 ? 1 : 0; }
+// Where a pointer event is, in points from the canvas's top-left (inside its
+// border), as the Display's cursor is
+function canvasPoint(e) {
+  const canvas = Module.canvas, r = canvas.getBoundingClientRect();
+  return [Math.round(e.clientX - r.left - canvas.clientLeft),
+          Math.round(e.clientY - r.top - canvas.clientTop)];
+}
 window.addEventListener('keydown', (e) => {
   const b = keyToButton[e.key];
   if (b !== undefined) { setButton(b, true); e.preventDefault(); }
@@ -99,18 +106,21 @@ window.addEventListener('keyup', (e) => {
   if (k !== undefined) { setKey(k, false); e.preventDefault(); }
 });
 window.addEventListener('pointerdown', (e) => {
+  const [x, y] = canvasPoint(e);
   pointerDown = true;
-  setTouch(true, e.clientX, e.clientY);
-  setMouse(e.clientX, e.clientY, mouseButton(e.button), true);
+  setTouch(true, x, y);
+  setMouse(x, y, mouseButton(e.button), true);
 });
 window.addEventListener('pointermove', (e) => {
-  if (pointerDown) setTouch(true, e.clientX, e.clientY);
-  setMouse(e.clientX, e.clientY, -1, 0);
+  const [x, y] = canvasPoint(e);
+  if (pointerDown) setTouch(true, x, y);
+  setMouse(x, y, -1, 0);
 });
 window.addEventListener('pointerup', (e) => {
+  const [x, y] = canvasPoint(e);
   pointerDown = false;
-  setTouch(false, e.clientX, e.clientY);
-  setMouse(e.clientX, e.clientY, mouseButton(e.button), false);
+  setTouch(false, x, y);
+  setMouse(x, y, mouseButton(e.button), false);
 });
 </script>
 <script src="web.js"></script>

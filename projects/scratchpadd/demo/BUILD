@@ -17,12 +17,13 @@ web_binary(
     # GL symbols (a GL call links its JS library), so no -lGL is needed, unlike
     # the native demo.
     #
-    # The input layer's web reader (input/src/PlatformWeb.cpp): the DOM-driven
+    # The input layer's web reader (input/web/PlatformWeb.cpp): the DOM-driven
     # snapshot the page's handlers write, that readPlatformPad() reads back each
     # frame (main.cpp reflects it, the smoke asserts it).
     deps = [
         "//projects/scratchpadd/scene/webgl:webgl",
         "//projects/scratchpadd/input:input",
+        "//projects/scratchpadd/input:web_input",
         # The debug UI's web backend (ImGuiWeb.cpp): proves a full DisplayPadd can
         # render on the web -- Dear ImGui's GL renderer, without GLFW.
         "//projects/scratchpadd/debug_ui",

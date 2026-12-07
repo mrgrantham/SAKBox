@@ -14,7 +14,7 @@ cc_library(
     ] + select({
         "@platforms//os:windows": ["src/PlatformWindows.cpp"],
         "@platforms//os:linux": ["src/PlatformLinux.cpp"],
-        "@platforms//os:emscripten": ["src/PlatformWeb.cpp"],
+        # (the web's reader is :web_input's)
         "//conditions:default": [],
     }),
     hdrs = [
@@ -35,6 +35,35 @@ cc_library(
         "@platforms//os:macos": [":platform_mac"],
         "//conditions:default": [],
     }),
+)
+
+# The web's input: the snapshot the page's handlers write (WebSnapshot.hpp)
+# and, on the web, the exports they call and the web's readPlatformPad()
+# (web/PlatformWeb.cpp). The snapshot builds anywhere, for its test. Its
+# files are outside src/, which the DS and 3DS builds compile whole. Kept
+# whole (alwayslink) because :input, which links after it, calls
+# readPlatformPad().
+cc_library(
+    name = "web_input",
+    srcs = ["web/WebSnapshot.cpp"] + select({
+        "@platforms//os:emscripten": ["web/PlatformWeb.cpp"],
+        "//conditions:default": [],
+    }),
+    hdrs = ["include/ScratchPadd/Input/WebSnapshot.hpp"],
+    alwayslink = True,
+    strip_include_prefix = "include/",
+    visibility = ["//visibility:public"],
+    deps = [":input"],
+)
+
+cc_test(
+    name = "WebSnapshot_test",
+    size = "small",
+    srcs = ["tests/WebSnapshot_test.cpp"],
+    deps = [
+        ":web_input",
+        "@gtest//:gtest_main",
+    ],
 )
 
 # The Mac's reader: the input library's only Objective-C

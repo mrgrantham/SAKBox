@@ -149,7 +149,7 @@ const url = process.argv[2] || 'http://127.0.0.1:8000/launcher.html';
   // The web's keyboard (item 8a): a keydown on the page drives a key into the
   // scene. The page's keydown handler writes the held state into the input's
   // snapshot (Module._webSetKey, the un-stub), and each frame the web's Display
-  // reads it back (readPlatformKeyboard) -- so web_keyboard goes from 0 to 1.
+  // reads it back (the input's WebSnapshot) -- so web_keyboard goes from 0 to 1.
   // This is the keyboard the desktops read from GLFW, here read from the DOM.
   // A 'z' is used: a letter that drives only the keyboard (no pad button), so
   // this proves the keyboard, not the pad, reached the scene.
@@ -165,6 +165,37 @@ const url = process.argv[2] || 'http://127.0.0.1:8000/launcher.html';
       await new Promise((r) => setTimeout(r, 200));
     }
     await page.keyboard.up('z');
+  }
+
+  // A key held for many frames is one press: the display's keyPressed() sees
+  // X once (web_x_presses), as on the desktop.
+  let xPresses = -1;
+  if (framesOk) {
+    await page.keyboard.down('x');
+    await new Promise((r) => setTimeout(r, 500));
+    await page.keyboard.up('x');
+    await new Promise((r) => setTimeout(r, 300));
+    xPresses = await page.evaluate(() => Module._web_x_presses());
+  }
+
+  // A click reaches ImGui: press and release the mouse on the window's button
+  // (where the demo reports it is), a few frames apart, and its count goes up.
+  let uiClicks = 0;
+  if (framesOk) {
+    const button = await page.evaluate(() => {
+      const canvas = Module.canvas, r = canvas.getBoundingClientRect();
+      return { x: r.left + canvas.clientLeft + Module._web_ui_button_x(),
+               y: r.top + canvas.clientTop + Module._web_ui_button_y() };
+    });
+    await page.mouse.move(button.x, button.y);
+    await new Promise((r) => setTimeout(r, 300));
+    await page.mouse.down();
+    await new Promise((r) => setTimeout(r, 300));
+    await page.mouse.up();
+    for (let i = 0; i < 20 && uiClicks === 0; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      uiClicks = await page.evaluate(() => Module._web_ui_clicks());
+    }
   }
 
   // The web's MIDI in: a synthetic channel message the bridge (midi_input/src/
@@ -186,7 +217,8 @@ const url = process.argv[2] || 'http://127.0.0.1:8000/launcher.html';
   const ok = framesOk && padActive === 1 && result.storage === 1 &&
              result.audio > 0 && midiReceived === 1 && keyboardActive === 1 &&
              result.onscreen === 1 && result.onscreenText === 'Jo' &&
-             result.ui > 0 && result.uiVertices > 0;
+             result.ui > 0 && result.uiVertices > 0 && xPresses === 1 && uiClicks === 1;
+  console.log(`key presses seen: ${xPresses} (want 1); ImGui button clicks: ${uiClicks} (want 1)`);
   console.log(ok
     ? `WEB SMOKE: OK (${result.frames} frames, a pixel landed, a keydown drove a button into the scene -- web_pad_active=1; storage round-tripped -- web_storage_roundtrip=1; a MIDI note-on reached the bridge -- web_midi_received=1; the audio engine mixed ${result.audio} frames -- web_audio_frames>0; a keydown drove a key the web read back -- web_keyboard=1; the web's own on-screen keyboard typed "Jo" and finished -- web_onscreen=1, web_onscreen_text="Jo"; the web's UI rendered a window over the scene -- web_ui_frames>0, web_ui_vertices>0)`
     : 'WEB SMOKE: FAIL');
