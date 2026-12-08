@@ -52,6 +52,8 @@ void MenuScreens::thisRun(std::string name, std::string code) {
   code_ = std::move(code);
 }
 
+MenuScreens::Together::Together() = default;
+
 // The pause menu (between devices, one with no Restart) or Together's
 ButtonMenu &MenuScreens::menuOn(Screen screen) {
   if constexpr (kThisPlatform.network)

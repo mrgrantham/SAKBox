@@ -182,6 +182,7 @@ private:
   // address; the lobby; its pause menu (no Restart); what the table last
   // said, and why the last one ended, said on Together
   struct Together {
+    Together(); // (its members' starts read once MenuScreens is whole)
     ButtonMenu menu{{"Host a game", "Join a game", "Back"}};
     ButtonMenu pauseMenu{{"Resume", "Leave game", "Quit"}};
     JoinScreen join{kTouchWidth, kTouchHeight};
