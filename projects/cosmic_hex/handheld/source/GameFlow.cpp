@@ -48,6 +48,8 @@ void ScreenPadd::apply(const ScreenFlow::Step &step) {
     selected_.reset();
     cursor_ = 0;
   }
+  if (step.leaveTable)
+    askTable(LeaveTable{});
   if (step.startGame)
     startGame();
   shows_.setInGame(flow_.screen() == ScreenFlow::Screen::Game);
@@ -65,6 +67,11 @@ void ScreenPadd::startGame() {
     fadeFromMenu_ = true;
     fading_ = false; // (the map drawn once, at the fade's first frame)
   }
+  if constexpr (kThisPlatform.network)
+    if (flow_.networked()) {
+      startNetworkedGame();
+      return;
+    }
   const StartMenu &setup = menus_.setup();
   const bool play = !setup.watching();
   touchDirty_ = true;
@@ -85,6 +92,27 @@ void ScreenPadd::startGame() {
                  .cast = std::move(cast),
                  .held = descentStarted_.has_value(),
                  .bots = menus_.bots()});
+}
+
+// What the menus ask of a table between devices, sent to it (a console
+// without a network has none: its program leaves this out)
+void ScreenPadd::askTable(const TableAsk &ask) {
+  if constexpr (kThisPlatform.network)
+    std::visit([this](const auto &message) { send(message); }, ask);
+}
+
+// A game between devices, as its host started it: everyone's names in the
+// roll's order, yours the seat it gave this device. Its table (the NetPlay
+// padds) sends each state as you see it; nothing to start here
+void ScreenPadd::startNetworkedGame() {
+  touchDirty_ = true;
+  const TableNews &news = menus_.news();
+  PlayerNames names = PlayerNames::ofTable(news.players, news.names, news.people, news.you);
+  if (bottomScreen_)
+    bottomScreen_->setNames(names);
+  shows_.setNow(Clock::now());
+  shows_.setTips(menus_.tips());
+  shows_.startGame(true, std::move(names), descentStarted_.has_value());
 }
 
 // Someone's won: their ships (and, if fewer than three, more from their

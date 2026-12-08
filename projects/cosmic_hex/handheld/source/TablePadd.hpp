@@ -3,7 +3,7 @@
 // be watched, each new state sent to the screens (TableSnapshot)
 #pragma once
 
-#include "TableMessages.hpp"
+#include <CosmicHex/Handheld/TableMessages.hpp>
 
 #include <CosmicHex/Handheld/PassAndPlay.hpp>
 #include <CosmicHex/Handheld/TableGame.hpp>

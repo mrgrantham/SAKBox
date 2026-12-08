@@ -1,8 +1,11 @@
 // MenuScreens.hpp - the app's menus on the touch panel, and what they
-// keep: the title's buttons (Play, How to play, Settings, Quit), the pause
+// keep: the title's buttons (Play, How to play, Settings, Quit; and Play
+// together where the app has a table between devices), the pause
 // menu's (Resume, Restart, Title, Quit), the setup (StartMenu, its board
 // shown on the stage), who's playing when several people share the console
-// (PeopleScreen), How to play's pages (HowToPlay), and the settings
+// (PeopleScreen), a game between devices (host or join it, JoinScreen, and
+// its lobby, LobbyScreen, the lobby's board on the stage, following what
+// the table says: TableNews), How to play's pages (HowToPlay), and the settings
 // (your name, how much the game animates, the bots' pace, the first-time
 // tips and which have been shown, the sounds' level), each kept on the card. ScreenPadd owns one,
 // and takes each step of its ScreenFlow the menus ask for (Hooks), as they ask.
@@ -13,12 +16,15 @@
 
 #include <CosmicHex/Handheld/ButtonMenu.hpp>
 #include <CosmicHex/Handheld/HowToPlay.hpp>
+#include <CosmicHex/Handheld/JoinScreen.hpp>
+#include <CosmicHex/Handheld/LobbyScreen.hpp>
 #include <CosmicHex/Handheld/MenuPicture.hpp>
 #include <CosmicHex/Handheld/PeopleScreen.hpp>
 #include <CosmicHex/Handheld/ScreenFlow.hpp>
 #include <CosmicHex/Handheld/Seating.hpp>
 #include <CosmicHex/Handheld/SettingsScreen.hpp>
 #include <CosmicHex/Handheld/StartMenu.hpp>
+#include <CosmicHex/Handheld/TableMessages.hpp>
 #include <CosmicHex/Handheld/Tips.hpp>
 #include <CosmicHex/Rules.hpp>
 #include <ScratchPadd/Canvas/Canvas.hpp>
@@ -30,9 +36,13 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 namespace CosmicHex::Handheld::App {
+
+// What the menus ask of a table between devices (TableMessages.hpp)
+using TableAsk = std::variant<OpenTable, JoinTable, LeaveTable, ChooseTable, StartTable>;
 
 class MenuScreens {
 public:
@@ -41,6 +51,8 @@ public:
     std::function<void(ScreenFlow::Event)> step; // a step of the flow, taken at once
     std::function<void()> settingsChanged;       // (Settings: the clocks paced, the sounds' level)
     std::function<void(const char *file, std::string_view bytes)> save; // kept on the card
+    // (a table between devices: hosted, joined, left, chosen, started)
+    std::function<void(const TableAsk &)> table;
   };
   // `flow`: the app's, read for which screen shows
   MenuScreens(const ScreenFlow &flow, Hooks hooks);
@@ -67,6 +79,18 @@ public:
   void screenChanged() { pauseMenu_.setFocus(0); }
   // The -watch builds: the setup's Mode row set to watching
   void chooseWatching();
+
+  // The app has a table between devices (the NetPlay padds, on a console
+  // with a network): the title offers Play together
+  void offerTogether();
+  // What the table says, as it changes: the join and lobby screens follow
+  // it, and the flow moves on (in, started, ended: why, on Together)
+  void tableNews(const TableNews &news);
+  // This run's own, not kept: your name (several on one desktop, each its
+  // own person), and the code a table you host is joined with (none: one
+  // made up)
+  void thisRun(std::string name, std::string code);
+  const TableNews &news() const;
 
   // The game as the setup has it, and who sits where: the people (you
   // first, then those named on who's playing) in the first seats, bots after
@@ -108,10 +132,19 @@ private:
   void setupOutcome(StartMenu::Outcome outcome);
   // Who's playing: Start or Back (to the setup)
   void peopleOutcome(PeopleScreen::Outcome outcome);
+  // A game between devices: Host or Join chosen; Join's answer (join, or
+  // back); the lobby's (leave, the host's start, or a choice)
+  void togetherChosen(std::size_t button);
+  void joinOutcome(JoinScreen::Outcome outcome);
+  void lobbyOutcome(LobbyScreen::Outcome outcome);
+  void ask(const TableAsk &ask) const;
+  void followTable(const TableNews &news);
+  ButtonMenu &menuOn(ScreenFlow::Screen screen);
   // The preview, made again; a slide when its board changed (the old one
   // out, the new one in, the way the arrow pointed: slideWay_)
   void updatePreview();
   static State previewOf(const StartMenu &menu);
+  static State previewOf(int players, const Board &board);
   static std::optional<std::string> savedName();
   static std::optional<std::string> savedWord(const char *file); // (a setting's, on the card)
   static Animations savedAnimations();
@@ -126,6 +159,7 @@ private:
   static constexpr const char *kSoundsFile = "sounds.txt";
   static constexpr const char *kMusicFile = "music.txt";
   static constexpr const char *kBotSoundsFile = "bot_sounds.txt";
+  static constexpr const char *kHostAddressFile = "host_address.txt";
 
   const ScreenFlow &flow_;
   Hooks hooks_;
@@ -143,6 +177,20 @@ private:
   // The settings (from the title): your name, changed on a keyboard
   SettingsScreen settings_{kTouchWidth, kTouchHeight};
   ButtonMenu pauseMenu_{{"Resume", "Restart", "Title", "Quit"}};
+  // A game between devices (offered where the app has a table for one:
+  // none on a console without a network): host or join; the code and
+  // address; the lobby; its pause menu (no Restart); what the table last
+  // said, and why the last one ended, said on Together
+  struct Together {
+    ButtonMenu menu{{"Host a game", "Join a game", "Back"}};
+    ButtonMenu pauseMenu{{"Resume", "Leave game", "Quit"}};
+    JoinScreen join{kTouchWidth, kTouchHeight};
+    LobbyScreen lobby{kTouchWidth, kTouchHeight};
+    TableNews news;
+    std::string note;
+  };
+  std::optional<Together> together_;
+  std::string code_; // (this run's, for a table hosted here)
   StartMenu setup_;
   // Who's playing (the other people's names as they were last typed)
   PeopleScreen people_{kTouchWidth, kTouchHeight};

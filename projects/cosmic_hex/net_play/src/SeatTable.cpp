@@ -1,6 +1,7 @@
 // SeatTable.cpp - a networked game as one seat follows it (SeatTable.hpp).
 #include <CosmicHex/NetPlay/SeatTable.hpp>
 
+#include <CosmicHex/Handheld/PlayerNames.hpp>
 #include <CosmicHex/Views.hpp>
 
 #include <ActionLog/ActionLog.hpp>
@@ -35,7 +36,9 @@ void SeatTable::receive(const ToSeat &message, Clock::time_point now) {
   std::visit(
       [&](const auto &m) {
         using T = std::decay_t<decltype(m)>;
-        if constexpr (std::is_same_v<T, Start>)
+        if constexpr (std::is_same_v<T, LobbyState>)
+          lobby_ = m;
+        else if constexpr (std::is_same_v<T, Start>)
           begin(m);
         else if constexpr (std::is_same_v<T, Move>)
           follow(m, now);
@@ -73,6 +76,8 @@ void SeatTable::begin(const Start &start) {
   startView_ = view_ = viewFor(whole, start.you);
   played_.clear();
   stream_.clear();
+  turnLog_ = Handheld::TurnLog(
+      Handheld::PlayerNames::ofTable(start.players, start.names, people(), you()).cast());
   started_ = true;
   catchingUp_ = false;
   pending_.reset();
@@ -94,6 +99,8 @@ void SeatTable::replay(const MovesLog &log, Clock::time_point now) {
   view_ = startView_;
   played_.clear();
   stream_.clear();
+  turnLog_ = Handheld::TurnLog(
+      Handheld::PlayerNames::ofTable(start_.players, start_.names, people(), you()).cast());
   catchingUp_ = false;
   for (const NumberedMove &move : log.moves)
     if (move.number != applied() + 1 || !apply(move)) {
@@ -107,8 +114,10 @@ void SeatTable::replay(const MovesLog &log, Clock::time_point now) {
 // then isn't the host's
 bool SeatTable::apply(const NumberedMove &move) {
   const int turn = view_.turn;
+  const State before = view_;
   if (!Game::apply(view_, move.action))
     return false;
+  turnLog_.record(before, move.action, view_);
   played_.push_back({turn, move.action});
   stream_.push_back(move);
   if (pending_ && applied() > pending_->after)
@@ -137,15 +146,20 @@ void SeatTable::shownBy(Clock::time_point now) {
 }
 
 void SeatTable::advance(Clock::time_point now) {
-  if (showDue_ && now >= *showDue_ && linked_) {
+  if (showDue_ && now >= *showDue_ && linked_ && !held_) {
     showDue_.reset();
     send_(Shown{.upTo = applied()});
   }
-  if (lostSince_ && started_ && end_ == End::Playing &&
-      now - *lostSince_ >= settings_.hostGoneAfter) {
+  const auto hostGoneAfter = started_ ? settings_.hostGoneAfter : settings_.lobbyHostGoneAfter;
+  if (lostSince_ && end_ == End::Playing && now - *lostSince_ >= hostGoneAfter) {
     end_ = End::HostLeft;
     why_ = "the host left";
   }
+}
+
+void SeatTable::holdShown(bool on, Clock::time_point now) {
+  held_ = on;
+  advance(now);
 }
 
 // The host's whole log, replayed from its start: the same number of moves,
@@ -192,6 +206,17 @@ bool SeatTable::play(const Action &move) {
   return true;
 }
 
+bool SeatTable::isPerson(int player) const {
+  return player >= 0 && player < kMaxPlayers && (start_.people & (1u << player)) != 0;
+}
+
+std::array<bool, kMaxPlayers> SeatTable::people() const {
+  std::array<bool, kMaxPlayers> people{};
+  for (int p = 0; p < kMaxPlayers; ++p)
+    people[static_cast<std::size_t>(p)] = isPerson(p);
+  return people;
+}
+
 Handheld::TableSnapshot SeatTable::snapshot() const {
   Handheld::TableSnapshot snapshot;
   snapshot.state = view_;
@@ -200,8 +225,15 @@ Handheld::TableSnapshot SeatTable::snapshot() const {
   snapshot.yourMove = yourMove();
   snapshot.moves = moves();
   snapshot.waitingForDice = view_.phase == Phase::RollDraw && !Game::isOver(view_);
-  snapshot.firstRoll = {.first = start_.first, .rounds = {}};
+  // (a roll waiting is told apart from the last by the moves before it)
+  snapshot.diceSeed = snapshot.waitingForDice ? applied() + 1u : 0;
+  snapshot.hostRolls = true;
+  snapshot.firstRoll = {.first = start_.first, .rounds = {}, .ordersEveryone = true};
+  for (const std::vector<std::uint8_t> &round : start_.orderRolls)
+    snapshot.firstRoll.rounds.emplace_back(round.begin(), round.end());
   snapshot.played = played_;
+  snapshot.turns = turnLog_.turns();
+  snapshot.turnsEnded = turnLog_.ended();
   return snapshot;
 }
 

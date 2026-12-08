@@ -287,6 +287,7 @@ private:
   bool yourRollWaits(const TableSnapshot &snapshot) const;
   void promptForYourRoll();
   void throwDice();
+  void throwHostsDice();
   void followInfo();
   void updateStart();
   void updateRollPay();
@@ -359,7 +360,10 @@ private:
   // The roll's physics dice, and the table's seed last thrown
   RollDice roll_;
   std::uint64_t thrownSeed_ = 0;
-  bool rollAsked_ = false;            // (you've said to throw the dice: Roll or A)
+  bool rollAsked_ = false; // (you've said to throw the dice: Roll or A)
+  // A roll the host threw (a game between devices: TableSnapshot::hostRolls),
+  // its dice still to throw here, landing on it
+  std::optional<std::pair<int, int>> hostRoll_;
   std::optional<Action> moveWaiting_; // (your move, sent once the pieces have landed)
   bool rollPrompted_ = false;         // (the banner says ROLL THE DICE, until you do)
   // The start: the board coming down, then looked at a moment

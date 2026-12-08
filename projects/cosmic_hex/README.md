@@ -14,7 +14,8 @@ It's built on SAKBox's libraries, as its own project: the [hex grid](../hex_grid
 | [`solver`](solver) | Searches for fair boards ([The layout solver](#the-layout-solver)) |
 | [`layouts`](layouts) | The boards, as text (`layouts.txt`) |
 | [`handheld`](handheld) | What the console app plays and draws, tested on the Mac ([On a handheld](#on-a-handheld)) |
-| [`net_play`](net_play) | A game between devices: the host's table and each device's, on ScratchPadd's message bridge ([Play between devices](#play-between-devices)) |
+| [`net_play`](net_play) | A game between devices: the lobby, the host's table and each device's, on ScratchPadd's message bridge ([Play between devices](#play-between-devices)) |
+| [`desktop`](desktop) | The consoles' app on a Mac, in two windows, playing between devices too ([On a Mac](#on-a-mac)) |
 | [`ds`](ds), [`3ds`](3ds) | The console apps' builds |
 | [`dice`](dice) | The physics dice ([Dice](#dice)) |
 | [`art`](art) | The tiles', cards' and icons' SVG drawings ([Art](#art)) |
@@ -264,14 +265,15 @@ With two people or more on one console, Start goes on to who's playing (`PeopleS
 
 ### Play between devices
 
-A game between devices, each person on their own (`net_play/`: no screens yet; built and tested on the Mac, written for the 3DS too, not in the DS app). One device hosts: it holds the whole game. Every other device, and the host's own person, follows it on their view of the game (above: [each player's view](#each-players-view-for-play-between-devices)). Why each choice was made is in [decisions.md](../../docs/decisions.md).
+A game between devices, each person on their own (`net_play/`: built and tested on the Mac, played on its screens in the desktop app, written for the 3DS too, not in the DS app). One device hosts: it holds the whole game. Every other device, and the host's own person, follows it on their view of the game (above: [each player's view](#each-players-view-for-play-between-devices)). Why each choice was made is in [decisions.md](../../docs/decisions.md).
 
 - **The host's table** (`HostTable`, on its padd `HostTablePadd`) plays the game as `TableGame` does, each person's seat `Remote`: their moves come from their device. The dealer, the bots and the seed are the host's alone; the seed never leaves it.
 - **Each seat's table** (`SeatTable`, on `SeatTablePadd`) keeps its player's view of the game in step with the host's, applying each move the host sends it with the same rules. It never makes a move itself: its person's move goes up to the host as an intent, and comes back from the host like any other move.
 - **Over the message bridge** (`TableBridge`, a `BridgePadd` carrying the game's messages: `TableWire.hpp`), each written field by field: up to the host, a device's hello, its person's intents, how far its screens have shown and a request to catch up; down to each seat alone (`To<T>`), the game's start, each move numbered, refusals, who the game waits for, and the whole log at the end. A seat takes them only from the host's seat, so a joiner can't pose as the host to another.
 - **The host checks every intent:** it must come from the seat whose move it is (or whose roll waits), be a move the rules allow, and be made after the moves the host has made. Anything else is refused, to that device alone ("not your move", "not a move you can make", "the game has moved on"), and the device stays seated.
 - **Each seat gets every move as it may see it** (`redactFor`), numbered from 1, with the checksum of the open state after it (`publicChecksum`). A device whose view gives another checksum, or that misses a move, asks for its whole stream again and replays it from the start. No stream holds another player's card.
-- **The host throws the dice:** a person's roll is an intent, and the host decides the faces with the dealer's draws (`TableGame::dealDice`), the bots' rolls too; every device is told them as a move. (The screens will throw their dice to land on them, as `DiceInTurn` does for who goes first.)
+- **The host throws the dice:** a person's roll is an intent, and the host decides the faces with the dealer's draws (`TableGame::dealDice`), the bots' rolls too; every device is told them as a move.
+  - **Each device's screens throw their dice to land on them** (`TableSnapshot::hostRolls`, `RollDice::throwFrom` with the faces): Roll (or A) sends the roll as a move, and when anyone's roll comes, its throw is rehearsed unseen in a glass of its own, then thrown for real from the same start, the dice's numbers turned to show the host's faces (`DiceTray::showFaces`, as `DiceInTurn` does for who goes first); the roll's pay waits for the dice to go.
 - **Turn order is the roll's:** everyone rolls, highest first, ties rolling again among themselves (`rollForOrder`), and the table is seated in that order, seat 0 first. Each device gets its seat, everyone's names in that order and the roll's dice.
 - **The host's bots wait for the screens:** each device says how far its screens have shown the game (`Shown`), and the host's dealer and bots wait until every device has shown the last move, 3 s at most (`HostSettings::paceCap`). A device with no screens says so at once (`SeatSettings::showFor`).
 - **A device gone pauses the game:** quiet (the bridge's heartbeat: nothing heard for 6 s) or left, the game waits for it, and every device is told whom it waits for (`Status`). Back, the device gets its seat again (the bridge's, or by its person's name), the game from its start and its whole stream, and the game goes on.
@@ -280,6 +282,39 @@ A game between devices, each person on their own (`net_play/`: no screens yet; b
 - **One rules version:** a device on another is refused as it says hello ("another version of Cosmic Hex (update both)").
 - **At the end** the host sends every device the whole log (every card in it, the seed left out), which each replays to check it comes to the same result as its view.
 - **What it costs:** a move is 33 bytes on the wire to each device (21 of them the move), and its "shown" 17 back; a whole game under the agreed rules about 150 KB in all between a host and three devices (the counts by kind of message are in decisions.md).
+
+### The lobby
+
+Before a game between devices, its table fills in a lobby (`Lobby`, at the host: `HostTable` keeps it; the screens: `LobbyScreen`, `JoinScreen`). Why each choice was made is in [decisions.md](../../docs/decisions.md).
+
+- **Play together** on the title, where the app lists a table between devices (the desktop app now; the 3DS next): **Host a game** or **Join a game**. A console without a network (a DS) never shows it, and its program leaves the screens out (`PlatformProfile::network`).
+- **Hosting** opens the table at once: the lobby shows the join code big, and the address the others type under it (the bridge's code: four letters and digits that can't be misread).
+- **Joining:** the host's code and address, each typed on the keyboard with digits (`OnScreenKeyboard::Keys::WithDigits`), then Join. While it looks, the screen says where; a refusal says why ("wrong code", "the game is full", "another version of Cosmic Hex"), and the fields stay to fix. The last address is kept on the card.
+- **Who's in:** the host first, the others in the order they joined, each by a name no one else at the table has ("Alex 2"); the seats no one takes are bots'. Everyone sees the same list, each with "(you)".
+- **The host's choices,** each a button stepping through them, as the settings' are; everyone else sees them as they are, and is told at once when they change:
+  - **Players,** 2 to 4, never fewer than are in. One more device than the table seats is refused ("the game is full").
+  - **Board,** one of `boardChoices` for that many: three players always a three-home board.
+  - **If one drops:** wait for them (the default), or a bot after 30 s, 1 min or 2 min (`HostSettings::botTakesOverAfter`).
+- **Start** (the host's): everyone rolls, ties rolling again among themselves, and the table is seated in the roll's order; every device's game begins with the roll shown as "The order of play" (`FirstRoll::ordersEveryone`).
+- **Leaving:** Leave (or B) leaves the lobby, and the host's seat frees for another. The host leaving tells everyone in the lobby at once ("the host closed the table"); a host that just goes is given up on after the bridge's quiet time, 6 s (`SeatSettings::lobbyHostGoneAfter`). Either way the screens go back to Play together, saying why.
+- **In the game:** the pause menu has Resume, Leave game and Quit (a game between devices can't be restarted); the table ending (the host gone) goes back to Play together, saying why.
+- **What the screens and the table say** (`TableMessages.hpp`, plain messages with no network in them): `OpenTable`, `JoinTable`, `LeaveTable`, `ChooseTable` and `StartTable` to the table; `TableNews` back (where it's got, the lobby, and once it plays who sits where), then each state as a `TableSnapshot`, the person's moves as `PlayMove`. On the wire, the lobby is one more message down to each device (`LobbyState`), sent whenever it changes.
+- **Finding the host** is by typing its address for now: the join screen's address field is the one place an address comes from, and `JoinTable` takes it, so tables heard announcing themselves nearby (the next step: broadcast) can fill it, or list hosts to choose from, without anything else changing.
+- **Tested:** `Lobby_test` (seats, names, bots in the empty seats, the roll's order, the board for the count, the drop-out setting, another version and a full table refused, a device leaving, the host closing the table, the lobby as bytes), `LobbyScreens_test` (the screens, their pictures on both consoles), and `LobbyToGame_test`: a host and three that join over the bridge on localhost by the screens' own messages, from the lobby to a finished game, every device in step and never shown another's cards.
+
+### On a Mac
+
+The consoles' app runs on a Mac (`desktop/`): its own code in `handheld/source`, with the 3DS's screens and bots, the two screens two windows (ScratchPadd's `console_screens:desktop`), the mouse in the touch panel's the stylus, and a table between devices beside the one on the Mac.
+
+```sh
+bazel run -c opt //projects/cosmic_hex/desktop:cosmic_hex -- --name Lee
+```
+
+- **Several on one Mac:** each is its own person by `--name` (and each its own settings with its own `HOME`); a joiner on the same Mac types 127.0.0.1.
+- **`--at LEFT,TOP`:** where its windows go.
+- **A demo that plays itself** (`DesktopRunPadd`): `--demo host --code K7QM --people 3` hosts with that code and, once three are in, sets three players, a bot after 30 s and starts; `--demo join --code K7QM --address 127.0.0.1` types the code and address and joins; then the scripted player takes their turns. `--after SECONDS` waits before the first tap. The taps land where the screens' own buttons are (`TapScreen`, `PlayByScript`, `ThisRun`: messages that drive the screens from outside, the desktop's alone).
+- **`--record FOLDER`:** both screens as PNG frames, ten a second, laid out as a 3DS's: the windows drawn hidden and their frames read back, so a recording needs nothing of the desktop's own screen.
+- Built for the Mac only (`target_compatible_with`), and tagged `blender` for the title's rocket.
 
 ### Starting a game
 
@@ -480,7 +515,7 @@ Moves animate and the dice roll on the game's own clock (ScratchPadd's `GameCloc
 
 ### Sound
 
-The game's sounds play through ScratchPadd's AudioPadd (`projects/scratchpadd/audio`), a padd of its own beside the screens and the table: on the DS each sound on one of its 16 hardware channels, on the 3DS mixed in software and played by its DSP. There's no Cosmic Hex app on the Mac; there the same sounds play through both AudioPadds in tests, the DS's into a recording of its channel calls.
+The game's sounds play through ScratchPadd's AudioPadd (`projects/scratchpadd/audio`), a padd of its own beside the screens and the table: on the DS each sound on one of its 16 hardware channels, on the 3DS mixed in software and played by its DSP. On the Mac the desktop app plays them through the mixing AudioPadd, and the tests play them through both AudioPadds, the DS's into a recording of its channel calls.
 
 What it does now:
 

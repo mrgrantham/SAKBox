@@ -28,6 +28,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -52,11 +53,17 @@ public:
 
   // Two dice in from the left at the seed's speed, height and spin
   void throwDice(std::uint64_t seed);
+  // This throw's dice drawn with their numbers turned (inside each die, as
+  // DiceInTurn's) so that where `rehearsed` would show, `shown` does: a
+  // roll decided elsewhere (a host's), this throw rehearsed first in a tray
+  // of its own. Call after throwDice; the next throw is as it lands
+  void showFaces(std::pair<int, int> shown, std::pair<int, int> rehearsed);
   // Moves the simulation on by `seconds` (call at a steady rate, 1/60 s)
   void step(double seconds);
   // Both dice at rest (asleep, or barely moving for half a second)
   bool settled() const { return settled_; }
-  // The faces on top, 1 to 6 (opposite faces add to 7)
+  // The faces on top, 1 to 6 (opposite faces add to 7), as they're drawn
+  // (showFaces)
   std::pair<int, int> faces() const;
 
   // The pull: the container accelerates off to the left; the dice ride it,
@@ -66,7 +73,8 @@ public:
   double offset() const { return offset_; }
   bool offScreen() const { return offset_ > kWidth * 1.2; }
 
-  // A die's place and turn (for drawing), in the container's frame
+  // A die's place and turn (for drawing, its numbers' turn included), in
+  // the container's frame
   cyclone::Vector3 position(int die) const;
   cyclone::Quaternion orientation(int die) const;
 
@@ -87,6 +95,8 @@ private:
 
   cyclone::World world_;
   std::array<Die, 2> dice_;
+  std::array<cyclone::Quaternion, 2> numbersTurned_{}; // (showFaces; none: as they land)
+  std::optional<std::pair<int, int>> shown_;
   ImpactKnocks knocks_; // (the world's contacts heard as they're found)
   bool settled_ = false;
   double still_ = 0; // seconds both dice have been barely moving

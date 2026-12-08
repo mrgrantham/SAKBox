@@ -130,3 +130,48 @@ TEST(ScreenFlowTest, HowToPlayFromTheTitleAndBack) {
   EXPECT_TRUE(flow.on(ScreenFlow::Event::Back).changed);
   EXPECT_EQ(flow.screen(), ScreenFlow::Screen::Title);
 }
+
+// A game between devices: Together, then Host (its lobby at once) or Join
+// (in once the host lets it); the host's start to the game; Back leaving
+// the table; the table ending (refused, the host gone) back to Together
+TEST(ScreenFlowTest, AGameBetweenDevices) {
+  ScreenFlow flow;
+  flow.on(Event::Together);
+  EXPECT_EQ(flow.screen(), Screen::Together);
+  EXPECT_FALSE(flow.networked());
+  flow.on(Event::Host);
+  EXPECT_EQ(flow.screen(), Screen::Lobby);
+  EXPECT_TRUE(flow.networked());
+  const auto leave = flow.on(Event::Back);
+  EXPECT_TRUE(leave.leaveTable);
+  EXPECT_EQ(flow.screen(), Screen::Together);
+  flow.on(Event::Join);
+  EXPECT_EQ(flow.screen(), Screen::Join);
+  EXPECT_FALSE(flow.on(Event::TableStarted).changed); // (not in yet)
+  flow.on(Event::Joined);
+  EXPECT_EQ(flow.screen(), Screen::Lobby);
+  const auto start = flow.on(Event::TableStarted);
+  EXPECT_TRUE(start.startGame);
+  EXPECT_EQ(flow.screen(), Screen::Game);
+  EXPECT_TRUE(flow.networked());
+  // (a game between devices can't be restarted)
+  flow.on(Event::Pause);
+  EXPECT_FALSE(flow.on(Event::Restart).changed);
+  EXPECT_EQ(flow.screen(), Screen::Paused);
+  flow.on(Event::Resume);
+  const auto ended = flow.on(Event::TableEnded);
+  EXPECT_TRUE(ended.stopGame);
+  EXPECT_EQ(flow.screen(), Screen::Together);
+  EXPECT_FALSE(flow.networked());
+  flow.on(Event::Back);
+  EXPECT_EQ(flow.screen(), Screen::Title);
+}
+
+// A game on one console never ends as a table between devices does
+TEST(ScreenFlowTest, OneConsolesGameIgnoresTheTable) {
+  ScreenFlow flow;
+  flow.on(Event::Play);
+  flow.on(Event::Start);
+  EXPECT_FALSE(flow.on(Event::TableEnded).changed);
+  EXPECT_EQ(flow.screen(), Screen::Game);
+}

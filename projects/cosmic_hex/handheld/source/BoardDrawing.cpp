@@ -26,12 +26,14 @@ void ScreenPadd::drawStage() {
   const ScreenFlow::Screen screen = flow_.screen();
   if (kTitleScene &&
       (screen == ScreenFlow::Screen::Title || screen == ScreenFlow::Screen::Won ||
-       screen == ScreenFlow::Screen::Settings || screen == ScreenFlow::Screen::HowToPlay)) {
+       screen == ScreenFlow::Screen::Settings || screen == ScreenFlow::Screen::HowToPlay ||
+       screen == ScreenFlow::Screen::Together || screen == ScreenFlow::Screen::Join)) {
     drawTitle();
     return;
   }
   // (L and R don't turn the 3D board: the user's choice)
-  if (screen == ScreenFlow::Screen::Setup || screen == ScreenFlow::Screen::People) {
+  if (screen == ScreenFlow::Screen::Setup || screen == ScreenFlow::Screen::People ||
+      screen == ScreenFlow::Screen::Lobby) {
     drawSetup();
   } else if (kThisPlatform.holdStillFrames && topIsStill()) {
     // Nothing on the stage has changed: send nothing and let the
@@ -195,8 +197,11 @@ void ScreenPadd::drawSetup() {
   // the four-cluster boards' longer games)
   Scene::Overlay &overlay = renderer_->overlay();
   const StartMenu &setup = menus_.setup();
-  overlay.text(4, 4, setup.boardTitle(), Palette::kWords);
-  if (!setup.boardNote().empty())
+  const bool lobby = kThisPlatform.network && // (the lobby's board)
+                     flow_.screen() == ScreenFlow::Screen::Lobby;
+  overlay.text(4, 4, lobby ? boardTitleOf(menus_.news().lobby.board) : setup.boardTitle(),
+               Palette::kWords);
+  if (!lobby && !setup.boardNote().empty())
     overlay.text(4, 16, setup.boardNote().substr(0, kCharsPerLine), Palette::kHighlight);
   showProfile();
   {

@@ -33,6 +33,10 @@ public:
   // A table's seating: each person by the name given (none: "You" alone,
   // else their seat's colour), holding the console the first person
   static PlayerNames forGame(const Seating &seating, std::uint64_t seed);
+  // A table between devices, named by its host: every seat's name, whose
+  // are people's (each on a device of their own), and this device's (you)
+  static PlayerNames ofTable(int players, const std::array<std::string, kMaxPlayers> &names,
+                             const std::array<bool, kMaxPlayers> &people, int you);
   // A seat's colour as a name ("Blue"), for a person not named otherwise
   static std::string_view seatName(int seat);
   // Whether two names are the same, whatever their letters' case
@@ -54,7 +58,7 @@ public:
   // Whether a seat is a person's (else a bot's), and whether several share
   // the console
   bool isPerson(int seat) const;
-  bool shared() const { return people_ > 1; }
+  bool shared() const { return people_ > 1 && !apart_; }
   // As the rules' words take them (describe): these names, the person as
   // "you"; people sharing the console each by name (the words are seen by
   // all of them)
@@ -70,6 +74,7 @@ private:
   std::array<bool, kMaxPlayers> isPerson_{};
   int people_ = 0; // (how many)
   int person_ = -1;
+  bool apart_ = false; // (the people each on a device of their own: ofTable)
 };
 
 } // namespace CosmicHex::Handheld

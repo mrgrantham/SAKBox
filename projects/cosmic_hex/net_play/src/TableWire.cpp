@@ -124,6 +124,32 @@ template <> std::optional<CatchUp> decode<CatchUp>(std::string_view bytes) {
   return bytes.empty() ? std::optional<CatchUp>(CatchUp{}) : std::nullopt;
 }
 
+// (`you` as a byte, none as 255)
+std::string encode(const LobbyState &message) {
+  std::string out;
+  put8(out, static_cast<std::uint8_t>(message.players));
+  putText(out, message.board);
+  put32(out, static_cast<std::uint32_t>(message.botAfterSeconds));
+  put8(out, static_cast<std::uint8_t>(message.people.size()));
+  for (const std::string &name : message.people)
+    putText(out, name);
+  put8(out, message.you < 0 ? 0xffu : static_cast<std::uint8_t>(message.you));
+  return out;
+}
+template <> std::optional<LobbyState> decode<LobbyState>(std::string_view bytes) {
+  Reader in(bytes);
+  LobbyState lobby;
+  lobby.players = in.get8();
+  lobby.board = in.getText();
+  lobby.botAfterSeconds = static_cast<std::int32_t>(in.get32());
+  const std::uint8_t people = in.get8();
+  for (std::uint8_t p = 0; p < people && in.ok(); ++p)
+    lobby.people.push_back(in.getText());
+  const std::uint8_t you = in.get8();
+  lobby.you = you == 0xffu ? -1 : you;
+  return ifWhole(in, std::move(lobby));
+}
+
 std::string encode(const Start &message) {
   std::string out;
   put8(out, message.you);
@@ -132,6 +158,7 @@ std::string encode(const Start &message) {
   putText(out, message.settings);
   for (const std::string &name : message.names)
     putText(out, name);
+  put8(out, message.people);
   put8(out, static_cast<std::uint8_t>(message.orderRolls.size()));
   for (const std::vector<std::uint8_t> &round : message.orderRolls) {
     put8(out, static_cast<std::uint8_t>(round.size()));
@@ -150,6 +177,7 @@ template <> std::optional<Start> decode<Start>(std::string_view bytes) {
   start.settings = in.getText();
   for (std::string &name : start.names)
     name = in.getText();
+  start.people = in.get8();
   const std::uint8_t rounds = in.get8();
   for (std::uint8_t r = 0; r < rounds && in.ok(); ++r) {
     std::vector<std::uint8_t> &round = start.orderRolls.emplace_back(in.get8());

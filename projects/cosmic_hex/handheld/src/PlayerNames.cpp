@@ -60,6 +60,20 @@ PlayerNames PlayerNames::forGame(const Seating &seating, std::uint64_t seed) {
   return out;
 }
 
+PlayerNames PlayerNames::ofTable(int players, const std::array<std::string, kMaxPlayers> &names,
+                                 const std::array<bool, kMaxPlayers> &people, int you) {
+  PlayerNames out;
+  out.apart_ = true;
+  for (int p = 0; p < players && p < kMaxPlayers; ++p) {
+    const auto seat = static_cast<std::size_t>(p);
+    out.names_[seat] = names[seat];
+    out.isPerson_[seat] = people[seat];
+    out.people_ += people[seat] ? 1 : 0;
+  }
+  out.person_ = out.isPerson(you) ? you : -1;
+  return out;
+}
+
 std::string_view PlayerNames::seatName(int seat) {
   // (as Palette::kPlayers: red, blue, white, yellow)
   static constexpr std::array<std::string_view, kMaxPlayers> kColours{"Red", "Blue", "White",
@@ -122,6 +136,10 @@ std::string PlayerNames::initialsOf(int player) const {
 }
 
 Cast PlayerNames::cast() const {
+  // (a table between devices: you by your own device, the others' cards
+  // theirs alone)
+  if (apart_)
+    return {.names = names_, .you = person_, .onlookers = false};
   if (shared())
     return {.names = names_, .you = -1, .onlookers = false};
   return {.names = names_, .you = person_};

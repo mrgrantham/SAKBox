@@ -7,12 +7,19 @@
 //
 //   HostTable host({.table = {.seed = seed}}, send);
 //   host.hello(device, hello, now);              // each device as it takes its seat
-//   host.start(4, now);                          // the roll orders everyone; bots fill
+//   host.choose({.players = 3, .board = "T4"});  // the host's choices in the lobby
+//   host.start(now);                             // the roll orders everyone; bots fill
 //   host.intent(device, intent, now);            // a person's move, checked, made or refused
 //   host.shown(device, shown, now);              // how far a device's screens have got
 //   host.presence(bridge.seats, bridge.quiet, now);  // who's linked
 //   host.advance(now);                           // the dealer's draws and the bots' moves
 //
+// - Before the start, the devices that have said hello wait in the lobby
+//   (Lobby), each told it as it changes (LobbyState): who's in, how many
+//   will play, the board, and what happens when a device drops out. One
+//   more than the table seats is refused ("the game is full"), and so is
+//   another rules version. The host closing the table tells everyone in
+//   it (close).
 // - The host checks every intent: from the seat whose move it is (or whose
 //   roll waits), legal, and made after the moves the host has made (else
 //   the game has moved on). One that isn't is refused, to that device only,
@@ -31,6 +38,7 @@
 #pragma once
 
 #include <CosmicHex/Handheld/TableGame.hpp>
+#include <CosmicHex/NetPlay/Lobby.hpp>
 #include <CosmicHex/NetPlay/TableWire.hpp>
 
 #include <chrono>
@@ -47,15 +55,16 @@ using Clock = std::chrono::steady_clock;
 
 struct HostSettings {
   // The table's bots, seed and play style. Its seats, players, board, who
-  // goes first and names are the start's: from who's joined, the board the
-  // setup's default for the count, everyone ordered by the roll
+  // goes first and names are the start's: from who's joined and the
+  // lobby's choices, everyone ordered by the roll
   Handheld::TableSettings table;
   // The most the dealer and the bots wait for every device to have shown
   // the last move
   std::chrono::milliseconds paceCap{3000};
   // A person whose device has gone quiet or left: the game waits for them,
   // and after this long a bot plays for them until they're back (none:
-  // the game waits)
+  // the game waits). The lobby's choice, when it chooses a bot, takes its
+  // place
   std::optional<std::chrono::milliseconds> botTakesOverAfter;
 };
 
@@ -66,11 +75,21 @@ public:
 
   // A device taking its seat: in the lobby, or coming back to the game
   // (sent the game from its start and its whole stream). Refused (NotSeated)
-  // on another rules version, or once the game's started without it
+  // on another rules version, the lobby full, or once the game's started
+  // without it
   void hello(DeviceSeat from, const Hello &hello, Clock::time_point now);
-  // The game of `players`: those who've said hello (as many as fit, in the
-  // order they did), bots in the other seats, everyone ordered by the roll
-  // (rollForOrder), seat 0 first. False once started
+  // The host's choices in the lobby (Lobby::choose), every device in it
+  // told: false if nothing changed (or the game's started)
+  bool choose(const LobbyChoices &choices);
+  // The host closing the table before its game: everyone in the lobby told
+  // (NotSeated), and the lobby emptied
+  void close();
+  // The game: those in the lobby, bots in the other seats, on the lobby's
+  // board, everyone ordered by the roll (rollForOrder), seat 0 first. False
+  // once started
+  bool start(Clock::time_point now);
+  // ...of `players`, whatever the lobby chose (those past it told "the
+  // game is full"), on the lobby's board if it fits that many
   bool start(int players, Clock::time_point now);
 
   void intent(DeviceSeat from, const Intent &intent, Clock::time_point now);
@@ -83,8 +102,9 @@ public:
   // the last; a bot standing in for a person gone a while
   void advance(Clock::time_point now);
 
-  // Devices in the lobby, waiting for the start
-  int waiting() const { return static_cast<int>(lobby_.size()); }
+  // Devices in the lobby, waiting for the start, and the lobby
+  int waiting() const { return static_cast<int>(lobby_.people().size()); }
+  const Lobby &lobby() const { return lobby_; }
   bool started() const { return game_ != nullptr; }
   const Handheld::TableGame *game() const { return game_.get(); }
   // The moves made so far
@@ -110,16 +130,13 @@ private:
     std::optional<Clock::time_point> awaySince;
     std::uint32_t shown = 0;
   };
-  struct Waiting {
-    DeviceSeat device;
-    std::string name;
-  };
 
   static Person joinedFrom(DeviceSeat device);
   Person *personAt(int player);
   // The newest move, to each device as its player may see it
   void announce(Clock::time_point now);
   void sendGame(int player);
+  void sendLobby();
   GameOver gameOver() const; // (the whole log, the seed left out)
   void sendStatus();
   void updateStatus(Clock::time_point now);
@@ -128,7 +145,7 @@ private:
 
   HostSettings settings_;
   Send send_;
-  std::vector<Waiting> lobby_;
+  Lobby lobby_;
   std::unique_ptr<Handheld::TableGame> game_;
   Start start_;                          // (each device's, but for `you`)
   std::vector<Person> people_;           // (by player)

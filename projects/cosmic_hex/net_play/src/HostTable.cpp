@@ -49,12 +49,9 @@ void HostTable::hello(DeviceSeat from, const Hello &hello, Clock::time_point now
   if (const std::optional<std::string> why = versionMismatch(hello.rulesVersion))
     return send_(from, NotSeated{.why = *why});
   if (!game_) {
-    const auto known = std::ranges::find(lobby_, from, &Waiting::device);
-    if (known != lobby_.end())
-      known->name = hello.name;
-    else
-      lobby_.push_back({from, hello.name});
-    return;
+    if (const std::optional<std::string> why = lobby_.join(from, hello.name))
+      return send_(from, NotSeated{.why = *why});
+    return sendLobby();
   }
   // Back in the game: by its seat at the bridge (which it gets back if it's
   // free), else by its name, for a person whose device is away
@@ -77,25 +74,48 @@ void HostTable::hello(DeviceSeat from, const Hello &hello, Clock::time_point now
     send_(from, gameOver());
 }
 
+// Every device in the lobby told it, as it sees it
+void HostTable::sendLobby() {
+  for (const Lobby::Joined &joined : lobby_.people())
+    send_(joined.device, lobby_.viewFor(joined.device));
+}
+
+bool HostTable::choose(const LobbyChoices &choices) {
+  if (game_ || !lobby_.choose(choices))
+    return false;
+  sendLobby();
+  return true;
+}
+
+void HostTable::close() {
+  if (game_)
+    return;
+  for (const Lobby::Joined &joined : lobby_.people())
+    send_(joined.device, NotSeated{.why = "the host closed the table"});
+  lobby_ = Lobby();
+}
+
+bool HostTable::start(Clock::time_point now) { return start(lobby_.players(), now); }
+
 bool HostTable::start(int players, Clock::time_point now) {
   if (game_ || players < 2 || players > kMaxPlayers)
     return false;
-  // The people as they joined, a name taken twice told apart ("Alex 2")
+  // The people as they joined (their names told apart already: Lobby),
+  // the host's first
   std::vector<std::string> names;
-  for (const Waiting &waiting : lobby_) {
+  std::vector<DeviceSeat> devices;
+  for (const Lobby::Joined &joined : lobby_.people()) {
     if (static_cast<int>(names.size()) == players) {
-      send_(waiting.device, NotSeated{.why = "the game is full"});
+      send_(joined.device, NotSeated{.why = "the game is full"});
       continue;
     }
-    std::string name = waiting.name;
-    for (int n = 2; std::ranges::any_of(names,
-                                        [&](const std::string &taken) {
-                                          return Handheld::PlayerNames::sameName(taken, name);
-                                        });
-         ++n)
-      name = waiting.name + " " + std::to_string(n);
-    names.push_back(name);
+    names.push_back(joined.name);
+    devices.push_back(joined.device);
   }
+  // A person who drops out: the game waits, or a bot plays for them after
+  // the lobby's choice
+  if (const auto after = lobby_.botTakesOverAfter())
+    settings_.botTakesOverAfter = after;
   // Everyone ordered by the roll, the highest in seat 0
   Handheld::TableSettings table = settings_.table;
   SeededRandom::Generator random = SeededRandom::Seed::mixedFrom(table.seed).stream("order");
@@ -105,7 +125,8 @@ bool HostTable::start(int players, Clock::time_point now) {
   const Handheld::PlayerNames named = Handheld::PlayerNames::forGame(seating, table.seed);
   table.players = players;
   table.seats = seating.seats;
-  table.board = boardChoices(players).front().board;
+  table.board =
+      players == lobby_.players() ? lobby_.board().board : boardChoices(players).front().board;
   table.firstPlayer = 0;
   table.physicsDice = true; // (the host throws them: dealDice)
   table.cast = named.cast();
@@ -122,8 +143,10 @@ bool HostTable::start(int players, Clock::time_point now) {
   for (int p = 0; p < players; ++p) {
     const auto joined = static_cast<std::size_t>(roll.order[static_cast<std::size_t>(p)]);
     start_.names[static_cast<std::size_t>(p)] = named[p];
-    if (joined < names.size())
-      people_[static_cast<std::size_t>(p)] = joinedFrom(lobby_[joined].device);
+    if (joined < names.size()) {
+      people_[static_cast<std::size_t>(p)] = joinedFrom(devices[joined]);
+      start_.people |= static_cast<std::uint8_t>(1u << p);
+    }
   }
   for (const std::vector<int> &round : roll.rounds) {
     std::vector<std::uint8_t> bySeat;
@@ -214,6 +237,16 @@ void HostTable::catchUp(DeviceSeat from) {
 }
 
 void HostTable::presence(std::uint32_t taken, std::uint32_t quiet, Clock::time_point now) {
+  // (in the lobby: a device gone from the bridge leaves it)
+  if (!game_) {
+    bool left = false;
+    for (const Lobby::Joined &joined : std::vector(lobby_.people()))
+      if ((taken & (1u << joined.device)) == 0)
+        left = lobby_.leave(joined.device) || left;
+    if (left)
+      sendLobby();
+    return;
+  }
   for (Person &person : people_) {
     if (!person.remote)
       continue;

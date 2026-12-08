@@ -64,6 +64,7 @@ void GameShows::stopGame() {
   yourTurnAt_.reset();
   roll_.stop();
   rollAsked_ = rollPrompted_ = false;
+  hostRoll_.reset();
   comingDown_ = false;
   lookingSince_.reset();
   banner_.stop();
@@ -149,6 +150,11 @@ void GameShows::arrive(const TableSnapshot &snapshot) {
   // (whose turn it is now: the shows it brings at their pace)
   if (snapshot.state.turn != pacedTurn_)
     pace(snapshot.state.turn);
+  // (the host's roll, its dice thrown here to land on it: throwHostsDice)
+  if (kThisPlatform.network && snapshot.hostRolls)
+    for (const TableGame::Played &move : snapshot.played)
+      if (move.action.kind == Action::Kind::Roll)
+        hostRoll_ = std::pair{move.action.a, move.action.b};
   const bool moved = startMotion(snapshot);
   startBanners(snapshot);
   startShows(snapshot);
@@ -441,6 +447,11 @@ void GameShows::promptForYourRoll() {
 // the stage
 void GameShows::throwDice() {
   promptForYourRoll();
+  if constexpr (kThisPlatform.network)
+    if (latest_ && latest_->hostRolls) {
+      throwHostsDice();
+      return;
+    }
   // Yours when you say (Roll, or A); a bot's once its turn's banner has
   // gone (the user's)
   const bool ready = latest_ &&
@@ -466,6 +477,38 @@ void GameShows::throwDice() {
   soundDice(wasRolling);
   if (faces && hooks_.diceRolled)
     hooks_.diceRolled(faces->first, faces->second);
+}
+
+// A game between devices: the host throws the dice. Your Roll (or A) asks
+// it to, as a move; then anyone's roll, once it comes, is thrown here to
+// land on its faces (the shows before it first, as for any roll), and its
+// pay waits for the dice to go (updateRollPay)
+void GameShows::throwHostsDice() {
+  if (rollAsked_ && yourRollWaits(*latest_)) {
+    rollAsked_ = false;
+    thrownSeed_ = latest_->diceSeed;
+    // (Roll's button goes once it's asked)
+    if (bottomScreen_) {
+      bottomScreen_->update(latest_->state, latest_->moves, playing_ && latest_->yourMove, false);
+      touchChanged_ = true;
+    }
+    if (hooks_.play)
+      hooks_.play({.kind = Action::Kind::Roll});
+  }
+  const bool ready = !banner_.showing(gameNow()) && !homePay_.current() && !discovery_.waiting() &&
+                     !cardPlay_.current() && !stageTaken();
+  if (roll_.idle() && hostRoll_ && ready) {
+    // (how they fly is this device's own: a seed from where the game is)
+    const auto seed = static_cast<std::uint64_t>(latest_->state.round) * 101u +
+                      static_cast<std::uint64_t>(latest_->state.turn) * 7u +
+                      static_cast<std::uint64_t>(hostRoll_->first * 6 + hostRoll_->second);
+    roll_.throwFrom(seed, gameNow(), hostRoll_);
+    hostRoll_.reset();
+    sound(SoundMoment::DiceThrow, {.show = ShowKind::Dice});
+  }
+  const bool wasRolling = roll_.stage() == RollDice::Stage::Rolling;
+  roll_.update(gameNow()); // (its faces the host's, already played)
+  soundDice(wasRolling);
 }
 
 // The dice's sounds this frame: each hit the physics heard (ImpactKnocks:
@@ -569,7 +612,7 @@ void GameShows::updateStart() {
 // A roll's pay started once the dice have gone
 void GameShows::updateRollPay() {
   // (once the dice have gone from the stage: not over the roll)
-  if (rollPay_.waiting() && roll_.idle())
+  if (rollPay_.waiting() && roll_.idle() && !hostRoll_)
     rollPay_.start(showsNow());
   const RollPayShow::Step step = rollPay_.update(showsNow());
   // (the starting hands dealt: now whose placing it is)

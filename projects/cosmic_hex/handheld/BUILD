@@ -60,6 +60,8 @@ cc_library(
         "src/GameSounds.cpp",
         "src/GameTunes.cpp",
         "src/HowToPlay.cpp",
+        "src/JoinScreen.cpp",
+        "src/LobbyScreen.cpp",
         "src/MenuPicture.cpp",
         "src/MoveSpots.cpp",
         "src/OtherPlayers.cpp",
@@ -80,6 +82,7 @@ cc_library(
         "src/ShowLog.cpp",
         "src/StartMenu.cpp",
         "src/TableGame.cpp",
+        "src/TableLobby.cpp",
         "src/TableSnapshot.cpp",
         "src/Tips.cpp",
         "src/TopShows.cpp",
@@ -112,6 +115,8 @@ cc_library(
         "include/CosmicHex/Handheld/GameSounds.hpp",
         "include/CosmicHex/Handheld/GameTunes.hpp",
         "include/CosmicHex/Handheld/HowToPlay.hpp",
+        "include/CosmicHex/Handheld/JoinScreen.hpp",
+        "include/CosmicHex/Handheld/LobbyScreen.hpp",
         "include/CosmicHex/Handheld/MenuPicture.hpp",
         "include/CosmicHex/Handheld/MoveSpots.hpp",
         "include/CosmicHex/Handheld/Pickers.hpp",
@@ -137,6 +142,8 @@ cc_library(
         "include/CosmicHex/Handheld/ShowTimes.hpp",
         "include/CosmicHex/Handheld/StartMenu.hpp",
         "include/CosmicHex/Handheld/TableGame.hpp",
+        "include/CosmicHex/Handheld/TableLobby.hpp",
+        "include/CosmicHex/Handheld/TableMessages.hpp",
         "include/CosmicHex/Handheld/TableSnapshot.hpp",
         "include/CosmicHex/Handheld/Tips.hpp",
         "include/CosmicHex/Handheld/TopShows.hpp",
@@ -217,6 +224,8 @@ cc_library(
 # nds.h or 3ds.h) and the rocket the console build cooks with Blender.
 cc_library(
     name = "app_parts",
+    # (its headers by name, as the app's own files include them)
+    includes = ["source"],
     srcs = [
         "source/MemoryReadout.cpp",
         "source/MenuScreens.cpp",
@@ -227,9 +236,9 @@ cc_library(
         "source/MemoryReadout.hpp",
         "source/MenuScreens.hpp",
         "source/ScreenLayout.hpp",
-        "source/TableMessages.hpp",
         "source/TablePadd.hpp",
     ],
+    visibility = ["//projects/cosmic_hex:__subpackages__"],
     deps = [
         ":handheld",
         "//projects/cosmic_hex/rules",
@@ -239,6 +248,52 @@ cc_library(
         "//projects/scratchpadd/owner_name",
         "//projects/scratchpadd/storage",
         "@spdlog",
+    ],
+)
+
+# The app's screens (ScreenPadd, in source/) on a desktop: the consoles'
+# own code, its two screens two windows (console_screens:desktop), for
+# the desktop app (../desktop). Tagged blender: the title's rocket is
+# Blender's
+cc_library(
+    name = "screens",
+    srcs = [
+        "source/BoardDrawing.cpp",
+        "source/GameFlow.cpp",
+        "source/ScreenPadd.cpp",
+        "source/ShowsOverBoard.cpp",
+        "source/TouchPanel.cpp",
+    ],
+    hdrs = ["source/ScreenPadd.hpp"],
+    includes = ["source"],
+    tags = ["blender"],
+    target_compatible_with = ["@platforms//os:macos"],
+    visibility = ["//projects/cosmic_hex:__subpackages__"],
+    deps = [
+        ":app_parts",
+        ":drawing",
+        ":handheld",
+        "//projects/cosmic_hex/art",
+        "//projects/cosmic_hex/dice",
+        "//projects/cosmic_hex/models:rocket",
+        "//projects/cosmic_hex/rules",
+        "//projects/scratchpadd/audio:audio_messages",
+        "//projects/scratchpadd/banner",
+        "//projects/scratchpadd/basis",
+        "//projects/scratchpadd/canvas",
+        "//projects/scratchpadd/console_screens:desktop",
+        "//projects/scratchpadd/input",
+        "//projects/scratchpadd/input:game_padd",
+        "//projects/scratchpadd/motion",
+        "//projects/scratchpadd/picture_slot",
+        "//projects/scratchpadd/scene",
+        "//projects/scratchpadd/scene/desktop",
+        "//projects/scratchpadd/startup_splash",
+        "//projects/scratchpadd/still_frames",
+        "//projects/scratchpadd/storage",
+        "//projects/scratchpadd/storage:storage_padd",
+        "//projects/scratchpadd/title_scene",
+        "//projects/scratchpadd/utilities",
     ],
 )
 
@@ -597,6 +652,20 @@ cc_test(
     deps = [
         ":handheld",
         ":test_pictures",
+        "@gtest//:gtest_main",
+    ],
+)
+
+# A game between devices on the touch panel: the lobby, and joining
+cc_test(
+    name = "LobbyScreens_test",
+    size = "small",
+    srcs = ["tests/LobbyScreens_test.cpp"],
+    deps = [
+        ":handheld",
+        ":test_pictures",
+        "//projects/cosmic_hex/rules",
+        "//projects/scratchpadd/on_screen_keyboard",
         "@gtest//:gtest_main",
     ],
 )

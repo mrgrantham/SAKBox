@@ -64,6 +64,10 @@ OrderRoll rollForOrder(SeededRandom::Generator &random, int players);
 struct FirstRoll {
   int first = 0;
   std::vector<std::vector<int>> rounds;
+  // The roll between devices, which ordered everyone (rollForOrder: each
+  // tie thrown again, and the seats in the roll's order already), its
+  // words saying so
+  bool ordersEveryone = false;
 };
 FirstRoll rollForFirst(SeededRandom::Generator &random, int players);
 

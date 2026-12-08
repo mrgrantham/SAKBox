@@ -6,6 +6,7 @@
 //
 //   RollDice dice(1.0 / 30, 2);        // the step, and the most steps a frame
 //   dice.throwFrom(seed, now);
+//   dice.throwFrom(seed, now, {{3, 5}});  // (a roll decided elsewhere: landing on it)
 //   if (const auto faces = dice.update(now)) send(DiceRolled{faces->first, faces->second});
 //   for (const Knock &knock : dice.knocks()) ...  // (the frame's hits, to sound)
 //   drawRoll(frame, dice);              // (TopViews)
@@ -14,6 +15,7 @@
 #include <CosmicHex/Dice/DiceTray.hpp>
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -29,8 +31,13 @@ public:
 
   RollDice(double stepSeconds, int mostStepsAFrame);
 
-  // Thrown from `seed` at `now` (the game's clock)
-  void throwFrom(std::uint64_t seed, double now);
+  // Thrown from `seed` at `now` (the game's clock); or to land on
+  // `faces`, a roll the host of a game between devices threw: the throw
+  // rehearsed unseen in a glass of its own, then thrown for real in a fresh
+  // one from the same start (so it lands as rehearsed), its numbers turned
+  // to show the faces (DiceTray::showFaces, as who goes first's do)
+  void throwFrom(std::uint64_t seed, double now,
+                 std::optional<std::pair<int, int>> faces = std::nullopt);
   // Each frame: the physics stepped to `now`; the faces, once, when they've
   // been shown long enough (to send to the table), the glass then pulled
   std::optional<std::pair<int, int>> update(double now);
@@ -45,15 +52,19 @@ public:
   double thrownAt() const { return thrownAt_; }
   std::pair<int, int> rolled() const { return rolled_; }
   float shownSeconds() const { return static_cast<float>(shownSeconds_); }
-  const Dice::DiceTray &tray() const { return tray_; }
+  const Dice::DiceTray &tray() const { return *tray_; }
   // The dice's hits in the last update, while they rolled (none once
   // they've settled, nor when skipped: B goes straight to the roll)
   const std::vector<Knock> &knocks() const { return knocks_; }
 
 private:
+  // The throw's start (and its tray made afresh for a rehearsed one)
+  void throwTray(double now);
+
   double step_;
   int mostSteps_;
-  Dice::DiceTray tray_;
+  std::unique_ptr<Dice::DiceTray> tray_;
+  std::optional<std::pair<int, int>> landOn_; // (the faces this throw shows)
   Stage stage_ = Stage::Idle;
   std::uint64_t seed_ = 0;
   double owed_ = 0, last_ = 0, thrownAt_ = 0, shownSeconds_ = 0;

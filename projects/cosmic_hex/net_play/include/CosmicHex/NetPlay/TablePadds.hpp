@@ -12,10 +12,20 @@
 //   (on a joiner)    send(BridgeJoin{.address = ..., .code = ...});
 //
 // A seat's moves are its person's, given by a chooser (headless play: a
-// scripted player; the screens, later). Messages down are taken only from
+// scripted player) or by the screens. Messages down are taken only from
 // the host's seat, so a joiner can't pose as the host to another.
+//
+// With screens (the app's ScreenPadd, by TableMessages.hpp): OpenTable has
+// this device host (the HostTablePadd making the table and the bridge
+// hosting, the seat taking its person's place at it), JoinTable has it
+// join a host; the lobby's choices and the start are the host's
+// (ChooseTable, StartTable); LeaveTable leaves. The seat tells the screens
+// where it's got (TableNews) and, in the game, sends them each state as
+// its person sees it (TableSnapshot), its person's moves coming back as
+// PlayMove.
 #pragma once
 
+#include <CosmicHex/Handheld/TableMessages.hpp>
 #include <CosmicHex/NetPlay/HostTable.hpp>
 #include <CosmicHex/NetPlay/LinkSimulator.hpp>
 #include <CosmicHex/NetPlay/SeatTable.hpp>
@@ -67,10 +77,18 @@ public:
   bool start(int players);
   const HostTable &table() const { return table_; }
 
+  // A table hosted from the screens (OpenTable): this console's bots, a
+  // seed from the clock; or these (a test's)
+  static HostSettings forThisConsole();
+  void openWith(HostSettings settings) { openWith_ = std::move(settings); }
+
 private:
   void sendDown(DeviceSeat to, const ToSeat &message);
 
   HostTable table_;
+  std::optional<HostSettings> openWith_;
+  // (closing: the bridge left once the lobby's been told, a moment after)
+  std::optional<Clock::time_point> closingSince_;
 };
 
 // A seat's table: the game as its player sees it, kept in step by the host's
@@ -94,7 +112,19 @@ public:
   void configure(SeatSettings settings, Chooser chooser = {}, LinkConditions link = {});
   const SeatTable &table() const { return table_; }
 
+  // How long the screens take to show a move, at the least, before the
+  // host's bots go on (the app's table's pace between moves); a test's
+  // headless screens, none
+  static std::chrono::milliseconds showingAMove();
+  void showEachMoveFor(std::chrono::milliseconds showFor) { showFor_ = showFor; }
+
 private:
+  // From the screens: a table hosted or joined as `name`, or left
+  void open(const std::string &name, bool hosting);
+  void leaveTable();
+  // To the screens: where it's got, and the game as its person sees it
+  Handheld::TableNews news() const;
+  void tellScreens();
   template <typename T> void hearFromHost();
   void arrived(ToSeat message);
   void sendUp(const ToHost &message);  // (across the link)
@@ -108,6 +138,21 @@ private:
   // (on their way across a simulated link, each when it arrives)
   std::deque<std::pair<Clock::time_point, ToHost>> up_;
   std::deque<std::pair<Clock::time_point, ToSeat>> down_;
+  // (the screens': whether they follow it, whether it hosts, its address;
+  // what they were last told)
+  std::chrono::milliseconds showFor_ = showingAMove();
+  bool screens_ = false, opened_ = false, hosting_ = false;
+  std::string address_, joinCode_, refused_;
+  Handheld::TableNews toldNews_;
+  struct Told {
+    std::uint32_t applied = 0;
+    Status status;
+    bool moving = false;
+    SeatTable::End end = SeatTable::End::Playing;
+    bool operator==(const Told &) const = default;
+  };
+  std::optional<Told> told_;
+  std::size_t playedSent_ = 0;
 };
 
 } // namespace CosmicHex::NetPlay

@@ -113,3 +113,19 @@ TEST(PlayerNamesTest, WhoWonInWords) {
   EXPECT_EQ(watching.winLine({1, 2, 3}),
             watching[1] + ", " + watching[2] + " and " + watching[3] + " share the win!");
 }
+
+// A table between devices: the host's names in the roll's order, the people
+// each on their own device (not sharing this one), this device's "you"
+TEST(PlayerNamesTest, ATableBetweenDevices) {
+  const PlayerNames names =
+      PlayerNames::ofTable(4, {"Lee", "Orion", "James", "Vega"}, {true, false, true, true}, 2);
+  EXPECT_EQ(names[1], "Orion");
+  EXPECT_TRUE(names.isPerson(0));
+  EXPECT_FALSE(names.isPerson(1));
+  EXPECT_EQ(names.person(), 2);
+  EXPECT_FALSE(names.shared());
+  const CosmicHex::Cast cast = names.cast();
+  EXPECT_EQ(cast.you, 2);
+  EXPECT_FALSE(cast.onlookers); // (the others' cards theirs alone)
+  EXPECT_EQ(names.winLine({2}), "You win!");
+}

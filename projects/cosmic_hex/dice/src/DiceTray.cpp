@@ -1,3 +1,4 @@
+#include <CosmicHex/Dice/DiceInTurn.hpp>
 #include <CosmicHex/Dice/DiceTray.hpp>
 
 #include <SeededRandom/Generator.hpp>
@@ -66,6 +67,8 @@ DiceTray::DiceTray()
 void DiceTray::throwDice(std::uint64_t seed) {
   SeededRandom::Generator random(seed);
   settled_ = pulling_ = false;
+  numbersTurned_ = {};
+  shown_.reset();
   still_ = time_ = settleTime_ = offset_ = pullSpeed_ = 0;
   for (std::size_t i = 0; i < dice_.size(); ++i) {
     cyclone::RigidBody &body = dice_[i].rigid;
@@ -150,7 +153,15 @@ int DiceTray::topFace(const Die &die) const {
   return face;
 }
 
-std::pair<int, int> DiceTray::faces() const { return {topFace(dice_[0]), topFace(dice_[1])}; }
+void DiceTray::showFaces(std::pair<int, int> shown, std::pair<int, int> rehearsed) {
+  numbersTurned_ = {turnFaceTo(shown.first, rehearsed.first),
+                    turnFaceTo(shown.second, rehearsed.second)};
+  shown_ = shown;
+}
+
+std::pair<int, int> DiceTray::faces() const {
+  return shown_.value_or(std::pair{topFace(dice_[0]), topFace(dice_[1])});
+}
 
 void DiceTray::startPull() { pulling_ = true; }
 
@@ -159,7 +170,9 @@ cyclone::Vector3 DiceTray::position(int die) const {
 }
 
 cyclone::Quaternion DiceTray::orientation(int die) const {
-  return dice_[static_cast<std::size_t>(die)].rigid.getOrientation();
+  cyclone::Quaternion turn = dice_[static_cast<std::size_t>(die)].rigid.getOrientation();
+  turn *= numbersTurned_[static_cast<std::size_t>(die)]; // (the body's, then its numbers')
+  return turn;
 }
 
 } // namespace CosmicHex::Dice

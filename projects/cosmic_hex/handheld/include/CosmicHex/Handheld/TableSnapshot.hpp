@@ -36,6 +36,9 @@ struct TableSnapshot {
   // this seed (a new one each roll) and sends back what they show
   bool waitingForDice = false;
   std::uint64_t diceSeed = 0;
+  // The host throws the dice (a game between devices): the screens ask for
+  // the roll as a move, and throw the dice to land on the faces it brings
+  bool hostRolls = false;
   FirstRoll firstRoll; // (the dice that chose who goes first)
   // The moves made since the last snapshot, as made (the home die's face),
   // as the viewer may see them (redactFor)

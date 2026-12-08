@@ -37,6 +37,16 @@ constexpr bool kScriptedButtons = true;
 constexpr bool kScriptedButtons = false;
 #endif
 
+// The app on a desktop (no console: the desktop app, ../../desktop): its
+// screens can be driven from outside (a demo's taps and buttons, the
+// scripted player asked for, a name for the run), which a console's own
+// scripted builds do from within
+#if !defined(__NDS__) && !defined(__3DS__)
+constexpr bool kOnADesktop = true;
+#else
+constexpr bool kOnADesktop = false;
+#endif
+
 // The title screen: the 3D scene, or the plain text title (false). Which
 // one a player sees, and how it's chosen, is an open question on the
 // roadmap page; the scene for now

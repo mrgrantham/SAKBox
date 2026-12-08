@@ -4,6 +4,10 @@
 
 #include <gtest/gtest.h>
 
+#include <cyclone/core.h>
+
+#include <array>
+
 using namespace CosmicHex::Handheld;
 
 TEST(RollDiceTest, ThrownShownSentAndPulled) {
@@ -38,4 +42,46 @@ TEST(RollDiceTest, SkippingGoesAStageAtATime) {
   EXPECT_EQ(dice.stage(), RollDice::Stage::Pulling);
   dice.skip(0);
   EXPECT_TRUE(dice.idle());
+}
+
+// A roll decided elsewhere (a host's): the dice land on its faces, sent
+// back as them, and drawn showing them (the side turned up as they're
+// drawn is the face asked for), whatever the throw
+TEST(RollDiceTest, ThrownToLandOnAHostsRoll) {
+  // (the side up as drawn: +x 1, -x 6, +y 2, -y 5, +z 3, -z 4, as DiceTray)
+  const auto upFace = [](const cyclone::Quaternion &turn) {
+    cyclone::Matrix4 drawn;
+    drawn.setOrientationAndPos(turn, cyclone::Vector3());
+    int face = 0;
+    cyclone::real best = -2;
+    for (int axis = 0; axis < 3; ++axis) {
+      const cyclone::real up = drawn.getAxisVector(axis).y;
+      const std::array<int, 3> positive{1, 2, 3};
+      if (up > best) {
+        best = up;
+        face = positive[static_cast<std::size_t>(axis)];
+      }
+      if (-up > best) {
+        best = -up;
+        face = 7 - positive[static_cast<std::size_t>(axis)];
+      }
+    }
+    return face;
+  };
+  for (std::uint64_t seed = 1; seed <= 12; ++seed) {
+    const std::pair<int, int> roll{static_cast<int>(seed % 6) + 1,
+                                   static_cast<int>((seed * 5) % 6) + 1};
+    RollDice dice(1.0 / 60, 4);
+    dice.throwFrom(seed, 0, roll);
+    std::optional<std::pair<int, int>> sent;
+    for (double now = 1.0 / 60; now < 30 && !sent; now += 1.0 / 60) {
+      if (dice.stage() == RollDice::Stage::Showing) {
+        EXPECT_EQ(upFace(dice.tray().orientation(0)), roll.first) << "seed " << seed;
+        EXPECT_EQ(upFace(dice.tray().orientation(1)), roll.second) << "seed " << seed;
+      }
+      sent = dice.update(now);
+    }
+    ASSERT_TRUE(sent.has_value()) << "seed " << seed;
+    EXPECT_EQ(*sent, roll) << "seed " << seed;
+  }
 }

@@ -1,15 +1,22 @@
-// TableMessages.hpp - what TablePadd (the game, on its own thread) and
-// ScreenPadd (the screens) say to each other
+// TableMessages.hpp - what the app's table (TablePadd: the game, on its
+// own thread) and its screens (ScreenPadd) say to each other; and, on a
+// console with a network, what the screens and a table between devices
+// say (the NetPlay padds: the lobby, then the game as this device follows
+// it). Plain messages, with no network in them: the screens build for
+// every console.
 #pragma once
 
 #include <CosmicHex/Handheld/SettingsScreen.hpp>
 #include <CosmicHex/Handheld/TableGame.hpp>
+#include <CosmicHex/Handheld/TableLobby.hpp>
 #include <CosmicHex/Handheld/TableSnapshot.hpp>
 #include <CosmicHex/Rules.hpp>
 
 #include <array>
+#include <cstdint>
+#include <string>
 
-namespace CosmicHex::Handheld::App {
+namespace CosmicHex::Handheld {
 
 // (TablePadd to ScreenPadd, after each move: TableSnapshot.hpp)
 
@@ -46,4 +53,66 @@ struct PlayMove {
 };
 struct TakeConsole {};
 
-} // namespace CosmicHex::Handheld::App
+// ---------------------------------------------------------------------------
+// A table between devices (the NetPlay padds), on a console with a network
+
+// The screens to the table: host one (this device's person named `name`),
+// join one (at `address`, with the code its host shows), or leave it; the
+// host's choices in the lobby (TableLobby's), and the start. In the game,
+// the moves are PlayMove, the screens' holds SetHold, and leaving StopGame,
+// as for the app's own table
+struct OpenTable {
+  std::string name;
+  std::string code; // (the code to join with; none: one made up)
+};
+struct JoinTable {
+  std::string address, code, name;
+};
+struct LeaveTable {};
+struct ChooseTable {
+  int players = 4;
+  std::string board;
+  int botAfterSeconds = 0;
+};
+struct StartTable {};
+
+// The table to the screens, whenever it changes: where it's got (looking
+// for the host, the lobby, the game, or ended and why), whether this
+// device hosts it (its code and address, for the others to type), the
+// lobby as this device sees it; and once the game starts, who sits where
+// (the roll's order) and which seat is this device's. The game's states
+// follow as TableSnapshots
+struct TableNews {
+  enum class Stage : std::uint8_t { Off, Joining, Lobby, Playing, Ended };
+  Stage stage = Stage::Off;
+  bool hosting = false;
+  std::string code, address;
+  std::string why; // (Ended: "wrong code", "the host left", ...)
+  TableLobby lobby;
+  int players = 0, you = -1;
+  std::array<std::string, kMaxPlayers> names{};
+  std::array<bool, kMaxPlayers> people{}; // (a person's seat; else a bot's)
+  bool operator==(const TableNews &) const = default;
+};
+
+// ---------------------------------------------------------------------------
+// Driving the screens from outside (a demo, a run on a desktop): a tap on
+// the touch panel, a button pressed, the scripted player taking this
+// console's person's moves, and this run's own (not kept): the person's
+// name, and the code a table hosted here is joined with
+
+struct TapScreen {
+  int x = 0, y = 0; // (the touch panel's pixels)
+};
+struct PressButton {
+  int button = 0; // (ScratchPadd::Input::Button's)
+};
+struct PlayByScript {
+  bool on = true;
+};
+struct ThisRun {
+  std::string name;
+  std::string code;
+};
+
+} // namespace CosmicHex::Handheld

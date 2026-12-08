@@ -338,29 +338,38 @@ Input::Touch ScreenPadd::scripted(const Input::Touch &touch) {
 // button, as the stylus and pad would give it (a tap down for a few
 // frames, then up; a button down for one), every half second on your move
 // once what's over the board has played; and a new game after each win
-void ScreenPadd::playScripted(Input::Gamepad &pad) {
-  // (the buttons pressed so far by the script, counted with the pad's own,
-  // so each frame's presses are the difference from the last as ever)
+// The buttons pressed and the taps made by the script or from outside
+// (TapScreen, PressButton), with the pad's own: the presses so far
+// counted with the pad's, so each frame's are the difference from the last
+// as ever, and a tap held down a few frames
+void ScreenPadd::addDriven(Input::Gamepad &pad) {
   for (std::size_t b = 0; b < scriptedPresses_.size(); ++b) {
     pad.presses[b] = static_cast<std::uint16_t>(pad.presses[b] + scriptedPresses_[b]);
     pad.releases[b] = static_cast<std::uint16_t>(pad.releases[b] + scriptedPresses_[b]);
   }
-  // (the results looked at a moment, the Charters turned over, first)
+  if (scriptedTouchFrames_ > 0) {
+    --scriptedTouchFrames_;
+    pad.touch = scriptedTouch_;
+  }
+}
+
+void ScreenPadd::playScripted(Input::Gamepad &pad) {
+  // (the results looked at a moment, the Charters turned over, first; the
+  // self-playing build's next game, but a game between devices' players
+  // leave it to whoever drives them)
   if (flow_.screen() == ScreenFlow::Screen::Won) {
-    if (!results_.moving(now()) && now() > results_.openedAt() + kSecondsResultsWatched)
+    if (!results_.moving(now()) && now() > results_.openedAt() + kSecondsResultsWatched &&
+        kScriptedPlay)
       apply(flow_.on(ScreenFlow::Event::Continue));
     return;
   }
-  if (flow_.screen() == ScreenFlow::Screen::Title) {
+  if (flow_.screen() == ScreenFlow::Screen::Title && kScriptedPlay) {
     apply(flow_.on(ScreenFlow::Event::Play));
     apply(flow_.on(ScreenFlow::Event::Start));
     return;
   }
-  if (scriptedTouchFrames_ > 0) {
-    --scriptedTouchFrames_;
-    pad.touch = scriptedTouch_;
-    return;
-  }
+  if (scriptedTouchFrames_ > 0 || pad.touch.down)
+    return; // (a tap still held)
   const bool waiting = (shows_.showsPlaying() && !shows_.dealt().on()) || shows_.yourChoiceWaits();
   if (flow_.screen() != ScreenFlow::Screen::Game || !shows_.latest() || !bottomScreen_ ||
       !picture_ || waiting || now() < nextScripted_)
@@ -403,7 +412,8 @@ bool ScreenPadd::onAMenuScreen() const {
   const ScreenFlow::Screen screen = flow_.screen();
   return screen == ScreenFlow::Screen::Title || screen == ScreenFlow::Screen::Setup ||
          screen == ScreenFlow::Screen::People || screen == ScreenFlow::Screen::Settings ||
-         screen == ScreenFlow::Screen::HowToPlay;
+         screen == ScreenFlow::Screen::HowToPlay || screen == ScreenFlow::Screen::Together ||
+         screen == ScreenFlow::Screen::Join || screen == ScreenFlow::Screen::Lobby;
 }
 
 // The touch panel, drawn again: its picture, then on to the screen

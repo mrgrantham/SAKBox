@@ -39,8 +39,11 @@ TEST(TableWireTest, EveryMessageCrossesExactly) {
                         .first = 0,
                         .settings = "settings win=8 trading=1",
                         .names = {"Vega", "Lyra", "James", "Lee 2"},
+                        .people = 0b1100,
                         .orderRolls = {{5, 5, 2, 1}, {6, 3, 0, 0}},
                         .checksum = 0xdeadbeef});
+  expectRoundTrip(LobbyState{
+      .players = 3, .board = "T5", .botAfterSeconds = 30, .people = {"James", "Lee"}, .you = 0});
   expectRoundTrip(Move{.number = 7, .action = kMove, .checksum = 99});
   expectRoundTrip(Refused{.after = 3, .action = kMove, .why = "not your move"});
   expectRoundTrip(NotSeated{.why = "another version of Cosmic Hex (update both)"});
@@ -73,8 +76,8 @@ TEST(TableWireTest, BytesThatArentAMessageAreRefused) {
 
 TEST(TableWireTest, EachMessageHasANameOfItsOwn) {
   const std::set<std::string_view> names{
-      wireName<Hello>(),    wireName<Intent>(), wireName<Shown>(),   wireName<CatchUp>(),
-      wireName<Start>(),    wireName<Move>(),   wireName<Refused>(), wireName<NotSeated>(),
-      wireName<MovesLog>(), wireName<Status>(), wireName<GameOver>()};
-  EXPECT_EQ(names.size(), 11u);
+      wireName<Hello>(),    wireName<Intent>(), wireName<Shown>(),    wireName<CatchUp>(),
+      wireName<Start>(),    wireName<Move>(),   wireName<Refused>(),  wireName<NotSeated>(),
+      wireName<MovesLog>(), wireName<Status>(), wireName<GameOver>(), wireName<LobbyState>()};
+  EXPECT_EQ(names.size(), 12u);
 }

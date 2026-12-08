@@ -1,6 +1,11 @@
 // TablePadds.cpp - a networked game on the message bridge (TablePadds.hpp).
 #include <CosmicHex/NetPlay/TablePadds.hpp>
 
+#include <CosmicHex/Handheld/PlatformProfile.hpp>
+#include <CosmicHex/Handheld/ShowTimes.hpp>
+
+#include <ScratchPadd/Network/Sockets.hpp>
+
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -16,6 +21,7 @@ TableBridge::TableBridge(ScratchPadd::System *system, std::uint16_t port,
   carryTable<Intent>();
   carryTable<Shown>();
   carryTable<CatchUp>();
+  carryTable<LobbyState>();
   carryTable<Start>();
   carryTable<Move>();
   carryTable<Refused>();
@@ -42,6 +48,43 @@ HostTablePadd::HostTablePadd(ScratchPadd::System *system)
   });
   receive<Network::From<CatchUp>>(
       [this](const Network::From<CatchUp> &catchUp) { table_.catchUp(catchUp.seat); });
+  // From the screens: a table hosted here, the lobby's choices, the start,
+  // and leaving (the lobby told first, the bridge left a moment after)
+  receive<Handheld::OpenTable>([this](const Handheld::OpenTable &table) {
+    configure(openWith_.value_or(forThisConsole()));
+    closingSince_.reset();
+    send(Network::BridgeHost{.code = table.code.empty() ? Network::BridgePadd::makeCode()
+                                                        : table.code});
+  });
+  receive<Handheld::ChooseTable>([this](const Handheld::ChooseTable &choice) {
+    table_.choose({.players = choice.players,
+                   .board = choice.board,
+                   .botAfterSeconds = choice.botAfterSeconds});
+  });
+  receive<Handheld::StartTable>(
+      [this](const Handheld::StartTable &) { table_.start(Clock::now()); });
+  const auto leave = [this] {
+    if (currentState<Network::BridgeState>().value.role != Network::BridgeState::Role::Hosting)
+      return;
+    table_.close();
+    closingSince_ = Clock::now();
+  };
+  receive<Handheld::LeaveTable>([leave](const Handheld::LeaveTable &) { leave(); });
+  receive<Handheld::StopGame>([this, leave](const Handheld::StopGame &) {
+    if (table_.started())
+      leave();
+  });
+}
+
+HostSettings HostTablePadd::forThisConsole() {
+  const Handheld::PlatformProfile &console = Handheld::kThisPlatform;
+  HostSettings settings;
+  settings.table.botIterations = console.botIterations;
+  settings.table.botSeconds = Handheld::kSecondsABotThinks;
+  settings.table.seed = static_cast<std::uint64_t>(Clock::now().time_since_epoch().count());
+  settings.table.frameArenaBytes = console.frameArenaBytes;
+  settings.table.botArithmetic = console.botArithmetic;
+  return settings;
 }
 
 void HostTablePadd::configure(HostSettings settings) {
@@ -63,6 +106,12 @@ bool HostTablePadd::start(int players) { return table_.start(players, Clock::now
 void HostTablePadd::repeat() {
   const Network::BridgeState bridge = currentState<Network::BridgeState>().value;
   const auto now = Clock::now();
+  if (closingSince_ && now - *closingSince_ >= std::chrono::milliseconds(300)) {
+    closingSince_.reset();
+    send(Network::BridgeLeave{});
+    configure({});
+    return;
+  }
   if (bridge.role == Network::BridgeState::Role::Hosting)
     table_.presence(bridge.seats, bridge.quiet, now);
   table_.advance(now);
@@ -73,6 +122,7 @@ void HostTablePadd::repeat() {
 
 SeatTablePadd::SeatTablePadd(ScratchPadd::System *system)
     : Base(system), table_({}, [this](const ToHost &message) { sendUp(message); }) {
+  hearFromHost<LobbyState>();
   hearFromHost<Start>();
   hearFromHost<Move>();
   hearFromHost<Refused>();
@@ -80,6 +130,124 @@ SeatTablePadd::SeatTablePadd(ScratchPadd::System *system)
   hearFromHost<MovesLog>();
   hearFromHost<Status>();
   hearFromHost<GameOver>();
+  // From the screens: a table hosted or joined, left; in its game, their
+  // person's moves, their holds, and leaving it
+  receive<Handheld::OpenTable>(
+      [this](const Handheld::OpenTable &table) { open(table.name, true); });
+  receive<Handheld::JoinTable>([this](const Handheld::JoinTable &table) {
+    open(table.name, false);
+    address_ = table.address;
+    joinCode_ = table.code;
+    send(Network::BridgeJoin{.address = table.address, .code = table.code});
+  });
+  receive<Handheld::LeaveTable>([this](const Handheld::LeaveTable &) { leaveTable(); });
+  // (the bridge's: the code this device's host made, and a refusal)
+  receive<Network::BridgeHost>([this](const Network::BridgeHost &host) {
+    if (hosting_)
+      joinCode_ = host.code.value_or("");
+  });
+  receive<Network::BridgeRefused>(
+      [this](const Network::BridgeRefused &refused) { refused_ = refused.why; });
+  receive<Handheld::PlayMove>([this](const Handheld::PlayMove &move) {
+    if (screens_ && table_.started())
+      table_.play(move.move);
+  });
+  receive<Handheld::SetHold>([this](const Handheld::SetHold &hold) {
+    if (screens_)
+      table_.holdShown(hold.on, Clock::now());
+  });
+  receive<Handheld::StopGame>([this](const Handheld::StopGame &) {
+    if (screens_ && table_.started())
+      leaveTable();
+  });
+}
+
+std::chrono::milliseconds SeatTablePadd::showingAMove() {
+  return std::chrono::milliseconds(static_cast<int>(Handheld::kSecondsAMove * 1000));
+}
+
+void SeatTablePadd::open(const std::string &name, bool hosting) {
+  const Chooser chooser = chooser_; // (a scripted person's, if it has one)
+  configure({.name = name, .showFor = showFor_}, chooser);
+  screens_ = opened_ = true;
+  hosting_ = hosting;
+  address_ = hosting ? Network::deviceAddress() : std::string();
+  joinCode_.clear();
+  refused_.clear();
+  told_.reset();
+  playedSent_ = 0;
+  tellScreens();
+}
+
+void SeatTablePadd::leaveTable() {
+  if (!hosting_) // (the host's table leaves the bridge once it's told the lobby)
+    send(Network::BridgeLeave{});
+  const Chooser chooser = chooser_;
+  configure({}, chooser);
+  opened_ = hosting_ = false;
+  tellScreens();
+}
+
+Handheld::TableNews SeatTablePadd::news() const {
+  using Stage = Handheld::TableNews::Stage;
+  Handheld::TableNews news;
+  if (!opened_)
+    return news;
+  news.hosting = hosting_;
+  news.code = joinCode_;
+  news.address = address_;
+  const SeatTable::End end = table_.end();
+  if (end == SeatTable::End::NotSeated || end == SeatTable::End::HostLeft) {
+    news.stage = Stage::Ended;
+    news.why = table_.why();
+  } else if (!table_.started() && !refused_.empty()) {
+    news.stage = Stage::Ended;
+    news.why = refused_;
+  } else if (table_.started()) {
+    news.stage = Stage::Playing;
+    const Start &start = table_.start();
+    news.players = start.players;
+    news.you = start.you;
+    news.names = start.names;
+    news.people = table_.people();
+  } else if (table_.lobby()) {
+    news.stage = Stage::Lobby;
+    news.lobby = *table_.lobby();
+  } else {
+    news.stage = Stage::Joining;
+  }
+  return news;
+}
+
+// Where it's got, when that changes; in the game, each new state (its
+// moves since the last), its person's turn coming or going, who the game
+// waits for, and its end
+void SeatTablePadd::tellScreens() {
+  if (!screens_)
+    return;
+  Handheld::TableNews now = news();
+  if (now != toldNews_) {
+    toldNews_ = now;
+    send(std::move(now));
+  }
+  if (!table_.started())
+    return;
+  const Told seen{.applied = table_.applied(),
+                  .status = table_.status(),
+                  .moving = table_.yourMove() || table_.yourRollWaits(),
+                  .end = table_.end()};
+  if (told_ == seen)
+    return;
+  told_ = seen;
+  sendMade<Handheld::TableSnapshot>([this] {
+    Handheld::TableSnapshot snapshot = table_.snapshot();
+    if (playedSent_ > snapshot.played.size()) // (caught up from the start: all again)
+      playedSent_ = 0;
+    snapshot.played.erase(snapshot.played.begin(),
+                          snapshot.played.begin() + static_cast<long>(playedSent_));
+    playedSent_ += snapshot.played.size();
+    return snapshot;
+  });
 }
 
 template <typename T> void SeatTablePadd::hearFromHost() {
@@ -144,6 +312,7 @@ void SeatTablePadd::onward() {
   if (chooser_ && (table_.yourMove() || table_.yourRollWaits()))
     if (const std::optional<Action> move = chooser_(table_))
       table_.play(*move);
+  tellScreens();
 }
 
 } // namespace CosmicHex::NetPlay

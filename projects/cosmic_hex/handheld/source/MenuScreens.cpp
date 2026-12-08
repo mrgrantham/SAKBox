@@ -23,13 +23,99 @@ MenuScreens::MenuScreens(const ScreenFlow &flow, Hooks hooks)
 bool MenuScreens::showing() const {
   const Screen screen = flow_.screen();
   return screen == Screen::Title || screen == Screen::Paused || screen == Screen::Setup ||
-         screen == Screen::People || screen == Screen::Settings || screen == Screen::HowToPlay;
+         screen == Screen::People || screen == Screen::Settings || screen == Screen::HowToPlay ||
+         screen == Screen::Together || screen == Screen::Join || screen == Screen::Lobby;
 }
 
 bool MenuScreens::pressing(double now) const {
   const Screen screen = flow_.screen();
+  if constexpr (kThisPlatform.network)
+    if (together_ && ((screen == Screen::Join && together_->join.pressing(now)) ||
+                      (screen == Screen::Lobby && together_->lobby.pressing(now))))
+      return true;
   return (screen == Screen::Settings && settings_.pressing(now)) ||
          (screen == Screen::People && people_.pressing(now));
+}
+
+// (on a console without a network, never: the DS's program leaves the
+// screens below out, kThisPlatform.network being false)
+void MenuScreens::offerTogether() {
+  if constexpr (kThisPlatform.network) {
+    together_.emplace();
+    titleMenu_ = ButtonMenu({"Play", "Play together", "How to play", "Settings", "Quit"});
+  }
+}
+
+void MenuScreens::thisRun(std::string name, std::string code) {
+  if (!name.empty())
+    yourName_ = std::move(name);
+  code_ = std::move(code);
+}
+
+// The pause menu (between devices, one with no Restart) or Together's
+ButtonMenu &MenuScreens::menuOn(Screen screen) {
+  if constexpr (kThisPlatform.network)
+    if (together_ && (screen == Screen::Together || flow_.networked()))
+      return screen == Screen::Together ? together_->menu : together_->pauseMenu;
+  return pauseMenu_;
+}
+
+void MenuScreens::ask(const TableAsk &ask) const {
+  if (hooks_.table)
+    hooks_.table(ask);
+}
+
+const TableNews &MenuScreens::news() const {
+  static const TableNews kNone;
+  return together_ ? together_->news : kNone;
+}
+
+void MenuScreens::tableNews(const TableNews &news) {
+  if constexpr (kThisPlatform.network)
+    followTable(news);
+}
+
+// (between devices: the join and lobby screens, and the flow's steps)
+void MenuScreens::followTable(const TableNews &news) {
+  using Stage = TableNews::Stage;
+  using Event = ScreenFlow::Event;
+  if (!together_)
+    return;
+  together_->news = news;
+  JoinScreen &join = together_->join;
+  std::string &note = together_->note;
+  const Screen screen = flow_.screen();
+  const bool ended = news.stage == Stage::Ended;
+  if (ended && (screen == Screen::Join || screen == Screen::Lobby || screen == Screen::Game ||
+                screen == Screen::Paused)) {
+    note = "The table ended: " + news.why;
+    if (screen == Screen::Join) {
+      join.setRefused(news.why);
+      note.clear();
+      return; // (to fix the code and try again)
+    }
+    hooks_.step(Event::TableEnded);
+    return;
+  }
+  if (screen == Screen::Join && news.stage == Stage::Joining)
+    join.setLooking(true);
+  if (screen == Screen::Join && news.stage == Stage::Lobby)
+    hooks_.step(Event::Joined);
+  if (flow_.screen() == Screen::Lobby &&
+      (news.stage == Stage::Lobby || news.stage == Stage::Joining)) {
+    together_->lobby.show(news.lobby, news.hosting, news.code, news.address);
+    // (the lobby's board on the stage)
+    if (!news.lobby.board.empty())
+      for (const NamedBoard &board : boardChoices(news.lobby.players))
+        if (board.name == news.lobby.board && board.board.homes != preview_.settings.homeHexes) {
+          previewBefore_ = preview_;
+          preview_ = previewOf(news.lobby.players, board.board);
+          sliding_ = true;
+          slideStarted_ = Clock::now();
+        }
+  }
+  if (flow_.screen() == Screen::Lobby && news.stage == Stage::Playing)
+    hooks_.step(Event::TableStarted);
 }
 
 bool MenuScreens::press(const Input::Edges &pressed, Input::Button confirm, Input::Button back,
@@ -38,8 +124,9 @@ bool MenuScreens::press(const Input::Edges &pressed, Input::Button confirm, Inpu
   bool changed = false;
   switch (flow_.screen()) {
   case Screen::Title:
-  case Screen::Paused: {
-    ButtonMenu &menu = flow_.screen() == Screen::Title ? titleMenu_ : pauseMenu_;
+  case Screen::Paused:
+  case Screen::Together: {
+    ButtonMenu &menu = flow_.screen() == Screen::Title ? titleMenu_ : menuOn(flow_.screen());
     std::optional<std::size_t> chosen;
     for (const auto &[button, key] : {std::pair{Button::Up, ButtonMenu::Key::Up},
                                       std::pair{Button::Down, ButtonMenu::Key::Down},
@@ -50,6 +137,8 @@ bool MenuScreens::press(const Input::Edges &pressed, Input::Button confirm, Inpu
       }
     if (chosen)
       choose(*chosen);
+    else if (flow_.screen() == Screen::Together && pressed.pressed(back))
+      hooks_.step(ScreenFlow::Event::Back);
     break;
   }
   case Screen::Setup: {
@@ -72,9 +161,12 @@ bool MenuScreens::press(const Input::Edges &pressed, Input::Button confirm, Inpu
     setupOutcome(outcome);
     break;
   }
+  case Screen::Join:
+  case Screen::Lobby:
   case Screen::Settings:
   case Screen::People: {
-    // (the keyboard's keys: the settings' and who's playing's both type on it)
+    // (the keyboard's keys: the settings' and who's playing's both type on
+    // it, and joining's; the lobby's buttons go by the same)
     using Key = ScratchPadd::OnScreenKeyboard::Key;
     const Screen showing = flow_.screen();
     for (const auto &[button, key] :
@@ -85,8 +177,14 @@ bool MenuScreens::press(const Input::Edges &pressed, Input::Button confirm, Inpu
       if (pressed.pressed(button) && flow_.screen() == showing) {
         if (showing == Screen::Settings)
           settingsOutcome(settings_.press(key, now));
-        else
+        else if (showing == Screen::People)
           peopleOutcome(people_.press(key, now));
+        else if constexpr (kThisPlatform.network) {
+          if (showing == Screen::Join)
+            joinOutcome(together_->join.press(key, now));
+          else
+            lobbyOutcome(together_->lobby.press(key, now));
+        }
         changed = true;
       }
     break;
@@ -124,8 +222,15 @@ void MenuScreens::tap(int x, int y, double now) {
   } else if (screen == Screen::HowToPlay) {
     if (howToPlay_.touch(x, y) == HowToPlay::Outcome::Back)
       hooks_.step(ScreenFlow::Event::Back);
-  } else if (screen == Screen::Title || screen == Screen::Paused) {
-    ButtonMenu &menu = screen == Screen::Title ? titleMenu_ : pauseMenu_;
+  } else if (screen == Screen::Join || screen == Screen::Lobby) {
+    if constexpr (kThisPlatform.network) {
+      if (screen == Screen::Join)
+        joinOutcome(together_->join.touch(x, y, now));
+      else
+        lobbyOutcome(together_->lobby.touch(x, y, now));
+    }
+  } else if (screen == Screen::Title || screen == Screen::Paused || screen == Screen::Together) {
+    ButtonMenu &menu = screen == Screen::Title ? titleMenu_ : menuOn(screen);
     if (const auto chosen = menu.touch(x, y, kTouchWidth, kTouchHeight))
       choose(*chosen);
   }
@@ -134,8 +239,20 @@ void MenuScreens::tap(int x, int y, double now) {
 std::span<const Scene::Colour> MenuScreens::draw(ScratchPadd::Canvas &canvas, double now) {
   const Screen screen = flow_.screen();
   if (screen == Screen::Title || screen == Screen::Paused) {
-    picture_.draw(screen == Screen::Title ? titleMenu_ : pauseMenu_);
+    picture_.draw(screen == Screen::Title ? titleMenu_ : menuOn(screen));
     lastPicture_ = picture_.pixels();
+  } else if (screen == Screen::Together) {
+    if constexpr (kThisPlatform.network)
+      picture_.draw(together_->menu, together_->note);
+    lastPicture_ = picture_.pixels();
+  } else if (screen == Screen::Join || screen == Screen::Lobby) {
+    if constexpr (kThisPlatform.network) {
+      if (screen == Screen::Join)
+        together_->join.draw(canvas, now);
+      else
+        together_->lobby.draw(canvas, now);
+    }
+    lastPicture_ = canvas.pixels();
   } else if (screen == Screen::Setup) {
     picture_.draw(setup_);
     lastPicture_ = picture_.pixels();
@@ -172,11 +289,25 @@ float MenuScreens::slideThrough() {
 
 void MenuScreens::choose(std::size_t button) {
   using Event = ScreenFlow::Event;
+  if (flow_.screen() == Screen::Together) {
+    if constexpr (kThisPlatform.network)
+      togetherChosen(button);
+    return;
+  }
   if (flow_.screen() == Screen::Title) {
     static constexpr std::array<Event, 4> kTitle{Event::Play, Event::HowToPlay, Event::Settings,
                                                  Event::Quit};
-    if (button < kTitle.size())
+    static constexpr std::array<Event, 5> kTitleTogether{
+        Event::Play, Event::Together, Event::HowToPlay, Event::Settings, Event::Quit};
+    if (together_ && button < kTitleTogether.size()) {
+      if (kTitleTogether[button] == Event::Together) {
+        together_->note.clear();
+        together_->menu.setFocus(0);
+      }
+      hooks_.step(kTitleTogether[button]);
+    } else if (!together_ && button < kTitle.size()) {
       hooks_.step(kTitle[button]);
+    }
     if (flow_.screen() == Screen::Settings)
       settings_.open(yourName_, yourName_ == consoleName_ && !consoleName_.empty(), animations_,
                      bots_, tips_.on(), sound_);
@@ -187,8 +318,53 @@ void MenuScreens::choose(std::size_t button) {
   }
   static constexpr std::array<Event, 4> kPause{Event::Resume, Event::Restart, Event::ToTitle,
                                                Event::Quit};
-  if (button < kPause.size())
+  static constexpr std::array<Event, 3> kNetworkedPause{Event::Resume, Event::ToTitle, Event::Quit};
+  if (flow_.networked() && button < kNetworkedPause.size())
+    hooks_.step(kNetworkedPause[button]);
+  else if (!flow_.networked() && button < kPause.size())
     hooks_.step(kPause[button]);
+}
+
+// Host (this console's table, its lobby at once), Join (the code and the
+// address, the last one typed kept on the card), or Back
+void MenuScreens::togetherChosen(std::size_t button) {
+  together_->note.clear();
+  JoinScreen &join = together_->join;
+  if (button == 0) {
+    ask(OpenTable{.name = yourName_, .code = code_});
+    together_->lobby.show({}, true, "", "");
+    hooks_.step(ScreenFlow::Event::Host);
+  } else if (button == 1) {
+    join.open(join.code(),
+              join.address().empty() ? savedWord(kHostAddressFile).value_or("") : join.address());
+    hooks_.step(ScreenFlow::Event::Join);
+  } else {
+    hooks_.step(ScreenFlow::Event::Back);
+  }
+}
+
+void MenuScreens::joinOutcome(JoinScreen::Outcome outcome) {
+  JoinScreen &join = together_->join;
+  if (outcome == JoinScreen::Outcome::Join) {
+    hooks_.save(kHostAddressFile, join.address());
+    join.setLooking(true);
+    ask(JoinTable{.address = join.address(), .code = join.code(), .name = yourName_});
+  } else if (outcome == JoinScreen::Outcome::Back) {
+    hooks_.step(ScreenFlow::Event::Back);
+  }
+}
+
+void MenuScreens::lobbyOutcome(LobbyScreen::Outcome outcome) {
+  if (outcome == LobbyScreen::Outcome::Leave) {
+    hooks_.step(ScreenFlow::Event::Back);
+  } else if (outcome == LobbyScreen::Outcome::Start) {
+    ask(StartTable{});
+  } else if (outcome == LobbyScreen::Outcome::Chose) {
+    const TableLobby chosen = together_->lobby.choices();
+    ask(ChooseTable{.players = chosen.players,
+                    .board = chosen.board,
+                    .botAfterSeconds = chosen.botAfterSeconds});
+  }
 }
 
 void MenuScreens::settingsOutcome(SettingsScreen::Outcome outcome) {
@@ -249,7 +425,11 @@ void MenuScreens::updatePreview() {
 }
 
 State MenuScreens::previewOf(const StartMenu &menu) {
-  TableSettings settings{.players = menu.players(), .board = menu.boardItself()};
+  return previewOf(menu.players(), menu.boardItself());
+}
+
+State MenuScreens::previewOf(int players, const Board &board) {
+  TableSettings settings{.players = players, .board = board};
   return CosmicHex::newGame(settings.players, rulesFor(settings));
 }
 

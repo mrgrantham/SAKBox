@@ -9,12 +9,14 @@ cc_library(
     name = "net_play",
     srcs = [
         "src/HostTable.cpp",
+        "src/Lobby.cpp",
         "src/SeatTable.cpp",
         "src/TablePadds.cpp",
         "src/TableWire.cpp",
     ],
     hdrs = [
         "include/CosmicHex/NetPlay/HostTable.hpp",
+        "include/CosmicHex/NetPlay/Lobby.hpp",
         "include/CosmicHex/NetPlay/LinkSimulator.hpp",
         "include/CosmicHex/NetPlay/SeatTable.hpp",
         "include/CosmicHex/NetPlay/TablePadds.hpp",
@@ -30,6 +32,21 @@ cc_library(
         "//projects/scratchpadd/basis",
         "//projects/scratchpadd/network:network_padd",
         "//projects/seeded_random",
+    ],
+)
+
+# The lobby: seats, names, bots in the empty seats, the roll that orders
+# everyone, the board for the count, the drop-out setting, refusals, and
+# the host closing the table
+cc_test(
+    name = "Lobby_test",
+    size = "small",
+    srcs = ["tests/Lobby_test.cpp"],
+    deps = [
+        ":net_play",
+        "//projects/cosmic_hex/handheld",
+        "//projects/cosmic_hex/rules",
+        "@gtest//:gtest_main",
     ],
 )
 
@@ -83,6 +100,26 @@ cc_test(
     deps = [
         ":net_play",
         ":scripted_seat",
+        "//projects/cosmic_hex/rules",
+        "//projects/scratchpadd/basis",
+        "//projects/scratchpadd/network",
+        "//projects/scratchpadd/network:network_padd",
+        "//projects/scratchpadd/network:running_systems",
+        "@gtest//:gtest_main",
+    ],
+)
+
+# A game between devices from its lobby to its end over the bridge on
+# localhost, by the messages the app's screens send and get: a host and
+# three that join by code and address, every person the scripted player
+cc_test(
+    name = "LobbyToGame_test",
+    size = "medium",
+    srcs = ["tests/LobbyToGame_test.cpp"],
+    deps = [
+        ":net_play",
+        ":scripted_seat",
+        "//projects/cosmic_hex/handheld",
         "//projects/cosmic_hex/rules",
         "//projects/scratchpadd/basis",
         "//projects/scratchpadd/network",

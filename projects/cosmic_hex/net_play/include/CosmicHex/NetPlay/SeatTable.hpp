@@ -8,7 +8,7 @@
 //
 //   SeatTable seat({.name = "Vega"}, send);
 //   seat.linked(true, now);                  // seated at the bridge: its hello
-//   seat.receive(message, now);              // the start, each move, ...
+//   seat.receive(message, now);              // the lobby, the start, each move, ...
 //   if (seat.yourMove()) seat.play(move);    // an intent, up to the host
 //   if (seat.yourRollWaits()) seat.play({Action::Kind::Roll});
 //   seat.advance(now);                       // its "shown", the host's absence timed
@@ -21,13 +21,17 @@
 //   at once): it says so (Shown), so the host's bots wait for it.
 // - Its link to the host gone for `hostGoneAfter`: the game's over for it
 //   (the host left), its stream kept; unless the link comes back and the
-//   host sends it the game again.
+//   host sends it the game again. In the lobby, with no game to lose, after
+//   `lobbyHostGoneAfter`, or at once when the host says it closed the table.
+// - Its screens holding the game (a show playing: holdShown), its "shown"
+//   waits until they let it go.
 // - At the end it replays the host's whole log, every card in it, and checks
 //   it comes to the same result as its view.
 #pragma once
 
 #include <CosmicHex/Handheld/TableGame.hpp>
 #include <CosmicHex/Handheld/TableSnapshot.hpp>
+#include <CosmicHex/Handheld/TurnLog.hpp>
 #include <CosmicHex/NetPlay/TableWire.hpp>
 #include <CosmicHex/Rules.hpp>
 
@@ -47,8 +51,10 @@ struct SeatSettings {
   std::int32_t rulesVersion = Game::kRulesVersion;
   // How long its screens take to show a move before it says so (headless: none)
   std::chrono::milliseconds showFor{0};
-  // Its link to the host gone this long: the game's over for it
+  // Its link to the host gone this long: the game's over for it (in the
+  // lobby: the bridge's quiet time)
   std::chrono::milliseconds hostGoneAfter{30000};
+  std::chrono::milliseconds lobbyHostGoneAfter{6000};
 };
 
 class SeatTable {
@@ -62,6 +68,9 @@ public:
   void receive(const ToSeat &message, Clock::time_point now);
   // Its "shown" when it's due; the host's absence timed
   void advance(Clock::time_point now);
+  // Its screens holding the game for a show (on), or letting it go: its
+  // "shown" waits meanwhile
+  void holdShown(bool on, Clock::time_point now);
   // Its person's move (Action::Kind::Roll when its roll waits), up to the
   // host: false if it isn't theirs to make now, or one is on its way
   bool play(const Action &move);
@@ -70,8 +79,14 @@ public:
   End end() const { return end_; }
   const std::string &why() const { return why_; } // (NotSeated: the host's reason)
   bool started() const { return started_; }
+  // The lobby as the host last sent it (none: nothing yet)
+  const std::optional<Handheld::TableLobby> &lobby() const { return lobby_; }
   const Start &start() const { return start_; }
   int you() const { return start_.you; }
+  // Whether a seat is a person's (Start::people), and every seat's name and
+  // which are people's, for the screens (PlayerNames::ofTable)
+  bool isPerson(int player) const;
+  std::array<bool, kMaxPlayers> people() const;
   // The game as its player may see it, after the moves applied
   const State &view() const { return view_; }
   std::uint32_t applied() const { return static_cast<std::uint32_t>(stream_.size()); }
@@ -86,7 +101,9 @@ public:
   bool yourMove() const;
   bool yourRollWaits() const;
   std::vector<Action> moves() const;
-  // The game as the screens get it (TableSnapshot), for its person
+  // The game as the screens get it (TableSnapshot), for its person: the
+  // roll that ordered everyone as the first roll's show, and the dice the
+  // host's to throw (TableSnapshot::hostRolls)
   Handheld::TableSnapshot snapshot() const;
 
   // Its checks: moves whose checksum didn't match its view's (or that its
@@ -115,7 +132,8 @@ private:
   Send send_;
   End end_ = End::Playing;
   std::string why_;
-  bool started_ = false, linked_ = false, catchingUp_ = false;
+  bool started_ = false, linked_ = false, catchingUp_ = false, held_ = false;
+  std::optional<Handheld::TableLobby> lobby_;
   Start start_;
   State startView_, view_;
   std::vector<Handheld::TableGame::Played> played_;
@@ -126,6 +144,7 @@ private:
   int mismatches_ = 0, catchUps_ = 0;
   std::vector<std::string> secrets_;
   std::vector<Refused> refusals_;
+  Handheld::TurnLog turnLog_; // (each turn in a line, for the screens)
   std::string fullLog_;
   std::optional<bool> logAgrees_;
 };

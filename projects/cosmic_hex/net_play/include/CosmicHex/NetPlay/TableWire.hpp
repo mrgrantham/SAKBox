@@ -3,8 +3,8 @@
 // other device, and the host's own person, follows it on a view
 // (SeatTable). Up to the host: a device's hello as it takes its seat, its
 // person's moves (intents), how far its screens have shown, and a request
-// to catch up. Down to each seat, through the bridge's To<T>: the game as it
-// starts, each move as that seat may see it (numbered, with the open
+// to catch up. Down to each seat, through the bridge's To<T>: the lobby as
+// it fills, the game as it starts, each move as that seat may see it (numbered, with the open
 // state's checksum), a move refused, the whole stream again to catch up,
 // who the game waits for, and the whole log at the end.
 //
@@ -18,6 +18,7 @@
 // to these bytes is a new rules version, as a change to an action's is.
 #pragma once
 
+#include <CosmicHex/Handheld/TableLobby.hpp>
 #include <CosmicHex/MoveCodec.hpp>
 #include <CosmicHex/Rules.hpp>
 
@@ -33,6 +34,7 @@ namespace CosmicHex::NetPlay {
 
 // A device's seat at the bridge (ScratchPadd::Network::Seat: the host is 1)
 using DeviceSeat = std::uint8_t;
+inline constexpr DeviceSeat kHostDevice = 1;
 
 // ---------------------------------------------------------------------------
 // Up to the host
@@ -65,16 +67,23 @@ struct CatchUp {
 // ---------------------------------------------------------------------------
 // Down to each seat
 
+// The table as it fills, before the start, as this device sees it (its
+// place among the people): sent to every device in the lobby whenever
+// anything in it changes, someone joining or leaving or the host choosing
+using LobbyState = Handheld::TableLobby;
+
 // The game as it starts, for one seat: which player it is, the agreed
 // settings (settingsLine), the players' names in their order (the roll's:
-// seat 0 first) and the roll's dice by seat, each round (0: not rolling),
-// and the open state's checksum, to check the start it builds
+// seat 0 first), whose seats are people's (bit p; the rest bots') and the
+// roll's dice by seat, each round (0: not rolling), and the open state's
+// checksum, to check the start it builds
 struct Start {
   std::uint8_t you = 0;
   std::uint8_t players = 0;
   std::uint8_t first = 0;
   std::string settings;
   std::array<std::string, kMaxPlayers> names{};
+  std::uint8_t people = 0;
   std::vector<std::vector<std::uint8_t>> orderRolls;
   std::uint32_t checksum = 0;
   bool operator==(const Start &) const = default;
@@ -116,7 +125,8 @@ struct GameOver {
 };
 
 using ToHost = std::variant<Hello, Intent, Shown, CatchUp>;
-using ToSeat = std::variant<Start, Move, Refused, NotSeated, MovesLog, Status, GameOver>;
+using ToSeat =
+    std::variant<LobbyState, Start, Move, Refused, NotSeated, MovesLog, Status, GameOver>;
 
 // ---------------------------------------------------------------------------
 // As bytes
@@ -125,6 +135,7 @@ std::string encode(const Hello &message);
 std::string encode(const Intent &message);
 std::string encode(const Shown &message);
 std::string encode(const CatchUp &message);
+std::string encode(const LobbyState &message);
 std::string encode(const Start &message);
 std::string encode(const Move &message);
 std::string encode(const Refused &message);
@@ -140,6 +151,7 @@ template <> std::optional<Hello> decode<Hello>(std::string_view bytes);
 template <> std::optional<Intent> decode<Intent>(std::string_view bytes);
 template <> std::optional<Shown> decode<Shown>(std::string_view bytes);
 template <> std::optional<CatchUp> decode<CatchUp>(std::string_view bytes);
+template <> std::optional<LobbyState> decode<LobbyState>(std::string_view bytes);
 template <> std::optional<Start> decode<Start>(std::string_view bytes);
 template <> std::optional<Move> decode<Move>(std::string_view bytes);
 template <> std::optional<Refused> decode<Refused>(std::string_view bytes);
@@ -154,6 +166,7 @@ template <> constexpr std::string_view wireName<Hello>() { return "hi"; }
 template <> constexpr std::string_view wireName<Intent>() { return "intent"; }
 template <> constexpr std::string_view wireName<Shown>() { return "shown"; }
 template <> constexpr std::string_view wireName<CatchUp>() { return "catchup"; }
+template <> constexpr std::string_view wireName<LobbyState>() { return "lobby"; }
 template <> constexpr std::string_view wireName<Start>() { return "start"; }
 template <> constexpr std::string_view wireName<Move>() { return "move"; }
 template <> constexpr std::string_view wireName<Refused>() { return "refused"; }

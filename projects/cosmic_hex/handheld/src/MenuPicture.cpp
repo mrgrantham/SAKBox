@@ -111,9 +111,12 @@ void MenuPicture::draw(const StartMenu &menu) {
   }
 }
 
-void MenuPicture::draw(const ButtonMenu &menu) {
+void MenuPicture::draw(const ButtonMenu &menu, std::string_view note) {
   canvas_.clear(kBackground);
   const float scale = width_ >= 300 ? 1.6f : 1.2f;
+  if (!note.empty())
+    canvas_.textCentred(static_cast<float>(width_) / 2, static_cast<float>(height_) * 0.1f, note,
+                        Palette::kHighlight);
   menu.panel(width_, height_, kPlay)
       .draw(
           canvas_,

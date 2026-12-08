@@ -22,15 +22,17 @@
 
 #if defined(__NDS__)
 #include <ScratchPadd/Scene/DS/Display.hpp>
-#else
+#elif defined(__3DS__)
 #include <ScratchPadd/Scene/3DS/Display.hpp>
+#else
+#include <ScratchPadd/Scene/Desktop/Display.hpp> // (the consoles' app on a desktop)
 #endif
 
 #include "AppBasics.hpp"
 #include "MemoryReadout.hpp"
 #include "MenuScreens.hpp"
 #include "ScreenLayout.hpp"
-#include "TableMessages.hpp"
+#include <CosmicHex/Handheld/TableMessages.hpp>
 
 #include <CosmicHex/Art.hpp>
 #include <CosmicHex/Handheld/BoardMotion.hpp>
@@ -69,6 +71,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 namespace CosmicHex::Handheld::App {
@@ -137,6 +140,7 @@ private:
   void hookShows();
   void apply(const ScreenFlow::Step &step);
   void startGame();
+  void startNetworkedGame();
   void celebrate(const State &state);
   void updateCelebration();
   void showResults();
@@ -195,6 +199,9 @@ private:
   void handleTouch(const Input::Touch &touch);
   void tapBoard();
   Input::Touch scripted(const Input::Touch &touch);
+  void addDriven(Input::Gamepad &pad);
+  void driveFromOutside();
+  void askTable(const TableAsk &ask);
   void playScripted(Input::Gamepad &pad);
   bool onTheBoard() const;
   bool onAMenuScreen() const;
@@ -240,6 +247,7 @@ private:
       static_cast<std::uint64_t>(Clock::now().time_since_epoch().count()), kScriptedButtons};
   double nextScripted_ = 0;
   int scriptedTouchFrames_ = 0;
+  bool playByScript_ = kScriptedPlay; // (the scripted player: the build's, or asked: PlayByScript)
   Input::Touch scriptedTouch_{};
   std::array<std::uint16_t, Input::kButtons> scriptedPresses_{};
 
@@ -297,7 +305,8 @@ private:
       flow_,
       {.step = [this](ScreenFlow::Event event) { apply(flow_.on(event)); },
        .settingsChanged = [this] { applySettings(); },
-       .save = [this](const char *file, std::string_view bytes) { save(file, bytes); }}};
+       .save = [this](const char *file, std::string_view bytes) { save(file, bytes); },
+       .table = [this](const TableAsk &ask) { askTable(ask); }}};
   bool quitting_ = false;
   // The start of a game: the board coming down, the touch panel fading
   std::optional<Clock::time_point> descentStarted_;

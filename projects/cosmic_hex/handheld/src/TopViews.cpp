@@ -994,7 +994,9 @@ void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow
   const float numberScale = std::round(1.5f * k);
   const auto [titleLine, namesLine, numbersLine, orderLine, tiedLine] =
       Scene::stackDown(3 * k, std::array{2 * k, k, numberScale, k, k}, k);
-  overlay.textCentred(f.width / 2, titleLine.middle() + drop, "WHO GOES FIRST",
+  // (between devices the roll orders everyone, and says so)
+  overlay.textCentred(f.width / 2, titleLine.middle() + drop,
+                      roll.ordersEveryone ? "THE ORDER OF PLAY" : "WHO GOES FIRST",
                       fadedIn(Palette::kWords, in, {10, 15, 26}), 2 * k);
   // Each player's name over their lane, and under it their number rolling
   // into place as their die lands (an odometer, the user's); the numbers of
@@ -1059,7 +1061,9 @@ void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow
   // the order, by name
   if (!show.allLanded())
     return;
-  overlay.textCentred(f.width / 2, tiedLine.middle(), "the rest follow round the table",
+  overlay.textCentred(f.width / 2, tiedLine.middle(),
+                      roll.ordersEveryone ? "the roll orders everyone"
+                                          : "the rest follow round the table",
                       fadedIn(Palette::kSoftWords, sorted, {10, 15, 26}), k);
   std::string homes = "Homes: ", ships = "Ships: ";
   for (int i = 0; i < players; ++i) {

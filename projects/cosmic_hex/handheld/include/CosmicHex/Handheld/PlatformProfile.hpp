@@ -75,6 +75,11 @@ struct PlatformProfile {
   // catch up
   double diceStep;
   int mostDiceSteps;
+
+  // Whether it plays between devices (a network: the 3DS's Wi-Fi; a DS has
+  // none here). Where it does, the title offers a game together when the
+  // app lists a table between devices (the NetPlay padds)
+  bool network;
 };
 
 // The Nintendo DS: 67 MHz, no floating-point hardware, a 4 KB data cache,
@@ -105,6 +110,7 @@ inline constexpr PlatformProfile kDsProfile{
     .soundBytes = 24 * 1024,
     .diceStep = 1.0 / 30,
     .mostDiceSteps = 2,
+    .network = false,
 };
 
 // The 3DS: 268 MHz with floating-point hardware and a GPU of its own (its
@@ -133,6 +139,7 @@ inline constexpr PlatformProfile kThreeDsProfile{
     .soundBytes = 1024 * 1024,
     .diceStep = 1.0 / 60,
     .mostDiceSteps = 4,
+    .network = true,
 };
 
 // The console this build is for (desktop builds of the handheld library,

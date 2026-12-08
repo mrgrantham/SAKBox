@@ -487,8 +487,10 @@ TEST(HostTableTest, AnotherRulesVersionIsRefused) {
   const auto now = Clock::now();
   host.hello(2, {.rulesVersion = Game::kRulesVersion + 1, .name = "Vega"}, now);
   host.hello(3, {.rulesVersion = Game::kRulesVersion, .name = "Lyra"}, now);
-  ASSERT_EQ(sent.size(), 1u);
+  ASSERT_EQ(sent.size(), 2u); // (Vega refused; Lyra told the lobby)
   EXPECT_EQ(sent[0].first, 2);
   EXPECT_EQ(std::get<NotSeated>(sent[0].second).why, *versionMismatch(Game::kRulesVersion + 1));
+  EXPECT_EQ(sent[1].first, 3);
+  EXPECT_EQ(std::get<LobbyState>(sent[1].second).people, std::vector<std::string>{"Lyra"});
   EXPECT_EQ(host.waiting(), 1);
 }

@@ -16,6 +16,7 @@
 
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace CosmicHex::Handheld {
@@ -28,7 +29,9 @@ public:
   int height() const { return height_; }
 
   void draw(const StartMenu &menu);
-  void draw(const ButtonMenu &menu); // (the title's and the pause menu's buttons)
+  // The title's and the pause menu's buttons (a note above them, if any:
+  // why a table between devices ended)
+  void draw(const ButtonMenu &menu, std::string_view note = {});
   std::span<const ScratchPadd::Scene::Colour> pixels() const { return canvas_.pixels(); }
 
 private:

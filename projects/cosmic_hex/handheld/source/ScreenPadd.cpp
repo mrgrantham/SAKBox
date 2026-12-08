@@ -13,8 +13,10 @@
 // The title screen's rocket, as the build cooked it for this console
 #if defined(__NDS__)
 #include "rocket_ds.h"
-#else
+#elif defined(__3DS__)
 #include "rocket_3ds.h"
+#else
+#include "rocket.h" // (a desktop's)
 #endif
 
 #include <algorithm>
@@ -45,12 +47,42 @@ ScreenPadd::ScreenPadd(ScratchPadd::System *system) : Base(system) {
       sendTo(audio_, ScratchPadd::Audio::StopMusic{});
   });
   receive<TableSnapshot>([this](const TableSnapshot &snapshot) { onSnapshot(snapshot); });
+  // (a table between devices, where the app has one: where it's got. A
+  // console without a network, a DS, leaves it out of its program)
+  if constexpr (kThisPlatform.network)
+    receive<TableNews>([this](const TableNews &news) {
+      menus_.tableNews(news);
+      touchDirty_ = true;
+    });
+  if constexpr (kOnADesktop)
+    driveFromOutside();
+}
+
+// The desktop app's screens driven from outside (a demo, a run's own): a
+// tap, a button, the scripted player, the name for this run and the code
+// for a table hosted here
+void ScreenPadd::driveFromOutside() {
+  receive<TapScreen>([this](const TapScreen &tap) {
+    scriptedTouch_ = {
+        .down = true, .x = static_cast<std::int16_t>(tap.x), .y = static_cast<std::int16_t>(tap.y)};
+    scriptedTouchFrames_ = 3;
+  });
+  receive<PressButton>([this](const PressButton &press) {
+    if (press.button >= 0 && press.button < static_cast<int>(Input::kButtons))
+      ++scriptedPresses_[static_cast<std::size_t>(press.button)];
+  });
+  receive<PlayByScript>([this](const PlayByScript &play) { playByScript_ = play.on; });
+  receive<ThisRun>([this](const ThisRun &run) { menus_.thisRun(run.name, run.code); });
 }
 
 // The game's sounds, made in code and rendered when it was built
 // (GameSoundSamples), given to AudioPadd: IMA-ADPCM, compiled in, which a
 // DS plays from where it is (no float work, no copy)
 void ScreenPadd::prepare() {
+  // A game between devices, where the app lists a table for one
+  if constexpr (kThisPlatform.network)
+    if (addressOf("SeatTablePadd"))
+      menus_.offerTogether();
   audio_ = addressOf("AudioPadd");
   if (!audio_)
     return;
@@ -61,7 +93,7 @@ void ScreenPadd::prepare() {
 
 void ScreenPadd::starting() {
   const Clock::time_point startedAt = Clock::now();
-  display_.emplace(); // the stage (the top screen)
+  ConsoleScreens::openStage(display_, kStageWidth, kStageHeight); // the stage (the top screen)
   // The touch panel (the bottom screen): the flat board (BoardPicture),
   // written straight into its one framebuffer when it changes
   touchScreen_.emplace();
@@ -76,6 +108,7 @@ void ScreenPadd::starting() {
 #endif
   touchCanvas_.emplace(kTouchWidth, kTouchHeight);
   renderer_.emplace(*display_);
+  ConsoleScreens::watchStage(*renderer_); // (a desktop's recording reads its frames)
   loadPieces();
   // The title scene: the 3D title, the rocket, the night sky
   // (fewer stars on the DS: each is two of its 2048 polygons)
@@ -160,8 +193,14 @@ void ScreenPadd::frame() {
   shows_.setNow(Clock::now());
   shows_.setInGame(flow_.screen() == ScreenFlow::Screen::Game);
   playMusic();
+  // (a desktop's keyboard laid onto the pad: GamePadd)
+  if (const std::optional<Input::Keyboard> keys = ConsoleScreens::keyboard())
+    publishState(*keys);
   Input::Gamepad pad = currentState<Input::Gamepad>().value;
-  if (kScriptedPlay)
+  addDriven(pad);
+  // (the self-playing builds' player; or, on a desktop, asked for: a
+  // console's program leaves it out unless it's built to play itself)
+  if (kScriptedPlay || (kOnADesktop && playByScript_))
     playScripted(pad);
   const Input::Edges pressed(lastPad_, pad);
   lastPad_ = pad;
@@ -181,7 +220,7 @@ void ScreenPadd::frame() {
   const bool zooming = pad.isHeld(Input::Button::FaceTop);
   zoomMap(pressed, zooming);
   handleButtons(pressed, zooming);
-  handleTouch(scripted(pad.touch));
+  handleTouch(scripted(touchScreen_->touched(pad.touch)));
   followTouchPanel();
   profile_.frameStarted();
   {
@@ -284,7 +323,8 @@ void ScreenPadd::playMusic() {
   using Screen = ScreenFlow::Screen;
   const Screen screen = flow_.screen();
   if (screen == Screen::Title || screen == Screen::Setup || screen == Screen::People ||
-      screen == Screen::Settings || screen == Screen::HowToPlay)
+      screen == Screen::Settings || screen == Screen::HowToPlay || screen == Screen::Together ||
+      screen == Screen::Join || screen == Screen::Lobby)
     sounds_.playMusic(Tune::Title);
 }
 
