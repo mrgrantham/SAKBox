@@ -464,6 +464,39 @@ TEST_F(TopViewsTest, AFirstRollWithATieBelowTheHighest) {
   EXPECT_EQ(show.round(), 0); // (no second round)
 }
 
+// The order of play between devices: every roll places someone, so once
+// all have landed none is dimmed (the highest still lit), the tie's first
+// throw included, and the screen says the roll orders everyone
+TEST_F(TopViewsTest, TheOrderOfPlayDimsNoRoll) {
+  FirstRoll roll;
+  roll.first = 0;
+  roll.rounds = {{6, 4, 4, 2}, {0, 5, 3, 0}};
+  roll.ordersEveryone = true;
+  FirstRollShow show;
+  show.start(roll, 4, 1.0 / 30, 0);
+  bool saidSo = false, landed = false;
+  frames(every(0, 25, 0.1), [&](const TopFrame &f) {
+    show.update(f.now);
+    if (!show.allLanded())
+      show.hurry(f.now);
+    drawFirstRoll(f, roll, show);
+    if (!show.allLanded() || show.sorted(f.now) <= 0)
+      return;
+    landed = true;
+    for (const Scene::Overlay::Text &text : f.overlay.texts()) {
+      saidSo = saidSo || text.text == "the roll orders everyone";
+      if (text.text == "5" || text.text == "3" || text.text == "2") {
+        EXPECT_EQ(text.colour, Palette::kWords) << text.text;
+      }
+      if (text.text == "6") {
+        EXPECT_EQ(text.colour, Palette::kHighlight);
+      }
+    }
+  });
+  EXPECT_TRUE(landed);
+  EXPECT_TRUE(saidSo);
+}
+
 TEST_F(TopViewsTest, ARollsPayFromStartToEnd) {
   for (Planet &planet : state.planets)
     if (!planet.flipped && planet.homeOf < 0) {

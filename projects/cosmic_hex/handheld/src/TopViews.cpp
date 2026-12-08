@@ -1009,6 +1009,8 @@ void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow
     return f.width / 2 + (static_cast<float>(lane) - static_cast<float>(players - 1) / 2) * 58 * k;
   };
   constexpr std::array<std::string_view, 4> kOrdinals{"1st", "2nd", "3rd", "4th"};
+  // (between devices every roll counts, placing everyone: none is dimmed)
+  const Scene::Colour lower = roll.ordersEveryone ? Palette::kWords : Palette::kDimWords;
   for (int p = 0; p < players; ++p) {
     // From its lane to its place in the order, whimsically (the user's): a
     // little wind-up back the other way, a hop up over the others, past its
@@ -1031,17 +1033,17 @@ void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow
     if (sorted > 0 && show.shown(round, p) == 0)
       for (std::size_t r = round; r-- > 0;)
         if (const int n = show.shown(r, p)) {
-          overlay.textCentred(x, numbersLine.middle() + hop, std::to_string(n), Palette::kDimWords,
-                              numberScale);
+          overlay.textCentred(x, numbersLine.middle() + hop, std::to_string(n),
+                              winner ? Palette::kHighlight : lower, numberScale);
           break;
         }
-    // (once the first is known, the others' numbers dimmed: they decide
-    // nothing, so a tie among them is left as it is)
+    // (on one console, once the first is known, the others' numbers
+    // dimmed: they decide nothing, so a tie among them is left as it is)
     if (const int n = show.shown(round, p))
       odometer(f, x, numbersLine.middle() + hop, n,
                static_cast<float>(f.now - show.shownAt(round, p)),
                winner             ? Palette::kHighlight
-               : show.allLanded() ? Palette::kDimWords
+               : show.allLanded() ? lower
                                   : Palette::kWords);
     std::string before;
     for (std::size_t r = 0; r < round && r < roll.rounds.size(); ++r)
