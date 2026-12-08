@@ -126,7 +126,7 @@ TEST(LobbyScreenTest, AJoinerSeesTheChoicesAndWaits) {
 // keyboard; Join only once both are there, and not again while it looks;
 // a refusal said, and Join again
 TEST(JoinScreenTest, TheCodeAndTheAddressThenJoin) {
-  for (const auto [width, height] : {std::pair{256, 192}, std::pair{320, 240}}) {
+  for (const auto &[width, height] : {std::pair{256, 192}, std::pair{320, 240}}) {
     JoinScreen screen(width, height);
     screen.open("", "");
     EXPECT_FALSE(screen.ready());
@@ -154,7 +154,7 @@ TEST(JoinScreenTest, TheCodeAndTheAddressThenJoin) {
 // The lobby (the host's and a joiner's) and joining, on both consoles'
 // screens in their fonts, written out to look at
 TEST(LobbyScreenTest, Pictures) {
-  for (const auto [width, height] : {std::pair{256, 192}, std::pair{320, 240}}) {
+  for (const auto &[width, height] : {std::pair{256, 192}, std::pair{320, 240}}) {
     const TestPictures::AsConsole asConsole(width);
     const std::string size = std::to_string(width);
     ScratchPadd::Canvas canvas(width, height);
