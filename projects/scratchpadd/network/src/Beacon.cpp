@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <random>
 #include <utility>
 
@@ -89,6 +90,13 @@ bool Nearby::forget(BeaconClock::time_point now) {
          0;
 }
 
+std::string inMilliseconds(BeaconClock::duration duration) {
+  char text[32];
+  std::snprintf(text, sizeof text, "%.3f ms",
+                std::chrono::duration<double, std::milli>(duration).count());
+  return text;
+}
+
 Beacon::Beacon(std::string app, std::uint16_t port, Timing timing)
     : app_(std::move(app)), port_(port), timing_(timing), nearby_(timing.forgetAfter) {
   std::random_device device;
@@ -151,10 +159,13 @@ void Beacon::send(BeaconClock::time_point) {
   announcedTo_.clear();
   std::string why;
   for (const std::string &address : to) {
-    if (sender_.sendTo(address, port_, bytes_, error))
+    if (sender_.sendTo(address, port_, bytes_, error)) {
       announcedTo_.push_back(address);
-    else
+      ++counts_.sent;
+    } else {
       why = error;
+      ++counts_.unsent;
+    }
   }
   problem_ = announcedTo_.empty() ? "can't announce: " + why : "";
 }
@@ -166,18 +177,110 @@ bool Beacon::receive(BeaconClock::time_point now) {
   bool changed = false;
   std::string from;
   for (int read = 0; read < 64; ++read) {
+    const BeaconClock::time_point before = BeaconClock::now();
     const long got = listener_.receiveFrom(buffer, from);
-    if (got < 0)
+    counts_.longestRead = std::max(counts_.longestRead, BeaconClock::now() - before);
+    if (got < 0) {
+      ++counts_.emptyReads;
       break;
+    }
+    ++counts_.read;
     const std::optional<Announcement> announcement =
         decodeAnnouncement(std::string_view(buffer.data(), static_cast<std::size_t>(got)), app_);
-    if (announcement && announcement->id != id_) // (never its own)
+    if (announcement && announcement->id != id_) { // (never its own)
+      ++counts_.heard;
       changed = nearby_.heard(from, *announcement, now) || changed;
+    }
   }
   return changed;
 }
 
+std::vector<std::string> checkNetwork(std::uint16_t port, std::chrono::milliseconds wait) {
+  std::string error;
+  if (!start(error))
+    return {"no network: " + error};
+  std::vector<std::string> lines;
+  for (const std::string &network : describeNetworks())
+    lines.push_back("network: " + network);
+  lines.push_back("this device's address: " + deviceAddress());
+  // Two listeners sharing the port, as two apps on one computer would
+  const std::string onPort = "UDP port " + std::to_string(port);
+  Socket listener = Socket::udp(port, error);
+  lines.push_back("listening on " + onPort + ": " + (listener.valid() ? "yes" : error));
+  Socket second;
+  if (listener.valid()) {
+    second = Socket::udp(port, error);
+    lines.push_back("a second socket sharing it: " + (second.valid() ? "yes" : error));
+  }
+  // A read with nothing there, which should return at once (not tried on a
+  // socket that says it waits: it would wait for a datagram)
+  std::array<char, kMostBytes + 1> buffer;
+  std::string from;
+  if (listener.valid()) {
+    const std::optional<bool> nonBlocking = listener.nonBlocking();
+    std::string line = std::string("non-blocking: ") + (!nonBlocking   ? "can't say"
+                                                        : *nonBlocking ? "yes"
+                                                                       : "no");
+    if (nonBlocking.value_or(true)) {
+      const BeaconClock::time_point before = BeaconClock::now();
+      const long got = listener.receiveFrom(buffer, from);
+      line += std::string(got < 0 ? "; a read with nothing there" : "; a read (one was there)") +
+              " took " + inMilliseconds(BeaconClock::now() - before);
+    }
+    lines.push_back(line);
+  }
+  // A broadcast, from a socket with no port of its own, as the beacon sends
+  Socket sender = Socket::udp(std::nullopt, error);
+  if (!sender.valid()) {
+    lines.push_back("no socket to send from: " + error);
+    return lines;
+  }
+  std::random_device device;
+  const std::string probe = encodeAnnouncement(
+      {.app = "ScratchPadd check", .id = static_cast<std::uint32_t>(device()), .port = port});
+  for (const std::string &address : broadcastAddresses())
+    lines.push_back("sent to " + address + " from a socket with no port: " +
+                    (sender.sendTo(address, port, probe, error) ? "yes" : error));
+  if (!listener.valid())
+    return lines;
+  // ...and heard back, by each listener
+  std::vector<Socket *> listeners{&listener};
+  if (second.valid())
+    listeners.push_back(&second);
+  std::vector<std::string> heardFrom(listeners.size());
+  const BeaconClock::time_point until = BeaconClock::now() + wait;
+  std::vector<bool> readable, writable;
+  while (std::ranges::any_of(heardFrom, [](const std::string &h) { return h.empty(); })) {
+    const auto left =
+        std::chrono::duration_cast<std::chrono::milliseconds>(until - BeaconClock::now());
+    std::vector<Socket::Handle> handles;
+    for (const Socket *socket : listeners)
+      handles.push_back(socket->handle());
+    if (left.count() <= 0 || !waitForAny(handles, std::vector<bool>(handles.size(), false),
+                                         static_cast<int>(left.count()), readable, writable))
+      break;
+    for (std::size_t i = 0; i < listeners.size(); ++i)
+      for (int read = 0; readable[i] && read < 64; ++read) {
+        const long got = listeners[i]->receiveFrom(buffer, from);
+        if (got < 0)
+          break;
+        if (std::string_view(buffer.data(), static_cast<std::size_t>(got)) == probe)
+          heardFrom[i] = from;
+      }
+  }
+  std::string heard = "its own broadcast heard back on " + onPort + ": ";
+  for (std::size_t i = 0; i < heardFrom.size(); ++i)
+    heard += std::string(i ? "; by the second: " : "") +
+             (heardFrom[i].empty() ? "no" : "yes, from " + heardFrom[i]);
+  lines.push_back(heard + " (within " + std::to_string(wait.count()) + " ms)");
+  return lines;
+}
+
 #else // a DS or the web: no network, nothing heard or sent
+
+std::vector<std::string> checkNetwork(std::uint16_t, std::chrono::milliseconds) {
+  return {"no network on a DS or the web"};
+}
 
 void Beacon::listen(bool on) {
   if (on)

@@ -121,6 +121,19 @@ public:
   // announce or listen ("" if it could)
   const std::vector<std::string> &announcedTo() const { return announcedTo_; }
   const std::string &problem() const { return problem_; }
+  std::uint16_t port() const { return port_; }
+
+  // What it's done since it was made, for a log
+  struct Counts {
+    std::size_t sent = 0, unsent = 0; // announcements sent to an address, and not
+    std::size_t read = 0;             // datagrams read
+    std::size_t heard = 0;            // ...whole announcements of its app's, others'
+    std::size_t emptyReads = 0;       // reads that found nothing there
+    // (the longest a read took: one that waits for a datagram, as a socket
+    // that isn't non-blocking would, takes until one comes)
+    BeaconClock::duration longestRead{};
+  };
+  const Counts &counts() const { return counts_; }
 
 private:
   void send(BeaconClock::time_point now);
@@ -137,6 +150,21 @@ private:
   Socket sender_, listener_;
   Nearby nearby_;
   std::string problem_;
+  Counts counts_;
 };
+
+// What this device's network allows a beacon on `port`, a line each, for
+// its log (BeaconPadd's, as it first announces or listens): what only the
+// device itself can say, a 3DS's above all. Its networks; whether the port
+// can be listened on, and shared with a second socket (SO_REUSEADDR, and
+// SO_REUSEPORT where there is one); whether a read with nothing there
+// returns at once; where a broadcast goes, and whether a socket with no
+// port of its own sends there; and whether that broadcast comes back to
+// both listeners within `wait`. What it sends is no app's announcement
+std::vector<std::string>
+checkNetwork(std::uint16_t port, std::chrono::milliseconds wait = std::chrono::milliseconds(200));
+
+// A duration for a log: "0.042 ms"
+std::string inMilliseconds(BeaconClock::duration duration);
 
 } // namespace ScratchPadd::Network

@@ -13,13 +13,18 @@
 //   receive<Network::BeaconsHeard>(...);                          // each: address, port, details
 //
 // Its tab says what it's doing ("announcing to 192.168.4.255", "listening:
-// 2 heard") or why it can't. Not on a DS or the web (no network: it says so).
+// 2 heard") or why it can't. Its log has what the device's network allows
+// (checkNetwork, as it first announces or listens), where it announces and
+// what it hears as that changes, and what its passes cost, every minute
+// while it works. Not on a DS or the web (no network: it says so).
 #pragma once
 
 #include <ScratchPadd/Base.hpp>
 #include <ScratchPadd/Network/Beacon.hpp>
 
+#include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -58,6 +63,7 @@ public:
              Beacon::Timing timing = {})
       : Base(system), beacon_(std::move(app), port, timing) {
     receive<BeaconAnnounce>([this](const BeaconAnnounce &announce) {
+      checkNetworkOnce();
       beacon_.announce(announce.port, announce.details);
       beacon_.pass(Clock::now());
       showStatus();
@@ -67,6 +73,8 @@ public:
       showStatus();
     });
     receive<BeaconListen>([this](const BeaconListen &listen) {
+      if (listen.on)
+        checkNetworkOnce(); // (before it listens: the check listens too)
       const bool was = beacon_.listening();
       beacon_.listen(listen.on);
       if (was && !listen.on)
@@ -81,18 +89,24 @@ public:
     return std::chrono::milliseconds(100);
   }
   void repeat() override {
-    if (!beacon_.announcing() && !beacon_.listening())
+    if (!beacon_.announcing() && !beacon_.listening()) {
+      if (passes_.count > 0)
+        reportPasses(Clock::now()); // (what it cost while it worked)
       return;
-    if (beacon_.pass(Clock::now())) {
+    }
+    const Clock::time_point passing = Clock::now();
+    if (beacon_.pass(passing)) {
       BeaconsHeard heard;
       for (const Nearby::Heard &one : beacon_.heard().all())
         heard.beacons.push_back({.address = one.address,
                                  .port = one.announcement.port,
                                  .id = one.announcement.id,
                                  .details = one.announcement.details});
+      logHeard(heard);
       send(std::move(heard));
     }
     showStatus();
+    timePass(passing);
   }
   void finishing() override {
     beacon_.quiet();
@@ -106,6 +120,56 @@ protected:
 private:
   using Clock = BeaconClock;
   static constexpr const char *kStatus = "Beacon";
+
+  // What the device's network allows, to the log, the first time it's used
+  void checkNetworkOnce() {
+    if (checked_)
+      return;
+    checked_ = true;
+    for (const std::string &line : checkNetwork(beacon_.port()))
+      logger().info("Network check: {}", line);
+  }
+
+  void logHeard(const BeaconsHeard &heard) {
+    std::string line = "Hearing " + std::to_string(heard.beacons.size());
+    for (std::size_t i = 0; i < heard.beacons.size(); ++i)
+      line += (i ? ", " : ": ") + heard.beacons[i].address + ":" +
+              std::to_string(heard.beacons[i].port);
+    logger().info("{}", line);
+  }
+
+  // What a pass costs (on a console, the 100 ms polling's share of its
+  // time), how often it comes, and what the beacon's done: a line every
+  // minute while it works
+  void timePass(Clock::time_point passing) {
+    const Clock::time_point now = Clock::now();
+    if (passes_.count == 0)
+      passes_.since = passing;
+    else
+      passes_.longestGap = std::max(passes_.longestGap, passing - passes_.last);
+    passes_.last = passing;
+    ++passes_.count;
+    passes_.working += now - passing;
+    passes_.longest = std::max(passes_.longest, now - passing);
+    if (now - passes_.since >= kReportEvery)
+      reportPasses(now);
+  }
+  void reportPasses(Clock::time_point now) {
+    const Beacon::Counts &counts = beacon_.counts();
+    const auto count = static_cast<Clock::rep>(passes_.count);
+    logger().info(
+        "{} passes in {}: {} each, {} at worst ({:.3f}% of the time), every {} "
+        "({} at worst); sent {} ({} not), read {} ({} announcements), {} empty "
+        "reads, the longest read {}",
+        passes_.count, inMilliseconds(now - passes_.since), inMilliseconds(passes_.working / count),
+        inMilliseconds(passes_.longest),
+        100.0 * std::chrono::duration<double>(passes_.working).count() /
+            std::max(std::chrono::duration<double>(now - passes_.since).count(), 1e-9),
+        inMilliseconds((passes_.last - passes_.since) / std::max<Clock::rep>(count - 1, 1)),
+        inMilliseconds(passes_.longestGap), counts.sent, counts.unsent, counts.read, counts.heard,
+        counts.emptyReads, inMilliseconds(counts.longestRead));
+    passes_ = {};
+  }
 
   void showStatus() {
     std::string status;
@@ -121,11 +185,23 @@ private:
       status += (status.empty() ? "" : "; ") + beacon_.problem();
     if (status.empty())
       status = "quiet";
+    if (status != status_) {
+      logger().info("{}", status);
+      status_ = status;
+    }
     if (hasControl(kStatus) && control<ControlType::Info>(kStatus).value != status)
       setControl(kStatus, ControlType::Info(status));
   }
 
+  static constexpr std::chrono::seconds kReportEvery{60};
   Beacon beacon_;
+  bool checked_ = false;
+  std::string status_;
+  struct Passes {
+    std::size_t count = 0;
+    Clock::time_point since, last;
+    Clock::duration working{}, longest{}, longestGap{};
+  } passes_;
 };
 
 } // namespace ScratchPadd::Network

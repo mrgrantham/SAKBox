@@ -33,9 +33,32 @@ namespace ScratchPadd::Network {
 // no network (Wi-Fi off, or a DS).
 bool start(std::string &error);
 
-// This device's address on its network ("192.168.4.25"), as others reach
-// it; "127.0.0.1" if it has no other
+// This device's address on its network ("192.168.4.25"), as others nearby
+// reach it: the Wi-Fi's or LAN's, not a VPN's (nearbyAddress); "127.0.0.1"
+// if it has no other
 std::string deviceAddress();
+
+// One of this device's networks: its address and netmask (host order),
+// and its broadcast address, if it has one (a Wi-Fi or a LAN; a VPN's
+// tunnel has none)
+struct LocalNetwork {
+  std::uint32_t address = 0, netmask = 0;
+  std::optional<std::uint32_t> broadcast;
+};
+
+// deviceAddress()'s choice, of the address this device sends to the
+// outside from (`routed`, if it knows one) and its networks: `routed` if
+// it's on a network with a broadcast address; else the first such
+// network's own (a VPN takes the outside's route, but nobody nearby
+// reaches its address, while broadcasts go out on the Wi-Fi or LAN); else
+// `routed`; else "127.0.0.1"
+std::string nearbyAddress(std::optional<std::uint32_t> routed,
+                          const std::vector<LocalNetwork> &networks);
+
+// This device's networks, a line each for a log: address, netmask and
+// broadcast address (a 3DS's one as soc's SOCU_GetIPInfo gives it, or what
+// it returned instead); on Windows, none
+std::vector<std::string> describeNetworks();
 
 // Where a broadcast to every device on this device's networks goes: each
 // network's own broadcast address ("192.168.4.255"), from its address and
@@ -117,6 +140,9 @@ public:
   void poke() const;
   // Doesn't wait: send and receive return at once
   void setNonBlocking() const;
+  // Whether it doesn't wait, as the system says (nothing on Windows, which
+  // can't say)
+  std::optional<bool> nonBlocking() const;
   void close();
 
 private:

@@ -101,6 +101,17 @@ cc_test(
     ],
 )
 
+# The address a device shows others nearby (not a VPN's)
+cc_test(
+    name = "Sockets_test",
+    size = "small",
+    srcs = ["tests/Sockets_test.cpp"],
+    deps = [
+        ":network",
+        "@gtest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "Loop_test",
     size = "small",

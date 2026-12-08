@@ -89,11 +89,37 @@ sockaddr_in addressOf(std::uint32_t hostOrder, std::uint16_t port) {
 
 // An address as text, "192.168.4.25" (written here: the 3DS's soc has no
 // inet_ntop)
-std::string dotted(in_addr address) {
-  const std::uint32_t host = ntohl(address.s_addr);
+std::string dotted(std::uint32_t host) {
   return std::to_string(host >> 24) + "." + std::to_string((host >> 16) & 0xFF) + "." +
          std::to_string((host >> 8) & 0xFF) + "." + std::to_string(host & 0xFF);
 }
+std::string dotted(in_addr address) { return dotted(ntohl(address.s_addr)); }
+
+#if !defined(__3DS__) && !defined(_WIN32)
+// Each network that's up, the loopback left out (a Mac's or Linux's)
+std::vector<LocalNetwork> localNetworks() {
+  std::vector<LocalNetwork> found;
+  ifaddrs *networks = nullptr;
+  if (::getifaddrs(&networks) != 0)
+    return found;
+  const auto hostOrder = [](const sockaddr *at) {
+    return ntohl(reinterpret_cast<const sockaddr_in *>(at)->sin_addr.s_addr);
+  };
+  for (const ifaddrs *network = networks; network; network = network->ifa_next) {
+    const unsigned flags = network->ifa_flags;
+    if (!network->ifa_addr || network->ifa_addr->sa_family != AF_INET || (flags & IFF_UP) == 0 ||
+        (flags & IFF_LOOPBACK) != 0)
+      continue;
+    LocalNetwork one{.address = hostOrder(network->ifa_addr),
+                     .netmask = network->ifa_netmask ? hostOrder(network->ifa_netmask) : 0};
+    if ((flags & IFF_BROADCAST) != 0 && network->ifa_broadaddr)
+      one.broadcast = hostOrder(network->ifa_broadaddr);
+    found.push_back(one);
+  }
+  ::freeifaddrs(networks);
+  return found;
+}
+#endif
 
 } // namespace
 
@@ -128,27 +154,72 @@ std::string deviceAddress() {
   ip.s_addr = static_cast<in_addr_t>(gethostid()); // (the 3DS's, in network order)
   return inet_ntoa(ip);
 #else
-  // The address this device would send from: a UDP socket "connected" to an
-  // outside address (nothing is sent) knows it
+  // The address this device would send to the outside from: a UDP socket
+  // "connected" to an outside address (nothing is sent) knows it. With a
+  // VPN on, that's the VPN's, so the networks have their say
   std::string error;
   if (!start(error))
     return "127.0.0.1";
+  std::optional<std::uint32_t> routed;
   const auto handle = ::socket(AF_INET, SOCK_DGRAM, 0);
-  std::string address = "127.0.0.1";
   if (handle < 0)
-    return address; // (no socket: the loopback, as when there's no network)
+    return "127.0.0.1"; // (no socket: the loopback, as when there's no network)
   sockaddr_in outside = addressOf(0x08080808, 53); // (8.8.8.8: any outside address)
   if (::connect(handle, reinterpret_cast<sockaddr *>(&outside), sizeof outside) == 0) {
     sockaddr_in local{};
     Length size = sizeof local;
-    char text[INET_ADDRSTRLEN] = {};
-    if (::getsockname(handle, reinterpret_cast<sockaddr *>(&local), &size) == 0 &&
-        ::inet_ntop(AF_INET, &local.sin_addr, text, sizeof text))
-      address = text;
+    if (::getsockname(handle, reinterpret_cast<sockaddr *>(&local), &size) == 0)
+      routed = ntohl(local.sin_addr.s_addr);
   }
   closeHandle(static_cast<Socket::Handle>(handle));
-  return address;
+#if defined(_WIN32)
+  return nearbyAddress(routed, {}); // (its networks not listed: the route's)
+#else
+  return nearbyAddress(routed, localNetworks());
 #endif
+#endif
+}
+
+std::string nearbyAddress(std::optional<std::uint32_t> routed,
+                          const std::vector<LocalNetwork> &networks) {
+  const auto on = [](const LocalNetwork &network, std::uint32_t address) {
+    return network.netmask != 0 &&
+           (network.address & network.netmask) == (address & network.netmask);
+  };
+  if (routed && std::ranges::any_of(networks, [&](const LocalNetwork &network) {
+        return network.broadcast && on(network, *routed);
+      }))
+    return dotted(*routed);
+  const auto broadcasting = std::ranges::find_if(
+      networks, [](const LocalNetwork &network) { return network.broadcast.has_value(); });
+  if (broadcasting != networks.end())
+    return dotted(broadcasting->address);
+  return routed ? dotted(*routed) : "127.0.0.1";
+}
+
+std::vector<std::string> describeNetworks() {
+  std::string error;
+  if (!start(error))
+    return {error};
+  std::vector<std::string> lines;
+#if defined(__3DS__)
+  in_addr ip{}, netmask{}, broadcast{};
+  const int result = SOCU_GetIPInfo(&ip, &netmask, &broadcast);
+  if (result != 0)
+    lines.push_back("SOCU_GetIPInfo returned " + std::to_string(result));
+  else
+    lines.push_back("SOCU_GetIPInfo: " + dotted(ip) + ", netmask " + dotted(netmask) +
+                    ", broadcast " + dotted(broadcast));
+  in_addr host{};
+  host.s_addr = static_cast<in_addr_t>(gethostid());
+  lines.push_back("gethostid: " + dotted(host));
+#elif !defined(_WIN32)
+  for (const LocalNetwork &network : localNetworks())
+    lines.push_back(dotted(network.address) + ", netmask " + dotted(network.netmask) +
+                    (network.broadcast ? ", broadcast " + dotted(*network.broadcast)
+                                       : std::string(", no broadcast")));
+#endif
+  return lines;
 }
 
 std::vector<std::string> broadcastAddresses() {
@@ -167,20 +238,12 @@ std::vector<std::string> broadcastAddresses() {
   // won't send to 255.255.255.255 from a socket on every address ("Can't
   // assign requested address"), and on a Mac with several networks (a
   // virtual machine's too), each is reached
-  ifaddrs *networks = nullptr;
-  if (::getifaddrs(&networks) == 0) {
-    for (const ifaddrs *network = networks; network; network = network->ifa_next) {
-      const unsigned flags = network->ifa_flags;
-      if (!network->ifa_addr || network->ifa_addr->sa_family != AF_INET ||
-          !network->ifa_broadaddr || (flags & IFF_UP) == 0 || (flags & IFF_BROADCAST) == 0 ||
-          (flags & IFF_LOOPBACK) != 0)
-        continue;
-      const std::string address =
-          dotted(reinterpret_cast<const sockaddr_in *>(network->ifa_broadaddr)->sin_addr);
-      if (std::ranges::find(addresses, address) == addresses.end())
-        addresses.push_back(address);
-    }
-    ::freeifaddrs(networks);
+  for (const LocalNetwork &network : localNetworks()) {
+    if (!network.broadcast)
+      continue;
+    const std::string address = dotted(*network.broadcast);
+    if (std::ranges::find(addresses, address) == addresses.end())
+      addresses.push_back(address);
   }
 #endif
   if (addresses.empty())
@@ -476,6 +539,17 @@ void Socket::setNonBlocking() const {
   ::ioctlsocket(native(handle_), FIONBIO, &yes);
 #else
   ::fcntl(handle_, F_SETFL, ::fcntl(handle_, F_GETFL, 0) | O_NONBLOCK);
+#endif
+}
+
+std::optional<bool> Socket::nonBlocking() const {
+#if defined(_WIN32)
+  return std::nullopt;
+#else
+  const int flags = ::fcntl(handle_, F_GETFL, 0);
+  if (flags < 0)
+    return std::nullopt;
+  return (flags & O_NONBLOCK) != 0;
 #endif
 }
 

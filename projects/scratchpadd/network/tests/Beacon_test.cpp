@@ -6,7 +6,8 @@
 // networks listed once); and over real UDP on this computer, an announcer
 // heard by two listeners at once (straight to 127.0.0.1, which every
 // sandbox allows, and by broadcast where it's let through), and the padd
-// telling its padds what it hears.
+// telling its padds what it hears; and a device's check of what its
+// network allows a beacon.
 #include <ScratchPadd/Network/Beacon.hpp>
 #include <ScratchPadd/Network/BeaconPadd.hpp>
 
@@ -15,9 +16,11 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -237,6 +240,28 @@ TEST(BeaconTest, HeardByBroadcast) {
     GTEST_SKIP() << "broadcast sent to " << to << "but nothing came back to this computer "
                  << "(a firewall or sandbox keeping broadcasts from it)";
   EXPECT_TRUE(heard) << "sent to " << to;
+}
+
+// What a device's network allows a beacon, as its log says it: on this
+// computer the port is listened on and shared, and a read with nothing
+// there returns at once (that its own broadcast comes back is said, not
+// required: a sandbox may stop it)
+TEST(BeaconTest, ANetworkCheck) {
+  const std::uint16_t port = freshUdpPort();
+  const std::vector<std::string> lines = checkNetwork(port);
+  const auto said = [&](std::string_view start) {
+    return std::ranges::find_if(lines, [&](const std::string &line) {
+             return line.starts_with(start);
+           }) != lines.end();
+  };
+  const std::string onPort = "UDP port " + std::to_string(port);
+  EXPECT_TRUE(said("listening on " + onPort + ": yes"));
+  EXPECT_TRUE(said("a second socket sharing it: yes"));
+#if !defined(_WIN32)
+  EXPECT_TRUE(said("non-blocking: yes; a read"));
+#endif
+  EXPECT_TRUE(said("sent to "));
+  EXPECT_TRUE(said("its own broadcast heard back on " + onPort));
 }
 
 namespace {
