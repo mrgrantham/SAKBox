@@ -218,9 +218,11 @@ TEST(JoinScreenTest, ATableThatCantBeJoinedIsDimmed) {
   screen.setNearby({kNearby[2], kNearby[3]});
   EXPECT_EQ(rowsShown(screen),
             (std::vector<std::string>{"Lyra (full)", "Orion (another version)"}));
-  for (const auto &button : screen.buttons())
-    if (button.id == JoinScreen::IdTable || button.id == JoinScreen::IdTable + 1)
+  for (const auto &button : screen.buttons()) {
+    if (button.id == JoinScreen::IdTable || button.id == JoinScreen::IdTable + 1) {
       EXPECT_FALSE(button.usable);
+    }
+  }
   EXPECT_EQ(tap(screen, JoinScreen::IdTable + 1), JoinScreen::Outcome::None);
   EXPECT_EQ(tap(screen, JoinScreen::IdTable), JoinScreen::Outcome::None);
   EXPECT_TRUE(screen.address().empty());
