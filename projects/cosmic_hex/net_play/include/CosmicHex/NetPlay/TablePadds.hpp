@@ -4,10 +4,13 @@
 // SeatTable). The host's device lists all three, its own person a seat like
 // any other (seat 1 at the bridge, its messages delivered on the device);
 // every other device lists the bridge and a seat. NetworkPadd runs the
-// sockets, as for any bridge.
+// sockets, as for any bridge. With a beacon (TableBeacon) listed too, a
+// host announces its open lobby on the local network, and a joiner's
+// screens are told the tables it hears (TablesNearby).
 //
-//   ScratchPadd::SystemImplementation<NetworkPadd, TableBridge, HostTablePadd, SeatTablePadd> host;
-//   ScratchPadd::SystemImplementation<NetworkPadd, TableBridge, SeatTablePadd> joiner;
+//   ScratchPadd::SystemImplementation<NetworkPadd, TableBridge, TableBeacon, HostTablePadd,
+//                                     SeatTablePadd> host;
+//   ScratchPadd::SystemImplementation<NetworkPadd, TableBridge, TableBeacon, SeatTablePadd> joiner;
 //   (on the host)    send(BridgeHost{});  hostTable.start(4);
 //   (on a joiner)    send(BridgeJoin{.address = ..., .code = ...});
 //
@@ -17,21 +20,24 @@
 //
 // With screens (the app's ScreenPadd, by TableMessages.hpp): OpenTable has
 // this device host (the HostTablePadd making the table and the bridge
-// hosting, the seat taking its person's place at it), JoinTable has it
-// join a host; the lobby's choices and the start are the host's
-// (ChooseTable, StartTable); LeaveTable leaves. The seat tells the screens
-// where it's got (TableNews) and, in the game, sends them each state as
-// its person sees it (TableSnapshot), its person's moves coming back as
-// PlayMove.
+// hosting, the seat taking its person's place at it, the beacon announcing
+// it while its lobby is open), LookForTables has it listen for tables
+// nearby (TablesNearby back), JoinTable has it join a host; the lobby's
+// choices and the start are the host's (ChooseTable, StartTable);
+// LeaveTable leaves. The seat tells the screens where it's got
+// (TableNews) and, in the game, sends them each state as its person sees
+// it (TableSnapshot), its person's moves coming back as PlayMove.
 #pragma once
 
 #include <CosmicHex/Handheld/TableMessages.hpp>
 #include <CosmicHex/NetPlay/HostTable.hpp>
 #include <CosmicHex/NetPlay/LinkSimulator.hpp>
 #include <CosmicHex/NetPlay/SeatTable.hpp>
+#include <CosmicHex/NetPlay/TableAnnouncement.hpp>
 #include <CosmicHex/NetPlay/TableWire.hpp>
 
 #include <ScratchPadd/Base.hpp>
+#include <ScratchPadd/Network/BeaconPadd.hpp>
 #include <ScratchPadd/Network/BridgePadd.hpp>
 
 #include <chrono>
@@ -59,8 +65,23 @@ private:
   }
 };
 
+// The beacon: a host's open lobby announced on the local network (who
+// hosts, how many are in, the seats, the rules version:
+// TableAnnouncement), and the tables nearby heard while a joiner looks.
+// Only Cosmic Hex's are heard, on their own port (5008)
+class TableBeacon : public ScratchPadd::Network::BeaconPadd {
+public:
+  static constexpr const char *kApp = "CosmicHex";
+  explicit TableBeacon(ScratchPadd::System *system,
+                       std::uint16_t port = ScratchPadd::Network::Beacon::kPort,
+                       ScratchPadd::Network::BeaconTiming timing = {})
+      : BeaconPadd(system, kApp, port, timing) {}
+  std::string name() override { return "TableBeacon"; }
+};
+
 // The host's table: the game, fed what arrives from the seats, its moves
-// sent to each through the bridge (To<T>)
+// sent to each through the bridge (To<T>), and its lobby announced nearby
+// while it's open (TableBeacon)
 class HostTablePadd : public ScratchPadd::Base {
 public:
   explicit HostTablePadd(ScratchPadd::System *system);
@@ -84,9 +105,14 @@ public:
 
 private:
   void sendDown(DeviceSeat to, const ToSeat &message);
+  // Its open lobby announced (again, when it changes); quiet once it
+  // starts, closes, or isn't hosted
+  void announce(const ScratchPadd::Network::BridgeState &bridge);
 
   HostTable table_;
   std::optional<HostSettings> openWith_;
+  std::string code_;                     // (the table's join code)
+  std::optional<std::string> announced_; // (what the beacon was last asked to say)
   // (closing: the bridge left once the lobby's been told, a moment after)
   std::optional<Clock::time_point> closingSince_;
 };
@@ -125,6 +151,8 @@ private:
   // To the screens: where it's got, and the game as its person sees it
   Handheld::TableNews news() const;
   void tellScreens();
+  // The tables a listening beacon hears, as the screens list them
+  static Handheld::TablesNearby tablesNearby(const ScratchPadd::Network::BeaconsHeard &heard);
   template <typename T> void hearFromHost();
   void arrived(ToSeat message);
   void sendUp(const ToHost &message);  // (across the link)

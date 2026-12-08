@@ -5,6 +5,7 @@
 #include <CosmicHex/Handheld/ButtonMenu.hpp>
 #include <CosmicHex/Handheld/JoinScreen.hpp>
 #include <CosmicHex/Handheld/LobbyScreen.hpp>
+#include <CosmicHex/NetPlay/TableAnnouncement.hpp>
 #include <ScratchPadd/OnScreenKeyboard/OnScreenKeyboard.hpp>
 
 #include <algorithm>
@@ -34,6 +35,8 @@ void DesktopRunPadd::ask(DesktopRun run) { gAsked = std::move(run); }
 
 DesktopRunPadd::DesktopRunPadd(ScratchPadd::System *system) : Base(system), run_(gAsked) {
   receive<Handheld::TableNews>([this](const Handheld::TableNews &news) { news_ = news; });
+  receive<Handheld::TablesNearby>(
+      [this](const Handheld::TablesNearby &nearby) { nearby_ = nearby.tables; });
 }
 
 void DesktopRunPadd::starting() {
@@ -75,9 +78,17 @@ void DesktopRunPadd::tapMenu(std::size_t labels, std::size_t button) {
 }
 
 void DesktopRunPadd::tapJoin(int id) {
-  const Handheld::JoinScreen join(kTouchWidth, kTouchHeight);
+  Handheld::JoinScreen join(kTouchWidth, kTouchHeight);
+  join.setNearby(nearby_);
   if (const auto at = middleOf(join.buttons(), id))
     tap(at->first, at->second);
+}
+
+std::optional<int> DesktopRunPadd::joinableRow() const {
+  for (std::size_t i = 0; i < nearby_.size() && i < Handheld::JoinScreen::kRowsShown; ++i)
+    if (nearby_[i].canJoin())
+      return Handheld::JoinScreen::IdTable + static_cast<int>(i);
+  return std::nullopt;
 }
 
 void DesktopRunPadd::tapKey(int id, std::size_t most) {
@@ -125,19 +136,29 @@ void DesktopRunPadd::planHost() {
   };
 }
 
-// A joiner: Play together, Join a game, the code and the address typed on
-// the keyboard, Join; once it plays, the scripted player
+// A joiner: Play together, Join a game; the host picked from the tables
+// nearby once it's heard (or its address typed on the keyboard), the code
+// typed (unless the table announces it), Join; once it plays, the scripted
+// player
 void DesktopRunPadd::planJoin() {
   constexpr std::size_t kTitle = 5, kTogether = 3;
   using Join = Handheld::JoinScreen;
   steps_ = {
       {.wait = run_.startAfter, .act = [this] { tapMenu(kTitle, 1); }},
       {.wait = 1.0, .act = [this] { tapMenu(kTogether, 1); }},
-      {.wait = 1.0, .act = [this] { tapJoin(Join::IdCode); }},
   };
-  type(run_.code, Join::kCodeLetters, 0.3);
-  steps_.push_back({.wait = 0.6, .act = [this] { tapJoin(Join::IdAddress); }});
-  type(run_.address, Join::kLongestAddress, 0.2);
+  if (run_.address.empty())
+    steps_.push_back({.wait = 1.5,
+                      .act = [this] { tapJoin(joinableRow().value_or(0)); },
+                      .ready = [this] { return joinableRow().has_value(); }});
+  if (!NetPlay::kCodeAnnounced || !run_.address.empty()) {
+    steps_.push_back({.wait = 1.0, .act = [this] { tapJoin(Join::IdCode); }});
+    type(run_.code, Join::kCodeLetters, 0.3);
+  }
+  if (!run_.address.empty()) {
+    steps_.push_back({.wait = 0.6, .act = [this] { tapJoin(Join::IdAddress); }});
+    type(run_.address, Join::kLongestAddress, 0.2);
+  }
   steps_.push_back({.wait = 0.8, .act = [this] { tapJoin(Join::IdJoin); }});
   steps_.push_back({.wait = 0,
                     .act = [this] { send(Handheld::PlayByScript{.on = true}); },

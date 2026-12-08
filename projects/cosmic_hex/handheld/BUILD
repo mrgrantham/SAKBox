@@ -143,6 +143,7 @@ cc_library(
         "include/CosmicHex/Handheld/StartMenu.hpp",
         "include/CosmicHex/Handheld/TableGame.hpp",
         "include/CosmicHex/Handheld/TableLobby.hpp",
+        "include/CosmicHex/Handheld/TableNearby.hpp",
         "include/CosmicHex/Handheld/TableMessages.hpp",
         "include/CosmicHex/Handheld/TableSnapshot.hpp",
         "include/CosmicHex/Handheld/Tips.hpp",

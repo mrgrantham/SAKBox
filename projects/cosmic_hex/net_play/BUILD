@@ -11,6 +11,7 @@ cc_library(
         "src/HostTable.cpp",
         "src/Lobby.cpp",
         "src/SeatTable.cpp",
+        "src/TableAnnouncement.cpp",
         "src/TablePadds.cpp",
         "src/TableWire.cpp",
     ],
@@ -19,6 +20,7 @@ cc_library(
         "include/CosmicHex/NetPlay/Lobby.hpp",
         "include/CosmicHex/NetPlay/LinkSimulator.hpp",
         "include/CosmicHex/NetPlay/SeatTable.hpp",
+        "include/CosmicHex/NetPlay/TableAnnouncement.hpp",
         "include/CosmicHex/NetPlay/TablePadds.hpp",
         "include/CosmicHex/NetPlay/TableWire.hpp",
     ],
@@ -45,6 +47,19 @@ cc_test(
     deps = [
         ":net_play",
         "//projects/cosmic_hex/handheld",
+        "//projects/cosmic_hex/rules",
+        "@gtest//:gtest_main",
+    ],
+)
+
+# A table announced on the local network: its bytes, what the screens list
+# from it, and what's ignored
+cc_test(
+    name = "TableAnnouncement_test",
+    size = "small",
+    srcs = ["tests/TableAnnouncement_test.cpp"],
+    deps = [
+        ":net_play",
         "//projects/cosmic_hex/rules",
         "@gtest//:gtest_main",
     ],
@@ -101,6 +116,24 @@ cc_test(
         ":net_play",
         ":scripted_seat",
         "//projects/cosmic_hex/rules",
+        "//projects/scratchpadd/basis",
+        "//projects/scratchpadd/network",
+        "//projects/scratchpadd/network:network_padd",
+        "//projects/scratchpadd/network:running_systems",
+        "@gtest//:gtest_main",
+    ],
+)
+
+# Finding a table nearby by its beacon (over real UDP on this computer:
+# broadcast, and straight to 127.0.0.1 for a sandbox that refuses
+# broadcasts) and joining it through to its lobby, by the screens' messages
+cc_test(
+    name = "FindingTables_test",
+    size = "small",
+    srcs = ["tests/FindingTables_test.cpp"],
+    deps = [
+        ":net_play",
+        "//projects/cosmic_hex/handheld",
         "//projects/scratchpadd/basis",
         "//projects/scratchpadd/network",
         "//projects/scratchpadd/network:network_padd",

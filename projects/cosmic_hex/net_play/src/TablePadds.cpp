@@ -53,8 +53,8 @@ HostTablePadd::HostTablePadd(ScratchPadd::System *system)
   receive<Handheld::OpenTable>([this](const Handheld::OpenTable &table) {
     configure(openWith_.value_or(forThisConsole()));
     closingSince_.reset();
-    send(Network::BridgeHost{.code = table.code.empty() ? Network::BridgePadd::makeCode()
-                                                        : table.code});
+    code_ = table.code.empty() ? Network::BridgePadd::makeCode() : table.code;
+    send(Network::BridgeHost{.code = code_});
   });
   receive<Handheld::ChooseTable>([this](const Handheld::ChooseTable &choice) {
     table_.choose({.players = choice.players,
@@ -115,6 +115,25 @@ void HostTablePadd::repeat() {
   if (bridge.role == Network::BridgeState::Role::Hosting)
     table_.presence(bridge.seats, bridge.quiet, now);
   table_.advance(now);
+  announce(bridge);
+}
+
+void HostTablePadd::announce(const Network::BridgeState &bridge) {
+  std::optional<std::string> details;
+  const Lobby &lobby = table_.lobby();
+  if (bridge.role == Network::BridgeState::Role::Hosting && !table_.started() && !closingSince_ &&
+      !lobby.people().empty())
+    details = encode(TableAnnouncement{.host = lobby.people().front().name,
+                                       .people = static_cast<std::uint8_t>(lobby.people().size()),
+                                       .players = static_cast<std::uint8_t>(lobby.players()),
+                                       .code = kCodeAnnounced ? code_ : std::string()});
+  if (details == announced_)
+    return;
+  announced_ = details;
+  if (details)
+    send(Network::BeaconAnnounce{.port = bridge.port, .details = *details});
+  else
+    send(Network::BeaconQuiet{});
 }
 
 // ---------------------------------------------------------------------------
@@ -138,9 +157,14 @@ SeatTablePadd::SeatTablePadd(ScratchPadd::System *system)
     open(table.name, false);
     address_ = table.address;
     joinCode_ = table.code;
-    send(Network::BridgeJoin{.address = table.address, .code = table.code});
+    send(Network::BridgeJoin{.address = table.address, .code = table.code, .port = table.port});
   });
   receive<Handheld::LeaveTable>([this](const Handheld::LeaveTable &) { leaveTable(); });
+  // The tables nearby, while the screens look (the beacon listening)
+  receive<Handheld::LookForTables>(
+      [this](const Handheld::LookForTables &look) { send(Network::BeaconListen{.on = look.on}); });
+  receive<Network::BeaconsHeard>(
+      [this](const Network::BeaconsHeard &heard) { send(tablesNearby(heard)); });
   // (the bridge's: the code this device's host made, and a refusal)
   receive<Network::BridgeHost>([this](const Network::BridgeHost &host) {
     if (hosting_)
@@ -217,6 +241,19 @@ Handheld::TableNews SeatTablePadd::news() const {
     news.stage = Stage::Joining;
   }
   return news;
+}
+
+// Each announcement that's a table (one that isn't, ignored), on another
+// version of the rules only if they're listed
+Handheld::TablesNearby SeatTablePadd::tablesNearby(const Network::BeaconsHeard &heard) {
+  Handheld::TablesNearby nearby;
+  for (const Network::HeardBeacon &beacon : heard.beacons) {
+    const std::optional<TableAnnouncement> table = decodeAnnouncement(beacon.details);
+    if (!table || (!kOtherVersionsListed && table->rulesVersion != Game::kRulesVersion))
+      continue;
+    nearby.tables.push_back(tableNearby(*table, beacon.address, beacon.port, beacon.id));
+  }
+  return nearby;
 }
 
 // Where it's got, when that changes; in the game, each new state (its

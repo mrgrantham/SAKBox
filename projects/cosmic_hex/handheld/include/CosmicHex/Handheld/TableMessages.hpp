@@ -9,12 +9,14 @@
 #include <CosmicHex/Handheld/SettingsScreen.hpp>
 #include <CosmicHex/Handheld/TableGame.hpp>
 #include <CosmicHex/Handheld/TableLobby.hpp>
+#include <CosmicHex/Handheld/TableNearby.hpp>
 #include <CosmicHex/Handheld/TableSnapshot.hpp>
 #include <CosmicHex/Rules.hpp>
 
 #include <array>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace CosmicHex::Handheld {
 
@@ -57,16 +59,21 @@ struct TakeConsole {};
 // A table between devices (the NetPlay padds), on a console with a network
 
 // The screens to the table: host one (this device's person named `name`),
-// join one (at `address`, with the code its host shows), or leave it; the
-// host's choices in the lobby (TableLobby's), and the start. In the game,
-// the moves are PlayMove, the screens' holds SetHold, and leaving StopGame,
-// as for the app's own table
+// look for those nearby (while the join screen shows), join one (at
+// `address`, with the code its host shows), or leave it; the host's
+// choices in the lobby (TableLobby's), and the start. In the game, the
+// moves are PlayMove, the screens' holds SetHold, and leaving StopGame, as
+// for the app's own table
 struct OpenTable {
   std::string name;
   std::string code; // (the code to join with; none: one made up)
 };
+struct LookForTables {
+  bool on = true;
+};
 struct JoinTable {
   std::string address, code, name;
+  std::uint16_t port = 0; // (the host's, as it announced it; 0: the usual)
 };
 struct LeaveTable {};
 struct ChooseTable {
@@ -75,6 +82,12 @@ struct ChooseTable {
   int botAfterSeconds = 0;
 };
 struct StartTable {};
+
+// The table to the screens while they look: the tables heard nearby, in
+// the order first heard (whenever that changes)
+struct TablesNearby {
+  std::vector<TableNearby> tables;
+};
 
 // The table to the screens, whenever it changes: where it's got (looking
 // for the host, the lobby, the game, or ended and why), whether this

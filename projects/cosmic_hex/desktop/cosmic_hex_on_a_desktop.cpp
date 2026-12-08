@@ -2,19 +2,21 @@
 // windows, its top screen and its touch panel (the mouse its stylus:
 // ScratchPadd's console_screens:desktop), with the 3DS's screens and bots,
 // and a table between devices (../net_play): play together over the
-// network, hosting a game or joining one by its code and the host's
-// address.
+// network, hosting a game or joining one: one heard nearby, or by its
+// host's address; with its code.
 //
 //   ScreenPadd     (main thread)  the screens, as on a console
 //   TablePadd      (own thread)   a game on this machine
-//   NetworkPadd, TableBridge, HostTablePadd, SeatTablePadd
-//                  a game between devices: hosted here, or joined, and
-//                  this machine's person's seat at it
+//   NetworkPadd, TableBridge, TableBeacon, HostTablePadd, SeatTablePadd
+//                  a game between devices: hosted here (and announced on
+//                  the local network while its lobby is open), or found
+//                  nearby and joined, and this machine's person's seat at it
 //   AudioPadd      the game's sounds
 //   DesktopRunPadd the command line's asks: a name for this run, a demo
 //
 //   bazel run -c opt //projects/cosmic_hex/desktop:cosmic_hex -- [--name NAME] [--at LEFT,TOP]
-//       [--demo host --code CODE --people N | --demo join --code CODE --address ADDRESS]
+//       [--demo host --code CODE --people N | --demo join --code CODE [--address ADDRESS]]
+//                           (a joiner without an address picks the host from those nearby)
 //       [--after SECONDS]   (the demo's first tap: after the title's come in)
 //       [--record FOLDER]   (both screens as frames, ten a second; the windows hidden)
 #include "DesktopRunPadd.hpp"
@@ -83,8 +85,8 @@ int main(int argc, char **argv) {
       ScratchPadd::Input::GamePadd, CosmicHex::Handheld::App::ScreenPadd,
       CosmicHex::Handheld::App::TablePadd, ScratchPadd::Storage::StoragePadd, AudioPadd,
       ScratchPadd::Network::NetworkPadd, CosmicHex::NetPlay::TableBridge,
-      CosmicHex::NetPlay::HostTablePadd, CosmicHex::NetPlay::SeatTablePadd,
-      CosmicHex::Desktop::DesktopRunPadd>
+      CosmicHex::NetPlay::TableBeacon, CosmicHex::NetPlay::HostTablePadd,
+      CosmicHex::NetPlay::SeatTablePadd, CosmicHex::Desktop::DesktopRunPadd>
       system;
   system.instantiate();
   system.start(); // returns when ScreenPadd stops it (Quit, or a window closed)

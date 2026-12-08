@@ -3,8 +3,10 @@
 // the board one for the count, what happens when one drops), Leave and
 // Start, and a joiner's view with nothing to change; joining (JoinScreen),
 // the code and the host's address typed on the keyboard with digits, Join
-// once both are there, and where it's got (looking, refused). Their
-// pictures, on a DS's screen and a 3DS's, written out to look at
+// once both are there, and where it's got (looking, refused); the tables
+// heard nearby, one picked filling in where it is, those that can't be
+// joined dimmed, a few at a time. Their pictures, on a DS's screen and a
+// 3DS's, written out to look at
 #include <CosmicHex/Handheld/JoinScreen.hpp>
 #include <CosmicHex/Handheld/LobbyScreen.hpp>
 
@@ -25,6 +27,29 @@ using namespace CosmicHex::Handheld;
 namespace {
 const TableLobby kTwoIn{
     .players = 4, .board = "R3", .botAfterSeconds = 0, .people = {"James", "Lee"}, .you = 0};
+
+// Tables heard nearby: two to join, one full, one on another version
+const std::vector<TableNearby> kNearby{
+    {.address = "192.168.4.45", .port = 5007, .id = 11, .host = "James", .people = 2, .players = 4},
+    {.address = "192.168.4.61", .port = 5107, .id = 22, .host = "Vega", .people = 1, .players = 3},
+    {.address = "192.168.4.70", .port = 5007, .id = 33, .host = "Lyra", .people = 2, .players = 2},
+    {.address = "192.168.4.72",
+     .port = 5007,
+     .id = 44,
+     .host = "Orion",
+     .people = 1,
+     .players = 4,
+     .sameRules = false},
+};
+
+// The words on the rows shown
+std::vector<std::string> rowsShown(const JoinScreen &screen) {
+  std::vector<std::string> rows;
+  for (const auto &button : screen.buttons())
+    if (button.id >= JoinScreen::IdTable && button.id < JoinScreen::IdBack)
+      rows.push_back(button.label);
+  return rows;
+}
 
 // The middle of a button by its id, among `buttons` (none: the far corner)
 template <typename Buttons> std::pair<int, int> middleOf(const Buttons &buttons, int id) {
@@ -151,6 +176,95 @@ TEST(JoinScreenTest, TheCodeAndTheAddressThenJoin) {
   }
 }
 
+// A table heard nearby, picked: its address and port filled in, the code
+// still to type (the host's screen shows it); Join then. Typing another
+// address leaves the table: the usual port again
+TEST(JoinScreenTest, PickingATableNearby) {
+  for (const auto &[width, height] : {std::pair{256, 192}, std::pair{320, 240}}) {
+    JoinScreen screen(width, height);
+    screen.open("", "10.0.0.9");
+    EXPECT_TRUE(rowsShown(screen).empty());
+    screen.setNearby(kNearby);
+    EXPECT_EQ(rowsShown(screen),
+              (std::vector<std::string>{"James (2 of 4)", "Vega (1 of 3)", "Lyra (full)"}));
+    EXPECT_EQ(tap(screen, JoinScreen::IdTable + 1), JoinScreen::Outcome::Picked);
+    EXPECT_EQ(screen.address(), "192.168.4.61");
+    EXPECT_EQ(screen.port(), 5107);
+    ASSERT_TRUE(screen.picked());
+    EXPECT_EQ(screen.picked()->host, "Vega");
+    EXPECT_FALSE(screen.ready()); // (the code to type)
+    tap(screen, JoinScreen::IdCode);
+    type(screen, "k7qm", width, height);
+    ASSERT_TRUE(screen.ready());
+    EXPECT_EQ(tap(screen, JoinScreen::IdJoin), JoinScreen::Outcome::Join);
+    // (heard again, a table more: still picked)
+    screen.setNearby({kNearby[3], kNearby[1]});
+    ASSERT_TRUE(screen.picked());
+    EXPECT_EQ(screen.picked()->id, 22u);
+    // An address typed: the table left, the usual port
+    tap(screen, JoinScreen::IdAddress);
+    type(screen, "10.0.0.9", width, height);
+    EXPECT_FALSE(screen.picked());
+    EXPECT_EQ(screen.port(), 0);
+    EXPECT_EQ(screen.address(), "10.0.0.9");
+  }
+}
+
+// A table full, or on another version of Cosmic Hex: dimmed, its words
+// saying why, and picking it fills in nothing
+TEST(JoinScreenTest, ATableThatCantBeJoinedIsDimmed) {
+  JoinScreen screen(256, 192);
+  screen.open("", "");
+  screen.setNearby({kNearby[2], kNearby[3]});
+  EXPECT_EQ(rowsShown(screen),
+            (std::vector<std::string>{"Lyra (full)", "Orion (another version)"}));
+  for (const auto &button : screen.buttons())
+    if (button.id == JoinScreen::IdTable || button.id == JoinScreen::IdTable + 1)
+      EXPECT_FALSE(button.usable);
+  EXPECT_EQ(tap(screen, JoinScreen::IdTable + 1), JoinScreen::Outcome::None);
+  EXPECT_EQ(tap(screen, JoinScreen::IdTable), JoinScreen::Outcome::None);
+  EXPECT_TRUE(screen.address().empty());
+  EXPECT_FALSE(screen.picked());
+}
+
+// Many tables: three at a time, More showing the next three, then the
+// first again; the D-pad steps from a row down to the fields
+TEST(JoinScreenTest, ManyTablesAFewAtATime) {
+  std::vector<TableNearby> many;
+  for (std::uint32_t i = 1; i <= 7; ++i)
+    many.push_back({.address = "10.0.0." + std::to_string(i),
+                    .port = 5007,
+                    .id = i,
+                    .host = "Host " + std::to_string(i),
+                    .people = 1,
+                    .players = 4});
+  JoinScreen screen(320, 240);
+  screen.open("", "");
+  screen.setNearby(many);
+  EXPECT_EQ(rowsShown(screen).front(), "Host 1 (1 of 4)");
+  tap(screen, JoinScreen::IdMore);
+  EXPECT_EQ(rowsShown(screen),
+            (std::vector<std::string>{"Host 4 (1 of 4)", "Host 5 (1 of 4)", "Host 6 (1 of 4)"}));
+  EXPECT_EQ(tap(screen, JoinScreen::IdTable + 2), JoinScreen::Outcome::Picked);
+  EXPECT_EQ(screen.address(), "10.0.0.6");
+  tap(screen, JoinScreen::IdMore);
+  EXPECT_EQ(rowsShown(screen), (std::vector<std::string>{"Host 7 (1 of 4)"}));
+  tap(screen, JoinScreen::IdMore);
+  EXPECT_EQ(rowsShown(screen).front(), "Host 1 (1 of 4)");
+  // (fewer heard now: the page that's left)
+  tap(screen, JoinScreen::IdMore);
+  tap(screen, JoinScreen::IdMore);
+  screen.setNearby({many[0], many[1]});
+  EXPECT_EQ(rowsShown(screen).size(), 2u);
+  // By the pad: a row picked with Confirm, then down to the code
+  screen.open("", "");
+  screen.setNearby(many);
+  screen.press(JoinScreen::Key::Up, 0);
+  screen.press(JoinScreen::Key::Up, 0);
+  EXPECT_EQ(screen.press(JoinScreen::Key::Confirm, 0), JoinScreen::Outcome::Picked);
+  EXPECT_FALSE(screen.address().empty());
+}
+
 // The lobby (the host's and a joiner's) and joining, on both consoles'
 // screens in their fonts, written out to look at
 TEST(LobbyScreenTest, Pictures) {
@@ -169,6 +283,13 @@ TEST(LobbyScreenTest, Pictures) {
     lobby.draw(canvas, 0);
     TestPictures::writeOut(canvas, "lobby_joiner_" + size + ".ppm");
     JoinScreen join(width, height);
+    join.open("", "");
+    join.draw(canvas, 0);
+    TestPictures::writeOut(canvas, "join_listening_" + size + ".ppm");
+    join.setNearby(kNearby);
+    tap(join, JoinScreen::IdTable);
+    join.draw(canvas, 0);
+    TestPictures::writeOut(canvas, "join_nearby_" + size + ".ppm");
     join.open("K7QM", "192.168.4.45");
     join.setLooking(true);
     join.draw(canvas, 0);

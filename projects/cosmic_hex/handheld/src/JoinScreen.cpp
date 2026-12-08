@@ -9,13 +9,28 @@
 namespace CosmicHex::Handheld {
 
 namespace {
-// The fields, a DS's pixels: each label's top, its box below it
-constexpr float kCodeTop = 34, kAddressTop = 76, kFieldLeft = 16, kFieldHeight = 24;
+// A DS's pixels: the list's heading and its first row, from one row to the
+// next and each row's height; the fields' labels, their boxes below them,
+// the code's box and the address's beside it; where it's got
+constexpr float kListTop = 28, kFirstRow = 38, kRowStep = 20, kRowHeight = 18, kFieldsTop = 102,
+                kFieldHeight = 22, kFieldLeft = 16, kCodeWidth = 56, kAddressLeft = 80,
+                kAddressWidth = 160, kStatusTop = 144;
 
 std::string upper(std::string text) {
   std::ranges::transform(text, text.begin(),
                          [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
   return text;
+}
+
+// A table's row: whose, and how many are in of its seats; or why it can't
+// be joined
+std::string rowWords(const TableNearby &table) {
+  if (!table.sameRules)
+    return table.host + " (another version)";
+  if (table.full())
+    return table.host + " (full)";
+  return table.host + " (" + std::to_string(table.people) + " of " + std::to_string(table.players) +
+         ")";
 }
 } // namespace
 
@@ -24,11 +39,33 @@ JoinScreen::JoinScreen(int width, int height) : width_(width), height_(height) {
 void JoinScreen::open(std::string code, std::string address) {
   code_ = upper(std::move(code));
   address_ = std::move(address);
+  port_ = 0;
   refused_.clear();
   looking_ = false;
+  nearby_.clear();
+  picked_.reset();
+  page_ = 0;
   keyboard_.reset();
   setButtons();
   buttons_.setFocus(ready() ? IdJoin : code_.empty() ? IdCode : IdAddress);
+}
+
+void JoinScreen::setNearby(std::vector<TableNearby> tables) {
+  nearby_ = std::move(tables);
+  if (page_ >= pages())
+    page_ = pages() - 1;
+  setButtons();
+}
+
+std::optional<TableNearby> JoinScreen::picked() const {
+  for (const TableNearby &table : nearby_)
+    if (picked_ == table.id)
+      return table;
+  return std::nullopt;
+}
+
+std::size_t JoinScreen::pages() const {
+  return std::max<std::size_t>(1, (nearby_.size() + kRowsShown - 1) / kRowsShown);
 }
 
 void JoinScreen::setLooking(bool looking) {
@@ -44,15 +81,62 @@ void JoinScreen::setRefused(std::string why) {
 
 void JoinScreen::setButtons() {
   const float k = static_cast<float>(width_) / 256;
+  const float fieldTop = (kFieldsTop + 10) * k;
+  std::vector<ScratchPadd::Buttons::Button> buttons;
+  // (each table shown a row, picked by a touch; one that can't be joined
+  // dimmed, its words saying why; the picked one outlined, as anything
+  // chosen is)
+  for (std::size_t row = 0; row < kRowsShown; ++row) {
+    const std::size_t index = page_ * kRowsShown + row;
+    if (index >= nearby_.size())
+      break;
+    const TableNearby &table = nearby_[index];
+    buttons.push_back(
+        {.id = IdTable + static_cast<int>(row),
+         .area = {kFieldLeft * k, (kFirstRow + kRowStep * static_cast<float>(row)) * k, 224 * k,
+                  kRowHeight * k},
+         .label = rowWords(table),
+         .usable = table.canJoin(),
+         .on = picked_ == table.id});
+  }
+  if (nearby_.size() > kRowsShown)
+    buttons.push_back(
+        {.id = IdMore, .area = {196 * k, (kListTop - 3) * k, 44 * k, 12 * k}, .label = "More"});
   // (each field a button: touched, the keyboard types it)
-  buttons_.set({{.id = IdCode,
-                 .area = {kFieldLeft * k, (kCodeTop + 10) * k, 72 * k, kFieldHeight * k},
-                 .label = code_.empty() ? std::string("----") : code_},
-                {.id = IdAddress,
-                 .area = {kFieldLeft * k, (kAddressTop + 10) * k, 224 * k, kFieldHeight * k},
-                 .label = address_.empty() ? std::string("type it") : address_},
-                FootButtons::back(width_, IdBack),
-                FootButtons::go(width_, IdJoin, "Join", ready())});
+  buttons.push_back({.id = IdCode,
+                     .area = {kFieldLeft * k, fieldTop, kCodeWidth * k, kFieldHeight * k},
+                     .label = code_.empty() ? std::string("----") : code_});
+  buttons.push_back({.id = IdAddress,
+                     .area = {kAddressLeft * k, fieldTop, kAddressWidth * k, kFieldHeight * k},
+                     .label = address_.empty() ? std::string("type it") : address_});
+  buttons.push_back(FootButtons::back(width_, IdBack));
+  buttons.push_back(FootButtons::go(width_, IdJoin, "Join", ready()));
+  buttons_.set(std::move(buttons));
+}
+
+// A table picked: where it is (and its code, if it says), then the code to
+// type, or Join
+JoinScreen::Outcome JoinScreen::pick(std::size_t index, double now) {
+  if (index >= nearby_.size())
+    return Outcome::None;
+  const TableNearby &table = nearby_[index];
+  const int id = IdTable + static_cast<int>(index % kRowsShown);
+  if (!table.canJoin()) {
+    buttons_.press(id, now,
+                   table.sameRules ? "That table is full"
+                                   : "Another version of Cosmic Hex: update both to play");
+    return Outcome::None;
+  }
+  buttons_.press(id, now);
+  picked_ = table.id;
+  address_ = table.address;
+  port_ = table.port;
+  if (!table.code.empty())
+    code_ = upper(table.code);
+  refused_.clear();
+  setButtons();
+  buttons_.setFocus(ready() ? IdJoin : IdCode);
+  return Outcome::Picked;
 }
 
 void JoinScreen::typed() {
@@ -60,10 +144,13 @@ void JoinScreen::typed() {
     return;
   std::string typed = keyboard_->text();
   keyboard_.reset();
-  if (typingField_ == IdCode)
+  if (typingField_ == IdCode) {
     code_ = upper(std::move(typed));
-  else
+  } else if (typed != address_) {
     address_ = std::move(typed);
+    port_ = 0; // (an address typed: the usual port, no table picked)
+    picked_.reset();
+  }
   refused_.clear();
   setButtons();
   buttons_.setFocus(ready() ? IdJoin : typingField_ == IdCode ? IdAddress : IdCode);
@@ -95,13 +182,24 @@ JoinScreen::Outcome JoinScreen::press(Key key, double now) {
     return ready() && !looking_ ? Outcome::Join : Outcome::None;
   case Key::Confirm:
     if (const auto focused = buttons_.focus()) {
+      if (*focused >= IdTable && *focused < IdTable + static_cast<int>(kRowsShown)) {
+        if (looking_)
+          break; // (the fields are kept while it looks)
+        return pick(page_ * kRowsShown + static_cast<std::size_t>(*focused - IdTable), now);
+      }
       buttons_.press(*focused, now);
       if (*focused == IdBack)
         return Outcome::Back;
       if (*focused == IdJoin)
         return ready() && !looking_ ? Outcome::Join : Outcome::None;
+      if (*focused == IdMore) {
+        page_ = (page_ + 1) % pages();
+        setButtons();
+        buttons_.setFocus(IdMore);
+        break;
+      }
       if (looking_)
-        break; // (the fields are kept while it looks)
+        break;
       typingField_ = *focused;
       const bool code = typingField_ == IdCode;
       keyboard_.emplace(code ? code_ : address_, code ? kCodeLetters : kLongestAddress,
@@ -134,15 +232,29 @@ void JoinScreen::draw(ScratchPadd::Canvas &canvas, double now) {
   const float k = static_cast<float>(width_) / 256, middle = static_cast<float>(width_) / 2;
   canvas.clear(Palette::kSpace);
   canvas.textCentred(middle, 12 * k, "JOIN A GAME", Palette::kWords, k >= 1.2f ? 2.5f : 2);
-  canvas.text(kFieldLeft * k, kCodeTop * k, "The code the host's screen shows", Palette::kDimWords);
-  canvas.text(kFieldLeft * k, kAddressTop * k, "The host's address (under the code)",
-              Palette::kDimWords);
+  // The tables nearby, a few at a time; none yet, still listening
+  std::string heading = "Tables nearby";
+  if (nearby_.size() > kRowsShown) {
+    const std::size_t first = page_ * kRowsShown + 1,
+                      last = std::min(nearby_.size(), first + kRowsShown - 1);
+    heading += ": " + std::to_string(first) + "-" + std::to_string(last) + " of " +
+               std::to_string(nearby_.size());
+  }
+  canvas.text(kFieldLeft * k, kListTop * k, heading, Palette::kDimWords);
+  if (nearby_.empty()) {
+    canvas.textCentred(middle, (kFirstRow + 12) * k, "Listening for tables...",
+                       Palette::kSoftWords);
+    canvas.textCentred(middle, (kFirstRow + 26) * k, "or type the code and address",
+                       Palette::kDimWords);
+  }
+  canvas.text(kFieldLeft * k, kFieldsTop * k, "Code", Palette::kDimWords);
+  canvas.text(kAddressLeft * k, kFieldsTop * k, "The host's address", Palette::kDimWords);
   // Where it's got: looking for the table, or why the host refused it
   const std::string status = looking_            ? "Looking for the table at " + address_ + "..."
                              : !refused_.empty() ? "The host said: " + refused_
                                                  : std::string();
   if (!status.empty())
-    canvas.textCentred(middle, 124 * k, status,
+    canvas.textCentred(middle, kStatusTop * k, status,
                        refused_.empty() ? Palette::kSoftWords : Palette::kHighlight);
   buttons_.setTime(now);
   buttons_.draw(canvas, FootButtons::kMenuButtons);

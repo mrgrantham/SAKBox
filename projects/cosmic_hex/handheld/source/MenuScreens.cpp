@@ -77,6 +77,12 @@ void MenuScreens::tableNews(const TableNews &news) {
     followTable(news);
 }
 
+void MenuScreens::tablesNearby(const TablesNearby &nearby) {
+  if constexpr (kThisPlatform.network)
+    if (together_)
+      together_->join.setNearby(nearby.tables);
+}
+
 // (between devices: the join and lobby screens, and the flow's steps)
 void MenuScreens::followTable(const TableNews &news) {
   using Stage = TableNews::Stage;
@@ -101,8 +107,10 @@ void MenuScreens::followTable(const TableNews &news) {
   }
   if (screen == Screen::Join && news.stage == Stage::Joining)
     join.setLooking(true);
-  if (screen == Screen::Join && news.stage == Stage::Lobby)
+  if (screen == Screen::Join && news.stage == Stage::Lobby) {
+    ask(LookForTables{.on = false});
     hooks_.step(Event::Joined);
+  }
   if (flow_.screen() == Screen::Lobby &&
       (news.stage == Stage::Lobby || news.stage == Stage::Joining)) {
     together_->lobby.show(news.lobby, news.hosting, news.code, news.address);
@@ -327,8 +335,9 @@ void MenuScreens::choose(std::size_t button) {
     hooks_.step(kPause[button]);
 }
 
-// Host (this console's table, its lobby at once), Join (the code and the
-// address, the last one typed kept on the card), or Back
+// Host (this console's table, its lobby at once), Join (the tables nearby
+// listened for; the code and the address, the last one typed kept on the
+// card), or Back
 void MenuScreens::togetherChosen(std::size_t button) {
   together_->note.clear();
   JoinScreen &join = together_->join;
@@ -339,6 +348,7 @@ void MenuScreens::togetherChosen(std::size_t button) {
   } else if (button == 1) {
     join.open(join.code(),
               join.address().empty() ? savedWord(kHostAddressFile).value_or("") : join.address());
+    ask(LookForTables{.on = true});
     hooks_.step(ScreenFlow::Event::Join);
   } else {
     hooks_.step(ScreenFlow::Event::Back);
@@ -350,8 +360,10 @@ void MenuScreens::joinOutcome(JoinScreen::Outcome outcome) {
   if (outcome == JoinScreen::Outcome::Join) {
     hooks_.save(kHostAddressFile, join.address());
     join.setLooking(true);
-    ask(JoinTable{.address = join.address(), .code = join.code(), .name = yourName_});
+    ask(JoinTable{
+        .address = join.address(), .code = join.code(), .name = yourName_, .port = join.port()});
   } else if (outcome == JoinScreen::Outcome::Back) {
+    ask(LookForTables{.on = false});
     hooks_.step(ScreenFlow::Event::Back);
   }
 }

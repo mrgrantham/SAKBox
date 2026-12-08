@@ -49,11 +49,16 @@ ScreenPadd::ScreenPadd(ScratchPadd::System *system) : Base(system) {
   receive<TableSnapshot>([this](const TableSnapshot &snapshot) { onSnapshot(snapshot); });
   // (a table between devices, where the app has one: where it's got. A
   // console without a network, a DS, leaves it out of its program)
-  if constexpr (kThisPlatform.network)
+  if constexpr (kThisPlatform.network) {
     receive<TableNews>([this](const TableNews &news) {
       menus_.tableNews(news);
       touchDirty_ = true;
     });
+    receive<TablesNearby>([this](const TablesNearby &nearby) {
+      menus_.tablesNearby(nearby);
+      touchDirty_ = true;
+    });
+  }
   if constexpr (kOnADesktop)
     driveFromOutside();
 }

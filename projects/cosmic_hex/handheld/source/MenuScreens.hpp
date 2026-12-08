@@ -42,7 +42,8 @@
 namespace CosmicHex::Handheld::App {
 
 // What the menus ask of a table between devices (TableMessages.hpp)
-using TableAsk = std::variant<OpenTable, JoinTable, LeaveTable, ChooseTable, StartTable>;
+using TableAsk =
+    std::variant<OpenTable, LookForTables, JoinTable, LeaveTable, ChooseTable, StartTable>;
 
 class MenuScreens {
 public:
@@ -51,7 +52,7 @@ public:
     std::function<void(ScreenFlow::Event)> step; // a step of the flow, taken at once
     std::function<void()> settingsChanged;       // (Settings: the clocks paced, the sounds' level)
     std::function<void(const char *file, std::string_view bytes)> save; // kept on the card
-    // (a table between devices: hosted, joined, left, chosen, started)
+    // (a table between devices: hosted, looked for, joined, left, chosen, started)
     std::function<void(const TableAsk &)> table;
   };
   // `flow`: the app's, read for which screen shows
@@ -86,6 +87,8 @@ public:
   // What the table says, as it changes: the join and lobby screens follow
   // it, and the flow moves on (in, started, ended: why, on Together)
   void tableNews(const TableNews &news);
+  // The tables heard nearby, as they change (the join screen lists them)
+  void tablesNearby(const TablesNearby &nearby);
   // This run's own, not kept: your name (several on one desktop, each its
   // own person), and the code a table you host is joined with (none: one
   // made up)
