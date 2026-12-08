@@ -17,6 +17,7 @@ What uses it now:
 | A 3DS app's debug log | 5005 | `StreamService`, registered by the log's `Session` | `tools/console_log --3ds ADDRESS`, or `nc ADDRESS 5005` |
 | An app's controls from another device | 5006 | `LineService`, in `RemoteControlsPadd` | [`remote_controls`](../remote_controls/README.md) on the Mac |
 | Messages between devices (the bridge) | 5007 | `FrameService`, in an app's `BridgePadd` | the same app on the other devices (Cosmic Hex's game between devices: its `TableBridge`) |
+| Finding each other on the local network | 5008 (UDP) | `Beacon`, in an app's `BeaconPadd` | the same app on the other devices (Cosmic Hex's tables nearby: its `TableBeacon`) |
 
 The ScratchPadd 3DS demo and the Cyclone 3DS ragdoll list both padds. A DS has no network here (a DS Lite can't join a WPA2 network): its apps don't list them, and `NetworkPadd` there would only say so.
 
@@ -24,7 +25,7 @@ The ScratchPadd 3DS demo and the Cyclone 3DS ragdoll list both padds. A DS has n
 
 It's built in layers, so the uses still to come fit (see the [roadmap](#roadmap)):
 
-1. **Sockets** (`Sockets.hpp`): TCP and UDP the same on every platform. Every TCP connection, made or accepted, sends small writes at once (`TCP_NODELAY`, Nagle's algorithm off: it would hold a move back while the last bytes are unacknowledged, up to half a second), on the 3DS's soc too (libctru's `netinet/tcp.h`). That's POSIX on macOS and Linux, Winsock on Windows, and soc on the 3DS, which `Network::start()` gives its own buffer. A port another socket listens on is refused everywhere: on Windows a listener sets `SO_EXCLUSIVEADDRUSE`, since `SO_REUSEADDR` there would let it take a port in use (found when two desktop apps' logs both got 5005); elsewhere `SO_REUSEADDR` only reuses a port whose last connection is still closing. `deviceAddress()` gives the address others reach this device on.
+1. **Sockets** (`Sockets.hpp`): TCP and UDP the same on every platform. Every TCP connection, made or accepted, sends small writes at once (`TCP_NODELAY`, Nagle's algorithm off: it would hold a move back while the last bytes are unacknowledged, up to half a second), on the 3DS's soc too (libctru's `netinet/tcp.h`). That's POSIX on macOS and Linux, Winsock on Windows, and soc on the 3DS, which `Network::start()` gives its own buffer. A port another socket listens on is refused everywhere: on Windows a listener sets `SO_EXCLUSIVEADDRUSE`, since `SO_REUSEADDR` there would let it take a port in use (found when two desktop apps' logs both got 5005); elsewhere `SO_REUSEADDR` only reuses a port whose last connection is still closing. `deviceAddress()` gives the address others reach this device on. A UDP socket for broadcasts (`Socket::udp`) shares its port with others on the device that ask for the same, and `broadcastAddresses()` lists where a broadcast goes ([the beacon](#finding-each-other-the-beacon)).
 2. **The loop** (`Loop`): one thread waiting (`poll`, or `WSAPoll` on Windows) on:
    - each service's listening socket or outgoing connection;
    - every connection;
@@ -73,7 +74,7 @@ const Network::BridgeState bridge = currentState<Network::BridgeState>().value;
 bridge.seat;  bridge.taken(2);  bridge.players();             // this device's seat, and who's in
 ```
 
-- **One device hosts and the others join it** (a star, on port 5007). The host passes each joiner's messages on to the others, so every device gets every carried message, and none gets its own back.
+- **One device hosts and the others join it** (a star, on port 5007). The host passes each joiner's messages on to the others, so every device gets every carried message, and none gets its own back. A joiner joins on its bridge's own port, or on the one the host's beacon announced (`BridgeJoin::port`); `BridgeState::port` says where it hosts or joins.
 - **Seats:** the host gives each device a seat. The host is seat 1, and the others get 2 to 16 in the order they join. A device that drops out and comes back asks for its old seat, and gets it if it's still free.
   - **Who sent it:** every carried message also arrives as `From<T>`, with the seat it came from. The sender gets `From<T>` for its own messages too, so a host's rules padd hears every player the same way, its own player included. Off a game, the seat is `kNoSeat`.
   - **Send to one:** `To<T>` sends a carried message to one seat only: private cards, or one player's turn. From a joiner to another joiner, it goes through the host. A device's own seat sends it to its own padds.
@@ -116,27 +117,52 @@ Settled on the roadmap page (2026-11-14):
 3. **Who sent it, and sending to one:** seats, `From<T>` and `To<T>` (above).
 4. **Joining securely:** a join code that the host shows and joiners type. Typing works everywhere, since the DS Lite has no camera; QR codes could be an extra on the 3DS later.
 
-Still to build, in this order (see the roadmap below): finding hosts by broadcast, then UDP "latest wins" delivery for messages sent many times a second (`carry<Move>("move", Delivery::Latest)`), then the DS's local wireless as a transport under the same bridge.
+Still to build, in this order (see the roadmap below): UDP "latest wins" delivery for messages sent many times a second (`carry<Move>("move", Delivery::Latest)`), then the DS's local wireless as a transport under the same bridge.
+
+## Finding each other: the beacon
+
+A device that takes connections (a game's host) announces itself on the local network, and devices looking for one list those they hear, so nobody types an address. **`Beacon`** (`Beacon.hpp`) is plain C++ with no thread of its own; **`BeaconPadd`** runs one on its padd's thread, polled every 100 ms. An app subclasses the padd with its name, so it hears only its own kind, and puts what it likes in the details:
+
+```cpp
+class TableBeacon : public Network::BeaconPadd {
+public:
+  explicit TableBeacon(System *system) : BeaconPadd(system, "CosmicHex") {}
+};
+send(Network::BeaconAnnounce{.port = 5007, .details = bytes});   // a host, again when it changes; BeaconQuiet{} to stop
+send(Network::BeaconListen{.on = true});                         // a joiner; {.on = false} forgets what it heard
+receive<Network::BeaconsHeard>(...);                             // each heard: address, port, id, details
+```
+
+- **Every second** (`BeaconTiming::every`), on UDP port 5008, at once when what it says changes. One silent for 4 s (`forgetAfter`) is forgotten, and `BeaconsHeard` is sent whenever the list changes: one new, one changed, one gone.
+- **Where it goes:** each of the device's networks' own broadcast address (`broadcastAddresses()`, from its address and netmask: `getifaddrs` on a Mac or Linux, soc's `SOCU_GetIPInfo` on a 3DS; 255.255.255.255 on Windows). A Mac refuses 255.255.255.255 from a socket on every address ("Can't assign requested address"), and a 3DS's soc may too. A Mac with virtual machines' networks reaches each.
+- **Several apps on one computer** each hear every announcement: listeners share the port (`SO_REUSEADDR`, and `SO_REUSEPORT` where there is one). A datagram sent straight to an address reaches only one of them; a broadcast reaches them all. The announcer sends from a socket with no port of its own, so it never takes a listener's.
+- **An announcement:** "SPB", the format's version (1), the app's name (up to 32 bytes), an id the announcer makes up as it starts, the port it takes connections on, then the app's details (up to 400 bytes); 512 bytes at most, inside any network's smallest packet.
+- **Heard from anyone, so read with care:** anything that isn't a whole announcement of this format and app (cut short, bytes over, a length past the end, no port, too long) is ignored. A pass reads at most 64 datagrams, and at most 16 announcers are listed (`Nearby::kMost`; one more waits until another is forgotten), so a crowded or hostile network can't fill a console's memory or hold its padd. One announcer heard from two of a computer's networks is listed once, by its id, from the address it was first heard from; the same id from elsewhere is ignored. Its own announcements are never listed.
+- **Not in it:** the address. A joiner connects to where the announcement came from, which a sender can't claim to be elsewhere.
+- **Its tab:** what it's doing ("announcing to 192.168.4.255; listening: 2 heard"), or why it can't.
+- **A test's:** `alsoTo({"127.0.0.1"})` sends each announcement straight there too, for a machine whose broadcasts don't come back. Bazel's macOS sandbox lets broadcasts through.
+- **On a 3DS:** written for it (soc's own broadcast address, no `SO_BROADCAST` or `SO_REUSEPORT`, addresses written as text without `inet_ntop`), and compiled with every 3DS app; not yet run on one. Not on a DS or the web: `listen` says there's no network.
+- Checked by `Beacon_test`: an announcement's bytes and back; what's ignored; the list (in the order heard, refreshed, changed, forgotten, never more than its most, one announcer from two addresses once); over UDP on this computer, an announcer heard straight to 127.0.0.1, its changes, another app's and its own left out, and forgotten when quiet; by broadcast alone, two listeners hearing it at once (skipped, saying why, where no broadcast can be sent or none comes back); and the padd telling its padds what it hears.
 
 ## Roadmap
 
 These are the next branches, each built on the layers above:
 
-1. **Finding hosts by broadcast:** a host announces itself by UDP, and joiners list the hosts they hear (a "join game" screen), so nobody types an address.
-2. **UDP "latest wins" delivery,** for messages sent many times a second, where a lost one is simply replaced by the next (the ship game's ghosts).
-3. **Local wireless on the DS (NiFi):** consoles together with no router, as another transport under the bridge, with a game not caring which carries it. It stays on devkitPro: our own ARM7 program and an ARM9 library, building on calico's wireless driver, whose local wireless mode is still empty ([the plan](../../cosmic_hex/design.md#decided-so-far-from-the-roadmap-page-2026-11-14)). The 3DS's own `uds` comes later.
+1. **UDP "latest wins" delivery,** for messages sent many times a second, where a lost one is simply replaced by the next (the ship game's ghosts).
+2. **Local wireless on the DS (NiFi):** consoles together with no router, as another transport under the bridge, with a game not caring which carries it. It stays on devkitPro: our own ARM7 program and an ARM9 library, building on calico's wireless driver, whose local wireless mode is still empty ([the plan](../../cosmic_hex/design.md#decided-so-far-from-the-roadmap-page-2026-11-14)). The 3DS's own `uds` comes later.
 
 ## Parts
 
 | Target | What |
 | --- | --- |
-| `:network` | `Sockets.hpp`, `Loop`, `Service` and `services()`, `StreamService`, `LineService`, `FrameService`. Plain C++, no padds |
-| `:network_padd` | `NetworkPadd`, `RemoteControlsPadd` and `BridgePadd` |
+| `:network` | `Sockets.hpp`, `Loop`, `Service` and `services()`, `StreamService`, `LineService`, `FrameService`, `Beacon`. Plain C++, no padds |
+| `:network_padd` | `NetworkPadd`, `RemoteControlsPadd`, `BridgePadd` and `BeaconPadd` |
 | `:sources` | Everything, for the 3DS's Makefile builds (`FOLDER/src` in `SOURCES`, `FOLDER/include` in `INCLUDES`) |
 | `:running_systems` | For tests on localhost: a system running as on a device of its own, a wait for something to come true, a free port (`tests/RunningSystems.hpp`; `Bridge_test` and Cosmic Hex's `NetTable_test`) |
 
 | Test | Covers |
 | --- | --- |
+| `Beacon_test` | An announcement's bytes and back, and what's ignored; the list of those heard (refreshed, changed, forgotten, bounded, one announcer once); over UDP on this computer, straight to 127.0.0.1 and by broadcast (skipped, saying why, where it can't be); `BeaconPadd` telling its padds |
 | `Loop_test` | On localhost, without padds: a stream served to readers from the start and as it grows, two readers at once, and letting go of it closing its connections; lines both ways between two loops, a connecting service waiting for its listener and connecting on its next try; both ends of a connection sending small writes at once (`TCP_NODELAY`) |
 | `Bridge_test` | Three systems linked on localhost (one NetworkPadd running the network for all): carried messages from the host to those that joined, from one that joined to the host and on to the other, never back to the sender; a message with its own encoding; one of another size dropped; seats given out and seen the same everywhere; `From<T>` with the sender's seat; `To<T>` to one seat, through the host between joiners; a wrong join code refused; a returning device getting its seat back; a silent seat quiet after 6 s, heard again, and left |
 | `RemoteControls_test` | In a running system, with a client on localhost: connecting bringing every padd's controls, a change sent from afar made by its padd and its new snapshot sent back, and NetworkPadd's tab showing the service and its client |

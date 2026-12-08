@@ -1,17 +1,20 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 # An app's networking (see README.md): sockets the same everywhere (POSIX,
-# Winsock, the 3DS's soc), the I/O loop that runs services, and the first
+# Winsock, the 3DS's soc), the I/O loop that runs services, the first
 # services: text streamed out (the log) and lines both ways (remote
-# controls). Plain C++, no padds; tested on desktops. Not on a DS.
+# controls), and the beacon (finding each other by broadcast). Plain C++,
+# no padds; tested on desktops. Not on a DS.
 cc_library(
     name = "network",
     srcs = [
+        "src/Beacon.cpp",
         "src/Loop.cpp",
         "src/Services.cpp",
         "src/Sockets.cpp",
     ],
     hdrs = [
+        "include/ScratchPadd/Network/Beacon.hpp",
         "include/ScratchPadd/Network/FrameService.hpp",
         "include/ScratchPadd/Network/LineService.hpp",
         "include/ScratchPadd/Network/Loop.hpp",
@@ -27,11 +30,13 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
-# The padds: NetworkPadd (runs the services registered with it) and
-# RemoteControlsPadd (an app's controls from another device, on port 5006)
+# The padds: NetworkPadd (runs the services registered with it),
+# RemoteControlsPadd (an app's controls from another device, on port 5006),
+# BridgePadd (messages between devices) and BeaconPadd (finding them)
 cc_library(
     name = "network_padd",
     hdrs = [
+        "include/ScratchPadd/Network/BeaconPadd.hpp",
         "include/ScratchPadd/Network/BridgePadd.hpp",
         "include/ScratchPadd/Network/NetworkPadd.hpp",
         "include/ScratchPadd/Network/RemoteControlsPadd.hpp",
@@ -73,6 +78,22 @@ cc_test(
     size = "small",
     srcs = ["tests/Bridge_test.cpp"],
     deps = [
+        ":network_padd",
+        ":running_systems",
+        "//projects/scratchpadd/basis",
+        "@gtest//:gtest_main",
+    ],
+)
+
+# Finding each other by broadcast: announcements' bytes, the list of
+# those heard, and over UDP on this computer (straight to 127.0.0.1, and by
+# broadcast where a sandbox lets it through: skipped, saying why, where not)
+cc_test(
+    name = "Beacon_test",
+    size = "small",
+    srcs = ["tests/Beacon_test.cpp"],
+    deps = [
+        ":network",
         ":network_padd",
         ":running_systems",
         "//projects/scratchpadd/basis",

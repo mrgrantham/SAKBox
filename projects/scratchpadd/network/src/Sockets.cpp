@@ -2,6 +2,7 @@
 
 #if SCRATCHPADD_HAS_NETWORK
 
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <utility>
@@ -25,6 +26,9 @@
 #include <3ds.h>
 
 #include <malloc.h>
+#elif !defined(_WIN32)
+#include <ifaddrs.h>
+#include <net/if.h>
 #endif
 
 namespace ScratchPadd::Network {
@@ -83,6 +87,14 @@ sockaddr_in addressOf(std::uint32_t hostOrder, std::uint16_t port) {
   return at;
 }
 
+// An address as text, "192.168.4.25" (written here: the 3DS's soc has no
+// inet_ntop)
+std::string dotted(in_addr address) {
+  const std::uint32_t host = ntohl(address.s_addr);
+  return std::to_string(host >> 24) + "." + std::to_string((host >> 16) & 0xFF) + "." +
+         std::to_string((host >> 8) & 0xFF) + "." + std::to_string(host & 0xFF);
+}
+
 } // namespace
 
 bool start(std::string &error) {
@@ -137,6 +149,43 @@ std::string deviceAddress() {
   closeHandle(static_cast<Socket::Handle>(handle));
   return address;
 #endif
+}
+
+std::vector<std::string> broadcastAddresses() {
+  std::string error;
+  if (!start(error))
+    return {};
+  std::vector<std::string> addresses;
+#if defined(__3DS__)
+  // Its one network's, from its address and netmask (soc may refuse
+  // 255.255.255.255)
+  in_addr ip{}, netmask{}, broadcast{};
+  if (SOCU_GetIPInfo(&ip, &netmask, &broadcast) == 0 && broadcast.s_addr != 0)
+    addresses.push_back(dotted(broadcast));
+#elif !defined(_WIN32)
+  // Each network that's up and can broadcast, the loopback left out: a Mac
+  // won't send to 255.255.255.255 from a socket on every address ("Can't
+  // assign requested address"), and on a Mac with several networks (a
+  // virtual machine's too), each is reached
+  ifaddrs *networks = nullptr;
+  if (::getifaddrs(&networks) == 0) {
+    for (const ifaddrs *network = networks; network; network = network->ifa_next) {
+      const unsigned flags = network->ifa_flags;
+      if (!network->ifa_addr || network->ifa_addr->sa_family != AF_INET ||
+          !network->ifa_broadaddr || (flags & IFF_UP) == 0 || (flags & IFF_BROADCAST) == 0 ||
+          (flags & IFF_LOOPBACK) != 0)
+        continue;
+      const std::string address =
+          dotted(reinterpret_cast<const sockaddr_in *>(network->ifa_broadaddr)->sin_addr);
+      if (std::ranges::find(addresses, address) == addresses.end())
+        addresses.push_back(address);
+    }
+    ::freeifaddrs(networks);
+  }
+#endif
+  if (addresses.empty())
+    addresses.push_back("255.255.255.255");
+  return addresses;
 }
 
 Socket::~Socket() { close(); }
@@ -288,6 +337,74 @@ Socket Socket::wakeUdp(std::string &error) {
   }
   socket.setNonBlocking();
   return socket;
+}
+
+Socket Socket::udp(std::optional<std::uint16_t> port, std::string &error) {
+  if (!start(error))
+    return {};
+  Socket socket(static_cast<Handle>(::socket(AF_INET, SOCK_DGRAM, 0)));
+  if (!socket.valid()) {
+    error = "no UDP socket: " + describeError(lastError());
+    return {};
+  }
+  int yes = 1;
+  const auto option = [&](int name) {
+    ::setsockopt(native(socket.handle_), SOL_SOCKET, name, reinterpret_cast<const char *>(&yes),
+                 sizeof yes);
+  };
+#if !defined(__3DS__)
+  option(SO_BROADCAST); // (libctru's is 0: "unrequired")
+#endif
+  if (port) {
+    // Shared with this device's other listeners for the same broadcasts
+    // (each gets every one)
+    option(SO_REUSEADDR);
+#if defined(SO_REUSEPORT)
+    option(SO_REUSEPORT);
+#endif
+    sockaddr_in at = addressOf(INADDR_ANY, *port);
+    if (::bind(native(socket.handle_), reinterpret_cast<sockaddr *>(&at), sizeof at) != 0) {
+      error = "UDP port " + std::to_string(*port) + ": " + describeError(lastError());
+      return {};
+    }
+  }
+  socket.setNonBlocking();
+  return socket;
+}
+
+bool Socket::sendTo(const std::string &address, std::uint16_t port, std::span<const char> bytes,
+                    std::string &error) const {
+  sockaddr_in at = addressOf(0, port);
+  if (::inet_pton(AF_INET, address.c_str(), &at.sin_addr) != 1) {
+    error = "not an address: " + address;
+    return false;
+  }
+  const auto sent = ::sendto(native(handle_), bytes.data(), static_cast<int>(bytes.size()), 0,
+                             reinterpret_cast<sockaddr *>(&at), sizeof at);
+  if (sent < 0) {
+    error = address + ": " + describeError(lastError());
+    return false;
+  }
+  return true;
+}
+
+long Socket::receiveFrom(std::span<char> into, std::string &from) const {
+  sockaddr_in at{};
+  Length size = sizeof at;
+  const auto got = ::recvfrom(native(handle_), into.data(), static_cast<int>(into.size()), 0,
+                              reinterpret_cast<sockaddr *>(&at), &size);
+  if (got < 0) {
+#if defined(_WIN32)
+    // (Windows: a datagram longer than `into`, cut to fit, is an error)
+    if (WSAGetLastError() == WSAEMSGSIZE) {
+      from = dotted(at.sin_addr);
+      return static_cast<long>(into.size());
+    }
+#endif
+    return -1;
+  }
+  from = dotted(at.sin_addr);
+  return static_cast<long>(got);
 }
 
 std::uint16_t Socket::port() const {

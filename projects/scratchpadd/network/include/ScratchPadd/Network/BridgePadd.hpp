@@ -83,8 +83,9 @@ struct BridgeHost {
   std::optional<std::string> code;
 };
 struct BridgeJoin {
-  std::string address; // the host's ("192.168.4.45", or a name)
-  std::string code;    // as the host's tab shows it
+  std::string address;    // the host's ("192.168.4.45", or a name)
+  std::string code;       // as the host's tab shows it
+  std::uint16_t port = 0; // the host's (0: this bridge's own; another: as a beacon heard it)
 };
 struct BridgeLeave {};
 // A joiner refused by the host, and why ("wrong code", "the game is full"):
@@ -112,6 +113,7 @@ struct BridgeState {
   Role role = Role::Off;
   std::uint8_t linked = 0; // other devices it's linked to (directly)
   Seat seat = kNoSeat;     // this device's
+  std::uint16_t port = 0;  // where it hosts, or the host's port it joins (off: 0)
   std::uint32_t seats = 0; // the seats taken: bit n for seat n
   // Seats taken but quiet: nothing heard from them for 6 s (out of range,
   // say), bit n for seat n. A joiner whose own link to the host is quiet
@@ -148,7 +150,8 @@ public:
   explicit BridgePadd(System *system, std::uint16_t port = kPort, Heartbeat heartbeat = kHeartbeat)
       : Base(system), port_(port), heartbeat_(heartbeat) {
     receive<BridgeHost>([this](const BridgeHost &host) { this->host(host.code); });
-    receive<BridgeJoin>([this](const BridgeJoin &join) { this->join(join.address, join.code); });
+    receive<BridgeJoin>(
+        [this](const BridgeJoin &join) { this->join(join.address, join.code, join.port); });
     receive<BridgeLeave>([this](const BridgeLeave &) { leave(); });
   }
   std::string name() override { return "BridgePadd"; }
@@ -254,9 +257,9 @@ private:
       setControl(kCode, ControlType::String(code_));
     publish();
   }
-  void join(const std::string &address, const std::string &code) {
+  void join(const std::string &address, const std::string &code, std::uint16_t port = 0) {
     code_ = code;
-    start(BridgeState::Role::Joining, {.host = address, .port = port_});
+    start(BridgeState::Role::Joining, {.host = address, .port = port != 0 ? port : port_});
   }
   void leave() {
     for (const auto &[name, type] : traffic_.byType)
@@ -279,6 +282,7 @@ private:
     refused_.clear();
     traffic_ = {};
     role_ = role;
+    activePort_ = endpoint.port;
     // (handed on from the network loop's thread to this padd's)
     service_ = std::make_unique<FrameService>(
         "bridge", std::move(endpoint),
@@ -559,6 +563,8 @@ private:
     const BridgeState state{.role = role_,
                             .linked = linked(),
                             .seat = seat_,
+                            .port =
+                                role_ == BridgeState::Role::Off ? std::uint16_t(0) : activePort_,
                             .seats = takenSeats(),
                             .quiet = quietSeats()};
     publishState(state);
@@ -576,7 +582,7 @@ private:
                                  : std::string());
       break;
     case BridgeState::Role::Joining:
-      status = "joining (port " + std::to_string(port_) + ")";
+      status = "joining (port " + std::to_string(activePort_) + ")";
       break;
     case BridgeState::Role::Joined:
       status = "seat " + std::to_string(seat_) + " of " + std::to_string(state.players()) +
@@ -591,6 +597,7 @@ private:
   }
 
   std::uint16_t port_;
+  std::uint16_t activePort_ = 0; // (hosting: port_; joining: the host's)
   Heartbeat heartbeat_;
   BridgeState::Role role_ = BridgeState::Role::Off;
   BridgeState published_;

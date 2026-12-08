@@ -7,10 +7,12 @@
 //   if (!Network::start(error)) ...                  // the 3DS's soc, Winsock
 //   Network::Socket server = Network::Socket::listenTcp(5006, error);
 //   Network::Socket client = Network::Socket::connectTcp("192.168.4.25", 5006, error);
+//   Network::Socket beacon = Network::Socket::udp(5008, error);  // (broadcasts heard, and sent)
 #pragma once
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -34,6 +36,13 @@ bool start(std::string &error);
 // This device's address on its network ("192.168.4.25"), as others reach
 // it; "127.0.0.1" if it has no other
 std::string deviceAddress();
+
+// Where a broadcast to every device on this device's networks goes: each
+// network's own broadcast address ("192.168.4.255"), from its address and
+// netmask (a Mac or Linux: every network that's up; a 3DS: its one, from
+// soc's SOCU_GetIPInfo, as its soc may not send to 255.255.255.255); on
+// Windows, or where none is found, 255.255.255.255. Empty without a network
+std::vector<std::string> broadcastAddresses();
 
 class Socket {
 public:
@@ -71,6 +80,13 @@ public:
   // its own address, the first free port from kWakePorts
   static Socket wakeUdp(std::string &error);
   static constexpr std::uint16_t kWakePorts = 5100; // (to 5199)
+  // A UDP socket for broadcasts, that doesn't wait: on `port` on every
+  // address, shared with other sockets on this device that ask for the
+  // same (several apps on one computer hearing the same broadcasts:
+  // SO_REUSEADDR, and SO_REUSEPORT where there is one); or with no port,
+  // for sending only (the system picks one as it sends). Allowed to send
+  // to a broadcast address (SO_BROADCAST; a 3DS's soc needs none)
+  static Socket udp(std::optional<std::uint16_t> port, std::string &error);
 
   bool valid() const { return handle_ != kNone; }
   Handle handle() const { return handle_; }
@@ -90,6 +106,13 @@ public:
   // (wouldBlock() says which)
   long receive(std::span<char> into) const;
   static bool wouldBlock();
+  // A UDP socket's: sends `bytes` as one datagram to address:port (a
+  // dotted address), false with `error` if it can't
+  bool sendTo(const std::string &address, std::uint16_t port, std::span<const char> bytes,
+              std::string &error) const;
+  // Receives one datagram into `into` (one longer is cut to fit), and the
+  // dotted address it came from: how many bytes came, -1 if none is there
+  long receiveFrom(std::span<char> into, std::string &from) const;
   // Sends a byte to its own port (a wake socket's poke)
   void poke() const;
   // Doesn't wait: send and receive return at once
