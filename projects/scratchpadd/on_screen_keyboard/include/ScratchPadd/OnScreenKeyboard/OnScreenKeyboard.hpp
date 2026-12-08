@@ -9,8 +9,10 @@
 //   if (keyboard.outcome() == OnScreenKeyboard::Outcome::Done) use keyboard.text()
 //
 // The keys: the letters, Shift (the next letter in capitals; the first
-// letter is a capital by itself), Space, Del and Done. On a pad: the D-pad
-// moves, Confirm types the focused key, Back deletes, Done (Start) finishes.
+// letter is a capital by itself), Space, Del and Done; with digits (a
+// code, an address), a row of digits above them and a dot beside Space. On
+// a pad: the D-pad moves, Confirm types the focused key, Back deletes, Done
+// (Start) finishes.
 #pragma once
 
 #include <ScratchPadd/Buttons/Buttons.hpp>
@@ -23,7 +25,9 @@ namespace ScratchPadd {
 
 class OnScreenKeyboard {
 public:
-  explicit OnScreenKeyboard(std::string text = {}, std::size_t most = 10);
+  enum class Keys { Letters, WithDigits };
+  explicit OnScreenKeyboard(std::string text = {}, std::size_t most = 10,
+                            Keys keys = Keys::Letters);
 
   // Where it goes: `width` x `height` pixels (sized for a DS's 256 x 192,
   // scaled to others)
@@ -47,15 +51,19 @@ public:
   void draw(Canvas &canvas, const Style &style, double now);
   // Whether a key's press is still glowing (draw again meanwhile)
   bool pressing(double now) const { return panel_.pressing(now); }
-
-private:
+  // The keys, where they are (a letter's id its capital, a digit's its
+  // character): for a script to type on it
+  const std::vector<Buttons::Button> &keys() const { return panel_.buttons(); }
   // The keys' ids: a letter is its character; the others below
   enum Special : int { KeyShift = 1, KeySpace, KeyDelete, KeyDone };
+
+private:
   void type(int id);
   void setKeys();
 
   std::string text_;
   std::size_t most_;
+  Keys keys_;
   bool shift_ = false;
   Outcome outcome_ = Outcome::Typing;
   int width_ = 256, height_ = 192;

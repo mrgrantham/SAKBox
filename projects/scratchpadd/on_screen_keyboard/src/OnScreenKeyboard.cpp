@@ -8,10 +8,11 @@ namespace ScratchPadd {
 
 namespace {
 constexpr std::array<std::string_view, 3> kRows{"QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"};
+constexpr std::string_view kDigits = "1234567890";
 } // namespace
 
-OnScreenKeyboard::OnScreenKeyboard(std::string text, std::size_t most)
-    : text_(std::move(text)), most_(most) {
+OnScreenKeyboard::OnScreenKeyboard(std::string text, std::size_t most, Keys keys)
+    : text_(std::move(text)), most_(most), keys_(keys) {
   if (text_.size() > most_)
     text_.resize(most_);
   shift_ = text_.empty(); // (a name's first letter a capital)
@@ -27,6 +28,14 @@ void OnScreenKeyboard::layOut(int width, int height) {
 void OnScreenKeyboard::setKeys() {
   const float k = static_cast<float>(width_) / 256;
   std::vector<Buttons::Button> keys;
+  // (with digits: their row first, the letters' below it)
+  const bool digits = keys_ == Keys::WithDigits;
+  const float lettersTop = digits ? 68 : 44;
+  if (digits)
+    for (std::size_t c = 0; c < kDigits.size(); ++c)
+      keys.push_back({.id = kDigits[c],
+                      .area = {(8 + 24 * static_cast<float>(c)) * k, 40 * k, 22 * k, 24 * k},
+                      .label = std::string(1, kDigits[c])});
   // Three rows of letters, each a little further in, as on a keyboard
   for (std::size_t r = 0; r < kRows.size(); ++r)
     for (std::size_t c = 0; c < kRows[r].size(); ++c) {
@@ -34,13 +43,20 @@ void OnScreenKeyboard::setKeys() {
       keys.push_back(
           {.id = letter,
            .area = {(8 + 12 * static_cast<float>(r) + 24 * static_cast<float>(c)) * k,
-                    (44 + 30 * static_cast<float>(r)) * k, 22 * k, 26 * k},
+                    (lettersTop + (digits ? 28 : 30) * static_cast<float>(r)) * k, 22 * k,
+                    (digits ? 24 : 26) * k},
            .label = std::string(1, shift_ ? letter : static_cast<char>(std::tolower(letter)))});
     }
-  // Then Shift, Space, Del and Done along the bottom
-  const float y = 140 * k, h = 24 * k;
+  // Then Shift, Space (a dot beside it, with digits), Del and Done along
+  // the bottom
+  const float y = (digits ? 156 : 140) * k, h = 24 * k;
   keys.push_back({.id = KeyShift, .area = {8 * k, y, 46 * k, h}, .label = "Shift", .on = shift_});
-  keys.push_back({.id = KeySpace, .area = {58 * k, y, 90 * k, h}, .label = "Space"});
+  if (digits) {
+    keys.push_back({.id = '.', .area = {58 * k, y, 24 * k, h}, .label = "."});
+    keys.push_back({.id = KeySpace, .area = {86 * k, y, 62 * k, h}, .label = "Space"});
+  } else {
+    keys.push_back({.id = KeySpace, .area = {58 * k, y, 90 * k, h}, .label = "Space"});
+  }
   keys.push_back({.id = KeyDelete, .area = {152 * k, y, 46 * k, h}, .label = "Del"});
   keys.push_back({.id = KeyDone, .area = {202 * k, y, 46 * k, h}, .label = "Done"});
   panel_.set(std::move(keys));

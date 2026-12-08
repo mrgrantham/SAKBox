@@ -87,6 +87,11 @@ struct BridgeJoin {
   std::string code;    // as the host's tab shows it
 };
 struct BridgeLeave {};
+// A joiner refused by the host, and why ("wrong code", "the game is full"):
+// sent to its padds as the bridge stops
+struct BridgeRefused {
+  std::string why;
+};
 
 // A carried message and the seat it came from (kNoSeat: this device, while
 // it isn't in a game)
@@ -382,6 +387,7 @@ private:
         leave();
         refused_ = why;
         publish();
+        send(BridgeRefused{.why = refused_});
       }
       break;
     case Kind::Message:
@@ -533,7 +539,10 @@ private:
   std::uint8_t linked() const {
     return service_ ? static_cast<std::uint8_t>(service_->connections()) : 0;
   }
-  // Four letters and digits that can't be misread (no O and 0, I and 1)
+
+public:
+  // Four letters and digits that can't be misread (no O and 0, I and 1):
+  // the code a host makes (BridgeHost with none), or an app's own
   static std::string makeCode() {
     static constexpr std::string_view kLetters = "ACDEFGHJKMNPQRTUVWXY34679";
     std::random_device device;
@@ -545,6 +554,7 @@ private:
     return code;
   }
 
+private:
   void publish() {
     const BridgeState state{.role = role_,
                             .linked = linked(),

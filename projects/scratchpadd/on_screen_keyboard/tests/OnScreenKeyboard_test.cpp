@@ -4,6 +4,9 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <string>
+
 using ScratchPadd::OnScreenKeyboard;
 
 namespace {
@@ -59,4 +62,35 @@ TEST(OnScreenKeyboardTest, ItDraws) {
   ScratchPadd::Canvas canvas(256, 192);
   keyboard.draw(canvas, {}, 0);
   EXPECT_NE(canvas.pixels()[20 * 256 + 16], canvas.pixels()[0]); // (the field's outline)
+}
+
+// With digits (a code, an address): a row of digits above the letters, a
+// dot beside Space, each typed as itself
+TEST(OnScreenKeyboardTest, DigitsAndADot) {
+  OnScreenKeyboard keyboard({}, 20, OnScreenKeyboard::Keys::WithDigits);
+  keyboard.layOut(320, 240);
+  const auto typeKey = [&](int id) {
+    for (const auto &key : keyboard.keys())
+      if (key.id == id) {
+        keyboard.touch(static_cast<int>(key.area.x + key.area.width / 2),
+                       static_cast<int>(key.area.y + key.area.height / 2), 0);
+        return;
+      }
+    ADD_FAILURE() << "no key " << id;
+  };
+  for (const char c : std::string("10.0.0.7"))
+    typeKey(c);
+  typeKey('K');
+  EXPECT_EQ(keyboard.text(), "10.0.0.7k");
+  // (the letters' rows below the digits', the bottom row below them all)
+  int lowestDigit = 0, highestLetter = 1000;
+  for (const auto &key : keyboard.keys()) {
+    if (key.id >= '0' && key.id <= '9')
+      lowestDigit = std::max(lowestDigit, static_cast<int>(key.area.y + key.area.height));
+    if (key.id >= 'A' && key.id <= 'Z')
+      highestLetter = std::min(highestLetter, static_cast<int>(key.area.y));
+  }
+  EXPECT_LE(lowestDigit, highestLetter);
+  for (const auto &key : keyboard.keys())
+    EXPECT_LE(key.area.y + key.area.height, 240.0f) << key.label;
 }

@@ -1,19 +1,30 @@
 // ConsoleScreens.hpp - the few calls an app makes that differ by console
-// (the DS and the 3DS): setting up their graphics, whether the app should
-// keep running, waiting for the screen's refresh, and putting a picture
-// (a Canvas's pixels, say) on the bottom screen. Made for Cosmic Hex (round
-// 92: they were #ifs through its app) and moved here for every app (round
-// 106). Header only: it includes the console's own headers, so it's built
-// by the consoles' Makefiles, not on a Mac.
+// (the DS and the 3DS): setting up their graphics, opening the top screen
+// (the stage), whether the app should keep running, waiting for the
+// screen's refresh, putting a picture (a Canvas's pixels, say) on the
+// bottom screen, and where it's touched. Made for Cosmic Hex (they were
+// #ifs through its app) and moved here for every app. Header only on the
+// consoles: it includes the console's own headers, so it's built by their
+// Makefiles. On a desktop the same calls make the two screens two windows
+// (DesktopScreens.hpp), so the consoles' app runs on a Mac too.
 //
+//   openStage(stage, 400, 240);                  // the top screen's Display
 //   BottomScreen bottom;                         // set up once
 //   bottom.present(width, height, colourAt);     // when the picture changes
+//   const Input::Touch touch = bottom.touched(pad.touch);
 #pragma once
 
+#if !defined(__NDS__) && !defined(__3DS__)
+#include <ScratchPadd/ConsoleScreens/DesktopScreens.hpp>
+#else
+
+#include <ScratchPadd/Input/Gamepad.hpp>
+#include <ScratchPadd/Input/Keyboard.hpp>
 #include <ScratchPadd/Scene/Types.hpp>
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 #if defined(__NDS__)
 #include <nds.h>
@@ -40,6 +51,18 @@ public:
   Graphics(const Graphics &) = delete;
   Graphics &operator=(const Graphics &) = delete;
 };
+
+// The top screen, where the scene layer draws (its size is the console's)
+template <typename Display>
+void openStage(std::optional<Display> &stage, int /*width*/, int /*height*/) {
+  stage.emplace();
+}
+
+// ...drawn by a renderer a desktop's recording reads (nothing to read here)
+template <typename Renderer> void watchStage(const Renderer & /*renderer*/) {}
+
+// A console has no keyboard to lay onto its pad
+inline std::optional<Input::Keyboard> keyboard() { return std::nullopt; }
 
 // False once the system asks the app to end (the 3DS's HOME menu, the DS's
 // power management)
@@ -144,6 +167,9 @@ public:
 #endif
   }
 
+  // Where the screen's touched now: the pad's own touch, on a console
+  Input::Touch touched(Input::Touch pads) const { return pads; }
+
 private:
 #if defined(__NDS__)
   u16 *pixels_ = nullptr;
@@ -151,3 +177,5 @@ private:
 };
 
 } // namespace ScratchPadd::ConsoleScreens
+
+#endif
