@@ -4,6 +4,9 @@ load("//tools/devkitpro:defs.bzl", "devkitpro_3ds_app")
 SOURCES = {
     "//projects/cosmic_hex/handheld:sources": "cosmic_hex/handheld",
     "//projects/cosmic_hex/rules:sources": "cosmic_hex/rules",
+    # A game between devices over Wi-Fi: the tables, the lobby, the beacon
+    # (with the network's, below; the DS's app has neither)
+    "//projects/cosmic_hex/net_play:sources": "cosmic_hex/net_play",
     "//projects/cosmic_hex/dice:sources": "cosmic_hex/dice",
     "//projects/cosmic_hex/models:rocket_3ds_sources": "assets",
     "//projects/scratchpadd/title_scene:sources": "scratchpadd/title_scene",
@@ -55,10 +58,11 @@ SOURCES = {
 }
 
 # Cosmic Hex on a Nintendo 3DS (../handheld/source/cosmic_hex_on_a_handheld.cpp):
-# the agreed rules, the bots, the board in 3D on the top screen. The first
-# build: four bots playing, to watch. Needs Docker running (see
+# the agreed rules, the bots, the board in 3D on the top screen, and play
+# between devices over Wi-Fi (../net_play). Needs Docker running (see
 # //tools/devkitpro); `bazel run` opens it in Azahar, and tools/fbi_install
-# installs it on a 3DS.
+# installs it on a 3DS. A debug build (-c dbg) serves its log on port 5005,
+# the beacon's check of the network in it.
 devkitpro_3ds_app(
     name = "cosmic-hex-3ds",
     tags = ["blender"],  # (the title screen's rocket: tools/assets)
@@ -76,6 +80,32 @@ devkitpro_3ds_app(
     defines = ["COSMIC_HEX_WATCH_AT_START"],
     extra_srcs = SOURCES,
     icon_letters = "CW",
+)
+
+# The app playing a game between devices by itself, as the desktop app's
+# --demo does (COSMIC_HEX_DEMO_HOST, COSMIC_HEX_DEMO_JOIN: DemoRunPadd),
+# for Azahar, where nothing may tap for it: the host opens a table with the
+# code K7QM and starts once two are in; the joiner picks the first table it
+# hears nearby and types K7QM. Its people are then the scripted player.
+# With the desktop app on the same network:
+#   bazel run -c opt //projects/cosmic_hex/desktop:cosmic_hex -- --demo join --code K7QM
+#   bazel run -c opt //projects/cosmic_hex/desktop:cosmic_hex -- --demo host --code K7QM --people 2
+devkitpro_3ds_app(
+    name = "cosmic-hex-3ds-demo-host",
+    tags = ["blender"],  # (the title screen's rocket: tools/assets)
+    srcs = ["Makefile"],
+    defines = ["COSMIC_HEX_DEMO_HOST"],
+    extra_srcs = SOURCES,
+    icon_letters = "DH",
+)
+
+devkitpro_3ds_app(
+    name = "cosmic-hex-3ds-demo-join",
+    tags = ["blender"],  # (the title screen's rocket: tools/assets)
+    srcs = ["Makefile"],
+    defines = ["COSMIC_HEX_DEMO_JOIN"],
+    extra_srcs = SOURCES,
+    icon_letters = "DJ",
 )
 
 # The app playing itself by the buttons alone (COSMIC_HEX_SCRIPTED_PLAY and

@@ -201,6 +201,7 @@ One app runs on the 3DS and the DS: `handheld/source/` (`main` in `cosmic_hex_on
 | `cosmic-hex-3ds-watch`, `cosmic-hex-ds-watch` | Start watching four bots by themselves, for unattended runs, with what each frame costs and the memory on the top screen |
 | `cosmic-hex-ds-scripted` | The DS app playing itself: player 0's taps and buttons from the scripted player ([Scripted play](#scripted-play)), game after game, to watch the shows |
 | `cosmic-hex-ds-scripted-buttons`, `cosmic-hex-3ds-scripted-buttons` | The same, by the buttons alone (the scripted player's buttons only): the D-pad's pointer seen stepping over the board |
+| `cosmic-hex-3ds-demo-host`, `cosmic-hex-3ds-demo-join` | The 3DS app playing a game between devices by itself ([Between a Mac and a 3DS](#between-a-mac-and-a-3ds)) |
 
 The console apps need Blender to build (tagged `blender`: [Models](#models)).
 
@@ -265,7 +266,7 @@ With two people or more on one console, Start goes on to who's playing (`PeopleS
 
 ### Play between devices
 
-A game between devices, each person on their own (`net_play/`: built and tested on the Mac, played on its screens in the desktop app, written for the 3DS too, not in the DS app). One device hosts: it holds the whole game. Every other device, and the host's own person, follows it on their view of the game (above: [each player's view](#each-players-view-for-play-between-devices)). Why each choice was made is in [decisions.md](../../docs/decisions.md).
+A game between devices, each person on their own (`net_play/`: built and tested on the Mac, played in the desktop app and on a 3DS over Wi-Fi, not in the DS app). One device hosts: it holds the whole game. Every other device, and the host's own person, follows it on their view of the game (above: [each player's view](#each-players-view-for-play-between-devices)). Why each choice was made is in [decisions.md](../../docs/decisions.md).
 
 - **The host's table** (`HostTable`, on its padd `HostTablePadd`) plays the game as `TableGame` does, each person's seat `Remote`: their moves come from their device. The dealer, the bots and the seed are the host's alone; the seed never leaves it.
 - **Each seat's table** (`SeatTable`, on `SeatTablePadd`) keeps its player's view of the game in step with the host's, applying each move the host sends it with the same rules. It never makes a move itself: its person's move goes up to the host as an intent, and comes back from the host like any other move.
@@ -287,8 +288,8 @@ A game between devices, each person on their own (`net_play/`: built and tested 
 
 Before a game between devices, its table fills in a lobby (`Lobby`, at the host: `HostTable` keeps it; the screens: `LobbyScreen`, `JoinScreen`). Why each choice was made is in [decisions.md](../../docs/decisions.md).
 
-- **Play together** on the title, where the app lists a table between devices (the desktop app now; the 3DS next): **Host a game** or **Join a game**. A console without a network (a DS) never shows it, and its program leaves the screens out (`PlatformProfile::network`).
-- **Hosting** opens the table at once: the lobby shows the join code big, and the address the others type under it (the bridge's code: four letters and digits that can't be misread).
+- **Play together** on the title, where the app lists a table between devices (the desktop app and the 3DS): **Host a game** or **Join a game**. A console without a network (a DS) never shows it, and its program leaves the screens out (`PlatformProfile::network`).
+- **Hosting** opens the table at once: the lobby shows the join code big, and the address the others type under it (the bridge's code: four letters and digits that can't be misread). The address is the one its broadcasts go out on, the Wi-Fi's or LAN's, never a VPN's (ScratchPadd's `deviceAddress`).
 - **Joining:** a table picked from those nearby, or the host's address typed; the host's code typed (each on the keyboard with digits: `OnScreenKeyboard::Keys::WithDigits`); then Join. While it looks, the screen says where; a refusal says why ("wrong code", "the game is full", "another version of Cosmic Hex"), and the fields stay to fix. The last address is kept on the card.
 - **Tables nearby:** a host's open lobby announces itself on the local network every second (`TableBeacon`, ScratchPadd's [beacon](../scratchpadd/network/README.md#finding-each-other-the-beacon): UDP broadcast on port 5008), and the join screen lists the tables it hears while it shows. Why each choice was made, and the open ones, are in [decisions.md](../../docs/decisions.md).
   - **What's announced** (`TableAnnouncement`): the host's name (its first 16 bytes), how many are in, the seats and the rules version; the bridge's port with it. Not the code, the address (a joiner uses where it came from), the seed or the others' names.
@@ -318,9 +319,19 @@ bazel run -c opt //projects/cosmic_hex/desktop:cosmic_hex -- --name Lee
 
 - **Several on one Mac:** each is its own person by `--name` (and each its own settings with its own `HOME`); a joiner on the same Mac hears the host nearby (each app hears the broadcasts), or types 127.0.0.1.
 - **`--at LEFT,TOP`:** where its windows go.
-- **A demo that plays itself** (`DesktopRunPadd`): `--demo host --code K7QM --people 3` hosts with that code and, once three are in, sets three players, a bot after 30 s and starts; `--demo join --code K7QM` picks the first table it hears nearby, types the code and joins (with `--address 127.0.0.1`, it types the address instead); then the scripted player takes their turns. `--after SECONDS` waits before the first tap. The taps land where the screens' own buttons are (`TapScreen`, `PlayByScript`, `ThisRun`: messages that drive the screens from outside, the desktop's alone).
+- **A demo that plays itself** (`DemoRunPadd`, the app's own: a 3DS's demo builds run it too): `--demo host --code K7QM --people 3` hosts with that code and, once three are in, sets three players, a bot after 30 s and starts; `--demo join --code K7QM` picks the first table it hears nearby, types the code and joins (with `--address 127.0.0.1`, it types the address instead); then the scripted player takes their turns. `--after SECONDS` waits before the first tap. The taps land where the screens' own buttons are (`TapScreen`, `PlayByScript`, `ThisRun`: messages that drive the screens from outside, the desktop's and the demo builds' alone).
 - **`--record FOLDER`:** both screens as PNG frames, ten a second, laid out as a 3DS's: the windows drawn hidden and their frames read back, so a recording needs nothing of the desktop's own screen.
 - Built for the Mac only (`target_compatible_with`), and tagged `blender` for the title's rocket.
+
+### Between a Mac and a 3DS
+
+The 3DS app plays between devices over its Wi-Fi as the desktop app does: the network padds and `net_play` are in its program (listed in `main` for a 3DS alone; a DS's program has neither). Either hosts for the other.
+
+- **A 3DS hosting** shows its own address in the lobby (soc's `gethostid`) and announces its table to its network's broadcast address (`SOCU_GetIPInfo`'s); a Mac joining picks it from the tables nearby, or types the address.
+- **A 3DS joining** lists the tables it hears, as a Mac does, or takes the host's address typed (the Mac's lobby shows the one its broadcasts go out on).
+- **Demo builds** that play a game by themselves (`DemoRunPadd`, as the desktop's `--demo`): `cosmic-hex-3ds-demo-host` hosts with the code K7QM and starts once two are in; `cosmic-hex-3ds-demo-join` picks the first table it hears and types K7QM. With the Mac's `--demo join --code K7QM` or `--demo host --code K7QM --people 2`, a game plays itself end to end.
+- **What only hardware can say,** in a debug build's log (`bazel build -c dbg`, read with `tools/console_log --3ds ADDRESS` on port 5005): as it first hosts or looks for tables, its beacon's check of the network (soc's broadcast address, whether a socket with no port sends to it, whether port 5008 is listened on and shared, whether a read with nothing there returns at once, whether its own broadcast comes back), then each minute what the beacon's passes cost ([the beacon's log](../scratchpadd/network/README.md#finding-each-other-the-beacon)). The Mac's log says the same of its end.
+- **In Azahar,** whose sockets are the Mac's own: the 3DS hosted and the Mac joined it, and the game played on both, every move in step. Azahar's `SOCU_GetIPInfo` gives the Mac's route outside, so with a VPN on its "broadcast" went to the VPN's address and the Mac heard no table: the Mac joined by typing 127.0.0.1. Not yet tried on a 3DS.
 
 ### Starting a game
 
@@ -663,7 +674,7 @@ The app itself is in `handheld/source/`, built by the consoles' Makefiles (every
 
 | File | What it holds |
 | --- | --- |
-| `cosmic_hex_on_a_handheld.cpp` | `main`: the padds started |
+| `cosmic_hex_on_a_handheld.cpp` | `main`: the padds started (on a 3DS, the network's too) |
 | `TablePadd`, `TableMessages.hpp` | The game on its own thread (TableGame, the bots, the dealer), and what it and the screens say to each other |
 | `ScreenPadd.hpp` | The screens' padd, declared; its members defined by role in the files below |
 | `ScreenPadd.cpp` | Starting (the game's sounds given to AudioPadd), the frame loop, holding the game, the settings applied |
@@ -674,6 +685,7 @@ The app itself is in `handheld/source/`, built by the consoles' Makefiles (every
 | `MenuScreens` | The title, pause, setup and settings menus, your name, the animations, bots' and sounds' settings |
 | `ScreenLayout.hpp` | Where each role draws, and its size |
 | `AppBasics.hpp`, `MemoryReadout` | The build's switches and timings; memory measured for the `-watch` builds |
+| `DemoRunPadd` | What the app was asked for as it started: a name for the run, a demo that plays a game between devices by tapping the screens (the desktop's `--demo`, a 3DS's demo builds) |
 
 ### Toward one screen
 

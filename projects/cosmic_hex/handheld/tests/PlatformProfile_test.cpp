@@ -38,3 +38,11 @@ TEST(PlatformProfileTest, TheDsIsTunedForItsHardware) {
   // (a desktop build, as these tests are, takes the 3DS's)
   EXPECT_EQ(&kThisPlatform, &kThreeDsProfile);
 }
+
+// The 3DS plays between devices over its Wi-Fi; a DS has no network here
+// (a DS Lite can't join a WPA2 network), so its program leaves the
+// network's screens out
+TEST(PlatformProfileTest, TheThreeDsPlaysBetweenDevices) {
+  EXPECT_TRUE(kThreeDsProfile.network);
+  EXPECT_FALSE(kDsProfile.network);
+}

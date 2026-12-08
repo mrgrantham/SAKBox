@@ -59,13 +59,13 @@ ScreenPadd::ScreenPadd(ScratchPadd::System *system) : Base(system) {
       touchDirty_ = true;
     });
   }
-  if constexpr (kOnADesktop)
+  if constexpr (kDrivenFromOutside)
     driveFromOutside();
 }
 
-// The desktop app's screens driven from outside (a demo, a run's own): a
-// tap, a button, the scripted player, the name for this run and the code
-// for a table hosted here
+// The screens driven from outside (the desktop app's, a demo build's:
+// DemoRunPadd): a tap, a button, the scripted player, the name for this
+// run and the code for a table hosted here
 void ScreenPadd::driveFromOutside() {
   receive<TapScreen>([this](const TapScreen &tap) {
     scriptedTouch_ = {
@@ -203,9 +203,10 @@ void ScreenPadd::frame() {
     publishState(*keys);
   Input::Gamepad pad = currentState<Input::Gamepad>().value;
   addDriven(pad);
-  // (the self-playing builds' player; or, on a desktop, asked for: a
-  // console's program leaves it out unless it's built to play itself)
-  if (kScriptedPlay || (kOnADesktop && playByScript_))
+  // (the self-playing builds' player; or, on a desktop or in a demo,
+  // asked for: a console's program leaves it out unless it's built to play
+  // itself)
+  if (kScriptedPlay || (kDrivenFromOutside && playByScript_))
     playScripted(pad);
   const Input::Edges pressed(lastPad_, pad);
   lastPad_ = pad;

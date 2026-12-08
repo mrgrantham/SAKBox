@@ -1,14 +1,16 @@
-// DesktopRunPadd.hpp - what the desktop app was asked for on its command
-// line, carried out on its screens: the person's name for this run (several
-// windows on one Mac, each its own person), and a demo that plays itself
-// through a game between devices, as a person would, by tapping the touch
-// panel: the host opening a table and starting it once enough are in, or a
-// joiner picking the host from the tables nearby (or typing its address)
-// and typing its code; then the scripted player takes their turns. For
-// demos and checks by eye; nothing it does is anything a person couldn't
-// (the taps land where the screens' own buttons are).
+// DemoRunPadd.hpp - what the app was asked for as it started (the desktop
+// app's command line, a console's demo build), carried out on its screens:
+// the person's name for this run (several windows on one Mac, each its own
+// person), and a demo that plays itself through a game between devices, as
+// a person would, by tapping the touch panel: the host opening a table and
+// starting it once enough are in, or a joiner picking the host from the
+// tables nearby (or typing its address) and typing its code; then the
+// scripted player takes their turns. For demos and checks by eye; nothing
+// it does is anything a person couldn't (the taps land where the screens'
+// own buttons are). Only where the screens are driven from outside
+// (kDrivenFromOutside: a desktop, a demo build).
 //
-//   DesktopRunPadd::ask({.name = "Lee", .demo = Demo::Join, .code = "K7QM"});
+//   DemoRunPadd::ask({.name = "Lee", .demo = Demo::Join, .code = "K7QM"});
 #pragma once
 
 #include <CosmicHex/Handheld/TableMessages.hpp>
@@ -22,9 +24,9 @@
 #include <string>
 #include <vector>
 
-namespace CosmicHex::Desktop {
+namespace CosmicHex::Handheld::App {
 
-struct DesktopRun {
+struct DemoRun {
   enum class Demo : std::uint8_t { None, Host, Join };
   std::string name; // (none: the settings')
   Demo demo = Demo::None;
@@ -34,13 +36,13 @@ struct DesktopRun {
   double startAfter = 5; // (seconds before the first tap: the splash gone, the title in)
 };
 
-class DesktopRunPadd : public ScratchPadd::Base {
+class DemoRunPadd : public ScratchPadd::Base {
 public:
   // This run's, set before the system starts
-  static void ask(DesktopRun run);
+  static void ask(DemoRun run);
 
-  explicit DesktopRunPadd(ScratchPadd::System *system);
-  std::string name() override { return "DesktopRunPadd"; }
+  explicit DemoRunPadd(ScratchPadd::System *system);
+  std::string name() override { return "DemoRunPadd"; }
   ScratchPadd::ControlValueMap generateControls() override { return {}; }
   std::optional<std::chrono::duration<double>> repeatInterval() override {
     return std::chrono::milliseconds(50);
@@ -70,12 +72,12 @@ private:
   void tapLobby(int id);
   void type(const std::string &text, std::size_t most, double each);
 
-  DesktopRun run_;
-  Handheld::TableNews news_;
-  std::vector<Handheld::TableNearby> nearby_;
+  DemoRun run_;
+  TableNews news_;
+  std::vector<TableNearby> nearby_;
   std::vector<Step> steps_;
   std::size_t next_ = 0;
   std::optional<Clock::time_point> readySince_;
 };
 
-} // namespace CosmicHex::Desktop
+} // namespace CosmicHex::Handheld::App

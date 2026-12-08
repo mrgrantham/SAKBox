@@ -12,14 +12,14 @@
 //                  the local network while its lobby is open), or found
 //                  nearby and joined, and this machine's person's seat at it
 //   AudioPadd      the game's sounds
-//   DesktopRunPadd the command line's asks: a name for this run, a demo
+//   DemoRunPadd    the command line's asks: a name for this run, a demo
 //
 //   bazel run -c opt //projects/cosmic_hex/desktop:cosmic_hex -- [--name NAME] [--at LEFT,TOP]
 //       [--demo host --code CODE --people N | --demo join --code CODE [--address ADDRESS]]
 //                           (a joiner without an address picks the host from those nearby)
 //       [--after SECONDS]   (the demo's first tap: after the title's come in)
 //       [--record FOLDER]   (both screens as frames, ten a second; the windows hidden)
-#include "DesktopRunPadd.hpp"
+#include "DemoRunPadd.hpp"
 #include "ScreenPadd.hpp"
 #include "TablePadd.hpp"
 
@@ -38,7 +38,7 @@
 
 namespace {
 
-using CosmicHex::Desktop::DesktopRun;
+using CosmicHex::Handheld::App::DemoRun;
 
 int usage() {
   std::fprintf(stderr, "usage: cosmic_hex [--name NAME] [--at LEFT,TOP] [--demo host|join]\n"
@@ -50,7 +50,7 @@ int usage() {
 } // namespace
 
 int main(int argc, char **argv) {
-  DesktopRun run;
+  DemoRun run;
   ScratchPadd::ConsoleScreens::Windows windows{.title = "Cosmic Hex"};
   for (int i = 1; i < argc; ++i) {
     const std::string_view flag = argv[i];
@@ -64,7 +64,7 @@ int main(int argc, char **argv) {
       if (std::sscanf(value.c_str(), "%d,%d", &windows.left, &windows.top) != 2)
         return usage();
     } else if (flag == "--demo" && (value == "host" || value == "join")) {
-      run.demo = value == "host" ? DesktopRun::Demo::Host : DesktopRun::Demo::Join;
+      run.demo = value == "host" ? DemoRun::Demo::Host : DemoRun::Demo::Join;
     } else if (flag == "--code") {
       run.code = value;
     } else if (flag == "--address") {
@@ -80,13 +80,13 @@ int main(int argc, char **argv) {
     }
   }
   ScratchPadd::ConsoleScreens::placeWindows(windows);
-  CosmicHex::Desktop::DesktopRunPadd::ask(run);
+  CosmicHex::Handheld::App::DemoRunPadd::ask(run);
   ScratchPadd::SystemImplementation<
       ScratchPadd::Input::GamePadd, CosmicHex::Handheld::App::ScreenPadd,
       CosmicHex::Handheld::App::TablePadd, ScratchPadd::Storage::StoragePadd, AudioPadd,
       ScratchPadd::Network::NetworkPadd, CosmicHex::NetPlay::TableBridge,
       CosmicHex::NetPlay::TableBeacon, CosmicHex::NetPlay::HostTablePadd,
-      CosmicHex::NetPlay::SeatTablePadd, CosmicHex::Desktop::DesktopRunPadd>
+      CosmicHex::NetPlay::SeatTablePadd, CosmicHex::Handheld::App::DemoRunPadd>
       system;
   system.instantiate();
   system.start(); // returns when ScreenPadd stops it (Quit, or a window closed)

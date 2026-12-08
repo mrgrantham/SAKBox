@@ -47,6 +47,18 @@ constexpr bool kOnADesktop = true;
 constexpr bool kOnADesktop = false;
 #endif
 
+// A 3DS's demo builds (COSMIC_HEX_DEMO_HOST, COSMIC_HEX_DEMO_JOIN: the
+// -demo-host and -demo-join apps), which play a game between devices by
+// themselves as the desktop app's --demo does (DemoRunPadd), for an
+// emulator, where nothing may tap for them
+#if defined(COSMIC_HEX_DEMO_HOST) || defined(COSMIC_HEX_DEMO_JOIN)
+constexpr bool kDemo = true;
+#else
+constexpr bool kDemo = false;
+#endif
+// ...so the screens are driven from outside on a desktop and in a demo
+constexpr bool kDrivenFromOutside = kOnADesktop || kDemo;
+
 // The title screen: the 3D scene, or the plain text title (false). Which
 // one a player sees, and how it's chosen, is an open question on the
 // roadmap page; the scene for now

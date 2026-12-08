@@ -34,7 +34,8 @@ include $(DEVKITARM)/3ds_rules
 TARGET		:=	$(notdir $(CURDIR))
 BUILD		:=	build
 # The sources are staged from their own packages by the Bazel rule
-# (extra_srcs in BUILD): the game (rules, the handheld game and its app),
+# (extra_srcs in BUILD): the game (rules, the handheld game and its app,
+# play between devices),
 # its libraries, and ScratchPadd's
 # The libraries' folders come from the Bazel rule (SAKBOX_SOURCES and
 # SAKBOX_INCLUDES: every staged folder with sources, every staged include

@@ -11,6 +11,9 @@ What was chosen. **Why:** the reasons. **Not:** the alternatives turned down, an
 
 ## Cosmic Hex: the game
 
+**The 3DS plays between devices over Wi-Fi** (2026-12-07)
+The 3DS's app builds `net_play`'s sources and lists the network padds (`NetworkPadd`, `TableBridge`, `TableBeacon`, `HostTablePadd`, `SeatTablePadd`), so it hosts and joins as the desktop app does: a Mac and a 3DS each host for the other. The DS's program lists none and stages neither: its size is unchanged (2,575,040 bytes of code, 13,248 of data). The desktop's demo padd is now the app's (`DemoRunPadd`, in `handheld/source`, left out of a DS's program), and two 3DS builds run it (`cosmic-hex-3ds-demo-host` and `-demo-join`: code K7QM, two people), so a game in Azahar plays itself. **Why:** the milestone: a real game between a Mac and a 3DS. Listing the padds in `main` for a 3DS alone is the seam the desktop app left (the title offers Play together where a seat's padd is listed). A demo that plays itself is how a game runs in Azahar with nothing sending the emulator input. **Not:** a separate 3DS app for play between devices (two apps to install and keep in step); the network on every console with a DS saying it has none (code in a DS's program it can't use).
+
 **Between devices, the order of play dims no roll** (2026-12-07)
 On one console the rolls below the highest dim once all have landed, as only the highest counts; between devices every roll places someone, so none dims (the highest still lit), a tie's earlier throw included. **Why:** the user's: in a network game every roll counts, and a dimmed roll reads as one that didn't. **Not:** changing one console's (there the rest follow round the table, and their rolls decide nothing).
 

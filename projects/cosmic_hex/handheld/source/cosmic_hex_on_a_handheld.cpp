@@ -16,6 +16,14 @@
 //   AudioPadd  (own thread)  plays the game's sounds, as ScreenPadd asks
 //              (GameSounds): on the DS's hardware sound channels, on the
 //              3DS through its DSP (AudioPadd.hpp picks)
+//   NetworkPadd, TableBridge, TableBeacon, HostTablePadd, SeatTablePadd
+//              (the 3DS's alone) a game between devices over Wi-Fi
+//              (../../net_play): hosted here (and announced nearby while
+//              its lobby is open), or found nearby and joined; and a debug
+//              build's log served on port 5005. A DS has no network here:
+//              its program leaves them out
+//   DemoRunPadd (the 3DS's demo builds) plays a game between devices by
+//              itself, hosting or joining (DemoRunPadd.hpp)
 //
 // On your move: touch the board or its buttons, or the pad (up, down, left,
 // right, A to choose, B back). Watching: A pauses or goes on.
@@ -24,6 +32,9 @@
 // board when zoomed)   START: pause
 #include "ScreenPadd.hpp"
 #include "TablePadd.hpp"
+#if defined(COSMIC_HEX_DEMO_HOST) || defined(COSMIC_HEX_DEMO_JOIN)
+#include "DemoRunPadd.hpp"
+#endif
 
 #include <AudioPadd.hpp>
 #include <ScratchPadd/AboutPadd.hpp>
@@ -34,12 +45,46 @@
 #include <ScratchPadd/ScratchPadd.hpp>
 #include <ScratchPadd/StartupSplash/StartupSplash.hpp>
 #include <ScratchPadd/Storage/StoragePadd.hpp>
+#if defined(__3DS__)
+#include <CosmicHex/NetPlay/TablePadds.hpp>
+#include <ScratchPadd/Network/NetworkPadd.hpp>
+#endif
 
 #include <spdlog/spdlog.h>
 
 #if defined(COSMIC_HEX_BENCH)
 #include "CosmicHexBench.hpp"
 #endif
+
+namespace {
+
+namespace App = CosmicHex::Handheld::App;
+
+// The app's padds, with those a console adds
+template <typename... More>
+using AppSystem =
+    ScratchPadd::SystemImplementation<ScratchPadd::AboutPadd, ScratchPadd::Input::GamePadd,
+                                      App::ScreenPadd, App::TablePadd,
+                                      ScratchPadd::Storage::StoragePadd, AudioPadd, More...>;
+#if defined(__3DS__)
+template <typename... More>
+using WithNetwork = AppSystem<ScratchPadd::Network::NetworkPadd, CosmicHex::NetPlay::TableBridge,
+                              CosmicHex::NetPlay::TableBeacon, CosmicHex::NetPlay::HostTablePadd,
+                              CosmicHex::NetPlay::SeatTablePadd, More...>;
+#endif
+#if defined(COSMIC_HEX_DEMO_HOST) || defined(COSMIC_HEX_DEMO_JOIN)
+using ThisSystem = WithNetwork<App::DemoRunPadd>;
+// (the demo's join code: the host makes it so, a joiner types it; and
+// its first tap, once the title's in, the splash's pictures all drawn)
+constexpr const char *kDemoCode = "K7QM";
+constexpr double kDemoStartAfter = 20;
+#elif defined(__3DS__)
+using ThisSystem = WithNetwork<>;
+#else
+using ThisSystem = AppSystem<>;
+#endif
+
+} // namespace
 
 int main() {
   namespace ConsoleScreens = ScratchPadd::ConsoleScreens;
@@ -59,11 +104,21 @@ int main() {
 #if defined(SAKBOX_DEBUG)
   ScratchPadd::DebugLog::Session log; // a debug build's log, over Wi-Fi
 #endif
+#if defined(COSMIC_HEX_DEMO_HOST)
+  // (starting once two are in)
+  App::DemoRunPadd::ask({.name = "3DS",
+                         .demo = App::DemoRun::Demo::Host,
+                         .code = kDemoCode,
+                         .people = 2,
+                         .startAfter = kDemoStartAfter});
+#elif defined(COSMIC_HEX_DEMO_JOIN)
+  App::DemoRunPadd::ask({.name = "3DS",
+                         .demo = App::DemoRun::Demo::Join,
+                         .code = kDemoCode,
+                         .startAfter = kDemoStartAfter});
+#endif
   {
-    ScratchPadd::SystemImplementation<
-        ScratchPadd::AboutPadd, ScratchPadd::Input::GamePadd, CosmicHex::Handheld::App::ScreenPadd,
-        CosmicHex::Handheld::App::TablePadd, ScratchPadd::Storage::StoragePadd, AudioPadd>
-        system;
+    ThisSystem system;
     system.instantiate();
     system.start(); // returns when ScreenPadd stops it (START)
   }
