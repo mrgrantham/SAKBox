@@ -106,6 +106,7 @@ cc_library(
         "include/CosmicHex/Handheld/CardsHeld.hpp",
         "include/CosmicHex/Handheld/ChoiceScreens.hpp",
         "include/CosmicHex/Handheld/ButtonMenu.hpp",
+        "include/CosmicHex/Handheld/DesktopKeys.hpp",
         "include/CosmicHex/Handheld/DicePieces.hpp",
         "include/CosmicHex/Handheld/FootButtons.hpp",
         "include/CosmicHex/Handheld/GameWords.hpp",
@@ -561,6 +562,18 @@ cc_test(
         ":test_tables",
         "//projects/game_bots",
         "//projects/seeded_random",
+        "@gtest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "DesktopKeys_test",
+    size = "small",
+    srcs = ["tests/DesktopKeys_test.cpp"],
+    deps = [
+        ":handheld",
+        ":test_tables",
+        "//projects/scratchpadd/input",
         "@gtest//:gtest_main",
     ],
 )

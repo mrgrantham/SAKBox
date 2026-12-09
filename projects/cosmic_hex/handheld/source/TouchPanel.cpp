@@ -4,6 +4,7 @@
 // screen
 #include "ScreenPadd.hpp"
 
+#include <CosmicHex/Handheld/DesktopKeys.hpp>
 #include <CosmicHex/Handheld/MoveSpots.hpp>
 #include <CosmicHex/Handheld/PassScreen.hpp>
 
@@ -350,6 +351,49 @@ void ScreenPadd::addDriven(Input::Gamepad &pad) {
   if (scriptedTouchFrames_ > 0) {
     --scriptedTouchFrames_;
     pad.touch = scriptedTouch_;
+  }
+}
+
+// A desktop's commands (DesktopKeys): a key as it goes down, and the right
+// button as it's let go (Back), each pressing the game's own buttons
+// through this frame's driven presses and taps (addDriven). A console's
+// program has none of it
+void ScreenPadd::followDesktop(const std::optional<Input::Keyboard> &keys) {
+  if constexpr (kOnADesktop) {
+    if (keys) {
+      for (const auto &[key, command] : DesktopKeys::kKeys)
+        if (keys->isDown(key) && !lastKeys_.isDown(key))
+          drive(command);
+      lastKeys_ = *keys;
+    }
+    const ConsoleScreens::Pointer pointer = ConsoleScreens::pointer().value_or(lastPointer_);
+    if (lastPointer_.right && !pointer.right)
+      drive(DesktopKeys::Command::Back);
+    lastPointer_ = pointer;
+  }
+}
+
+// What a command does now: a tap where the board's button is, or a
+// button pressed, as the pad's own would be
+void ScreenPadd::drive(DesktopKeys::Command command) {
+  using DesktopKeys::PadPress;
+  const bool inAGame =
+      flow_.screen() == ScreenFlow::Screen::Game && bottomScreen_ && shows_.latest();
+  const DesktopKeys::Effect effect = DesktopKeys::effectOf(
+      command, inAGame ? &*bottomScreen_ : nullptr, flow_.screen() == ScreenFlow::Screen::Paused);
+  if (effect.tap && scriptedTouchFrames_ == 0) {
+    scriptedTouch_ = {.down = true,
+                      .x = static_cast<std::int16_t>((*effect.tap)[0]),
+                      .y = static_cast<std::int16_t>((*effect.tap)[1])};
+    scriptedTouchFrames_ = 3;
+  }
+  if (effect.press) {
+    const Input::Button button =
+        *effect.press == PadPress::Confirm ? lastPad_.buttonFor(Input::Role::Confirm)
+        : *effect.press == PadPress::Back  ? lastPad_.buttonFor(Input::Role::Back)
+        : *effect.press == PadPress::Start ? Input::Button::Start
+                                           : Input::Button::Right;
+    ++scriptedPresses_[static_cast<std::size_t>(button)];
   }
 }
 

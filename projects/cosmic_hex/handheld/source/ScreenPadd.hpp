@@ -39,6 +39,7 @@
 #include <CosmicHex/Handheld/BoardPicture.hpp>
 #include <CosmicHex/Handheld/BoardView.hpp>
 #include <CosmicHex/Handheld/BottomScreen.hpp>
+#include <CosmicHex/Handheld/DesktopKeys.hpp>
 #include <CosmicHex/Handheld/GamePictures.hpp>
 #include <CosmicHex/Handheld/GameShows.hpp>
 #include <CosmicHex/Handheld/GameSounds.hpp>
@@ -200,6 +201,8 @@ private:
   void tapBoard();
   Input::Touch scripted(const Input::Touch &touch);
   void addDriven(Input::Gamepad &pad);
+  void followDesktop(const std::optional<Input::Keyboard> &keys);
+  void drive(DesktopKeys::Command command);
   void driveFromOutside();
   void askTable(const TableAsk &ask);
   void playScripted(Input::Gamepad &pad);
@@ -253,6 +256,9 @@ private:
 
   // The pad and the clock
   Input::Gamepad lastPad_;
+  // A desktop's keys and mouse as last read (DesktopKeys: its commands)
+  Input::Keyboard lastKeys_;
+  ConsoleScreens::Pointer lastPointer_;
   Clock::time_point startedAt_ = Clock::now(); // (the scripted taps' times)
 
   // The touch panel: the flat board (BoardPicture), its buttons and

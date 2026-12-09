@@ -198,9 +198,12 @@ void ScreenPadd::frame() {
   shows_.setNow(Clock::now());
   shows_.setInGame(flow_.screen() == ScreenFlow::Screen::Game);
   playMusic();
-  // (a desktop's keyboard laid onto the pad: GamePadd)
-  if (const std::optional<Input::Keyboard> keys = ConsoleScreens::keyboard())
+  // (a desktop's keyboard laid onto the pad: GamePadd; and its commands'
+  // keys and right click, pressing the game's buttons: DesktopKeys)
+  const std::optional<Input::Keyboard> keys = ConsoleScreens::keyboard();
+  if (keys)
     publishState(*keys);
+  followDesktop(keys);
   Input::Gamepad pad = currentState<Input::Gamepad>().value;
   addDriven(pad);
   // (the self-playing builds' player; or, on a desktop or in a demo,

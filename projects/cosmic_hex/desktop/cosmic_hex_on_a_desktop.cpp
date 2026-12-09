@@ -35,6 +35,7 @@
 #include "TablePadd.hpp"
 
 #include <AudioPadd.hpp>
+#include <CosmicHex/Handheld/DesktopKeys.hpp>
 #include <CosmicHex/NetPlay/TablePadds.hpp>
 #include <ScratchPadd/ConsoleScreens/ConsoleScreens.hpp>
 #include <ScratchPadd/Input/GamePadd.hpp>
@@ -86,6 +87,15 @@ std::optional<ScreenChoice> screensNamed(const std::string &name) {
     return ScreenChoice{.main = Screen::Touch, .smallHidden = true};
   return std::nullopt;
 }
+
+// The pad, the keyboard laid onto it with the desktop's keys
+// (DesktopKeys::keyMap: the game's commands' keys left to them)
+class DesktopGamePadd : public ScratchPadd::Input::GamePadd {
+public:
+  explicit DesktopGamePadd(ScratchPadd::System *system) : GamePadd(system) {
+    reader().setKeyMap(CosmicHex::Handheld::DesktopKeys::keyMap());
+  }
+};
 
 // What the command line asks of the window, each over what's remembered
 struct WindowAsked {
@@ -191,11 +201,11 @@ int main(int argc, char **argv) {
   ScratchPadd::ConsoleScreens::placeWindow(window);
   CosmicHex::Handheld::App::DemoRunPadd::ask(run);
   ScratchPadd::SystemImplementation<
-      ScratchPadd::Input::GamePadd, CosmicHex::Handheld::App::ScreenPadd,
-      CosmicHex::Handheld::App::TablePadd, ScratchPadd::Storage::StoragePadd, AudioPadd,
-      ScratchPadd::Network::NetworkPadd, CosmicHex::NetPlay::TableBridge,
-      CosmicHex::NetPlay::TableBeacon, CosmicHex::NetPlay::HostTablePadd,
-      CosmicHex::NetPlay::SeatTablePadd, CosmicHex::Handheld::App::DemoRunPadd>
+      DesktopGamePadd, CosmicHex::Handheld::App::ScreenPadd, CosmicHex::Handheld::App::TablePadd,
+      ScratchPadd::Storage::StoragePadd, AudioPadd, ScratchPadd::Network::NetworkPadd,
+      CosmicHex::NetPlay::TableBridge, CosmicHex::NetPlay::TableBeacon,
+      CosmicHex::NetPlay::HostTablePadd, CosmicHex::NetPlay::SeatTablePadd,
+      CosmicHex::Handheld::App::DemoRunPadd>
       system;
   system.instantiate();
   system.start(); // returns when ScreenPadd stops it (Quit, or a window closed)
