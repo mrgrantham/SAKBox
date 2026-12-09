@@ -63,6 +63,13 @@ struct Window {
   std::string title = "ScratchPadd";
   int left = 80, top = 60;
   int width = 0, height = 0;
+  // How the app's shown: its own layout (the stage the whole window, its
+  // touch screen a panel docked on the right: DockLayout.hpp), at the UI
+  // size (the panels' points a pixel, and the stage's for what it lays out
+  // in its own units: stageArea), or the console's two screens as `screens`
+  // says
+  WindowLayout layout = WindowLayout::TwoScreens;
+  int uiSize = 1;
   ScreenChoice screens;
   std::string remember;
   std::string record;
@@ -80,9 +87,28 @@ class Graphics {};
 
 // The stage, `width` x `height`: a hidden Display, its frames shown in the
 // window (which opens with it); and the renderer that draws it, whose
-// frames the window reads back
+// frames the window reads back. In the app's own layout the stage is the
+// window itself, at the window's size, and the renderer draws the docked
+// panels too
 void openStage(std::optional<Scene::Display> &stage, int width, int height);
-void watchStage(const Scene::Renderer &renderer);
+void watchStage(Scene::Renderer &renderer);
+
+// Where the app draws its stage this frame: its size in the units it lays
+// out in, how many of the window's points each of those is, and the part of
+// the stage's Display its 3D goes in (Renderer::beginView). A console's
+// stage, and the two screens', is its own size, `width` x `height`, all of
+// it; in the app's own layout, the window left of the dock, over the UI
+// size, changing as the window does
+struct StageArea {
+  int width = 0, height = 0;
+  int scale = 1;
+  Scene::Viewport view;
+};
+StageArea stageArea(int width, int height);
+
+// The stage's frame ended and shown (Renderer::endFrame), with what the
+// window shows with it: in the app's own layout, the docked panels
+void endStageFrame(Scene::Renderer &renderer);
 
 // The keys down in the window (none: it isn't open)
 std::optional<Input::Keyboard> keyboard();

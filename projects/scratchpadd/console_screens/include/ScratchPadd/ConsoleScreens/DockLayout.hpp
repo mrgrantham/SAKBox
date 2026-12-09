@@ -1,0 +1,63 @@
+// DockLayout.hpp - a console app's own layout on a desktop (the Desktop
+// layout, beside the two screens' one window: ScreenLayout.hpp): the stage
+// drawn at the window's own size, and the app's panels (its touch screen's
+// pictures) docked down the window's right edge, the stage's board beside
+// them. Which panels there are, their order and the dock's side are
+// described here alone (DockPlan), so they can be rearranged without
+// touching the drawing or the mouse.
+//
+// Everything here is in the window's points; a panel's pixels are `uiSize`
+// points each (the UI size, 1 or 2), so on any screen they're a whole
+// number of its pixels. Below `foldBelow` the dock folds: the board takes
+// the whole window, and a tab at its top right opens the panels over the
+// board's edge (the board giving them room while they're open) and closes
+// them again.
+//
+//   const DockLayout layout = dockIn(window, plan, open);
+//   if (const auto panel = panelAt(layout, x, y)) ...   // a press on panel *panel
+#pragma once
+
+#include <ScratchPadd/ConsoleScreens/ScreenLayout.hpp>
+
+#include <optional>
+#include <vector>
+
+namespace ScratchPadd::ConsoleScreens {
+
+// How a desktop window shows a console app: its own layout (the board at
+// the window's size, the panels docked), or the console's two screens
+enum class WindowLayout { Desktop, TwoScreens };
+
+// What the dock holds and how: each panel's picture size (in its own
+// pixels), top to bottom; the UI size; the gap round and between them;
+// the window below which it folds; and the size of the tab that opens it
+// folded
+struct DockPlan {
+  std::vector<Size> panels{{320, 240}};
+  int uiSize = 1;
+  int margin = 8;
+  Size foldBelow{1100, 700};
+  Size tab{64, 24};
+};
+
+// Where everything is: the board (the stage's 3D and what the app lays out
+// over it, never under a panel), each panel (empty: folded away), the
+// folding tab (empty: not folded), whether it's folded
+struct DockLayout {
+  Rect board;
+  std::vector<Rect> panels;
+  Rect tab;
+  bool folded = false;
+};
+
+// The layout in a window `window` points big; `open`: a folded dock's
+// panels shown
+DockLayout dockIn(Size window, const DockPlan &plan, bool open = false);
+
+// The panel at (x, y), if any (its place in the plan)
+std::optional<int> panelAt(const DockLayout &layout, int x, int y);
+
+// The UI size by its name, "1" or "2" (none: neither)
+std::optional<int> uiSizeNamed(std::string_view name);
+
+} // namespace ScratchPadd::ConsoleScreens

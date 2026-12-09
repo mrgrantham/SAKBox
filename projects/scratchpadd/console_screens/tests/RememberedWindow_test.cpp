@@ -8,7 +8,9 @@
 using namespace ScratchPadd::ConsoleScreens;
 
 TEST(RememberedWindowTest, AsItWasFirst) {
-  EXPECT_EQ(toText({}), "big top\n"
+  EXPECT_EQ(toText({}), "layout two-screens\n"
+                        "ui-size 1\n"
+                        "big top\n"
                         "arrangement big-and-small\n"
                         "small shown\n"
                         "small-scale half\n");
@@ -16,13 +18,17 @@ TEST(RememberedWindowTest, AsItWasFirst) {
 
 TEST(RememberedWindowTest, KeptAndReadBackTheSame) {
   const RememberedWindow window{
+      .layout = WindowLayout::Desktop,
+      .uiSize = 2,
       .screens = {.arrangement = Arrangement::SideBySide,
                   .main = Screen::Touch,
                   .smallHidden = true,
                   .small = {.rule = SmallSize::Rule::Points, .points = 2}},
       .size = Size{1300, 760},
       .at = Point{-200, 45}};
-  EXPECT_EQ(toText(window), "big touch\n"
+  EXPECT_EQ(toText(window), "layout desktop\n"
+                            "ui-size 2\n"
+                            "big touch\n"
                             "arrangement side-by-side\n"
                             "small hidden\n"
                             "small-scale 2\n"
@@ -40,7 +46,9 @@ TEST(RememberedWindowTest, NothingKeptIsWhatItsToldOtherwise) {
 // Edited by hand: in any order, Windows' line ends, a line's setting
 // changed alone
 TEST(RememberedWindowTest, APersonsOwnLinesAreUnderstood) {
-  const RememberedWindow window = fromText("size 800,600\r\nsmall-scale same\r\nbig touch");
+  const RememberedWindow window =
+      fromText("size 800,600\r\nsmall-scale same\r\nbig touch\r\nlayout desktop");
+  EXPECT_EQ(window.layout, WindowLayout::Desktop);
   EXPECT_EQ(window.screens.main, Screen::Touch);
   EXPECT_EQ(window.screens.small.rule, SmallSize::Rule::SameAsTheBig);
   EXPECT_EQ(window.screens.arrangement, Arrangement::BigAndSmall);
@@ -59,6 +67,8 @@ TEST(RememberedWindowTest, WhatIsntUnderstoodIsLeftAsItWas) {
                                            "size 12x40\n"
                                            "at 5,\n"
                                            "zoom 3\n"
+                                           "layout sideways\n"
+                                           "ui-size 3\n"
                                            "garbage",
                                            otherwise);
   EXPECT_EQ(window, otherwise);

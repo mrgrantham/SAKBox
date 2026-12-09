@@ -19,15 +19,27 @@ filegroup(
 cc_library(
     name = "screen_layout",
     srcs = [
+        "src/DockLayout.cpp",
         "src/RememberedWindow.cpp",
         "src/ScreenLayout.cpp",
     ],
     hdrs = [
+        "include/ScratchPadd/ConsoleScreens/DockLayout.hpp",
         "include/ScratchPadd/ConsoleScreens/RememberedWindow.hpp",
         "include/ScratchPadd/ConsoleScreens/ScreenLayout.hpp",
     ],
     strip_include_prefix = "include/",
     visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "DockLayout_test",
+    size = "small",
+    srcs = ["tests/DockLayout_test.cpp"],
+    deps = [
+        ":screen_layout",
+        "@gtest//:gtest_main",
+    ],
 )
 
 cc_test(
@@ -57,7 +69,12 @@ cc_test(
 # consoles' sources above
 cc_library(
     name = "desktop",
-    srcs = ["src/DesktopScreens.cpp"],
+    srcs = [
+        "src/DesktopScreens.cpp",
+        "src/DockedWindow.cpp",
+        "src/DockedWindow.hpp",
+        "src/WindowParts.hpp",
+    ],
     hdrs = [
         "include/ScratchPadd/ConsoleScreens/ConsoleScreens.hpp",
         "include/ScratchPadd/ConsoleScreens/DesktopScreens.hpp",

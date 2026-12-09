@@ -1,9 +1,11 @@
 // RememberedWindow.hpp - what a desktop's one window keeps between runs:
-// how the screens were shown (which big, side by side, the small one
-// hidden, its size) and where the window was and how big. Kept as a few
-// lines of plain words, one setting a line, that a person can read and
-// change:
+// its layout (the app's own, or the two screens) and UI size, how the two
+// screens were shown (which big, side by side, the small one hidden, its
+// size) and where the window was and how big. Kept as a few lines of plain
+// words, one setting a line, that a person can read and change:
 //
+//   layout desktop
+//   ui-size 1
 //   big top
 //   arrangement big-and-small
 //   small shown
@@ -17,6 +19,7 @@
 // window (DesktopScreens.hpp) reads and writes the file.
 #pragma once
 
+#include <ScratchPadd/ConsoleScreens/DockLayout.hpp>
 #include <ScratchPadd/ConsoleScreens/ScreenLayout.hpp>
 
 #include <optional>
@@ -26,6 +29,8 @@
 namespace ScratchPadd::ConsoleScreens {
 
 struct RememberedWindow {
+  WindowLayout layout = WindowLayout::TwoScreens;
+  int uiSize = 1; // (the Desktop layout's: DockPlan::uiSize)
   ScreenChoice screens;
   std::optional<Size> size; // in points
   std::optional<Point> at;  // its top left on the desktop, in points

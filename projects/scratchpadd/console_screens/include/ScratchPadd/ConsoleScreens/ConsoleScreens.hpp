@@ -59,7 +59,20 @@ void openStage(std::optional<Display> &stage, int /*width*/, int /*height*/) {
 }
 
 // ...drawn by a renderer a desktop's recording reads (nothing to read here)
-template <typename Renderer> void watchStage(const Renderer & /*renderer*/) {}
+template <typename Renderer> void watchStage(Renderer & /*renderer*/) {}
+
+// Where the app draws its stage: on a console, all of its screen, at its
+// size (a desktop's own layout: the window beside its dock, at its UI size)
+struct StageArea {
+  int width = 0, height = 0;
+  int scale = 1;
+  Scene::Viewport view;
+};
+inline StageArea stageArea(int width, int height) { return {.width = width, .height = height}; }
+
+// The stage's frame ended and shown (a desktop's own layout draws its docked
+// panels first)
+template <typename Renderer> void endStageFrame(Renderer &renderer) { renderer.endFrame(); }
 
 // A console has no keyboard to lay onto its pad
 inline std::optional<Input::Keyboard> keyboard() { return std::nullopt; }

@@ -29,7 +29,11 @@ std::optional<Point> pairFrom(std::string_view words) {
 // One line's setting kept in `window`, if it's one understood
 void take(std::string_view name, std::string_view value, RememberedWindow &window) {
   ScreenChoice &screens = window.screens;
-  if (name == "big" && (value == "top" || value == "touch")) {
+  if (name == "layout" && (value == "desktop" || value == "two-screens")) {
+    window.layout = value == "desktop" ? WindowLayout::Desktop : WindowLayout::TwoScreens;
+  } else if (name == "ui-size") {
+    window.uiSize = uiSizeNamed(value).value_or(window.uiSize);
+  } else if (name == "big" && (value == "top" || value == "touch")) {
     screens.main = value == "top" ? Screen::Top : Screen::Touch;
   } else if (name == "arrangement" && (value == "big-and-small" || value == "side-by-side")) {
     screens.arrangement =
@@ -53,6 +57,9 @@ void take(std::string_view name, std::string_view value, RememberedWindow &windo
 std::string toText(const RememberedWindow &window) {
   const ScreenChoice &screens = window.screens;
   std::string text;
+  text += std::string("layout ") +
+          (window.layout == WindowLayout::Desktop ? "desktop" : "two-screens") + "\n";
+  text += "ui-size " + std::to_string(window.uiSize) + "\n";
   text += std::string("big ") + (screens.main == Screen::Top ? "top" : "touch") + "\n";
   text += std::string("arrangement ") +
           (screens.arrangement == Arrangement::BigAndSmall ? "big-and-small" : "side-by-side") +
