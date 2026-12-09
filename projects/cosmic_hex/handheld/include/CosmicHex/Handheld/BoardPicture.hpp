@@ -185,6 +185,10 @@ public:
     bool operator==(const Spot &) const = default;
   };
   std::optional<Spot> at(int x, int y) const;
+  // The spot at `point` on a board laid out by `layout` (the map's pixels,
+  // or the 3D board's units: BoardPick): its hex and that hex's corner
+  // nearest; just off the rim, near a corner, that corner; none farther off
+  static std::optional<Spot> spotNear(const HexGrid::Layout &layout, HexGrid::Point point);
   // Where a hex's centre or a corner is on the screen, in pixels
   HexGrid::Point where(Hex hex) const;
   HexGrid::Point where(Corner corner) const;

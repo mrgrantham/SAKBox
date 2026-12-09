@@ -41,6 +41,7 @@ cc_library(
         "src/BoardButtons.cpp",
         "src/BoardFocus.cpp",
         "src/BoardMotion.cpp",
+        "src/BoardPick.cpp",
         "src/BoardPicture.cpp",
         "src/RecipePixels.cpp",
         "src/RollDice.cpp",
@@ -95,6 +96,7 @@ cc_library(
         "include/CosmicHex/Handheld/BoardButtons.hpp",
         "include/CosmicHex/Handheld/BoardFocus.hpp",
         "include/CosmicHex/Handheld/BoardMotion.hpp",
+        "include/CosmicHex/Handheld/BoardPick.hpp",
         "include/CosmicHex/Handheld/BoardPicture.hpp",
         "include/CosmicHex/Handheld/BoardPieces.hpp",
         "include/CosmicHex/Handheld/BottomScreen.hpp",
@@ -562,6 +564,17 @@ cc_test(
         ":test_tables",
         "//projects/game_bots",
         "//projects/seeded_random",
+        "@gtest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "BoardPick_test",
+    size = "small",
+    srcs = ["tests/BoardPick_test.cpp"],
+    deps = [
+        ":handheld",
+        ":test_tables",
         "@gtest//:gtest_main",
     ],
 )

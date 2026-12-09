@@ -4,6 +4,7 @@
 // screen
 #include "ScreenPadd.hpp"
 
+#include <CosmicHex/Handheld/BoardPick.hpp>
 #include <CosmicHex/Handheld/DesktopKeys.hpp>
 #include <CosmicHex/Handheld/MoveSpots.hpp>
 #include <CosmicHex/Handheld/PassScreen.hpp>
@@ -11,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 
@@ -278,6 +280,12 @@ void ScreenPadd::handleTouch(const Input::Touch &touch) {
 // (its buttons, its choosing screens, a place for what's being built);
 // what it doesn't use selects a corner
 void ScreenPadd::tapBoard() {
+  tapBoardAt(touchStart_[0], touchStart_[1], picture_->at(touchStart_[0], touchStart_[1]));
+}
+
+// ...at (x, y) on the touch panel, `spot` the board's under it (the map's,
+// or the 3D board's clicked: BoardPick)
+void ScreenPadd::tapBoardAt(int x, int y, const std::optional<BoardPicture::Spot> &spot) {
   // (the console being passed: the tap takes it, and does nothing else)
   if (shows_.passing()) {
     shows_.answerTouch();
@@ -299,11 +307,9 @@ void ScreenPadd::tapBoard() {
     touchDirty_ = true;
     return;
   }
-  const auto spot = picture_->at(touchStart_[0], touchStart_[1]);
   const BottomScreen::Outcome outcome =
-      bottomScreen_
-          ? bottomScreen_->tap(touchStart_[0], touchStart_[1], onTheBoard() ? spot : std::nullopt)
-          : BottomScreen::Outcome{};
+      bottomScreen_ ? bottomScreen_->tap(x, y, onTheBoard() ? spot : std::nullopt)
+                    : BottomScreen::Outcome{};
   shows_.answerTouch(outcome); // (a tap, or "no": as the scripted games answer it)
   if (shows_.use(outcome)) {
     selected_.reset();
@@ -369,7 +375,34 @@ void ScreenPadd::followDesktop(const std::optional<Input::Keyboard> &keys) {
     const ConsoleScreens::Pointer pointer = ConsoleScreens::pointer().value_or(lastPointer_);
     if (lastPointer_.right && !pointer.right)
       drive(DesktopKeys::Command::Back);
+    followBoardMouse(pointer);
     lastPointer_ = pointer;
+  }
+}
+
+// The mouse on the 3D board (BoardPick): the spot under it, for what's
+// said of its hex and its ring; a click there (let go where it was pressed)
+// a touch on that spot, as the map's would be
+void ScreenPadd::followBoardMouse(const ConsoleScreens::Pointer &pointer) {
+  hovered_.reset();
+  std::optional<BoardPicture::Spot> spot;
+  if (pointer.onStage && boardCamera_)
+    if (const auto point =
+            BoardPick::onBoard(*boardCamera_, static_cast<float>(stage_.width),
+                               static_cast<float>(stage_.height), pointer.x, pointer.y))
+      spot = BoardPick::spotAt(*point);
+  if (spot)
+    hovered_ = spot->hex;
+  if (pointer.left && !lastPointer_.left) {
+    boardPressedAt_ = {pointer.x, pointer.y};
+  } else if (!pointer.left && lastPointer_.left && boardPressedAt_) {
+    // (a click, not a drag: let go within a few of the stage's pixels)
+    const bool still =
+        std::abs(pointer.x - (*boardPressedAt_)[0]) + std::abs(pointer.y - (*boardPressedAt_)[1]) <=
+        6;
+    boardPressedAt_.reset();
+    if (still && spot && flow_.screen() == ScreenFlow::Screen::Game && shows_.latest())
+      tapBoardAt(-1, -1, spot); // (no place on the touch panel: none of its buttons)
   }
 }
 

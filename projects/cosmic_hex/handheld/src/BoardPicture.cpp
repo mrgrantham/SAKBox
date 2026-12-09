@@ -801,14 +801,18 @@ void BoardPicture::draw(const State &state, const Marks &marks) {
 void BoardPicture::redrawAll() { drawnView_.reset(); }
 
 std::optional<BoardPicture::Spot> BoardPicture::at(int x, int y) const {
-  const HexGrid::Point touch{static_cast<float>(x), static_cast<float>(y)};
-  const Hex hex = layout().hexAt(touch);
-  // The hex's corner nearest the touch
+  return spotNear(layout(), {static_cast<float>(x), static_cast<float>(y)});
+}
+
+std::optional<BoardPicture::Spot> BoardPicture::spotNear(const HexGrid::Layout &layout,
+                                                         HexGrid::Point point) {
+  const Hex hex = layout.hexAt(point);
+  // The hex's corner nearest the point
   Corner nearest = HexGrid::corner(hex, 0);
-  float best = distance(touch, where(nearest));
+  float best = distance(point, layout.point(nearest));
   for (int i = 1; i < 6; ++i) {
     const Corner corner = HexGrid::corner(hex, i);
-    const float d = distance(touch, where(corner));
+    const float d = distance(point, layout.point(corner));
     if (d < best) {
       best = d;
       nearest = corner;
@@ -819,7 +823,8 @@ std::optional<BoardPicture::Spot> BoardPicture::at(int x, int y) const {
   // Just off the board: a corner on its rim, when the touch is near it (half
   // the hexes round it are off the board, so a ship there was missed by a
   // touch on its outer side)
-  const float edge = distance(where(HexGrid::corner(hex, 0)), where(HexGrid::corner(hex, 1)));
+  const float edge =
+      distance(layout.point(HexGrid::corner(hex, 0)), layout.point(HexGrid::corner(hex, 1)));
   if (best > edge / 2)
     return std::nullopt;
   for (const Hex onBoard : HexGrid::hexesTouching(nearest))

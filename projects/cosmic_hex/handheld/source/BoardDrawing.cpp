@@ -58,6 +58,7 @@ void ScreenPadd::drawStage() {
 // The title scene, turning; its words over it: before a game nothing (the
 // menu's on the touch panel), after one who won
 void ScreenPadd::drawTitle() {
+  boardCamera_.reset();
   beginStage(fittedTo(title_->camera(), stageAspect()), title_->environment());
   title_->draw(*renderer_, static_cast<float>(secondsSince(titleStarted_)));
   // Fading in from black, once the start's work is done
@@ -154,6 +155,7 @@ void ScreenPadd::drawBoard(const State *shown) {
   const Scene::Camera camera = fittedTo(
       cameraBetween(topDownCamera(), follow_.camera(turn_, showsNow()), down), stageAspect());
   beginStage(camera, boardEnvironment(1 - down));
+  boardCamera_ = camera; // (the mouse's board: BoardPick)
   if (!shown && descentStarted_)
     shown = &menus_.preview(); // (the game's first state on its way: the same board)
   // (not under another player's panel once it covers the stage: the
@@ -177,6 +179,10 @@ void ScreenPadd::drawBoard(const State *shown) {
     renderer_->draw(hexRing_, BoardPieces::onHex(selected_->hex),
                     {.shading = Scene::Material::Shading::Unlit, .colour = Palette::kHighlight});
   drawSelectedShip();
+  // (the hex under a desktop's mouse, ringed faintly)
+  if (hovered_ && shown && !covered)
+    renderer_->draw(hexRing_, BoardPieces::onHex(*hovered_),
+                    {.shading = Scene::Material::Shading::Unlit, .colour = Palette::kSoftWords});
   showProfile();
   {
     auto timing = profile_.time(kProfileWait);
@@ -196,6 +202,7 @@ void ScreenPadd::drawBoard(const State *shown) {
 // dice's curve (slideAcross), the way the arrow pointed
 void ScreenPadd::drawSetup() {
   const Scene::Camera camera = fittedTo(topDownCamera(), stageAspect());
+  boardCamera_.reset();
   beginStage(camera, boardEnvironment(1));
   renderer_->draw(stars_, Scene::Transform::identity(),
                   {.shading = Scene::Material::Shading::Unlit});

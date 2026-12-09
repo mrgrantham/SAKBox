@@ -3,6 +3,8 @@
 // they show, each show's update a frame, and whether the stage is still
 #include "ScreenPadd.hpp"
 
+#include <CosmicHex/Handheld/BoardPick.hpp>
+
 #include <CosmicHex/Handheld/BoardPieces.hpp>
 #include <CosmicHex/Handheld/Hud.hpp>
 #include <CosmicHex/Handheld/MoveSpots.hpp>
@@ -106,6 +108,24 @@ void ScreenPadd::drawText(const TopFrame &frame) {
     drawMoves(overlay);
   drawHeldTag(overlay);
   drawBanner(overlay);
+  drawHover(overlay);
+}
+
+// What's said of the hex under a desktop's mouse (BoardPick::wordsFor), in
+// a box by the pointer, kept on the stage
+void ScreenPadd::drawHover(Scene::Overlay &overlay) {
+  if (!kOnADesktop || !hovered_ || !shows_.latest())
+    return;
+  const std::optional<std::string> words = BoardPick::wordsFor(shows_.latest()->state, *hovered_);
+  if (!words)
+    return;
+  constexpr float kPad = 4, kBelow = 14;
+  const float w = Scene::Overlay::textWidth(*words) + 2 * kPad;
+  const float h = Scene::Overlay::lineHeight() + 2 * kPad;
+  const float x = std::clamp(lastPointer_.x + 8, 0.0f, static_cast<float>(stage_.width) - w);
+  const float y = std::clamp(lastPointer_.y + kBelow, 0.0f, static_cast<float>(stage_.height) - h);
+  overlay.rectangle(x, y, w, h, {12, 18, 30, 220});
+  overlay.text(x + kPad, y + kPad, *words, Palette::kWords);
 }
 
 // The HUD (Hud.hpp), as far as it's shown: each player's points, initials

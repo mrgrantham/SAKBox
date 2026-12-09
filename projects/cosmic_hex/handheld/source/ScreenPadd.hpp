@@ -202,6 +202,9 @@ private:
   std::vector<std::size_t> movesShown() const;
   void handleTouch(const Input::Touch &touch);
   void tapBoard();
+  void tapBoardAt(int x, int y, const std::optional<BoardPicture::Spot> &spot);
+  void followBoardMouse(const ConsoleScreens::Pointer &pointer);
+  void drawHover(Scene::Overlay &overlay);
   Input::Touch scripted(const Input::Touch &touch);
   void addDriven(Input::Gamepad &pad);
   void followDesktop(const std::optional<Input::Keyboard> &keys);
@@ -265,6 +268,11 @@ private:
   // A desktop's keys and mouse as last read (DesktopKeys: its commands)
   Input::Keyboard lastKeys_;
   ConsoleScreens::Pointer lastPointer_;
+  // The 3D board as last drawn in a game (its camera: none on the title or
+  // the setup's), the hex under the mouse, and where a press on it began
+  std::optional<Scene::Camera> boardCamera_;
+  std::optional<CosmicHex::Hex> hovered_;
+  std::optional<std::array<float, 2>> boardPressedAt_;
   Clock::time_point startedAt_ = Clock::now(); // (the scripted taps' times)
 
   // The touch panel: the flat board (BoardPicture), its buttons and
