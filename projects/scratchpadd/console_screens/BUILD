@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 # The calls an app makes that differ by console, the DS and the 3DS: their
 # graphics set up, the top screen opened, whether to keep running, the wait
@@ -9,6 +9,27 @@ filegroup(
     name = "sources",
     srcs = glob(["include/**"]),
     visibility = ["//visibility:public"],
+)
+
+# Where the two screens go in one desktop window, and what the mouse does
+# there (ScreenLayout.hpp): whole-number scales, the arrangements, the
+# swap rules. Plain arithmetic, tested without a window
+cc_library(
+    name = "screen_layout",
+    srcs = ["src/ScreenLayout.cpp"],
+    hdrs = ["include/ScratchPadd/ConsoleScreens/ScreenLayout.hpp"],
+    strip_include_prefix = "include/",
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "ScreenLayout_test",
+    size = "small",
+    srcs = ["tests/ScreenLayout_test.cpp"],
+    deps = [
+        ":screen_layout",
+        "@gtest//:gtest_main",
+    ],
 )
 
 # The same calls on a desktop: the two screens as two windows, the mouse in
