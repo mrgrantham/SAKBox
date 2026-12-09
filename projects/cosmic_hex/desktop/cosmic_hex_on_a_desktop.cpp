@@ -17,6 +17,9 @@
 //
 //   bazel run -c opt //projects/cosmic_hex/desktop:cosmic_hex -- [--name NAME] [--at LEFT,TOP]
 //       [--size WIDTH,HEIGHT]  (the window's, in points; as the screens need, at first)
+//       [--layout desktop|two-screens]  (the app's own layout, the default: the board the
+//                           window, the touch panel docked on the right; or the two screens)
+//       [--ui-size 1|2]     (the desktop layout's: points to a panel's pixel, and the HUD's)
 //       [--screens top-big|touch-big|side-by-side|top-only|touch-only]
 //                           (how they're shown at first; the swap button, X, V and C change it)
 //       [--small-scale half|same|1..8]  (the small screen: half the big one's scale, the
@@ -61,11 +64,13 @@ using ScratchPadd::ConsoleScreens::Screen;
 using ScratchPadd::ConsoleScreens::ScreenChoice;
 using ScratchPadd::ConsoleScreens::SmallSize;
 using ScratchPadd::ConsoleScreens::Window;
+using ScratchPadd::ConsoleScreens::WindowLayout;
 
 int usage() {
   std::fprintf(
       stderr,
       "usage: cosmic_hex [--name NAME] [--at LEFT,TOP] [--size WIDTH,HEIGHT]\n"
+      "                  [--layout desktop|two-screens] [--ui-size 1|2]\n"
       "                  [--screens top-big|touch-big|side-by-side|top-only|touch-only]\n"
       "                  [--small-scale half|same|1..8]\n"
       "                  [--demo host|join] [--code CODE] [--address ADDRESS] [--people N]\n"
@@ -103,6 +108,8 @@ struct WindowAsked {
   std::optional<std::pair<int, int>> at, size;
   std::optional<ScreenChoice> screens;
   std::optional<SmallSize> small;
+  std::optional<WindowLayout> layout;
+  std::optional<int> uiSize;
   std::string record;
   Recorded recordAs = Recorded::AsShown;
 
@@ -121,6 +128,10 @@ struct WindowAsked {
     }
     if (small)
       window.screens.small = *small;
+    if (layout)
+      window.layout = *layout;
+    if (uiSize)
+      window.uiSize = *uiSize;
     window.record = record;
     window.recordAs = recordAs;
     return window;
@@ -169,6 +180,12 @@ int main(int argc, char **argv) {
       asked.small = ScratchPadd::ConsoleScreens::smallSizeNamed(value);
       if (!asked.small)
         return usage();
+    } else if (flag == "--layout" && (value == "desktop" || value == "two-screens")) {
+      asked.layout = value == "desktop" ? WindowLayout::Desktop : WindowLayout::TwoScreens;
+    } else if (flag == "--ui-size") {
+      asked.uiSize = ScratchPadd::ConsoleScreens::uiSizeNamed(value);
+      if (!asked.uiSize)
+        return usage();
     } else if (flag == "--demo" && (value == "host" || value == "join")) {
       run.demo = value == "host" ? DemoRun::Demo::Host : DemoRun::Demo::Join;
     } else if (flag == "--code") {
@@ -194,10 +211,11 @@ int main(int argc, char **argv) {
     }
   }
   // (a recording is the same every time: nothing remembered read or kept)
-  const Window window = asked.record.empty()
-                            ? asked.over(ScratchPadd::ConsoleScreens::remembered(
-                                  {.title = "Cosmic Hex", .remember = "window.txt"}))
-                            : asked.over({.title = "Cosmic Hex"});
+  const Window window =
+      asked.record.empty()
+          ? asked.over(ScratchPadd::ConsoleScreens::remembered(
+                {.title = "Cosmic Hex", .layout = WindowLayout::Desktop, .remember = "window.txt"}))
+          : asked.over({.title = "Cosmic Hex", .layout = WindowLayout::Desktop});
   ScratchPadd::ConsoleScreens::placeWindow(window);
   CosmicHex::Handheld::App::DemoRunPadd::ask(run);
   ScratchPadd::SystemImplementation<

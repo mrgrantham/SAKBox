@@ -148,6 +148,9 @@ private:
 
   // BoardDrawing.cpp: the stage's scenes
   void drawStage();
+  void beginStage(const Scene::Camera &camera, const Scene::Environment &environment);
+  void endStage();
+  float stageAspect() const;
   void drawTitle();
   float titleFadedIn() const;
   static Scene::Environment boardEnvironment(float flat = 0);
@@ -217,6 +220,9 @@ private:
 
   // The stage: its display and renderer, and what it draws with
   std::optional<Scene::Display> display_;
+  // ...where it draws this frame and its size there (a console's screen,
+  // or a desktop window's board, resized), read each frame
+  ConsoleScreens::StageArea stage_{.width = kStageWidth, .height = kStageHeight};
   std::optional<Scene::Renderer> renderer_;
   Scene::Mesh station_, colony_, ship_, flame_, stars_, hexRing_, cornerRing_, chevron_;
   // The pictures the board and the views over it draw with (TopViews)

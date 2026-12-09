@@ -147,11 +147,11 @@ std::optional<HudTurnLine> ScreenPadd::turnLineLook() const {
 void ScreenPadd::drawWatchReadouts(Scene::Overlay &overlay) {
   static constexpr Scene::Colour kReadout{120, 220, 160};
   if (kWatchAtStart && !memory_.line().empty())
-    overlay.text(4, kStageHeight - 26, memory_.line().substr(0, kCharsPerLine), kReadout);
+    overlay.text(4, stage_.height - 26, memory_.line().substr(0, kCharsPerLine), kReadout);
   if (kWatchAtStart && shows_.latest()->botGames > 0) {
     char games[32];
     std::snprintf(games, sizeof games, "bot: %d games a move", shows_.latest()->botGames);
-    overlay.text(4, kStageHeight - 50, games, kReadout);
+    overlay.text(4, stage_.height - 50, games, kReadout);
     // Where its time went, in ms: guessing, the tree, the rollouts,
     // judging; and rollout moves a game
     const GameBots::SearchTimes &t = shows_.latest()->botSearch;
@@ -162,11 +162,11 @@ void ScreenPadd::drawWatchReadouts(Scene::Overlay &overlay) {
           static_cast<long long>(t.guessing / 1000), static_cast<long long>(t.descending / 1000),
           static_cast<long long>(t.rollingOut / 1000), static_cast<long long>(t.judging / 1000),
           static_cast<long long>(t.rolloutActions / t.games));
-      overlay.text(4, kStageHeight - 122, where, kReadout);
+      overlay.text(4, stage_.height - 122, where, kReadout);
     }
   }
   if (kWatchAtStart && !memory_.busiest().empty())
-    overlay.text(4, kStageHeight - 38, memory_.busiest().substr(0, kCharsPerLine), kReadout);
+    overlay.text(4, stage_.height - 38, memory_.busiest().substr(0, kCharsPerLine), kReadout);
 }
 
 // While a view you opened holds the game (Show resources, another
@@ -193,7 +193,7 @@ void ScreenPadd::drawHeldTag(Scene::Overlay &overlay) {
   if (shown <= 0)
     return;
   // (going: the words slide off to the right as the band fades)
-  const float middle = static_cast<float>(kStageWidth) / 2;
+  const float middle = static_cast<float>(stage_.width) / 2;
   static const std::string kTitle = "PAUSED";
   static const std::string kNote = "close to go on";
   drawBand(overlay, {.bandAlpha = shown,
@@ -228,7 +228,7 @@ void ScreenPadd::drawBanner(Scene::Overlay &overlay) {
     const std::string note =
         flow_.screen() == ScreenFlow::Screen::Paused ? "the menu is below" : "A to go on";
     drawBand(overlay, {.bandAlpha = 1,
-                       .wordsX = static_cast<float>(kStageWidth) / 2,
+                       .wordsX = static_cast<float>(stage_.width) / 2,
                        .title = kTitle,
                        .note = note,
                        .colour = {140, 146, 158}});
@@ -242,9 +242,9 @@ void ScreenPadd::drawBanner(Scene::Overlay &overlay) {
 // in the game's colours)
 void ScreenPadd::drawBand(Scene::Overlay &overlay, const ScratchPadd::Banner::Look &look) {
   ScratchPadd::Banner::draw(overlay, look,
-                            {.screenWidth = static_cast<float>(kStageWidth),
-                             .screenHeight = static_cast<float>(kStageHeight),
-                             .scale = kStageScale,
+                            {.screenWidth = static_cast<float>(stage_.width),
+                             .screenHeight = static_cast<float>(stage_.height),
+                             .scale = std::min(static_cast<float>(stage_.width), 400.0f) / 256,
                              .accent = Palette::kAccent,
                              .titleScale = 2.0f});
 }
@@ -253,7 +253,7 @@ void ScreenPadd::drawBand(Scene::Overlay &overlay, const ScratchPadd::Banner::Lo
 // the chosen one highlighted
 void ScreenPadd::drawMoves(Scene::Overlay &overlay) {
   const std::vector<std::size_t> shown = movesShown();
-  overlay.rectangle(0, 60, kStageWidth, kStageHeight - 76, {12, 18, 30, 210});
+  overlay.rectangle(0, 60, stage_.width, stage_.height - 76, {12, 18, 30, 210});
   const char *heading =
       selected_ ? "Your moves here (B: all moves)" : "Your moves (touch the board to narrow)";
   overlay.text(6, 64, heading, Palette::kHighlight);
@@ -261,7 +261,7 @@ void ScreenPadd::drawMoves(Scene::Overlay &overlay) {
     overlay.text(6, 80, "None here: touch elsewhere, or B for all", Palette::kSoftWords);
     return;
   }
-  const auto kLines = static_cast<std::size_t>((kStageHeight - 96) / kLineHeight);
+  const auto kLines = static_cast<std::size_t>((stage_.height - 96) / kLineHeight);
   const std::size_t first = cursor_ >= kLines ? cursor_ - kLines + 1 : 0;
   for (std::size_t line = 0; line < kLines && first + line < shown.size(); ++line) {
     const std::size_t i = first + line;
@@ -290,7 +290,7 @@ void ScreenPadd::showProfile() {
   // (three lines where the stage's narrow)
   for (std::size_t from = 0, row = 0; from < profileLine_.size() && row < 4;
        from += kCharsPerLine, ++row)
-    renderer_->overlay().text(4, kStageHeight - 110 + 12 * static_cast<float>(row),
+    renderer_->overlay().text(4, stage_.height - 110 + 12 * static_cast<float>(row),
                               profileLine_.substr(from, kCharsPerLine), {240, 200, 120});
 }
 

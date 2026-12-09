@@ -46,7 +46,7 @@ Point at(const TopFrame &frame, const State &state, int who, int you) {
 Point paidFrom(const TopFrame &frame, const State &state, int payer, int you) {
   if (const std::optional<Hex> home = homeOf(state, payer)) {
     Point onScreen;
-    if (frame.renderer.toScreen(BoardPieces::centre(*home), onScreen.x, onScreen.y))
+    if (frame.toScreen(BoardPieces::centre(*home), onScreen.x, onScreen.y))
       return onScreen;
   }
   return at(frame, state, payer, you);
@@ -56,9 +56,8 @@ Point flightStart(const TopFrame &frame, const State &state, const RollPayShow::
                   int you) {
   if (card.planet >= 0 && card.planet < static_cast<int>(state.planets.size())) {
     Point onScreen{frame.width / 2, frame.height / 2};
-    frame.renderer.toScreen(
-        BoardPieces::centre(state.planets[static_cast<std::size_t>(card.planet)].hex), onScreen.x,
-        onScreen.y);
+    frame.toScreen(BoardPieces::centre(state.planets[static_cast<std::size_t>(card.planet)].hex),
+                   onScreen.x, onScreen.y);
     return onScreen;
   }
   if (card.player == kBank && card.from != kBank)

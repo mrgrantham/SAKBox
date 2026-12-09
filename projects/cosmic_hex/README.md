@@ -320,7 +320,18 @@ bazel run -c opt //projects/cosmic_hex/desktop:cosmic_hex -- --name Lee
 - **Several on one Mac:** each is its own person by `--name` (and each its own settings with its own `HOME`); a joiner on the same Mac hears the host nearby (each app hears the broadcasts), or types 127.0.0.1.
 - **`--at LEFT,TOP`:** where its window goes; **`--size WIDTH,HEIGHT`:** how big, in points (at first, the main screen at twice its size).
 
-#### Its one window
+#### Its own layout (Desktop, the default)
+
+The board at the window's own size, the touch panel docked down its right edge (ScratchPadd's `DockLayout`).
+
+- **The board:** the game's stage drawn at the window's real size, read each frame (`ConsoleScreens::stageArea`), its cameras fitted to the board's shape (`fittedTo`: a view narrower than a 3DS's screen widens the field of view, so the board's sides stay in).
+- **The HUD over the board** keeps a 3DS's proportions (`TopFrame::k`, at most a 3DS's), laid out in the UI size's units and scaled to the window's points by whole steps (`Overlay::scaleSince`).
+- **The touch panel** is docked at the top right at the UI size, one point (or two) to its pixel, the mouse on it the stylus.
+- **`--ui-size 1|2`:** points to a panel's pixel and the HUD's (1 by default).
+- **A small window** (under 1100 x 700 points) folds the dock: the board takes the whole window and the **Panels** tab at the top right opens the touch panel over its edge, and closes it.
+- **`--layout desktop|two-screens`:** this layout (the default) or the two screens below; remembered with the rest (`layout`, `ui-size` in `window.txt`). Changing it takes a restart.
+
+#### The two screens (Two screens)
 
 The game keeps its two screens as on a console; the window only shows them.
 
@@ -332,7 +343,7 @@ The game keeps its two screens as on a console; the window only shows them.
 - **The small screen hidden:** **C** hides it, the big one taking its room (and shows it again); the Swap button stays.
 - **Whole-number scales:** each console pixel is a square of whole screen pixels (nearest-neighbour), the rest of the window a dark border; resizing picks the largest scale that fits.
 - **`--screens top-big|touch-big|side-by-side|top-only|touch-only`:** how they're shown at first (top-big by default).
-- **It opens as it was last closed:** which screen is big, side by side, the small one hidden, its size, and the window's size and place, kept in `window.txt` in the app's files folder (`~/Library/Application Support/cosmic_hex/`, lines of words a person can read and change: `big top`, `arrangement big-and-small`, `small shown`, `small-scale half`, `size 1144,496`, `at 80,60`). The command line's `--at`, `--size`, `--screens` and `--small-scale` go over it. A line not understood is left out; a place on a screen since unplugged is ignored.
+- **It opens as it was last closed:** its layout and UI size, which screen is big, side by side, the small one hidden, its size, and the window's size and place, kept in `window.txt` in the app's files folder (`~/Library/Application Support/cosmic_hex/`, lines of words a person can read and change: `big top`, `arrangement big-and-small`, `small shown`, `small-scale half`, `size 1144,496`, `at 80,60`). The command line's `--at`, `--size`, `--screens` and `--small-scale` go over it. A line not understood is left out; a place on a screen since unplugged is ignored.
 - X, V and C are the window's, not passed on to the game (so in this layout C hides the small screen rather than opening your cards).
 
 #### Keys and the mouse

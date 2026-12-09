@@ -114,6 +114,7 @@ void ScreenPadd::starting() {
   touchCanvas_.emplace(kTouchWidth, kTouchHeight);
   renderer_.emplace(*display_);
   ConsoleScreens::watchStage(*renderer_); // (a desktop's recording reads its frames)
+  stage_ = ConsoleScreens::stageArea(kStageWidth, kStageHeight);
   loadPieces();
   // The title scene: the 3D title, the rocket, the night sky
   // (fewer stars on the DS: each is two of its 2048 polygons)
@@ -130,8 +131,8 @@ void ScreenPadd::starting() {
   // made the rocket stutter for its first turn). The map's faces first:
   // the stage's are made from them where they're no smaller.
   // (behind a splash, fading in and out while it runs)
-  ScratchPadd::StartupSplash splash(*renderer_, {.width = kStageWidth,
-                                                 .height = kStageHeight,
+  ScratchPadd::StartupSplash splash(*renderer_, {.width = stage_.width * stage_.scale,
+                                                 .height = stage_.height * stage_.scale,
                                                  .title = "Vibe Coding by James",
                                                  .subtitle = "presents",
                                                  .words = Palette::kWords,
@@ -195,6 +196,9 @@ void ScreenPadd::frame() {
     system_->stop();
     return;
   }
+  // (the stage's size this frame: a desktop window's, as it's resized)
+  stage_ = ConsoleScreens::stageArea(kStageWidth, kStageHeight);
+  shows_.setStageWidth(static_cast<float>(stage_.width));
   shows_.setNow(Clock::now());
   shows_.setInGame(flow_.screen() == ScreenFlow::Screen::Game);
   playMusic();

@@ -93,6 +93,24 @@ private:
   double since_ = -1e9;
 };
 
+// The shape the cameras are made for: a 3DS's top screen, 5:3 (the DS's
+// 4:3 shows a little more above and below)
+inline constexpr float kDesignAspect = 400.0f / 240;
+
+// `camera` fitted to a view `aspect` times as wide as it's high: in one
+// narrower than `designAspect`, its field of view widened so as much
+// shows across as it was made to (a desktop window's board, beside its
+// dock); as it is otherwise, as a wider view shows more at the sides
+inline ScratchPadd::Scene::Camera fittedTo(ScratchPadd::Scene::Camera camera, float aspect,
+                                           float designAspect = kDesignAspect) {
+  if (aspect <= 0 || aspect >= designAspect)
+    return camera;
+  constexpr float kDegrees = 180 / 3.14159265f;
+  const float half = static_cast<float>(camera.fieldOfView) / 2 / kDegrees;
+  camera.fieldOfView = 2 * std::atan(std::tan(half) * designAspect / aspect) * kDegrees;
+  return camera;
+}
+
 // `t` of the way from one camera to another (0 to 1)
 inline ScratchPadd::Scene::Camera cameraBetween(const ScratchPadd::Scene::Camera &from,
                                                 const ScratchPadd::Scene::Camera &to, float t) {

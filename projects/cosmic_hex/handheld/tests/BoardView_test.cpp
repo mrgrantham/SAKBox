@@ -154,3 +154,18 @@ TEST(BoardViewTest, TheCameraFollowsTheChosenCorner) {
   EXPECT_NEAR(follow.offsetAt(31).length(), 0, 1e-5f);
   EXPECT_FALSE(follow.moving(31));
 }
+
+// Fitted to a view narrower than a 3DS's screen, the camera sees as much
+// across as it did (its field of view widened); in one as wide or wider,
+// it's as it was
+TEST(BoardViewTest, ANarrowViewWidensTheFieldOfView) {
+  const ScratchPadd::Scene::Camera camera = gameCamera(0);
+  EXPECT_FLOAT_EQ(static_cast<float>(fittedTo(camera, kDesignAspect).fieldOfView), 50);
+  EXPECT_FLOAT_EQ(static_cast<float>(fittedTo(camera, 2.5f).fieldOfView), 50);
+  const float aspect = 1.2f;
+  const float wider = static_cast<float>(fittedTo(camera, aspect).fieldOfView);
+  EXPECT_GT(wider, 50);
+  // (as wide across: the half-widths' tangents times each aspect agree)
+  constexpr float kRadians = 3.14159265f / 360;
+  EXPECT_NEAR(std::tan(wider * kRadians) * aspect, std::tan(50 * kRadians) * kDesignAspect, 1e-4);
+}

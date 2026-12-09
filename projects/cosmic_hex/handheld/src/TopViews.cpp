@@ -190,7 +190,7 @@ void tokenDots(const TopFrame &f, const Scene::Transform &pose, int number, floa
                float across) {
   const float dotsDown = kChipDown + 0.44f * kChipRadius; // (the row's middle)
   float x = 0, y = 0;
-  if (!f.renderer.toScreen(pose.apply({0, kChipLift, dotsDown}), x, y))
+  if (!f.toScreen(pose.apply({0, kChipLift, dotsDown}), x, y))
     return;
   const int ways = 6 - std::abs(7 - number);
   const float spacing = 0.14f * across, size = std::max(2.0f, std::round(0.08f * across));
@@ -208,8 +208,8 @@ void tokenDots(const TopFrame &f, const Scene::Transform &pose, int number, floa
 void tokenNumber(const TopFrame &f, const Scene::Transform &pose, int number, float shown) {
   const float digitsDown = kChipDown - 0.33f * kChipRadius; // (the digits' middle)
   float x = 0, y = 0, edgeX = 0, edgeY = 0;
-  if (!f.renderer.toScreen(pose.apply({0, kChipLift, digitsDown}), x, y) ||
-      !f.renderer.toScreen(pose.apply({kChipRadius, kChipLift, digitsDown}), edgeX, edgeY))
+  if (!f.toScreen(pose.apply({0, kChipLift, digitsDown}), x, y) ||
+      !f.toScreen(pose.apply({kChipRadius, kChipLift, digitsDown}), edgeX, edgeY))
     return;
   const float across = 2 * std::hypot(edgeX - x, edgeY - y); // (the chip, on the screen)
   const std::string words = std::to_string(number);

@@ -27,6 +27,7 @@
 #include <ScratchPadd/Scene/Overlay.hpp>
 #include <ScratchPadd/Scene/Scene.hpp>
 
+#include <algorithm>
 #include <array>
 #include <string>
 #include <string_view>
@@ -84,11 +85,26 @@ struct TopFrame {
   ScratchPadd::Scene::Renderer &renderer;
   ScratchPadd::Scene::Overlay &overlay;
   const ScratchPadd::Scene::Camera &camera;
-  float width, height; // (the screen, in pixels)
+  float width, height; // (the screen, in pixels: a desktop's, in its UI's units)
   const TopPictures &pictures;
   const PlayerNames &names;
-  double now;                             // (the shows' clock)
-  float k() const { return width / 256; } // (sizes are for a DS's screen, scaled)
+  double now; // (the shows' clock)
+  // The screen's points to a pixel: a desktop's UI size, its overlay drawn
+  // in pixels and scaled to it as the frame ends (Overlay::scaleSince)
+  float uiScale = 1;
+  // Sizes are for a DS's screen, scaled: up to a 3DS's on wider screens, so
+  // a desktop's board keeps the 3DS's proportions, its sizes in whole
+  // steps of the UI size
+  float k() const { return std::min(width, 400.0f) / 256; }
+  // Where `point` is on the screen this frame, in its pixels
+  // (Renderer::toScreen, over the UI size); false if it's behind the camera
+  bool toScreen(const ScratchPadd::Scene::Vector3 &point, float &x, float &y) const {
+    if (!renderer.toScreen(point, x, y))
+      return false;
+    x /= uiScale;
+    y /= uiScale;
+    return true;
+  }
 };
 
 // An action card's words on a card `width` wide (cardFace writes them in

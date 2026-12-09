@@ -94,6 +94,8 @@ public:
 
   // `stageWidth`: the banner's screen, in pixels; `start`: the clocks' start
   explicit GameShows(float stageWidth, RealClock::time_point start = RealClock::now());
+  // ...the stage's width since (a desktop window's, resized)
+  void setStageWidth(float stageWidth) { banner_.setScreenWidth(stageWidth); }
 
   void setHooks(Hooks hooks) { hooks_ = std::move(hooks); }
   // The touch panel's screen, followed (its picker, its views) and kept

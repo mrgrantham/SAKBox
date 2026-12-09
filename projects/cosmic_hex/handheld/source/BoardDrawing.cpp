@@ -9,6 +9,7 @@
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <ScratchPadd/Motion/Motion.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <utility>
@@ -57,28 +58,52 @@ void ScreenPadd::drawStage() {
 // The title scene, turning; its words over it: before a game nothing (the
 // menu's on the touch panel), after one who won
 void ScreenPadd::drawTitle() {
-  renderer_->beginFrame(title_->camera(), title_->environment());
+  beginStage(fittedTo(title_->camera(), stageAspect()), title_->environment());
   title_->draw(*renderer_, static_cast<float>(secondsSince(titleStarted_)));
   // Fading in from black, once the start's work is done
   if (const float in = titleFadedIn(); in < 1)
     renderer_->overlay().rectangle(
-        0, 0, kStageWidth, kStageHeight,
+        0, 0, stage_.width, stage_.height,
         {0, 0, 0, static_cast<std::uint8_t>(std::lround((1 - in) * 255))});
   if (flow_.screen() == ScreenFlow::Screen::Won && shows_.latest()) {
     Scene::Overlay &overlay = renderer_->overlay();
     const std::string won = winLine(shows_.latest()->state);
     // (as big as fits across: a shared win's names are longer)
-    const float fits = (kStageWidth - 16) / Scene::Overlay::textWidth(won, 1.0f);
-    overlay.textCentred(kStageWidth / 2.0f, kStageHeight - 34, won, Palette::kHighlight,
+    const float fits = (stage_.width - 16) / Scene::Overlay::textWidth(won, 1.0f);
+    overlay.textCentred(stage_.width / 2.0f, stage_.height - 34, won, Palette::kHighlight,
                         std::clamp(fits, 1.0f, 2.0f));
-    overlay.text(kStageWidth / 2.0f - 60, kStageHeight - 16, "A: to the title",
+    overlay.text(stage_.width / 2.0f - 60, stage_.height - 16, "A: to the title",
                  Palette::kSoftWords);
   }
   showProfile();
   {
     auto timing = profile_.time(kProfileWait);
-    renderer_->endFrame();
+    endStage();
   }
+}
+
+// A frame of the stage begun: cleared, and its 3D seen by `camera` in the
+// stage's part of its Display (all of a console's screen; a desktop
+// window's board, beside its dock)
+void ScreenPadd::beginStage(const Scene::Camera &camera, const Scene::Environment &environment) {
+  renderer_->beginFrame(camera, environment);
+  if (stage_.view != Scene::Viewport{})
+    renderer_->beginView(camera, stage_.view);
+}
+
+// ...and ended and shown: what was laid out over it in the stage's pixels
+// scaled to its points (a desktop's UI size: Overlay::scaleSince), with
+// what its window shows beside it (a desktop's docked panels)
+void ScreenPadd::endStage() {
+  if constexpr (kOnADesktop)
+    if (stage_.scale != 1)
+      renderer_->overlay().scaleSince({}, static_cast<float>(stage_.scale));
+  ConsoleScreens::endStageFrame(*renderer_);
+}
+
+// The stage's width over its height, for the cameras to fit (fittedTo)
+float ScreenPadd::stageAspect() const {
+  return static_cast<float>(stage_.width) / static_cast<float>(std::max(1, stage_.height));
 }
 
 // How far the title has faded in from black, 0 to 1, over
@@ -126,9 +151,9 @@ void ScreenPadd::drawBoard(const State *shown) {
       shows_.boardDown();
   }
   // (the game's camera, following the corner you've chosen: CameraFollow)
-  const Scene::Camera camera =
-      cameraBetween(topDownCamera(), follow_.camera(turn_, showsNow()), down);
-  renderer_->beginFrame(camera, boardEnvironment(1 - down));
+  const Scene::Camera camera = fittedTo(
+      cameraBetween(topDownCamera(), follow_.camera(turn_, showsNow()), down), stageAspect());
+  beginStage(camera, boardEnvironment(1 - down));
   if (!shown && descentStarted_)
     shown = &menus_.preview(); // (the game's first state on its way: the same board)
   // (not under another player's panel once it covers the stage: the
@@ -143,8 +168,9 @@ void ScreenPadd::drawBoard(const State *shown) {
     drawPieces(*shown, Scene::Transform::identity());
   }
   drawShowsOverBoard(TopFrame{*renderer_, renderer_->overlay(), camera,
-                              static_cast<float>(kStageWidth), static_cast<float>(kStageHeight),
-                              pictures_, shows_.names(), showsNow()});
+                              static_cast<float>(stage_.width), static_cast<float>(stage_.height),
+                              pictures_, shows_.names(), showsNow(),
+                              static_cast<float>(stage_.scale)});
   // The blockade's chosen hex, ringed on the 3D board too (a touched
   // corner has the pointer over it instead of a ring: the user's)
   if (selected_ && choosingAHex())
@@ -154,7 +180,7 @@ void ScreenPadd::drawBoard(const State *shown) {
   showProfile();
   {
     auto timing = profile_.time(kProfileWait);
-    renderer_->endFrame(); // waits for the screen's refresh
+    endStage(); // waits for the screen's refresh
   }
   const Scene::FrameTimes times = renderer_->lastFrameTimes();
   const auto spent = [](float milliseconds) {
@@ -169,8 +195,8 @@ void ScreenPadd::drawBoard(const State *shown) {
 // a change of board, the old one slides out and the new one in, on the
 // dice's curve (slideAcross), the way the arrow pointed
 void ScreenPadd::drawSetup() {
-  const Scene::Camera camera = topDownCamera();
-  renderer_->beginFrame(camera, boardEnvironment(1));
+  const Scene::Camera camera = fittedTo(topDownCamera(), stageAspect());
+  beginStage(camera, boardEnvironment(1));
   renderer_->draw(stars_, Scene::Transform::identity(),
                   {.shading = Scene::Material::Shading::Unlit});
   const float through = menus_.slideThrough();
@@ -183,7 +209,7 @@ void ScreenPadd::drawSetup() {
     const Scene::Vector3 right = forward.cross(camera.up).normalised();
     const float away = (camera.target - camera.eye).length();
     const float wide = 2 * away * std::tan(camera.fieldOfView * 3.14159265f / 360) *
-                       static_cast<float>(kStageWidth) / static_cast<float>(kStageHeight);
+                       static_cast<float>(stage_.width) / static_cast<float>(stage_.height);
     const auto sign =
         static_cast<float>(menus_.slideWay()); // (+1: the new one comes from the right)
     const auto before = Scene::Transform::translation(right * (-sign * through * wide));
@@ -206,7 +232,7 @@ void ScreenPadd::drawSetup() {
   showProfile();
   {
     auto timing = profile_.time(kProfileWait);
-    renderer_->endFrame();
+    endStage();
   }
 }
 
