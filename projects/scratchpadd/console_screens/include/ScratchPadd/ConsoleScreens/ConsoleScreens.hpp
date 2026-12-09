@@ -64,6 +64,15 @@ template <typename Renderer> void watchStage(const Renderer & /*renderer*/) {}
 // A console has no keyboard to lay onto its pad
 inline std::optional<Input::Keyboard> keyboard() { return std::nullopt; }
 
+// ...and no mouse beside its stylus (a desktop's: over the stage, where, and
+// its buttons)
+struct Pointer {
+  bool onStage = false;
+  float x = 0, y = 0;
+  bool left = false, right = false;
+};
+inline std::optional<Pointer> pointer() { return std::nullopt; }
+
 // False once the system asks the app to end (the 3DS's HOME menu, the DS's
 // power management)
 inline bool keepRunning() {

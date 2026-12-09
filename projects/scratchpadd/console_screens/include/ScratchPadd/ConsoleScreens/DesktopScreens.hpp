@@ -87,6 +87,16 @@ void watchStage(const Scene::Renderer &renderer);
 // The keys down in the window (none: it isn't open)
 std::optional<Input::Keyboard> keyboard();
 
+// The mouse, for the app beside the stylus (none: no window): whether it's
+// over the stage and where, in the stage's own pixels, and its buttons
+// (the left one is the stylus over the touch screen)
+struct Pointer {
+  bool onStage = false;
+  float x = 0, y = 0;
+  bool left = false, right = false;
+};
+std::optional<Pointer> pointer();
+
 // The window's events read (the keys above, the mouse); false once it's
 // closed
 bool keepRunning();

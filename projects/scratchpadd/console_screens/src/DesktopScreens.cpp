@@ -209,6 +209,19 @@ public:
 
   std::optional<Point> touched() const { return touched_; }
 
+  // The mouse for the app: over the stage (at its pixel), and its buttons
+  Pointer pointer() const {
+    const Point mouse = mouseAt();
+    Pointer pointer{.left = display_.mouseDown(Scene::MouseButton::Left),
+                    .right = display_.mouseDown(Scene::MouseButton::Right)};
+    if (const std::optional<Point> at = pixelOn(layout_.top, layout_.topScale, mouse.x, mouse.y)) {
+      pointer.onStage = true;
+      pointer.x = static_cast<float>(at->x);
+      pointer.y = static_cast<float>(at->y);
+    }
+    return pointer;
+  }
+
   // The touch screen's picture, rows `fromRow` to before `toRow` changed
   void touchPicture(int width, int height, const Scene::Colour *pixels, int fromRow, int toRow) {
     if (touch_.size != Size{width, height}) {
@@ -499,6 +512,12 @@ std::optional<Input::Keyboard> keyboard() {
   if (!gWindow)
     return std::nullopt;
   return gWindow->keyboard();
+}
+
+std::optional<Pointer> pointer() {
+  if (!gWindow)
+    return std::nullopt;
+  return gWindow->pointer();
 }
 
 bool keepRunning() {
