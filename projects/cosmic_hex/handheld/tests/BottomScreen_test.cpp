@@ -1157,3 +1157,28 @@ TEST(BottomScreenTest, ATipIsDrawnOverTheBoardAndTheChoosingScreens) {
   screen.setTip(std::nullopt);
   EXPECT_EQ(screen.overBoardAreas().size(), withTip - 1);
 }
+
+// The log as a desktop's dock shows it beside the main screen
+// (drawPanel): the turns drawn, and no foot (nothing there to press: its
+// bottom rows the ground's alone)
+TEST(BottomScreenTest, TheLogPanelShowsTheTurnsWithoutAFoot) {
+  BottomScreen screen(320, 240);
+  screen.setTurns({{.player = 1, .round = 1, .who = "Lyra", .what = "built a station"}});
+  Canvas canvas(320, 168);
+  screen.drawPanel(BottomScreen::Panel::Log, canvas);
+  const auto pixels = canvas.pixels();
+  const Canvas::Colour ground = pixels[0];
+  const auto rowIsGround = [&](int y) {
+    for (int x = 0; x < canvas.width(); ++x)
+      if (!(pixels[static_cast<std::size_t>(y * canvas.width() + x)] == ground))
+        return false;
+    return true;
+  };
+  bool drawn = false;
+  for (int y = 0; y < 60; ++y)
+    drawn = drawn || !rowIsGround(y);
+  EXPECT_TRUE(drawn); // (the heading and Lyra's turn)
+  for (int y = canvas.height() - 36; y < canvas.height(); ++y) {
+    EXPECT_TRUE(rowIsGround(y)) << y;
+  }
+}

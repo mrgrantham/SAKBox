@@ -216,6 +216,7 @@ private:
   bool onTheBoard() const;
   bool onAMenuScreen() const;
   void drawTouchPanel();
+  void drawDockedPanels();
   std::optional<std::span<const Scene::Colour>> drawTouchPicture(bool &showingMap);
   void drawMapWithButtons();
   void presentTouchPanel(std::span<const Scene::Colour> drawn, bool showingMap);
@@ -288,6 +289,10 @@ private:
   std::optional<BoardPicture> picture_;
   std::optional<BottomScreen> bottomScreen_;
   std::optional<Canvas> touchCanvas_;
+  // ...and the screens docked beside it on a desktop (kDockPanels), with
+  // the turns they last showed
+  std::vector<Canvas> dockedCanvases_;
+  std::size_t dockedTurns_ = static_cast<std::size_t>(-1);
   std::optional<Clock::time_point> feedbackSince_;
   bool pressDrawn_ = false; // (a button's press glow drawn last frame)
   bool touchDirty_ = true, touchWasDown_ = false, dragged_ = false;

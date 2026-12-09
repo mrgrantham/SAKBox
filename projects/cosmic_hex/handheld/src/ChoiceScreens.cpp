@@ -875,8 +875,8 @@ LogLayout logLayout(int width, int height, const std::vector<TurnLog::Turn> &tur
   return l;
 }
 
-void drawLog(Canvas &canvas, const std::vector<TurnLog::Turn> &turns, int first,
-             const Press &press) {
+void drawLog(Canvas &canvas, const std::vector<TurnLog::Turn> &turns, int first, const Press &press,
+             bool withFoot) {
   const float k = scaleOf(canvas), margin = 8 * k;
   canvas.clear(kBackground);
   const LogLayout l = logLayout(canvas.width(), canvas.height(), turns, first);
@@ -893,6 +893,8 @@ void drawLog(Canvas &canvas, const std::vector<TurnLog::Turn> &turns, int first,
     }
     canvas.text(x, line.top, line.words, kWords);
   }
+  if (!withFoot)
+    return;
   if (l.earlier || l.later) {
     const FootButtons::Area middle = FootButtons::middleArea(canvas.width());
     canvas.textCentred(middle.x + middle.width / 2, middle.y + middle.height / 2,

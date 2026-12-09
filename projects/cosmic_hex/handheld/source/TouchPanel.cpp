@@ -528,9 +528,30 @@ bool ScreenPadd::onAMenuScreen() const {
          screen == ScreenFlow::Screen::Join || screen == ScreenFlow::Screen::Lobby;
 }
 
+// The screens docked beside the touch panel (a desktop's own layout:
+// kDockPanels), drawn again when what they show has changed
+void ScreenPadd::drawDockedPanels() {
+  if (!ConsoleScreens::docksPanels() || !bottomScreen_)
+    return;
+  const std::size_t turns = bottomScreen_->turns().size();
+  if (turns == dockedTurns_ && !dockedCanvases_.empty())
+    return;
+  dockedTurns_ = turns;
+  for (std::size_t i = 0; i < kDockPanels.size(); ++i) {
+    if (dockedCanvases_.size() <= i)
+      dockedCanvases_.emplace_back(kTouchWidth, kDockPanels[i].height);
+    Canvas &canvas = dockedCanvases_[i];
+    bottomScreen_->drawPanel(kDockPanels[i].panel, canvas);
+    ConsoleScreens::presentPanel(static_cast<int>(i) + 1, canvas.width(), canvas.height(),
+                                 canvas.pixels().data());
+  }
+}
+
 // The touch panel, drawn again: its picture, then on to the screen
 void ScreenPadd::drawTouchPanel() {
   touchDirty_ = false;
+  if constexpr (kOnADesktop)
+    drawDockedPanels();
   bool showingMap = false; // (the map, rather than a menu or a choosing screen)
   const auto drawn = drawTouchPicture(showingMap);
   if (!drawn)

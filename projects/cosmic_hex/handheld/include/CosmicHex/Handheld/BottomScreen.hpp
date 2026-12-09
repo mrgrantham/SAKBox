@@ -246,6 +246,15 @@ public:
   // frames; whether they're all ready
   bool prepare();
 
+  // The screens it can show at once beside its main one (its modes, drawn
+  // above), where there's room for them: a desktop's dock (the app's list,
+  // ScreenLayout.hpp's kDockPanels); a console shows its main one alone.
+  // Each is drawn from the same state as the main one, onto a canvas of
+  // its own size
+  //   Log  the latest turns, open (no foot: nothing to press)
+  enum class Panel { Log };
+  void drawPanel(Panel panel, Canvas &canvas) const;
+
 private:
   // press() without its refusal noted (refused_)
   Outcome pressKey(Key key);

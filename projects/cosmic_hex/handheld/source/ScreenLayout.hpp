@@ -12,8 +12,10 @@
 // "Toward one screen").
 #pragma once
 
+#include <CosmicHex/Handheld/BottomScreen.hpp>
 #include <CosmicHex/Handheld/PlatformProfile.hpp>
 
+#include <array>
 #include <cstddef>
 
 namespace CosmicHex::Handheld::App {
@@ -27,6 +29,16 @@ constexpr int kTouchWidth = kThisPlatform.bottomWidth, kTouchHeight = kThisPlatf
 // pixels is scaled by it
 constexpr float kStageScale = static_cast<float>(kStageWidth) / 256.0f;
 constexpr float kTouchScale = static_cast<float>(kTouchWidth) / 256.0f;
+
+// The screens shown at once beside the touch panel, where the window has
+// room for them (a desktop's own layout docks them down its right edge, in
+// this order: ConsoleScreens::presentPanel); a console's touch panel is its
+// one. Each the touch panel's width, its height its own
+struct DockedPanel {
+  BottomScreen::Panel panel;
+  int height;
+};
+inline constexpr std::array<DockedPanel, 1> kDockPanels{{{BottomScreen::Panel::Log, 168}}};
 
 // The overlay's text on the stage: letters to a line, and a line's height
 constexpr std::size_t kCharsPerLine = kThisPlatform.charsPerLine;

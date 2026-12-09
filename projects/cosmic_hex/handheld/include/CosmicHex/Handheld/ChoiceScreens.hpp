@@ -272,9 +272,10 @@ LogLayout logLayout(int width, int height, const std::vector<TurnLog::Turn> &tur
                     TextMeasure measure = {});
 // The log of turns (logLayout): a thin line between turns, "up and down
 // for more" between the foot's buttons when there are more, and Back, in
-// the D-pad's focus (A or B closes it)
+// the D-pad's focus (A or B closes it). Without its foot (`withFoot`
+// false): the latest turns alone, as a desktop's dock shows them open
 void drawLog(Canvas &canvas, const std::vector<TurnLog::Turn> &turns, int first,
-             const Press &press = {});
+             const Press &press = {}, bool withFoot = true);
 std::optional<Touch> logTouch(int width, int x, int y);
 
 // The results once a game is won (ResultsScreen): the rows of points, each

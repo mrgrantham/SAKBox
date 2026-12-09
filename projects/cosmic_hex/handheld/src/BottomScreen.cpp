@@ -967,6 +967,14 @@ void BottomScreen::drawChoosing(Canvas &canvas) {
   }
 }
 
+void BottomScreen::drawPanel(Panel panel, Canvas &canvas) const {
+  switch (panel) {
+  case Panel::Log:
+    ChoiceScreens::drawLog(canvas, turns_, 0, {}, false);
+    return;
+  }
+}
+
 void BottomScreen::drawOverBoard(Canvas &canvas) {
   // The buttons over the board, and a tapped one's message
   layOutButtons();
