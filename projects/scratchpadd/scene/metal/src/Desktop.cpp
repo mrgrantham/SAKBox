@@ -21,6 +21,11 @@ void setVertexSnap(Renderer &renderer, float worldGrid, float pixelGrid) {
   renderer.backend().screenSnap = pixelGrid;
 }
 
+void sampleNearest(Renderer &renderer, Texture texture) {
+  if (texture)
+    renderer.backend().sampledNearest.insert(texture.id);
+}
+
 Colour readPixel(const Renderer &renderer, float x, float y) {
   const Renderer::Backend &b = renderer.backend();
   const Metal::Surface &surface = b.surface;

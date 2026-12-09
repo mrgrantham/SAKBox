@@ -312,7 +312,8 @@ void setColour(DrawConstants &draw, const Colour &colour, float alpha) {
 
 // A texture's image and its set (set 1 of the scene's layout)
 Renderer::Backend::LoadedTexture Renderer::Backend::makeLoadedTexture(int width, int height,
-                                                                      const Colour *pixels) {
+                                                                      const Colour *pixels,
+                                                                      VkSampler sampler) {
   LoadedTexture loaded;
   loaded.image = Vulkan::makeTexture(static_cast<std::uint32_t>(width),
                                      static_cast<std::uint32_t>(height), pixels);
@@ -325,7 +326,7 @@ Renderer::Backend::LoadedTexture Renderer::Backend::makeLoadedTexture(int width,
     Vulkan::destroy(loaded.image);
     return {};
   }
-  const VkDescriptorImageInfo info{textureSampler, loaded.image.view,
+  const VkDescriptorImageInfo info{sampler, loaded.image.view,
                                    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
   const VkWriteDescriptorSet write{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
                                    .dstSet = loaded.set,
@@ -437,11 +438,22 @@ Renderer::Backend::Backend(Display &display)
                                    .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
                                    .maxLod = VK_LOD_CLAMP_NONE};
   vkCreateSampler(device(), &smooth, nullptr, &textureSampler);
+  // (its full-size image only: no level past 0)
+  const VkSamplerCreateInfo sharp{.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
+                                  .magFilter = VK_FILTER_NEAREST,
+                                  .minFilter = VK_FILTER_NEAREST,
+                                  .mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST,
+                                  .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+                                  .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+                                  .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+                                  .maxLod = 0};
+  vkCreateSampler(device(), &sharp, nullptr, &nearestSampler);
   if (Vulkan::context()) {
     const Colour white;
-    blank = makeLoadedTexture(1, 1, &white);
+    blank = makeLoadedTexture(1, 1, &white, textureSampler);
     const FontAtlas atlas = Font::platform().atlas();
-    fontAtlas = makeLoadedTexture(atlas.width, atlas.height, atlasPixels(atlas).data());
+    fontAtlas =
+        makeLoadedTexture(atlas.width, atlas.height, atlasPixels(atlas).data(), textureSampler);
   }
 
   if (!sceneVertex || !sceneFragment || !overlayVertex || !overlayFragment)
@@ -515,6 +527,8 @@ Renderer::Backend::~Backend() {
     vkDestroyDescriptorPool(device(), texturePool, nullptr);
   if (textureSampler)
     vkDestroySampler(device(), textureSampler, nullptr);
+  if (nearestSampler)
+    vkDestroySampler(device(), nearestSampler, nullptr);
   if (textureLayout)
     vkDestroyDescriptorSetLayout(device(), textureLayout, nullptr);
   vkDestroyDescriptorPool(device(), descriptors, nullptr);
@@ -813,8 +827,8 @@ Texture Renderer::load(const TextureImage &image) {
           ? std::vector<Colour>(count, Colour{0, 0, 0, 0})
           : std::vector<Colour>(image.pixels.begin(),
                                 image.pixels.begin() + static_cast<std::ptrdiff_t>(count))};
-  Backend::LoadedTexture loaded =
-      backend_->makeLoadedTexture(image.width, image.height, kept.pixels.data());
+  Backend::LoadedTexture loaded = backend_->makeLoadedTexture(
+      image.width, image.height, kept.pixels.data(), backend_->textureSampler);
   if (!loaded.set)
     return {};
   backend_->textures.push_back(loaded);
@@ -837,8 +851,8 @@ bool Renderer::replace(Texture texture, const TextureImage &image, int firstRow)
             image.pixels.begin() + static_cast<std::ptrdiff_t>(image.width) * image.height,
             kept.pixels.begin() + static_cast<std::ptrdiff_t>(firstRow) * kept.width);
   unload(texture);
-  backend_->textures[texture.id - 1] =
-      backend_->makeLoadedTexture(kept.width, kept.height, kept.pixels.data());
+  backend_->textures[texture.id - 1] = backend_->makeLoadedTexture(
+      kept.width, kept.height, kept.pixels.data(), backend_->samplerFor(texture.id));
   return backend_->textures[texture.id - 1].set;
 }
 
@@ -1203,6 +1217,7 @@ void Renderer::endFrame() {
   if (!b.display.visible())
     s.waitForLastFrame(); // so readPixel reads it
   b.last = std::exchange(b.counting, {});
+  b.display.frameEnded();
 }
 
 bool Renderer::toScreen(const Vector3 &point, float &x, float &y) const {

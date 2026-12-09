@@ -53,6 +53,7 @@ struct Draw {
   int outlinePass;        // an outline's hull: the colour alone
   float outlined;         // screen-space outlines: 1 for a mesh that has one
   int textured;           // the material's texture multiplies its colour
+  int nearest;            // ...sampled nearest-neighbour (Desktop::sampleNearest)
 };
 
 struct VertexIn {
@@ -96,7 +97,10 @@ vertex VertexOut sceneVertex(VertexIn in [[stage_in]], constant Frame &frame [[b
 
 float4 shade(VertexOut in, constant Frame &frame, constant Draw &draw, texture2d<float> image) {
   constexpr sampler smooth(filter::linear, mip_filter::linear, address::clamp_to_edge);
-  float4 texel = draw.textured != 0 && draw.outlinePass == 0 ? image.sample(smooth, in.uv) : float4(1.0);
+  constexpr sampler sharp(filter::nearest, address::clamp_to_edge); // (its full-size image only)
+  float4 texel = float4(1.0);
+  if (draw.textured != 0 && draw.outlinePass == 0)
+    texel = draw.nearest != 0 ? image.sample(sharp, in.uv) : image.sample(smooth, in.uv);
   // (a texel more than half see-through isn't drawn, as the DS's images
   // have it: their alpha one bit; a card's rounded corners, an icon's ground)
   if (texel.a < 0.5)
@@ -226,6 +230,7 @@ struct DrawUniforms {
   int outlinePass;
   float outlined;
   int textured;
+  int nearest;
 };
 
 // The edge pass's uniforms (the shaders' Edges)
@@ -485,6 +490,7 @@ void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Materia
       textures[material.texture.id - 1]) {
     image = textures[material.texture.id - 1];
     draw.textured = 1;
+    draw.nearest = sampledNearest.contains(material.texture.id) ? 1 : 0;
   }
   encoder->setFragmentTexture(image, 0);
   encoder->setVertexBytes(&draw, sizeof(draw), kDrawBuffer);
@@ -914,6 +920,7 @@ void Renderer::endFrame() {
     b.commands->waitUntilCompleted();
   b.last = std::exchange(b.counting, {});
   pool->release();
+  b.display.frameEnded();
 }
 
 bool Renderer::toScreen(const Vector3 &point, float &x, float &y) const {

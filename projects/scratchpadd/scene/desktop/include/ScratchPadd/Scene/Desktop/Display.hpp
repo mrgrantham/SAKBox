@@ -100,6 +100,23 @@ public:
   void stopDrawingLast(int id) {
     std::erase_if(drawLast_, [id](const auto &drawing) { return drawing.first == id; });
   }
+  // Adds something to run after each frame its renderer finishes (the last
+  // step of Renderer::endFrame: a hidden display's frame can be read back
+  // by then, Desktop::readPixel), such as another window showing it
+  // (console_screens' one window); returns a number to stop it with
+  // stopAfterEachFrame
+  int afterEachFrame(std::function<void()> run) {
+    afterEachFrame_.push_back({++lastDrawingId_, std::move(run)});
+    return lastDrawingId_;
+  }
+  void stopAfterEachFrame(int id) {
+    std::erase_if(afterEachFrame_, [id](const auto &after) { return after.first == id; });
+  }
+  // Runs those (each backend's Renderer::endFrame calls it, last)
+  void frameEnded() {
+    for (const auto &[id, run] : afterEachFrame_)
+      run();
+  }
 
   // The GLFW window, for desktop libraries that need it (ImGui's backend);
   // null on the web, which has no GLFW window
@@ -122,7 +139,7 @@ private:
 
   std::string error_;
   std::set<int> pressed_, pressing_; // since the last poll; arriving
-  std::vector<std::pair<int, std::function<void()>>> drawLast_;
+  std::vector<std::pair<int, std::function<void()>>> drawLast_, afterEachFrame_;
   int lastDrawingId_ = 0;
   bool keyboardTaken_ = false, mouseTaken_ = false;
   bool visible_ = true;

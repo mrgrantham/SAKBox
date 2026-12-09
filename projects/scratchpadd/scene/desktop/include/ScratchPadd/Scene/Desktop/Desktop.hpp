@@ -20,6 +20,13 @@ namespace ScratchPadd::Scene::Desktop {
 // numbers' wobble with it.
 void setVertexSnap(Renderer &renderer, float worldGrid, float pixelGrid);
 
+// `texture` drawn with nearest-neighbour sampling from now on: scaled up,
+// each of its texels a sharp square of the screen's pixels, not blended
+// with its neighbours as textures are by default, and only its full-size
+// image (no smaller ones for far away). A console's screen shown at a
+// whole-number scale (console_screens' one window), pixel art.
+void sampleNearest(Renderer &renderer, Texture texture);
+
 // The colour at (x, y), in points from the top-left, of the last frame
 // `renderer` showed, in a hidden Display (one opened with visible false,
 // which keeps its frames for this): for tests

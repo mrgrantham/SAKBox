@@ -440,6 +440,58 @@ TEST_F(RendererTest, AReplacedTextureShowsItsNewPicture) {
   EXPECT_FALSE(renderer->replace(Texture{}, TextureImage{8, 8, std::vector<Colour>(64)}));
 }
 
+// A texture sampled nearest-neighbour (pixel art scaled up): two texels,
+// black then white, across a square; two fifths of the way across is all
+// black and three fifths all white, where smooth sampling blends them
+TEST_F(RendererTest, NearestSampledTexelsStaySharp) {
+  const std::vector<Colour> pixels = {Colour{0, 0, 0}, Colour{255, 255, 255}};
+  const Texture smooth = renderer->load(TextureImage{2, 1, pixels});
+  const Texture sharp = renderer->load(TextureImage{2, 1, pixels});
+  ASSERT_TRUE(smooth);
+  ASSERT_TRUE(sharp);
+  Desktop::sampleNearest(*renderer, sharp);
+  const Mesh square =
+      renderer->load(MeshBuilder()
+                         .quad({-2, -2, 0}, {2, -2, 0}, {2, 2, 0}, {-2, 2, 0}, {},
+                               {TexCoord{0, 1}, TexCoord{1, 1}, TexCoord{1, 0}, TexCoord{0, 0}})
+                         .data());
+  std::array<std::array<float, 2>, 2> at{};
+  renderer->beginFrame(camera, environment); // (toScreen needs a frame's camera)
+  ASSERT_TRUE(renderer->toScreen({-0.4f, 0, 0}, at[0][0], at[0][1]));
+  ASSERT_TRUE(renderer->toScreen({0.4f, 0, 0}, at[1][0], at[1][1]));
+  renderer->endFrame();
+  const auto drawn = [&](Texture texture) {
+    return frame(
+        [&] {
+          renderer->draw(square, Transform::identity(),
+                         {.shading = Material::Shading::Unlit, .texture = texture});
+        },
+        {at[0], at[1]});
+  };
+  const auto blended = drawn(smooth);
+  EXPECT_GT(blended[0][0], 30);
+  EXPECT_LT(blended[1][0], 225);
+  const auto shown = drawn(sharp);
+  expectNear(shown[0], {0, 0, 0});
+  expectNear(shown[1], {255, 255, 255});
+  // (still sharp once its picture's replaced)
+  ASSERT_TRUE(renderer->replace(sharp, TextureImage{2, 1, pixels}));
+  expectNear(drawn(sharp)[0], {0, 0, 0});
+}
+
+// The display runs what's added to run after each frame, once a frame, until
+// it's stopped
+TEST_F(RendererTest, DisplaysRunWhatFollowsEachFrame) {
+  int ran = 0;
+  const int id = display.afterEachFrame([&] { ++ran; });
+  frame([] {}, {});
+  frame([] {}, {});
+  EXPECT_EQ(ran, 2);
+  display.stopAfterEachFrame(id);
+  frame([] {}, {});
+  EXPECT_EQ(ran, 2);
+}
+
 // Two views side by side, each its own camera in its half of the screen:
 // what's drawn in one stays in it (a box filling the left view leaves the
 // right as the background), each is centred in its own half, a translucent

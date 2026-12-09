@@ -20,7 +20,7 @@ namespace ScratchPadd::Scene {
 namespace {
 
 const char *kVertexShader = SCRATCHPADD_GLSL_VERSION
-  R"(layout(location = 0) in vec3 aPosition;
+    R"(layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec4 aColour;
 layout(location = 3) in vec2 aTexCoord;
@@ -59,7 +59,7 @@ void main() {
 )";
 
 const char *kFragmentShader = SCRATCHPADD_GLSL_VERSION
-  R"(in vec3 vNormal;
+    R"(in vec3 vNormal;
 in vec4 vColour;
 in vec2 vTexCoord;
 uniform bool uTextured;      // the material's texture multiplies its colour
@@ -112,7 +112,7 @@ void main() {
 // is much nearer or farther, or faces a different way, and either is on an
 // outlined mesh; the line fogged as the scene is, at the nearer distance
 const char *kEdgeVertexShader = SCRATCHPADD_GLSL_VERSION
-  R"(out vec2 vUv;
+    R"(out vec2 vUv;
 void main() {
   // One triangle covering the screen
   vec2 corner = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
@@ -122,7 +122,7 @@ void main() {
 )";
 
 const char *kEdgeFragmentShader = SCRATCHPADD_GLSL_VERSION
-  R"(in vec2 vUv;
+    R"(in vec2 vUv;
 uniform sampler2D uColour, uNormals, uDepth;
 uniform vec2 uTexel;     // a pixel, in texture coordinates
 uniform float uPixels;   // the line's thickness
@@ -162,7 +162,7 @@ void main() {
 )";
 
 const char *kOverlayVertexShader = SCRATCHPADD_GLSL_VERSION
-  R"(layout(location = 0) in vec2 aPoint;
+    R"(layout(location = 0) in vec2 aPoint;
 layout(location = 1) in vec4 aColour;
 layout(location = 2) in vec2 aAtlas;
 uniform vec2 uScreen; // points
@@ -178,7 +178,7 @@ void main() {
 // The colour times the font atlas's alpha (its top level: the letters were
 // baked near the size they're drawn)
 const char *kOverlayFragmentShader = SCRATCHPADD_GLSL_VERSION
-  R"(in vec4 vColour;
+    R"(in vec4 vColour;
 in vec2 vAtlas;
 uniform sampler2D uAtlas;
 out vec4 fragmentColour;
@@ -378,14 +378,12 @@ void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Materia
   glDisable(GL_CULL_FACE);
   counting += loaded.cost;
   ++counting.draws;
-  if (material.wireframe)
-  {
+  if (material.wireframe) {
 #if !defined(__EMSCRIPTEN__)
     // and back to filled when it's done
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 #endif
-  }
-  else if (material.outline && environment.outline.style == Outline::Style::Hull)
+  } else if (material.outline && environment.outline.style == Outline::Style::Hull)
     drawOutline(loaded, material);
 }
 
@@ -764,6 +762,7 @@ void Renderer::endFrame() {
   glBindVertexArray(0);
   b.last = std::exchange(b.counting, {});
   b.display.present();
+  b.display.frameEnded();
 }
 
 bool Renderer::toScreen(const Vector3 &point, float &x, float &y) const {

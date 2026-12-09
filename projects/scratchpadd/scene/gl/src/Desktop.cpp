@@ -12,6 +12,15 @@ void setVertexSnap(Renderer &renderer, float worldGrid, float pixelGrid) {
   renderer.backend().screenSnap = pixelGrid;
 }
 
+void sampleNearest(Renderer &renderer, Texture texture) {
+  const std::vector<GLuint> &textures = renderer.backend().textures;
+  if (!texture || texture.id > textures.size() || !textures[texture.id - 1])
+    return;
+  glBindTexture(GL_TEXTURE_2D, textures[texture.id - 1]);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+}
+
 Colour readPixel(const Renderer &renderer, float x, float y) {
   const Display &display = renderer.backend().display;
   const auto *surface = static_cast<const WindowSurface *>(display.surface());

@@ -15,7 +15,9 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
+#include <set>
 #include <vector>
 
 namespace ScratchPadd::Scene {
@@ -115,10 +117,17 @@ struct Renderer::Backend {
     Vulkan::Image image;
     VkDescriptorSet set = VK_NULL_HANDLE;
   };
-  LoadedTexture makeLoadedTexture(int width, int height, const Colour *pixels);
+  // (sampled by `sampler`: textureSampler, or nearestSampler)
+  LoadedTexture makeLoadedTexture(int width, int height, const Colour *pixels, VkSampler sampler);
   VkDescriptorSetLayout textureLayout = VK_NULL_HANDLE;
   VkDescriptorPool texturePool = VK_NULL_HANDLE;
   VkSampler textureSampler = VK_NULL_HANDLE;
+  // Desktop::sampleNearest's: its textures' ids, and their sampler
+  std::set<std::uint32_t> sampledNearest;
+  VkSampler nearestSampler = VK_NULL_HANDLE;
+  VkSampler samplerFor(std::uint32_t textureId) const {
+    return sampledNearest.contains(textureId) ? nearestSampler : textureSampler;
+  }
   std::vector<LoadedTexture> textures;
   // Each texture's pixels, kept (by Texture::id - 1): replace sends a band
   // into them and makes the texture again from them

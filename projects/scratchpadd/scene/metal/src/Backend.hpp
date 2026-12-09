@@ -15,7 +15,9 @@
 
 #include <glm/glm.hpp>
 
+#include <cstdint>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -74,10 +76,11 @@ struct Renderer::Backend {
   void makeEdgeTextures(int width, int height);
   void drawEdges();
   MTL::DepthStencilState *depthWrite = nullptr, *depthTest = nullptr, *noDepth = nullptr;
-  std::vector<LoadedMesh> meshes;       // by Mesh::id - 1; unloaded ones have no vertices
-  std::vector<MTL::Texture *> textures; // by Texture::id - 1; unloaded ones are null
-  MTL::Texture *blank = nullptr;        // 1 x 1 white, for materials without one
-  MTL::Texture *fontAtlas = nullptr;    // the overlay font's letters (Font::atlas)
+  std::vector<LoadedMesh> meshes;         // by Mesh::id - 1; unloaded ones have no vertices
+  std::vector<MTL::Texture *> textures;   // by Texture::id - 1; unloaded ones are null
+  std::set<std::uint32_t> sampledNearest; // Texture::ids (Desktop::sampleNearest)
+  MTL::Texture *blank = nullptr;          // 1 x 1 white, for materials without one
+  MTL::Texture *fontAtlas = nullptr;      // the overlay font's letters (Font::atlas)
   std::vector<Later> later;
   FrameCounts counting, last;                   // this frame's so far; the last one's
   std::optional<TextureMemory> textureBudget;   // (Renderer::setTextureBudget)
