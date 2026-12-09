@@ -143,3 +143,12 @@ INSTANTIATE_TEST_SUITE_P(OnEachHandheld, DiscoveryLayoutTest, testing::Values(kD
                          });
 
 } // namespace
+
+// A wide view (a desktop's camera fitted to its board) would bring the tile
+// so near its corners cut the camera's near plane as it turns over: it's
+// kept clear of it, smaller instead
+TEST(DiscoveryLayoutTest, TheTileStaysClearOfTheNearPlane) {
+  const DiscoveryDepths depths = discoveryDepths(0.6f, 64, 1);
+  EXPECT_GE(depths.tile, kBoardNearPlane + 1);
+  EXPECT_GT(depths.backdrop, depths.tile);
+}

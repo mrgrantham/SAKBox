@@ -3,6 +3,7 @@
 #include <CosmicHex/Dice/DiceTray.hpp>
 #include <CosmicHex/Handheld/BoardMotion.hpp>
 #include <CosmicHex/Handheld/BoardPieces.hpp>
+#include <CosmicHex/Handheld/BoardView.hpp>
 #include <CosmicHex/Handheld/CardFace.hpp>
 #include <CosmicHex/Handheld/CardPlaces.hpp>
 #include <CosmicHex/Handheld/CardsHeld.hpp>
@@ -249,8 +250,12 @@ DiscoveryLayout discoveryLayout(float width, float height, Scene::LineHeight lin
 }
 
 DiscoveryDepths discoveryDepths(float tileShare, float fieldOfView, float tileRadius) {
-  // (its corners 2 * tileRadius apart, `tileShare` of the view's height)
-  const float tile = 2 * tileRadius / (tileShare * 2 * std::tan(fieldOfView * kPi / 360));
+  // (its corners 2 * tileRadius apart, `tileShare` of the view's height; no
+  // nearer than its corners clear the camera's near plane as it turns over,
+  // as a wide view, a desktop's fitted to its board, would put it: smaller
+  // then, never cut)
+  const float tile = std::max(2 * tileRadius / (tileShare * 2 * std::tan(fieldOfView * kPi / 360)),
+                              kBoardNearPlane + tileRadius);
   // The backdrop behind it, clear of the tile as it turns over (its top and
   // bottom corners swing a radius towards and away from you) whatever size
   // the words leave the tile, and well in front of the board. At a fixed
