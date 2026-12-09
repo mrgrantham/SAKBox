@@ -86,7 +86,8 @@ constexpr int kGlfwKeys[Input::kKeys] = {GLFW_KEY_A,
                                          GLFW_KEY_LEFT_ALT,
                                          GLFW_KEY_RIGHT_ALT,
                                          GLFW_KEY_LEFT_CONTROL,
-                                         GLFW_KEY_RIGHT_CONTROL};
+                                         GLFW_KEY_RIGHT_CONTROL,
+                                         GLFW_KEY_HOME};
 
 } // namespace
 
@@ -126,6 +127,8 @@ Display::Display(int width, int height, const std::string &title, bool visible)
   }
   glfwSetWindowUserPointer(impl_->window_, this);
   glfwSetKeyCallback(impl_->window_, keyCallback);
+  glfwSetMouseButtonCallback(impl_->window_, mouseButtonCallback);
+  glfwSetScrollCallback(impl_->window_, scrollCallback);
 }
 
 Display::~Display() {
@@ -147,6 +150,15 @@ void Display::keyCallback(GLFWwindow *window, int key, int, int action, int) {
     static_cast<Display *>(glfwGetWindowUserPointer(window))->pressing_.insert(key);
 }
 
+void Display::mouseButtonCallback(GLFWwindow *window, int button, int action, int) {
+  if (action == GLFW_PRESS)
+    static_cast<Display *>(glfwGetWindowUserPointer(window))->mousePressing_.insert(button);
+}
+
+void Display::scrollCallback(GLFWwindow *window, double, double y) {
+  static_cast<Display *>(glfwGetWindowUserPointer(window))->scrolling_ += static_cast<float>(y);
+}
+
 bool Display::isOpen() const { return impl_->window_ && !glfwWindowShouldClose(impl_->window_); }
 
 void Display::close() {
@@ -159,6 +171,12 @@ void Display::pollEvents() {
   pressed_ = std::exchange(pressing_, {});
   if (!keyboardForApp())
     pressed_.clear();
+  mousePressed_ = std::exchange(mousePressing_, {});
+  scrolled_ = std::exchange(scrolling_, 0.0f);
+  if (!mouseForApp()) {
+    mousePressed_.clear();
+    scrolled_ = 0;
+  }
 }
 
 bool Display::keyPressed(Key key) const { return pressed_.contains(glfwKey(key)); }
@@ -168,12 +186,21 @@ bool Display::keyDown(Key key) const {
          glfwGetKey(impl_->window_, glfwKey(key)) == GLFW_PRESS;
 }
 
+namespace {
+int glfwButton(MouseButton button) {
+  return button == MouseButton::Left    ? GLFW_MOUSE_BUTTON_LEFT
+         : button == MouseButton::Right ? GLFW_MOUSE_BUTTON_RIGHT
+                                        : GLFW_MOUSE_BUTTON_MIDDLE;
+}
+} // namespace
+
 bool Display::mouseDown(MouseButton button) const {
-  const int glfwButton = button == MouseButton::Left    ? GLFW_MOUSE_BUTTON_LEFT
-                         : button == MouseButton::Right ? GLFW_MOUSE_BUTTON_RIGHT
-                                                        : GLFW_MOUSE_BUTTON_MIDDLE;
   return impl_->window_ && mouseForApp() &&
-         glfwGetMouseButton(impl_->window_, glfwButton) == GLFW_PRESS;
+         glfwGetMouseButton(impl_->window_, glfwButton(button)) == GLFW_PRESS;
+}
+
+bool Display::mousePressed(MouseButton button) const {
+  return mousePressed_.contains(glfwButton(button));
 }
 
 float Display::cursorX() const {

@@ -68,8 +68,11 @@ public:
       choice_.toggleSmallHidden();
     layOutAgain();
     const Point mouse = mouseAt();
-    touched_ = mouse_.follow(display_.mouseDown(Scene::MouseButton::Left), mouse.x, mouse.y,
-                             layout_, choice_);
+    // (a press since the last frame counts as down for this one: a
+    // trackpad's tap can go down and up between two)
+    touched_ = mouse_.follow(display_.mouseDown(Scene::MouseButton::Left) ||
+                                 display_.mousePressed(Scene::MouseButton::Left),
+                             mouse.x, mouse.y, layout_, choice_);
     layOutAgain(); // (a click may have swapped them)
     showPointerFor(whatAPressDoes(layout_, choice_, mouse.x, mouse.y));
   }
@@ -88,7 +91,9 @@ public:
   Pointer pointer() const {
     const Point mouse = mouseAt();
     Pointer pointer{.left = display_.mouseDown(Scene::MouseButton::Left),
-                    .right = display_.mouseDown(Scene::MouseButton::Right)};
+                    .right = display_.mouseDown(Scene::MouseButton::Right) ||
+                             display_.mousePressed(Scene::MouseButton::Right),
+                    .wheel = display_.scrolled()};
     if (const std::optional<Point> at = pixelOn(layout_.top, layout_.topScale, mouse.x, mouse.y)) {
       pointer.onStage = true;
       pointer.x = static_cast<float>(at->x);

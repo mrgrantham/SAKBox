@@ -124,6 +124,10 @@ void Display::pollEvents() {
 
 bool Display::keyPressed(Key key) const { return pressed_.contains(static_cast<int>(key)); }
 
+// (the page's presses and wheel aren't kept apart yet: a press is seen held,
+// mouseDown, and nothing scrolls)
+bool Display::mousePressed(MouseButton) const { return false; }
+
 bool Display::keyDown(Key key) const {
   return impl_->open_ && keyboardForApp() && keyboard().isDown(inputKey(key));
 }

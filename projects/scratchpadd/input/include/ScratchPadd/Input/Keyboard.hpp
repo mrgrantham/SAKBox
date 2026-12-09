@@ -66,6 +66,7 @@ enum class Key : std::uint8_t {
   RightAlt,
   LeftControl,
   RightControl,
+  Home,
   Count
 };
 inline constexpr std::size_t kKeys = static_cast<std::size_t>(Key::Count);

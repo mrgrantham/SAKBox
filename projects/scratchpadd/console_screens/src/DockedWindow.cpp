@@ -59,7 +59,10 @@ void DockedWindow::attach(Scene::Renderer &renderer) {
 void DockedWindow::follow() {
   layOutAgain();
   const auto x = static_cast<int>(stage_.cursorX()), y = static_cast<int>(stage_.cursorY());
-  const bool down = stage_.mouseDown(Scene::MouseButton::Left);
+  // (a press since the last frame counts as down for this one: a trackpad's
+  // tap can go down and up between two)
+  const bool down =
+      stage_.mouseDown(Scene::MouseButton::Left) || stage_.mousePressed(Scene::MouseButton::Left);
   const std::optional<int> panel = panelAt(layout_, x, y);
   if (!down) {
     held_ = Held::Nothing;
@@ -78,13 +81,16 @@ void DockedWindow::follow() {
   const Rect &touchRect = layout_.panels.empty() ? Rect{} : layout_.panels[0];
   if (held_ == Held::Touching)
     touched_ = pixelOn(touchRect, std::max(1, placed_.uiSize), x, y);
-  // The board's pointer, in the UI size's units from its top left
+  // The board's pointer, in the UI size's units from its top left (none
+  // while recording: the window's hidden, the mouse elsewhere)
   const int ui = std::max(1, placed_.uiSize);
-  pointer_ = {.onStage = layout_.board.contains(x, y) && !panel,
+  pointer_ = {.onStage = layout_.board.contains(x, y) && !panel && stage_.visible(),
               .x = static_cast<float>(x - layout_.board.x) / static_cast<float>(ui),
               .y = static_cast<float>(y - layout_.board.y) / static_cast<float>(ui),
               .left = down && held_ == Held::Board,
-              .right = stage_.mouseDown(Scene::MouseButton::Right)};
+              .right = stage_.mouseDown(Scene::MouseButton::Right) ||
+                       stage_.mousePressed(Scene::MouseButton::Right),
+              .wheel = stage_.scrolled()};
   // (a pointing hand over the tab)
   const bool pointing = layout_.tab.contains(x, y);
   if (pointing != pointingShown_ && stage_.glfw()) {

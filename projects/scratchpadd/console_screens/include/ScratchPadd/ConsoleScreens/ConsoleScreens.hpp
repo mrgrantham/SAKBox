@@ -83,6 +83,7 @@ struct Pointer {
   bool onStage = false;
   float x = 0, y = 0;
   bool left = false, right = false;
+  float wheel = 0; // (notches scrolled since the last frame, up and away positive)
 };
 inline std::optional<Pointer> pointer() { return std::nullopt; }
 

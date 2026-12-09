@@ -58,7 +58,8 @@ constexpr const char *kKeyNames[kKeys] = {"A",
                                           "Left Alt",
                                           "Right Alt",
                                           "Left Control",
-                                          "Right Control"};
+                                          "Right Control",
+                                          "Home"};
 
 // A stick from its four keys: -1, 0 or 1 each way
 void stickFromKeys(const Keyboard &keyboard, const KeyMap::StickKeys &keys, float &x, float &y) {

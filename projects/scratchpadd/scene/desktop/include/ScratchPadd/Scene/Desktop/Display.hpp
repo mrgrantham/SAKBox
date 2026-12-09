@@ -60,6 +60,12 @@ public:
   // Whether `key` went down since the last pollEvents (each press once)
   bool keyPressed(Key key) const;
   bool mouseDown(MouseButton button) const;
+  // Whether `button` went down since the last pollEvents (a trackpad's tap
+  // can go down and up between two polls, which mouseDown misses)
+  bool mousePressed(MouseButton button) const;
+  // How far the wheel (or a trackpad's two fingers) scrolled since the last
+  // pollEvents, up and away positive, in its notches
+  float scrolled() const { return scrolled_; }
   // Where the cursor is, in points from the top-left
   float cursorX() const;
   float cursorY() const;
@@ -136,9 +142,13 @@ private:
   std::unique_ptr<Impl> impl_;
 
   static void keyCallback(GLFWwindow *window, int key, int scancode, int action, int mods);
+  static void mouseButtonCallback(GLFWwindow *window, int button, int action, int mods);
+  static void scrollCallback(GLFWwindow *window, double x, double y);
 
   std::string error_;
   std::set<int> pressed_, pressing_; // since the last poll; arriving
+  std::set<int> mousePressed_, mousePressing_;
+  float scrolled_ = 0, scrolling_ = 0;
   std::vector<std::pair<int, std::function<void()>>> drawLast_, afterEachFrame_;
   int lastDrawingId_ = 0;
   bool keyboardTaken_ = false, mouseTaken_ = false;
