@@ -373,8 +373,6 @@ void ScreenPadd::followDesktop(const std::optional<Input::Keyboard> &keys) {
       lastKeys_ = *keys;
     }
     const ConsoleScreens::Pointer pointer = ConsoleScreens::pointer().value_or(lastPointer_);
-    if (lastPointer_.right && !pointer.right)
-      drive(DesktopKeys::Command::Back);
     followBoardMouse(pointer);
     lastPointer_ = pointer;
   }
@@ -393,6 +391,7 @@ void ScreenPadd::followBoardMouse(const ConsoleScreens::Pointer &pointer) {
       spot = BoardPick::spotAt(*point);
   if (spot)
     hovered_ = spot->hex;
+  followBoardView(pointer);
   if (pointer.left && !lastPointer_.left) {
     boardPressedAt_ = {pointer.x, pointer.y};
   } else if (!pointer.left && lastPointer_.left && boardPressedAt_) {
@@ -406,10 +405,46 @@ void ScreenPadd::followBoardMouse(const ConsoleScreens::Pointer &pointer) {
   }
 }
 
+// The player's own look at the board (ViewControl): the wheel zooms toward
+// the point under the mouse, a right-drag orbits; a right click that
+// didn't drag is Back
+void ScreenPadd::followBoardView(const ConsoleScreens::Pointer &pointer) {
+  const bool onTheBoard = flow_.screen() == ScreenFlow::Screen::Game && boardCamera_;
+  const Scene::Camera game = follow_.camera(turn_, showsNow());
+  if (onTheBoard && pointer.onStage && pointer.wheel != 0) {
+    const auto under = BoardPick::onBoard(*boardCamera_, static_cast<float>(stage_.width),
+                                          static_cast<float>(stage_.height), pointer.x, pointer.y);
+    view_.zoom(game, pointer.wheel,
+               under ? std::optional(Scene::Vector3{under->x, 0, under->y}) : std::nullopt);
+  }
+  if (pointer.right && !lastPointer_.right) {
+    rightPressedAt_ = {pointer.x, pointer.y};
+    rightDragged_ = false;
+  } else if (pointer.right && rightPressedAt_) {
+    // (a drag once it's gone a few of the stage's pixels: a third of a degree
+    // a pixel, up raising the eye toward overhead)
+    constexpr float kDegreesAPixel = 0.33f;
+    if (std::abs(pointer.x - (*rightPressedAt_)[0]) + std::abs(pointer.y - (*rightPressedAt_)[1]) >
+        6)
+      rightDragged_ = true;
+    if (rightDragged_ && onTheBoard)
+      view_.orbit(game, (pointer.x - lastPointer_.x) * kDegreesAPixel,
+                  (lastPointer_.y - pointer.y) * kDegreesAPixel);
+  } else if (!pointer.right && lastPointer_.right) {
+    if (!rightDragged_)
+      drive(DesktopKeys::Command::Back);
+    rightPressedAt_.reset();
+  }
+}
+
 // What a command does now: a tap where the board's button is, or a
 // button pressed, as the pad's own would be
 void ScreenPadd::drive(DesktopKeys::Command command) {
   using DesktopKeys::PadPress;
+  if (command == DesktopKeys::Command::HomeView) {
+    view_.home();
+    return;
+  }
   const bool inAGame =
       flow_.screen() == ScreenFlow::Screen::Game && bottomScreen_ && shows_.latest();
   const DesktopKeys::Effect effect = DesktopKeys::effectOf(

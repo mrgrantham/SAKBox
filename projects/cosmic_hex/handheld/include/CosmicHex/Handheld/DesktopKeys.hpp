@@ -7,6 +7,8 @@
 //   B T C L      Build, Trade, Cards, Log (pressed again: closed, as Back)
 //   Tab          the other players, then the next one
 //   Esc          pause, and on again; off the game, Back
+//   Home, H      the board's view back as the game has it (the app's own:
+//                ViewControl, no button pressed)
 //   right click  Back (the app's: ConsoleScreens::pointer)
 //
 // Off the board (the menus, paused) Space and Enter are Confirm. The rest of
@@ -31,10 +33,10 @@
 
 namespace CosmicHex::Handheld::DesktopKeys {
 
-enum class Command { Roll, EndTurn, Build, Trade, Cards, Log, NextPlayer, Pause, Back };
+enum class Command { Roll, EndTurn, Build, Trade, Cards, Log, NextPlayer, Pause, Back, HomeView };
 
 // Each command's key (Back's is the mouse's right button)
-inline constexpr std::array<std::pair<ScratchPadd::Input::Key, Command>, 8> kKeys{{
+inline constexpr std::array<std::pair<ScratchPadd::Input::Key, Command>, 10> kKeys{{
     {ScratchPadd::Input::Key::Space, Command::Roll},
     {ScratchPadd::Input::Key::Enter, Command::EndTurn},
     {ScratchPadd::Input::Key::B, Command::Build},
@@ -43,6 +45,8 @@ inline constexpr std::array<std::pair<ScratchPadd::Input::Key, Command>, 8> kKey
     {ScratchPadd::Input::Key::L, Command::Log},
     {ScratchPadd::Input::Key::Tab, Command::NextPlayer},
     {ScratchPadd::Input::Key::Escape, Command::Pause},
+    {ScratchPadd::Input::Key::Home, Command::HomeView},
+    {ScratchPadd::Input::Key::H, Command::HomeView},
 }};
 
 inline std::optional<Command> commandFor(ScratchPadd::Input::Key key) {
@@ -127,6 +131,8 @@ inline std::optional<BoardButtons::Button> buttonOf(Command command) {
 // What `command` does now: in a game, with its touch panel `screen`; out of
 // one (`screen` null: the menus, the results, paused), as a menu's keys
 inline Effect effectOf(Command command, const BottomScreen *screen, bool paused = false) {
+  if (command == Command::HomeView)
+    return {}; // (the app's own: its view of the board)
   if (command == Command::Back)
     return {.press = PadPress::Back};
   if (command == Command::Pause)

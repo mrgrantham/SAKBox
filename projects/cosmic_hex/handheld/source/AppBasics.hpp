@@ -59,6 +59,12 @@ constexpr bool kDemo = false;
 // ...so the screens are driven from outside on a desktop and in a demo
 constexpr bool kDrivenFromOutside = kOnADesktop || kDemo;
 
+// A desktop's look (the owner's first effects for the Mac): a dark outline
+// round the pieces (the scene's hull outlines), and a softer light (a fill
+// light from the other side, more of the ambient); a console keeps its own
+constexpr bool kOutlinedPieces = kOnADesktop;
+constexpr bool kSofterLight = kOnADesktop;
+
 // The title screen: the 3D scene, or the plain text title (false). Which
 // one a player sees, and how it's chosen, is an open question on the
 // roadmap page; the scene for now

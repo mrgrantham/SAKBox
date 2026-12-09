@@ -169,3 +169,70 @@ TEST(BoardViewTest, ANarrowViewWidensTheFieldOfView) {
   constexpr float kRadians = 3.14159265f / 360;
   EXPECT_NEAR(std::tan(wider * kRadians) * aspect, std::tan(50 * kRadians) * kDesignAspect, 1e-4);
 }
+
+// The player's own look (ViewControl): as the game's until moved; the wheel
+// in and out between its limits, toward the point under the mouse; orbit
+// within its turn and tilt; Home back to the game's
+TEST(BoardViewTest, ThePlayersLookIsTheGamesUntilMoved) {
+  const ScratchPadd::Scene::Camera game = gameCamera(0.3f);
+  ViewControl view;
+  EXPECT_FALSE(view.moved());
+  EXPECT_EQ(view.apply(game).eye, game.eye);
+  view.zoom(game, 0);
+  view.home();
+  EXPECT_FALSE(view.moved());
+}
+
+TEST(BoardViewTest, TheWheelZoomsBetweenTheWholeBoardAndAFewHexes) {
+  const ScratchPadd::Scene::Camera game = gameCamera(0);
+  const auto distance = [](const ScratchPadd::Scene::Camera &c) {
+    return static_cast<float>((c.eye - c.target).length());
+  };
+  ViewControl view;
+  view.zoom(game, 2);
+  EXPECT_TRUE(view.moved());
+  EXPECT_NEAR(distance(view.apply(game)), distance(game) * 0.85f * 0.85f, 1e-3);
+  view.zoom(game, 40);
+  EXPECT_NEAR(distance(view.apply(game)), ViewControl::kNearest, 1e-3);
+  view.zoom(game, -80);
+  EXPECT_NEAR(distance(view.apply(game)), ViewControl::kFarthest, 1e-3);
+}
+
+// Zooming toward a point moves the pivot toward it, as far as the distance
+// shrinks, and never off the board's middle by more than kMostPan
+TEST(BoardViewTest, TheWheelZoomsTowardThePointer) {
+  const ScratchPadd::Scene::Camera game = gameCamera(0);
+  ViewControl view;
+  view.zoom(game, 1, ScratchPadd::Scene::Vector3{3, 0, 1.2f});
+  const ScratchPadd::Scene::Camera camera = view.apply(game);
+  EXPECT_NEAR(camera.target.x, 3 * (1 - 0.85f), 1e-3);
+  EXPECT_NEAR(camera.target.y, 0, 1e-4);
+  for (int i = 0; i < 40; ++i)
+    view.zoom(game, 1, ScratchPadd::Scene::Vector3{20, 0, 20});
+  EXPECT_LE(view.apply(game).target.length(), ViewControl::kMostPan + 1e-3);
+}
+
+TEST(BoardViewTest, OrbitStaysWithinItsTurnAndTilt) {
+  const ScratchPadd::Scene::Camera game = gameCamera(0);
+  constexpr float kDegrees = 180 / 3.14159265f;
+  const auto tiltOf = [&](const ScratchPadd::Scene::Camera &c) {
+    const auto back = c.eye - c.target;
+    return std::asin(static_cast<float>(back.y) / static_cast<float>(back.length())) * kDegrees;
+  };
+  const auto turnOf = [&](const ScratchPadd::Scene::Camera &c) {
+    const auto back = c.eye - c.target;
+    return std::atan2(static_cast<float>(back.x), static_cast<float>(back.z)) * kDegrees;
+  };
+  ViewControl view;
+  view.orbit(game, 10, 5);
+  EXPECT_NEAR(turnOf(view.apply(game)), turnOf(game) + 10, 1e-2);
+  EXPECT_NEAR(tiltOf(view.apply(game)), tiltOf(game) + 5, 1e-2);
+  view.orbit(game, 100, 100);
+  EXPECT_NEAR(turnOf(view.apply(game)), turnOf(game) + ViewControl::kMostTurn, 1e-2);
+  EXPECT_NEAR(tiltOf(view.apply(game)), ViewControl::kMostTilt, 1e-2);
+  view.orbit(game, -200, -200);
+  EXPECT_NEAR(turnOf(view.apply(game)), turnOf(game) - ViewControl::kMostTurn, 1e-2);
+  EXPECT_NEAR(tiltOf(view.apply(game)), ViewControl::kLeastTilt, 1e-2);
+  view.home();
+  EXPECT_EQ(view.apply(game).eye, game.eye);
+}

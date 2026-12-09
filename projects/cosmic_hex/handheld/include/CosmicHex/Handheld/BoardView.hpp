@@ -93,6 +93,96 @@ private:
   double since_ = -1e9;
 };
 
+// A desktop's own look at the board (the owner's): the wheel zooms from the
+// whole board down to about three hexes, toward what's under the pointer;
+// a drag orbits it, up to kMostTurn either way of the game's turn and
+// kLeastTilt to kMostTilt degrees above the board, about a pivot that stays
+// on the board (Fitzmaurice et al., Safe 3D Navigation: the pivot on the
+// model, limits, and a way back); Home puts it back as the game has it.
+// Once it's moved, the game's following the chosen corner waits until Home
+// (the app's: CameraFollow::aim only while !moved()).
+//
+//   view.zoom(game, notches, pointUnderTheMouse);
+//   view.orbit(game, degreesAcross, degreesDown);
+//   camera = view.apply(game);
+class ViewControl {
+public:
+  static constexpr float kNearest = 4.5f, kFarthest = 17;                 // (from the pivot)
+  static constexpr float kMostTurn = 25, kLeastTilt = 35, kMostTilt = 70; // (degrees)
+  static constexpr float kMostPan = 4.5f; // (the pivot from the board's middle)
+  static constexpr float kNotch = 0.85f;  // (each notch in: the distance times this)
+
+  bool moved() const { return distance_ > 0 || turn_ != 0 || tilt_ > 0 || panned_; }
+  void home() { *this = ViewControl{}; }
+
+  // `notches` of the wheel (up and away: closer), toward `towards` on the
+  // board (the pivot moves as far toward it as the distance shrinks)
+  void zoom(const ScratchPadd::Scene::Camera &game, float notches,
+            std::optional<ScratchPadd::Scene::Vector3> towards = std::nullopt) {
+    const Look look = lookOf(game);
+    const float wanted = std::clamp(look.distance * std::pow(kNotch, notches), kNearest, kFarthest);
+    if (towards && look.distance > 0) {
+      const ScratchPadd::Scene::Vector3 pivot = game.target + pan_;
+      setPivot(game, pivot + (ScratchPadd::Scene::Vector3{towards->x, 0, towards->z} - pivot) *
+                                 (1 - wanted / look.distance));
+    }
+    distance_ = wanted;
+  }
+  // Turned `across` degrees about the board's up, and tilted `down` more
+  // toward looking straight down
+  void orbit(const ScratchPadd::Scene::Camera &game, float across, float down) {
+    const Look look = lookOf(game);
+    turn_ = std::clamp(turn_ + across, -kMostTurn, kMostTurn);
+    tilt_ = std::clamp(look.tilt + down, kLeastTilt, kMostTilt);
+  }
+  // The game's camera as the player has moved it
+  ScratchPadd::Scene::Camera apply(const ScratchPadd::Scene::Camera &game) const {
+    if (!moved())
+      return game;
+    const Look look = lookOf(game);
+    constexpr float kRadians = 3.14159265f / 180;
+    const float yaw = look.yaw + turn_ * kRadians, tilt = look.tilt * kRadians;
+    ScratchPadd::Scene::Camera camera = game;
+    camera.target = game.target + pan_;
+    camera.eye =
+        camera.target + ScratchPadd::Scene::Vector3{std::sin(yaw) * std::cos(tilt), std::sin(tilt),
+                                                    std::cos(yaw) * std::cos(tilt)} *
+                            look.distance;
+    camera.up = {0, 1, 0};
+    return camera;
+  }
+
+private:
+  // Where a camera looks from: how far, how high (degrees) and which way
+  // round (radians), the player's own where they've moved it
+  struct Look {
+    float distance, tilt, yaw;
+  };
+  Look lookOf(const ScratchPadd::Scene::Camera &game) const {
+    const ScratchPadd::Scene::Vector3 back = game.eye - game.target;
+    const auto length = static_cast<float>(back.length());
+    constexpr float kDegrees = 180 / 3.14159265f;
+    const float gameTilt =
+        length > 0 ? std::asin(static_cast<float>(back.y) / length) * kDegrees : kMostTilt;
+    return {distance_ > 0 ? distance_ : length, tilt_ > 0 ? tilt_ : gameTilt,
+            std::atan2(static_cast<float>(back.x), static_cast<float>(back.z))};
+  }
+  // The pivot put at `pivot` on the board, no further than kMostPan from
+  // its middle
+  void setPivot(const ScratchPadd::Scene::Camera &game, ScratchPadd::Scene::Vector3 pivot) {
+    pivot.y = 0;
+    const auto length = static_cast<float>(pivot.length());
+    if (length > kMostPan)
+      pivot = pivot * (kMostPan / length);
+    pan_ = pivot - ScratchPadd::Scene::Vector3{game.target.x, 0, game.target.z};
+    panned_ = true;
+  }
+
+  float distance_ = 0, turn_ = 0, tilt_ = 0; // (0: the game's own)
+  ScratchPadd::Scene::Vector3 pan_{};
+  bool panned_ = false;
+};
+
 // The shape the cameras are made for: a 3DS's top screen, 5:3 (the DS's
 // 4:3 shows a little more above and below)
 inline constexpr float kDesignAspect = 400.0f / 240;

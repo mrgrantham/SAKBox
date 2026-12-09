@@ -128,6 +128,17 @@ Scene::Environment ScreenPadd::boardEnvironment(float flat) {
       {.direction = {-0.4f, -1, -0.5f},
        .colour = {static_cast<std::uint8_t>(200 * lamp), static_cast<std::uint8_t>(200 * lamp),
                   static_cast<std::uint8_t>(190 * lamp)}});
+  // (a desktop's softer light: more ambient, and a cool fill from the other
+  // side, so the pieces' shaded sides aren't black)
+  if constexpr (kSofterLight) {
+    environment.ambient = {static_cast<std::uint8_t>(mix(140, 235)),
+                           static_cast<std::uint8_t>(mix(140, 235)),
+                           static_cast<std::uint8_t>(mix(150, 235))};
+    environment.addLight(
+        {.direction = {0.5f, -0.6f, 0.6f},
+         .colour = {static_cast<std::uint8_t>(60 * lamp), static_cast<std::uint8_t>(66 * lamp),
+                    static_cast<std::uint8_t>(84 * lamp)}});
+  }
   return environment;
 }
 
@@ -152,8 +163,9 @@ void ScreenPadd::drawBoard(const State *shown) {
       shows_.boardDown();
   }
   // (the game's camera, following the corner you've chosen: CameraFollow)
-  const Scene::Camera camera = fittedTo(
-      cameraBetween(topDownCamera(), follow_.camera(turn_, showsNow()), down), stageAspect());
+  const Scene::Camera camera =
+      fittedTo(cameraBetween(topDownCamera(), view_.apply(follow_.camera(turn_, showsNow())), down),
+               stageAspect());
   beginStage(camera, boardEnvironment(1 - down));
   boardCamera_ = camera; // (the mouse's board: BoardPick)
   if (!shown && descentStarted_)
@@ -282,7 +294,10 @@ void ScreenPadd::drawShip(const ShipPose &pose, const Scene::Transform &placemen
   const Scene::Transform at = placement * Scene::Transform::translation(pose.at) *
                               Scene::Transform::rotation({0, 1, 0}, pose.heading);
   renderer_->draw(ship_, at,
-                  {.shading = Scene::Material::Shading::Toon, .colour = colour, .alpha = alpha});
+                  {.shading = Scene::Material::Shading::Toon,
+                   .colour = colour,
+                   .alpha = alpha,
+                   .outline = kOutlinedPieces && alpha == 31});
   if (pose.flame <= 0)
     return;
   const float flicker = 0.85f + 0.15f * std::sin(static_cast<float>(gameNow()) * 47);
@@ -386,7 +401,8 @@ void ScreenPadd::drawTiles(const State &state, const Scene::Transform &placement
 // dust (BoardMotion's landing)
 void ScreenPadd::drawStations(const State &state, const Scene::Transform &placement, float t) {
   const auto toon = [](Scene::Colour colour) {
-    return Scene::Material{.shading = Scene::Material::Shading::Toon, .colour = colour};
+    return Scene::Material{
+        .shading = Scene::Material::Shading::Toon, .colour = colour, .outline = kOutlinedPieces};
   };
   for (std::size_t i = 0; i < state.stations.size(); ++i) {
     const CosmicHex::Station &station = state.stations[i];

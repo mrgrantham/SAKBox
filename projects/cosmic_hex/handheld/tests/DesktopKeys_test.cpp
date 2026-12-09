@@ -44,6 +44,8 @@ TEST(DesktopKeysTest, EachKeysCommand) {
   EXPECT_EQ(commandFor(Key::L), Command::Log);
   EXPECT_EQ(commandFor(Key::Tab), Command::NextPlayer);
   EXPECT_EQ(commandFor(Key::Escape), Command::Pause);
+  EXPECT_EQ(commandFor(Key::Home), Command::HomeView);
+  EXPECT_EQ(commandFor(Key::H), Command::HomeView);
   EXPECT_EQ(commandFor(Key::K), std::nullopt);
   EXPECT_EQ(commandFor(Key::W), std::nullopt);
 }
@@ -129,6 +131,7 @@ TEST(DesktopKeysTest, EscPausesAndRightClickGoesBack) {
   const BottomScreen screen = onYourMove();
   EXPECT_EQ(effectOf(Command::Pause, &screen), Effect{.press = PadPress::Start});
   EXPECT_EQ(effectOf(Command::Back, &screen), Effect{.press = PadPress::Back});
+  EXPECT_EQ(effectOf(Command::HomeView, &screen), Effect{}); // (the app's own)
 }
 
 // Out of a game: Space and Enter confirm, Esc goes back (paused: on again),

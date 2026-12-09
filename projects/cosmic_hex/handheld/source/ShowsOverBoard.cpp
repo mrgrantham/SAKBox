@@ -360,7 +360,9 @@ void ScreenPadd::updatePointer() {
     const Scene::Transform at = BoardPieces::pointerAt(place);
     return Scene::Vector3{at.m[0][3], at.m[1][3], at.m[2][3]};
   };
-  follow_.aim(followed ? std::optional(pointAt(*followed)) : std::nullopt, showsNow());
+  // (not once the player's moved the view: until Home)
+  if (!view_.moved())
+    follow_.aim(followed ? std::optional(pointAt(*followed)) : std::nullopt, showsNow());
 }
 
 // What the camera follows: the corner you chose (a move, a placement),

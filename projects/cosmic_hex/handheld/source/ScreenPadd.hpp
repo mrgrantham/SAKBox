@@ -204,6 +204,7 @@ private:
   void tapBoard();
   void tapBoardAt(int x, int y, const std::optional<BoardPicture::Spot> &spot);
   void followBoardMouse(const ConsoleScreens::Pointer &pointer);
+  void followBoardView(const ConsoleScreens::Pointer &pointer);
   void drawHover(Scene::Overlay &overlay);
   Input::Touch scripted(const Input::Touch &touch);
   void addDriven(Input::Gamepad &pad);
@@ -273,6 +274,11 @@ private:
   std::optional<Scene::Camera> boardCamera_;
   std::optional<CosmicHex::Hex> hovered_;
   std::optional<std::array<float, 2>> boardPressedAt_;
+  // ...and the player's own look at it (the wheel, a right-drag, Home), and
+  // where a right press began and whether it's dragged since
+  ViewControl view_;
+  std::optional<std::array<float, 2>> rightPressedAt_;
+  bool rightDragged_ = false;
   Clock::time_point startedAt_ = Clock::now(); // (the scripted taps' times)
 
   // The touch panel: the flat board (BoardPicture), its buttons and
