@@ -3,6 +3,7 @@
 #include <ScratchPadd/ConsoleScreens/ScreenLayout.hpp>
 
 #include <algorithm>
+#include <charconv>
 
 namespace ScratchPadd::ConsoleScreens {
 
@@ -33,34 +34,47 @@ struct Group {
 enum class Beside { Right, Under };
 
 // The main screen big at `scale`, the other small to its right (the swap
-// button under it) or under it (the button to its right). Hidden, the small
-// screen takes no room; the button stays where it would be
+// button under it) or under it (the button to its right), the small screen
+// and its button together centred along the big one's side, so no corner
+// of the window is left empty. Hidden, the small screen takes no room; the
+// button stays, centred alone
 Group bigAndSmall(int scale, const LayoutSizes &sizes, const ScreenChoice &choice, Beside beside) {
   const Screen small = otherThan(choice.main);
-  const int smallScale = choice.smallHidden ? 0 : smallScaleFor(scale);
+  const int smallScale =
+      choice.smallHidden ? 0 : smallScaleFor(scale, choice.small, sizes.pixelsPerPoint);
   const Size big = scaled(sizeOf(sizes, choice.main), scale);
   const Size little = scaled(sizeOf(sizes, small), smallScale);
+  const Size button = sizes.button;
   const int gap = sizes.margin;
+  // (the gap between the small screen and its button, when it's shown)
+  const int between = choice.smallHidden ? 0 : gap;
   Group group;
-  Rect littleRect, button;
+  Rect bigRect, littleRect, buttonRect;
   if (beside == Beside::Right) {
+    // The small screen over its button, a column right of the big one
+    const Size column{std::max(little.width, button.width),
+                      little.height + between + button.height};
     const int left = big.width + gap;
-    littleRect = {left, 0, little.width, little.height};
-    const int buttonTop = littleRect.empty() ? 0 : little.height + gap;
-    button = {left, buttonTop, sizes.button.width, sizes.button.height};
-    group.size = {left + std::max(little.width, button.width),
-                  std::max(big.height, button.y + button.height)};
+    group.size = {left + column.width, std::max(big.height, column.height)};
+    const int columnTop = (group.size.height - column.height) / 2;
+    bigRect = {0, (group.size.height - big.height) / 2, big.width, big.height};
+    littleRect = {left + (column.width - little.width) / 2, columnTop, little.width, little.height};
+    buttonRect = {left + (column.width - button.width) / 2, columnTop + little.height + between,
+                  button.width, button.height};
   } else {
+    // The small screen then its button, a row under the big one
+    const Size row{little.width + between + button.width, std::max(little.height, button.height)};
     const int top = big.height + gap;
-    littleRect = {0, top, little.width, little.height};
-    const int buttonLeft = littleRect.empty() ? 0 : little.width + gap;
-    button = {buttonLeft, top, sizes.button.width, sizes.button.height};
-    group.size = {std::max(big.width, button.x + button.width),
-                  top + std::max(little.height, button.height)};
+    group.size = {std::max(big.width, row.width), top + row.height};
+    const int rowLeft = (group.size.width - row.width) / 2;
+    bigRect = {(group.size.width - big.width) / 2, 0, big.width, big.height};
+    littleRect = {rowLeft, top + (row.height - little.height) / 2, little.width, little.height};
+    buttonRect = {rowLeft + little.width + between, top + (row.height - button.height) / 2,
+                  button.width, button.height};
   }
-  place(group.layout, choice.main, {0, 0, big.width, big.height}, scale);
+  place(group.layout, choice.main, bigRect, scale);
   place(group.layout, small, littleRect, smallScale);
-  group.layout.swapButton = button;
+  group.layout.swapButton = buttonRect;
   return group;
 }
 
@@ -103,7 +117,44 @@ void moveBy(Rect &rect, int dx, int dy) {
 
 } // namespace
 
-int smallScaleFor(int bigScale) { return std::max(1, bigScale / 2); }
+int smallScaleFor(int bigScale, const SmallSize &small, int pixelsPerPoint) {
+  const int wanted = [&] {
+    switch (small.rule) {
+    case SmallSize::Rule::SameAsTheBig:
+      return bigScale;
+    case SmallSize::Rule::Points:
+      return small.points * pixelsPerPoint;
+    case SmallSize::Rule::HalfTheBig:
+      break;
+    }
+    return bigScale / 2;
+  }();
+  return std::max(1, std::min(wanted, bigScale));
+}
+
+std::optional<SmallSize> smallSizeNamed(std::string_view name) {
+  if (name == "half")
+    return SmallSize{};
+  if (name == "same")
+    return SmallSize{.rule = SmallSize::Rule::SameAsTheBig};
+  int points = 0;
+  const auto [end, error] = std::from_chars(name.data(), name.data() + name.size(), points);
+  if (error != std::errc{} || end != name.data() + name.size() || points < 1 || points > 8)
+    return std::nullopt;
+  return SmallSize{.rule = SmallSize::Rule::Points, .points = points};
+}
+
+std::string nameOf(const SmallSize &small) {
+  switch (small.rule) {
+  case SmallSize::Rule::SameAsTheBig:
+    return "same";
+  case SmallSize::Rule::Points:
+    return std::to_string(small.points);
+  case SmallSize::Rule::HalfTheBig:
+    break;
+  }
+  return "half";
+}
 
 Layout layOut(Size window, const LayoutSizes &sizes, const ScreenChoice &choice) {
   // The largest scale that fits, trying the small screen (or the second)

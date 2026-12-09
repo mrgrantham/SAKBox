@@ -5,8 +5,9 @@
 //
 // Two arrangements:
 //   BigAndSmall  one screen big (the main one), the other small beside or
-//                under it, like a minimap, with the swap button by it; the
-//                small one can be hidden (the swap button stays)
+//                under it, like a minimap, with the swap button by it, the
+//                two centred along the big one's side; the small one can be
+//                hidden (the swap button stays)
 //   SideBySide   both at the same scale, next to each other or one over the
 //                other, whichever lets them be bigger
 // Pixels are scaled by whole numbers only (each console pixel a square of
@@ -21,6 +22,8 @@
 #pragma once
 
 #include <optional>
+#include <string>
+#include <string_view>
 
 namespace ScratchPadd::ConsoleScreens {
 
@@ -47,6 +50,24 @@ struct Rect {
 enum class Screen { Top, Touch };
 enum class Arrangement { BigAndSmall, SideBySide };
 
+// How big the small screen is beside the big one, a setting
+struct SmallSize {
+  enum class Rule {
+    HalfTheBig, // half the big one's scale, rounded down (at least 1)
+    SameAsTheBig,
+    Points, // `points` points to a console pixel, however big the big one is
+  };
+  Rule rule = Rule::HalfTheBig;
+  int points = 1;
+  bool operator==(const SmallSize &) const = default;
+};
+
+// A small size by its name, as a command line or a settings file gives it:
+// "half", "same" or a whole number of points (1 to 8) (none: not one of
+// them); and the name of one
+std::optional<SmallSize> smallSizeNamed(std::string_view name);
+std::string nameOf(const SmallSize &small);
+
 // How the person wants the screens shown. Only they change it (the swap
 // button, a click on the small touch screen, the keys): nothing follows the
 // game's action by itself
@@ -56,6 +77,8 @@ struct ScreenChoice {
   Screen main = Screen::Top;
   // BigAndSmall only: the small screen hidden, the big one given its room
   bool smallHidden = false;
+  // BigAndSmall only: how big the small screen is
+  SmallSize small;
 
   void swap() { main = main == Screen::Top ? Screen::Touch : Screen::Top; }
   void toggleSideBySide() {
@@ -67,13 +90,15 @@ struct ScreenChoice {
 };
 
 // What the layout is made of, in the window's pixels: the two screens'
-// sizes (a console's own pixels), the gap around and between things, and
-// the swap button
+// sizes (a console's own pixels), the gap around and between things, the
+// swap button, and the window's pixels to a point (2 on a Retina screen:
+// a small screen's size in points)
 struct LayoutSizes {
   Size top{400, 240};
   Size touch{320, 240}; // (a 3DS's, until the first picture says)
   int margin = 8;
   Size button{64, 24};
+  int pixelsPerPoint = 1;
   bool operator==(const LayoutSizes &) const = default;
 };
 
@@ -89,9 +114,10 @@ struct Layout {
   int scaleOf(Screen screen) const { return screen == Screen::Top ? topScale : touchScale; }
 };
 
-// The small screen's scale beside a big one at `bigScale`: half of it,
-// rounded down, at least 1 (a console's own size)
-int smallScaleFor(int bigScale);
+// The small screen's scale beside a big one at `bigScale` (in the window's
+// pixels, `pixelsPerPoint` to a point): as `small` says, at least 1 (a
+// console's own size) and never more than the big one's
+int smallScaleFor(int bigScale, const SmallSize &small = {}, int pixelsPerPoint = 1);
 
 // Where things go in a window `window` big: the largest whole-number scale
 // that fits (at least 1, even when nothing fits), the whole centred
