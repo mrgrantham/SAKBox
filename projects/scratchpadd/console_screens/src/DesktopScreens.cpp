@@ -437,6 +437,13 @@ void endStageFrame(Scene::Renderer &renderer) {
   renderer.endFrame();
 }
 
+bool docksPanels() { return gDocked != nullptr; }
+
+void presentPanel(int panel, int width, int height, const Scene::Colour *pixels) {
+  if (gDocked && panel >= 1)
+    gDocked->panelPicture(panel, width, height, pixels);
+}
+
 std::optional<Input::Keyboard> keyboard() {
   if (gDocked)
     return gDocked->keyboard();

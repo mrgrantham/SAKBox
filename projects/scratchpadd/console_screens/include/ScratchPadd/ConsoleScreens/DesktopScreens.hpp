@@ -110,6 +110,13 @@ StageArea stageArea(int width, int height);
 // window shows with it: in the app's own layout, the docked panels
 void endStageFrame(Scene::Renderer &renderer);
 
+// The dock's further panels beside the touch screen (the touch screen is
+// panel 0, BottomScreen's), in the app's own layout only: whether it shows
+// them, and panel `panel`'s picture, `width` x `height` (between the
+// stage's frames), docked under the ones before it as DockLayout stacks them
+bool docksPanels();
+void presentPanel(int panel, int width, int height, const Scene::Colour *pixels);
+
 // The keys down in the window (none: it isn't open)
 std::optional<Input::Keyboard> keyboard();
 

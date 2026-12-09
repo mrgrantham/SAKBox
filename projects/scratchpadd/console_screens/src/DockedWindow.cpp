@@ -37,7 +37,10 @@ DockedWindow::~DockedWindow() {
 }
 
 DockPlan DockedWindow::plan() const {
-  return {.panels = {touch_.size.width > 0 ? touch_.size : LayoutSizes{}.touch},
+  std::vector<Size> panels{touch_.size.width > 0 ? touch_.size : LayoutSizes{}.touch};
+  for (const ScreenPicture &panel : more_)
+    panels.push_back(panel.size);
+  return {.panels = panels,
           .uiSize = std::max(1, placed_.uiSize),
           .margin = static_cast<int>(kMargin),
           .tab = {static_cast<int>(Scene::Overlay::textWidth(kTabLabel) + 2 * kTabPadding),
@@ -127,6 +130,20 @@ void DockedWindow::touchPicture(int width, int height, const Scene::Colour *pixe
   touch_.sendIfChanged(*renderer_);
 }
 
+void DockedWindow::panelPicture(int panel, int width, int height, const Scene::Colour *pixels) {
+  if (!renderer_ || panel < 1)
+    return;
+  if (more_.size() < static_cast<std::size_t>(panel))
+    more_.resize(static_cast<std::size_t>(panel));
+  ScreenPicture &picture = more_[static_cast<std::size_t>(panel - 1)];
+  if (picture.size != Size{width, height})
+    picture.make(*renderer_, {width, height});
+  std::copy(pixels, pixels + static_cast<std::size_t>(width) * static_cast<std::size_t>(height),
+            picture.pixels.begin());
+  picture.changed = true;
+  picture.sendIfChanged(*renderer_);
+}
+
 void DockedWindow::drawDock(Scene::Renderer &renderer) {
   layOutAgain();
   const Size window{stage_.width(), stage_.height()};
@@ -139,11 +156,15 @@ void DockedWindow::drawDock(Scene::Renderer &renderer) {
                   {.shading = Scene::Material::Shading::Unlit, .colour = kBorder});
   }
   Scene::Overlay &overlay = renderer.overlay();
-  if (!layout_.panels.empty() && !layout_.panels[0].empty()) {
-    const Rect &panel = layout_.panels[0];
+  // Each panel's picture where the layout puts it, the touch screen's first
+  for (std::size_t i = 0; i < layout_.panels.size(); ++i) {
+    const Rect &panel = layout_.panels[i];
+    const ScreenPicture &picture = i == 0 ? touch_ : more_[i - 1];
+    if (panel.empty() || !picture.texture)
+      continue;
     renderer.beginView(camera, viewOf(panel, window));
-    renderer.draw(touch_.quad, Scene::Transform::identity(),
-                  {.shading = Scene::Material::Shading::Unlit, .texture = touch_.texture});
+    renderer.draw(picture.quad, Scene::Transform::identity(),
+                  {.shading = Scene::Material::Shading::Unlit, .texture = picture.texture});
     edgeRound(overlay, static_cast<float>(panel.x), static_cast<float>(panel.y),
               static_cast<float>(panel.width), static_cast<float>(panel.height), kScreenEdge);
   }

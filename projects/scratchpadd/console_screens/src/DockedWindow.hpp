@@ -42,6 +42,9 @@ public:
   // The touch screen's picture, rows `fromRow` to before `toRow` changed
   // (between the stage's frames)
   void touchPicture(int width, int height, const Scene::Colour *pixels, int fromRow, int toRow);
+  // A further panel's picture (panel 1 on: the touch screen is 0), between
+  // the stage's frames
+  void panelPicture(int panel, int width, int height, const Scene::Colour *pixels);
   // The dock drawn into the stage's frame, before it ends
   void drawDock(Scene::Renderer &renderer);
   // After each of the stage's frames: a recording's, when one's due
@@ -59,8 +62,9 @@ private:
   Scene::Display &stage_;
   Scene::Renderer *renderer_ = nullptr;
   ScreenPicture touch_;
-  Scene::Mesh backdrop_; // (behind the dock's panels)
-  bool open_ = false;    // (a folded dock's panels shown)
+  std::vector<ScreenPicture> more_; // (panels 1 on)
+  Scene::Mesh backdrop_;            // (behind the dock's panels)
+  bool open_ = false;               // (a folded dock's panels shown)
   DockLayout layout_;
   enum class Held { Nothing, Touching, Board, Other };
   Held held_ = Held::Nothing;
