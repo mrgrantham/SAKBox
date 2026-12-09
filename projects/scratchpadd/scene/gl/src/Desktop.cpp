@@ -36,6 +36,25 @@ Colour readPixel(const Renderer &renderer, float x, float y) {
   return {rgba[0], rgba[1], rgba[2], rgba[3]};
 }
 
+void readFrame(const Renderer &renderer, FramePixels &into) {
+  const auto *surface = static_cast<const WindowSurface *>(renderer.backend().display.surface());
+  if (!surface || surface->lastFrame.empty()) {
+    into = {};
+    return;
+  }
+  into.width = surface->width;
+  into.height = surface->height;
+  into.pixels.resize(static_cast<std::size_t>(into.width) * static_cast<std::size_t>(into.height));
+  // (the copy is bottom row first, as OpenGL reads it)
+  for (int y = 0; y < into.height; ++y) {
+    const unsigned char *rgba =
+        &surface->lastFrame[static_cast<std::size_t>(into.height - 1 - y) * into.width * 4];
+    Colour *row = &into.pixels[static_cast<std::size_t>(y) * into.width];
+    for (int x = 0; x < into.width; ++x, rgba += 4)
+      row[x] = {rgba[0], rgba[1], rgba[2], rgba[3]};
+  }
+}
+
 struct ShaderPanel::State {
   GLuint framebuffer = 0, texture = 0, depth = 0;
   GLuint program = 0, vao = 0, vbo = 0, ebo = 0;

@@ -479,6 +479,29 @@ TEST_F(RendererTest, NearestSampledTexelsStaySharp) {
   expectNear(drawn(sharp)[0], {0, 0, 0});
 }
 
+// A whole frame read at once is the frame readPixel reads, every pixel of
+// it (a Retina screen's too)
+TEST_F(RendererTest, AWholeFrameReadsAsItsPixelsDo) {
+  const Material red{.shading = Material::Shading::Unlit, .colour = {255, 0, 0}};
+  frame([&] { renderer->draw(box, Transform::identity(), red); }, {});
+  Desktop::FramePixels whole;
+  Desktop::readFrame(*renderer, whole);
+  ASSERT_EQ(whole.width, display.pixelWidth());
+  ASSERT_EQ(whole.height, display.pixelHeight());
+  ASSERT_EQ(whole.pixels.size(), static_cast<std::size_t>(whole.width) * whole.height);
+  const float perPoint = static_cast<float>(whole.width) / static_cast<float>(display.width());
+  for (const auto &[x, y] : {std::array<float, 2>{centreX(), centreY()},
+                             {2.0f, 3.0f},
+                             {display.width() - 3.0f, display.height() - 2.0f}}) {
+    const Colour one = Desktop::readPixel(*renderer, x, y);
+    const Colour &same = whole.pixels[static_cast<std::size_t>(y * perPoint) * whole.width +
+                                      static_cast<std::size_t>(x * perPoint)];
+    EXPECT_EQ(same.r, one.r);
+    EXPECT_EQ(same.g, one.g);
+    EXPECT_EQ(same.b, one.b);
+  }
+}
+
 // The display runs what's added to run after each frame, once a frame, until
 // it's stopped
 TEST_F(RendererTest, DisplaysRunWhatFollowsEachFrame) {

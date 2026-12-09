@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace ScratchPadd::Scene::Desktop {
 
@@ -31,6 +32,18 @@ void sampleNearest(Renderer &renderer, Texture texture);
 // `renderer` showed, in a hidden Display (one opened with visible false,
 // which keeps its frames for this): for tests
 Colour readPixel(const Renderer &renderer, float x, float y);
+
+// The whole of the last frame `renderer` showed in a hidden Display, as
+// readPixel reads one pixel: every pixel (its size in pixels, a Retina
+// screen's twice its points), rows from the top, into `into` (its memory
+// kept from one frame to the next). Nothing (0 x 0) for a shown Display.
+// A frame a time, quickly: console_screens' window shows a hidden stage's
+// frames, and records its own
+struct FramePixels {
+  int width = 0, height = 0;
+  std::vector<Colour> pixels;
+};
+void readFrame(const Renderer &renderer, FramePixels &into);
 
 // A custom shader drawn into a texture of its own, as Shadertoy does. The
 // shaders are GLSL 3.30 (the Metal and Vulkan backends compile them to

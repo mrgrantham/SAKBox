@@ -40,6 +40,23 @@ Colour readPixel(const Renderer &renderer, float x, float y) {
   return {bgra[2], bgra[1], bgra[0], bgra[3]};
 }
 
+void readFrame(const Renderer &renderer, FramePixels &into) {
+  const auto &surface = renderer.backend().surface;
+  if (!surface.readback) {
+    into = {};
+    return;
+  }
+  into.width = surface.width;
+  into.height = surface.height;
+  into.pixels.resize(static_cast<std::size_t>(into.width) * static_cast<std::size_t>(into.height));
+  // BGRA, top row first
+  const auto *bgra = static_cast<const unsigned char *>(surface.readback->contents());
+  for (Colour &pixel : into.pixels) {
+    pixel = {bgra[2], bgra[1], bgra[0], bgra[3]};
+    bgra += 4;
+  }
+}
+
 struct ShaderPanel::State {
   ~State() {
     for (NS::Object *object :
