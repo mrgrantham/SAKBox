@@ -5,8 +5,8 @@
 // bottom screen, and where it's touched. Made for Cosmic Hex (they were
 // #ifs through its app) and moved here for every app. Header only on the
 // consoles: it includes the console's own headers, so it's built by their
-// Makefiles. On a desktop the same calls make the two screens two windows
-// (DesktopScreens.hpp), so the consoles' app runs on a Mac too.
+// Makefiles. On a desktop the same calls show the two screens in one
+// window (DesktopScreens.hpp), so the consoles' app runs on a Mac too.
 //
 //   openStage(stage, 400, 240);                  // the top screen's Display
 //   BottomScreen bottom;                         // set up once

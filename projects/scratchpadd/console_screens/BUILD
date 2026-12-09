@@ -32,10 +32,11 @@ cc_test(
     ],
 )
 
-# The same calls on a desktop: the two screens as two windows, the mouse in
-# the touch panel's the stylus (DesktopScreens.hpp), so a console app runs
-# on a Mac (Cosmic Hex's desktop app). Its source isn't in the consoles'
-# sources above
+# The same calls on a desktop: both screens in one window, one big and the
+# other small or the two side by side, at whole-number scales, the mouse
+# the stylus on the touch screen (DesktopScreens.hpp), so a console app
+# runs on a Mac (Cosmic Hex's desktop app). Its source isn't in the
+# consoles' sources above
 cc_library(
     name = "desktop",
     srcs = ["src/DesktopScreens.cpp"],
@@ -47,6 +48,7 @@ cc_library(
     target_compatible_with = ["@platforms//os:macos"],
     visibility = ["//visibility:public"],
     deps = [
+        ":screen_layout",
         "//projects/scratchpadd/input",
         "//projects/scratchpadd/scene",
         "//projects/scratchpadd/scene/desktop",

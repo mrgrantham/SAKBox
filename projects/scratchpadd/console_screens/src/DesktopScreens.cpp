@@ -1,9 +1,17 @@
-// DesktopScreens.cpp - a console's two screens as two windows on a desktop
-// (DesktopScreens.hpp).
+// DesktopScreens.cpp - a console's two screens in one window on a desktop
+// (DesktopScreens.hpp). The stage is drawn into a hidden Display; after
+// each of its frames its pixels are read back, and the window draws both
+// screens: each picture a texture on a quad filling a view at its place in
+// the layout (ScreenLayout.hpp), sampled nearest-neighbour so its pixels
+// stay sharp squares at a whole-number scale (Gregory, Game Engine
+// Architecture 12.7.2: a full-screen quad mapped with the unfiltered
+// scene's texture); the edges and the swap button drawn over them (12.8:
+// overlays, quads in screen space).
 #include <ScratchPadd/ConsoleScreens/DesktopScreens.hpp>
 
 #include <ScratchPadd/Scene/Desktop/Desktop.hpp>
 #include <ScratchPadd/Scene/MeshData.hpp>
+#include <ScratchPadd/Scene/Overlay.hpp>
 #include <ScratchPadd/Scene/Scene.hpp>
 
 #include <GLFW/glfw3.h>
@@ -15,174 +23,408 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <memory>
 #include <vector>
 
 namespace ScratchPadd::ConsoleScreens {
 
 namespace {
-// The windows, for the calls that aren't a window's own (main thread only)
-Windows gPlaced;
-Scene::Display *gStage = nullptr;
-Scene::Display *gTouchPanel = nullptr;
-const Scene::Renderer *gStageRenderer = nullptr;
-// The touch panel's picture as last given (a recording's lower half)
-const std::vector<Scene::Colour> *gTouchPixels = nullptr;
-int gTouchWidth = 0, gTouchHeight = 0;
-// A recording's frames: how many so far, and when the next is due
-int gFrames = 0;
-std::chrono::steady_clock::time_point gNextFrame{};
+
+using Clock = std::chrono::steady_clock;
+
+// The window's colours: dark round the screens, a line round each (the
+// small touch screen's lit while the mouse is over it: a click there
+// swaps), and the swap button, lighter under the mouse, lighter still held
+constexpr Scene::Colour kBorder{14, 15, 22};
+constexpr Scene::Colour kScreenEdge{52, 56, 74};
+constexpr Scene::Colour kClickable{110, 180, 250};
+constexpr Scene::Colour kButton{36, 40, 56};
+constexpr Scene::Colour kButtonUnderMouse{58, 64, 90};
+constexpr Scene::Colour kButtonHeld{90, 100, 140};
+constexpr Scene::Colour kButtonWords{215, 222, 240};
+constexpr const char *kButtonLabel = "Swap  X";
+// In points: the gap round and between things, the button's room round its
+// words, and a screen's edge
+constexpr float kMargin = 8, kButtonPadding = 8, kEdge = 1;
+// The main screen's scale in a new window, in points (on a Retina screen
+// twice that in pixels)
+constexpr int kNewWindowScale = 2;
+// A recording's frames: one every tenth of a second
 constexpr auto kFrameEvery = std::chrono::milliseconds(100);
+// Every view in the window is seen by the same camera, its quad kDistance
+// away filling it
+constexpr float kDistance = 5, kFieldOfView = 60;
 
-bool recording() { return !gPlaced.record.empty(); }
+// A quad filling the camera's view at kDistance, its picture's top left at
+// the view's, for a picture `aspect` times as wide as it's high (its
+// builder, which holds what its MeshData points to)
+Scene::MeshBuilder quadFilling(float aspect) {
+  const float tall = kDistance * std::tan(kFieldOfView / 2 * 3.14159265f / 180);
+  const float wide = tall * aspect;
+  Scene::MeshBuilder quad;
+  quad.quad({-wide, -tall, 0}, {wide, -tall, 0}, {wide, tall, 0}, {-wide, tall, 0},
+            {255, 255, 255, 255}, {{{0, 1}, {1, 1}, {1, 0}, {0, 0}}});
+  return quad;
+}
 
-// Both screens as one frame, the touch panel under the stage in the middle
-// (as a 3DS has them), written to the recording's folder
-void recordFrame() {
-  if (!gStage || !gStageRenderer)
-    return;
-  const int width = gStage->width(), stageHeight = gStage->height();
-  const int height = stageHeight + gTouchHeight;
-  std::vector<unsigned char> rgb(static_cast<std::size_t>(width * height) * 3, 12);
-  const auto put = [&](int x, int y, Scene::Colour c) {
-    unsigned char *at = rgb.data() + (static_cast<std::size_t>(y) * width + x) * 3;
-    at[0] = c.r;
-    at[1] = c.g;
-    at[2] = c.b;
+// A rectangle of the window's pixels as a view: fractions of the window
+Scene::Viewport viewOf(const Rect &rect, Size window) {
+  const auto w = static_cast<float>(window.width), h = static_cast<float>(window.height);
+  return {static_cast<float>(rect.x) / w, static_cast<float>(rect.y) / h,
+          static_cast<float>(rect.width) / w, static_cast<float>(rect.height) / h};
+}
+
+// The layout's sizes, `pixelsPerPoint` window pixels to a point: the
+// screens' own, and the margin and button's in points
+LayoutSizes layoutSizes(Size top, Size touch, float pixelsPerPoint) {
+  const auto pixels = [pixelsPerPoint](float points) {
+    return static_cast<int>(std::lround(points * pixelsPerPoint));
   };
-  for (int y = 0; y < stageHeight; ++y)
-    for (int x = 0; x < width; ++x)
-      put(x, y,
-          Scene::Desktop::readPixel(*gStageRenderer, static_cast<float>(x) + 0.5f,
-                                    static_cast<float>(y) + 0.5f));
-  if (gTouchPixels) {
-    const int left = (width - gTouchWidth) / 2;
-    for (int y = 0; y < gTouchHeight; ++y)
-      for (int x = 0; x < gTouchWidth && left + x < width; ++x)
-        put(left + x, stageHeight + y,
-            (*gTouchPixels)[static_cast<std::size_t>(y * gTouchWidth + x)]);
-  }
-  char name[32];
-  std::snprintf(name, sizeof(name), "/frame%05d.png", gFrames++);
-  stbi_write_png((gPlaced.record + name).c_str(), width, height, 3, rgb.data(), width * 3);
+  return {.top = top,
+          .touch = touch,
+          .margin = pixels(kMargin),
+          .button = {pixels(Scene::Overlay::textWidth(kButtonLabel) + 2 * kButtonPadding),
+                     pixels(Scene::Overlay::lineHeight() + kButtonPadding)}};
 }
-// (the title bar's height on a Mac, so the touch panel's window sits just
-// under the stage's)
-constexpr int kTitleBar = 28;
 
-bool focused(const Scene::Display *display) {
-  return display && display->glfw() && glfwGetWindowAttrib(display->glfw(), GLFW_FOCUSED);
+// A line `kEdge` points wide just outside `rect` (in points)
+void edgeRound(Scene::Overlay &overlay, float x, float y, float w, float h, Scene::Colour colour) {
+  overlay.rectangle(x - kEdge, y - kEdge, w + 2 * kEdge, kEdge, colour);
+  overlay.rectangle(x - kEdge, y + h, w + 2 * kEdge, kEdge, colour);
+  overlay.rectangle(x - kEdge, y, kEdge, h, colour);
+  overlay.rectangle(x + w, y, kEdge, h, colour);
 }
+
+// A console screen's picture, as a texture the window draws on a quad of
+// its shape: sent again only when it's changed
+struct ScreenPicture {
+  Size size;
+  std::vector<Scene::Colour> pixels;
+  Scene::Texture texture;
+  Scene::Mesh quad;
+  bool changed = false;
+
+  // A black picture `size` big (in place of one another size)
+  void make(Scene::Renderer &renderer, Size newSize) {
+    if (texture)
+      renderer.unload(texture);
+    if (quad)
+      renderer.unload(quad);
+    size = newSize;
+    pixels.assign(static_cast<std::size_t>(size.width) * static_cast<std::size_t>(size.height),
+                  Scene::Colour{0, 0, 0});
+    texture = renderer.load(Scene::TextureImage{size.width, size.height, pixels});
+    Scene::Desktop::sampleNearest(renderer, texture);
+    quad = renderer.load(
+        quadFilling(static_cast<float>(size.width) / static_cast<float>(std::max(1, size.height)))
+            .data());
+    changed = false;
+  }
+
+  void sendIfChanged(Scene::Renderer &renderer) {
+    if (changed)
+      renderer.replace(texture, Scene::TextureImage{size.width, size.height, pixels});
+    changed = false;
+  }
+};
+
+// The one window: both screens, the swap button, the keys and the mouse
+class OneWindow {
+public:
+  OneWindow(const Window &placed, Size stage)
+      : placed_(placed), choice_(placed.screens),
+        display_(newSize(placed, stage).width, newSize(placed, stage).height, placed.title,
+                 placed.record.empty()), // (hidden, recording: read back)
+        renderer_(display_) {
+    top_.make(renderer_, stage);
+    touch_.make(renderer_, LayoutSizes{}.touch); // (until its first picture)
+    if (GLFWwindow *window = display_.glfw()) {
+      glfwSetWindowPos(window, placed.left, placed.top);
+      // (never smaller than the screens at their own size)
+      const Size least = smallest(stage);
+      glfwSetWindowSizeLimits(window, least.width, least.height, GLFW_DONT_CARE, GLFW_DONT_CARE);
+    }
+  }
+  ~OneWindow() {
+    if (pointing_)
+      glfwDestroyCursor(pointing_);
+  }
+  OneWindow(const OneWindow &) = delete;
+  OneWindow &operator=(const OneWindow &) = delete;
+
+  bool isOpen() const { return display_.isOpen(); }
+
+  // The keys and the mouse, once a frame: X, V and C change how the screens
+  // are shown; the mouse swaps them or touches the touch screen
+  void follow() {
+    display_.pollEvents();
+    if (display_.keyPressed(Scene::keyFor('X')))
+      choice_.swap();
+    if (display_.keyPressed(Scene::keyFor('V')))
+      choice_.toggleSideBySide();
+    if (display_.keyPressed(Scene::keyFor('C')))
+      choice_.toggleSmallHidden();
+    layOutAgain();
+    const Point mouse = mouseAt();
+    touched_ = mouse_.follow(display_.mouseDown(Scene::MouseButton::Left), mouse.x, mouse.y,
+                             layout_, choice_);
+    layOutAgain(); // (a click may have swapped them)
+    showPointerFor(whatAPressDoes(layout_, choice_, mouse.x, mouse.y));
+  }
+
+  // The keys down, for the app: not X, V and C, which are the window's
+  Input::Keyboard keyboard() const {
+    Input::Keyboard keys = display_.keyboard();
+    for (const Input::Key windows : {Input::Key::X, Input::Key::V, Input::Key::C})
+      keys.set(windows, false);
+    return keys;
+  }
+
+  std::optional<Point> touched() const { return touched_; }
+
+  // The touch screen's picture, rows `fromRow` to before `toRow` changed
+  void touchPicture(int width, int height, const Scene::Colour *pixels, int fromRow, int toRow) {
+    if (touch_.size != Size{width, height}) {
+      touch_.make(renderer_, {width, height});
+      fromRow = 0, toRow = height;
+    }
+    const auto row = static_cast<std::size_t>(width);
+    std::copy(pixels + static_cast<std::size_t>(fromRow) * row,
+              pixels + static_cast<std::size_t>(toRow) * row,
+              touch_.pixels.begin() + static_cast<std::ptrdiff_t>(fromRow) * width);
+    touch_.changed = true;
+  }
+
+  // After each of the stage's frames: its pixels read back, the window
+  // drawn, and a recording's frame written when one's due
+  void showStage(const Scene::Renderer &stage) {
+    readStage(stage);
+    draw();
+    if (!placed_.record.empty() && Clock::now() >= nextFrame_) {
+      nextFrame_ = Clock::now() + kFrameEvery;
+      recordFrame();
+    }
+  }
+
+private:
+  // The window's size for a new window (points): as asked, or the main
+  // screen at kNewWindowScale
+  static Size newSize(const Window &placed, Size stage) {
+    if (placed.width > 0 && placed.height > 0)
+      return {placed.width, placed.height};
+    return windowFor(kNewWindowScale, layoutSizes(stage, LayoutSizes{}.touch, 1), placed.screens);
+  }
+
+  // The least window either arrangement needs at scale 1 (points)
+  static Size smallest(Size stage) {
+    const LayoutSizes sizes = layoutSizes(stage, LayoutSizes{}.touch, 1);
+    const Size big = windowFor(1, sizes, {});
+    const Size side = windowFor(1, sizes, {.arrangement = Arrangement::SideBySide});
+    return {std::max(big.width, side.width), std::max(big.height, side.height)};
+  }
+
+  float pixelsPerPoint() const {
+    return display_.width() > 0
+               ? static_cast<float>(display_.pixelWidth()) / static_cast<float>(display_.width())
+               : 1.0f;
+  }
+  Size windowPixels() const { return {display_.pixelWidth(), display_.pixelHeight()}; }
+
+  void layOutAgain() {
+    layout_ =
+        layOut(windowPixels(), layoutSizes(top_.size, touch_.size, pixelsPerPoint()), choice_);
+  }
+
+  // The mouse, in the window's pixels
+  Point mouseAt() const {
+    const float scale = pixelsPerPoint();
+    return {static_cast<int>(display_.cursorX() * scale),
+            static_cast<int>(display_.cursorY() * scale)};
+  }
+
+  // A pointing hand over what a click swaps (the button, the small touch
+  // screen), the arrow elsewhere
+  void showPointerFor(Press press) {
+    const bool pointing = press == Press::Swap;
+    if (pointing == pointingShown_ || !display_.glfw())
+      return;
+    if (!pointing_)
+      pointing_ = glfwCreateStandardCursor(GLFW_POINTING_HAND_CURSOR);
+    glfwSetCursor(display_.glfw(), pointing ? pointing_ : nullptr);
+    pointingShown_ = pointing;
+  }
+
+  // The stage's last frame at its own size, each pixel the average of the
+  // window pixels under it (a Retina screen's four)
+  void readStage(const Scene::Renderer &stage) {
+    Scene::Desktop::readFrame(stage, stageFrame_);
+    const Size size = top_.size;
+    if (stageFrame_.width < size.width || stageFrame_.height < size.height)
+      return;
+    const int per = stageFrame_.width / size.width;
+    for (int y = 0; y < size.height; ++y)
+      for (int x = 0; x < size.width; ++x) {
+        int r = 0, g = 0, b = 0;
+        for (int dy = 0; dy < per; ++dy)
+          for (int dx = 0; dx < per; ++dx) {
+            const Scene::Colour &c =
+                stageFrame_.pixels[static_cast<std::size_t>(y * per + dy) * stageFrame_.width +
+                                   static_cast<std::size_t>(x * per + dx)];
+            r += c.r;
+            g += c.g;
+            b += c.b;
+          }
+        const int n = per * per;
+        top_.pixels[static_cast<std::size_t>(y) * size.width + x] = {
+            static_cast<std::uint8_t>(r / n), static_cast<std::uint8_t>(g / n),
+            static_cast<std::uint8_t>(b / n)};
+      }
+    top_.changed = true;
+  }
+
+  void draw() {
+    layOutAgain();
+    top_.sendIfChanged(renderer_);
+    touch_.sendIfChanged(renderer_);
+    const Scene::Camera camera{.eye = {0, 0, kDistance}, .fieldOfView = kFieldOfView};
+    renderer_.beginFrame(camera, Scene::Environment{.background = kBorder});
+    for (const Screen screen : {Screen::Top, Screen::Touch}) {
+      const Rect &rect = layout_.rectOf(screen);
+      if (rect.empty())
+        continue;
+      const ScreenPicture &picture = screen == Screen::Top ? top_ : touch_;
+      renderer_.beginView(camera, viewOf(rect, windowPixels()));
+      renderer_.draw(picture.quad, Scene::Transform::identity(),
+                     {.shading = Scene::Material::Shading::Unlit, .texture = picture.texture});
+    }
+    drawEdgesAndButton(renderer_.overlay());
+    renderer_.endFrame();
+  }
+
+  // Over the screens (the overlay's in points): a line round each, and the
+  // swap button
+  void drawEdgesAndButton(Scene::Overlay &overlay) const {
+    const float points = 1 / pixelsPerPoint();
+    const Point mouse = mouseAt();
+    const bool swapsHere = whatAPressDoes(layout_, choice_, mouse.x, mouse.y) == Press::Swap;
+    for (const Screen screen : {Screen::Top, Screen::Touch}) {
+      const Rect &rect = layout_.rectOf(screen);
+      if (rect.empty())
+        continue;
+      const bool clickable =
+          swapsHere && screen == Screen::Touch && rect.contains(mouse.x, mouse.y);
+      edgeRound(overlay, static_cast<float>(rect.x) * points, static_cast<float>(rect.y) * points,
+                static_cast<float>(rect.width) * points, static_cast<float>(rect.height) * points,
+                clickable ? kClickable : kScreenEdge);
+    }
+    const Rect &button = layout_.swapButton;
+    if (button.empty())
+      return;
+    const bool underMouse = button.contains(mouse.x, mouse.y);
+    const bool held = underMouse && display_.mouseDown(Scene::MouseButton::Left);
+    const float x = static_cast<float>(button.x) * points,
+                y = static_cast<float>(button.y) * points;
+    const float w = static_cast<float>(button.width) * points;
+    const float h = static_cast<float>(button.height) * points;
+    overlay.rectangle(x, y, w, h, held ? kButtonHeld : underMouse ? kButtonUnderMouse : kButton);
+    overlay.textCentred(x + w / 2, y + h / 2, kButtonLabel, kButtonWords);
+  }
+
+  // The window's frame, at its size in points (whole console pixels: each
+  // is a whole number of points from scale 2 on a Retina screen), as a PNG
+  void recordFrame() {
+    Scene::Desktop::readFrame(renderer_, windowFrame_);
+    const int width = display_.width(), height = display_.height();
+    if (width <= 0 || height <= 0 || windowFrame_.width < width)
+      return;
+    const int per = windowFrame_.width / width;
+    std::vector<unsigned char> rgb(static_cast<std::size_t>(width) * height * 3);
+    for (int y = 0; y < height; ++y)
+      for (int x = 0; x < width; ++x) {
+        const Scene::Colour &c =
+            windowFrame_.pixels[static_cast<std::size_t>(y * per) * windowFrame_.width +
+                                static_cast<std::size_t>(x * per)];
+        unsigned char *at = &rgb[(static_cast<std::size_t>(y) * width + x) * 3];
+        at[0] = c.r;
+        at[1] = c.g;
+        at[2] = c.b;
+      }
+    char name[32];
+    std::snprintf(name, sizeof(name), "/frame%05d.png", frames_++);
+    stbi_write_png((placed_.record + name).c_str(), width, height, 3, rgb.data(), width * 3);
+  }
+
+  Window placed_;
+  ScreenChoice choice_;
+  Scene::Display display_;
+  Scene::Renderer renderer_;
+  ScreenPicture top_, touch_;
+  Layout layout_;
+  MouseAsStylus mouse_;
+  std::optional<Point> touched_;
+  GLFWcursor *pointing_ = nullptr;
+  bool pointingShown_ = false;
+  Scene::Desktop::FramePixels stageFrame_, windowFrame_;
+  int frames_ = 0;
+  Clock::time_point nextFrame_{};
+};
+
+// What the calls that aren't a window's own share (main thread only): the
+// window as placed, the stage and its renderer, and the one window
+Window gPlaced;
+Scene::Display *gStage = nullptr;
+const Scene::Renderer *gStageRenderer = nullptr;
+std::unique_ptr<OneWindow> gWindow;
+
 } // namespace
 
-void placeWindows(Windows windows) { gPlaced = std::move(windows); }
+void placeWindow(Window window) { gPlaced = std::move(window); }
 
 void openStage(std::optional<Scene::Display> &stage, int width, int height) {
-  stage.emplace(width, height, gPlaced.title, !recording()); // (hidden, recording: read back)
+  stage.emplace(width, height, gPlaced.title, false); // (hidden: read back)
   gStage = &*stage;
-  if (stage->glfw())
-    glfwSetWindowPos(stage->glfw(), gPlaced.left, gPlaced.top);
+  gWindow = std::make_unique<OneWindow>(gPlaced, Size{width, height});
+  // (each of its frames shown in the window as soon as it's drawn: the
+  // startup splash's too, which draws frames without asking keepRunning)
+  stage->afterEachFrame([] {
+    if (gWindow && gStageRenderer)
+      gWindow->showStage(*gStageRenderer);
+  });
 }
 
 void watchStage(const Scene::Renderer &renderer) { gStageRenderer = &renderer; }
 
 std::optional<Input::Keyboard> keyboard() {
-  const Scene::Display *withKeys = focused(gTouchPanel) ? gTouchPanel : gStage;
-  if (!withKeys)
+  if (!gWindow)
     return std::nullopt;
-  return withKeys->keyboard();
+  return gWindow->keyboard();
 }
 
 bool keepRunning() {
-  if (recording() && std::chrono::steady_clock::now() >= gNextFrame) {
-    gNextFrame = std::chrono::steady_clock::now() + kFrameEvery;
-    recordFrame();
-  }
-  bool open = true;
-  for (Scene::Display *window : {gStage, gTouchPanel})
-    if (window) {
-      window->pollEvents();
-      open = open && window->isOpen();
-    }
-  return open;
+  if (!gWindow)
+    return gStage && gStage->isOpen();
+  if (gStage)
+    gStage->pollEvents();
+  gWindow->follow();
+  return gWindow->isOpen();
 }
 
-// The touch panel's window: a Display of the picture's size, showing it as a
-// texture on a quad that fills the view, sent again when it changes
-struct BottomScreen::Window {
-  int width, height;
-  Scene::Display display;
-  Scene::Renderer renderer;
-  std::vector<Scene::Colour> pixels;
-  Scene::Texture texture;
-  Scene::Mesh quad;
-
-  Window(int width, int height)
-      : width(width), height(height), display(width, height, gPlaced.title + ": touch panel"),
-        renderer(display),
-        pixels(static_cast<std::size_t>(width) * static_cast<std::size_t>(height)) {
-    texture =
-        renderer.load(Scene::TextureImage{.width = width, .height = height, .pixels = pixels});
-    // (the camera's view at the quad's distance: kDistance away, 60
-    // degrees high)
-    const float tall = kDistance * std::tan(3.14159265f / 6);
-    const float wide = tall * static_cast<float>(width) / static_cast<float>(height);
-    quad = renderer.load(Scene::MeshBuilder()
-                             .quad({-wide, -tall, 0}, {wide, -tall, 0}, {wide, tall, 0},
-                                   {-wide, tall, 0}, {255, 255, 255, 255},
-                                   {{{0, 1}, {1, 1}, {1, 0}, {0, 0}}})
-                             .data());
-    if (display.glfw())
-      glfwSetWindowPos(display.glfw(), gPlaced.left + (400 - width) / 2,
-                       gPlaced.top + 240 + kTitleBar);
-  }
-
-  void show() {
-    renderer.replace(texture,
-                     Scene::TextureImage{.width = width, .height = height, .pixels = pixels});
-    renderer.beginFrame(Scene::Camera{.eye = {0, 0, kDistance}, .fieldOfView = 60}, {});
-    renderer.draw(quad, Scene::Transform::identity(),
-                  {.shading = Scene::Material::Shading::Unlit, .texture = texture});
-    renderer.endFrame();
-  }
-
-  static constexpr float kDistance = 5;
-};
-
-BottomScreen::BottomScreen() = default;
-BottomScreen::~BottomScreen() {
-  if (window_ && gTouchPanel == &window_->display) {
-    gTouchPanel = nullptr;
-    gTouchPixels = nullptr;
-  }
-}
+BottomScreen::~BottomScreen() { gWindow.reset(); }
 
 void BottomScreen::present(int width, int height, const Scene::Colour *pixels, int fromRow,
                            int toRow) {
-  if (!window_) {
-    window_ = std::make_unique<Window>(width, height);
-    gTouchPanel = &window_->display;
-    gTouchPixels = &window_->pixels;
-    gTouchWidth = width;
-    gTouchHeight = height;
-  }
   toRow = toRow < 0 || toRow > height ? height : toRow;
-  fromRow = std::max(fromRow, 0);
-  const auto row = static_cast<std::size_t>(width);
-  std::copy(pixels + static_cast<std::size_t>(fromRow) * row,
-            pixels + static_cast<std::size_t>(toRow) * row,
-            window_->pixels.begin() + static_cast<std::ptrdiff_t>(fromRow) * width);
-  window_->show();
+  fromRow = std::clamp(fromRow, 0, toRow);
+  if (gWindow)
+    gWindow->touchPicture(width, height, pixels, fromRow, toRow);
 }
 
 Input::Touch BottomScreen::touched(Input::Touch pads) const {
-  if (!window_ || !window_->display.mouseDown(Scene::MouseButton::Left))
+  const std::optional<Point> at = gWindow ? gWindow->touched() : std::nullopt;
+  if (!at)
     return pads;
-  // (the window's points are the picture's pixels)
-  const float x = window_->display.cursorX(), y = window_->display.cursorY();
-  if (x < 0 || y < 0 || x >= static_cast<float>(window_->width) ||
-      y >= static_cast<float>(window_->height))
-    return pads;
-  return {.down = true, .x = static_cast<std::int16_t>(x), .y = static_cast<std::int16_t>(y)};
+  return {
+      .down = true, .x = static_cast<std::int16_t>(at->x), .y = static_cast<std::int16_t>(at->y)};
 }
 
 } // namespace ScratchPadd::ConsoleScreens
