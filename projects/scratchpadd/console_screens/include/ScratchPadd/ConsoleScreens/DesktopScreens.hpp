@@ -16,12 +16,18 @@
 //   V   both side by side, at the same scale, or back to big and small
 //   C   hides the small screen (the big one takes its room), or shows it
 // (X, V and C aren't passed on to the app: none of its keys)
+// The window can remember all that between runs, with its size and place
+// (Window::remember: a few lines of words in the app's files folder,
+// RememberedWindow.hpp).
 //
-//   ConsoleScreens::placeWindow({.title = "Cosmic Hex", .left = 80, .top = 60});
+//   Window window = ConsoleScreens::remembered({.title = "Cosmic Hex", .remember = "window.txt"});
+//   ... (the command line over what's remembered)
+//   ConsoleScreens::placeWindow(window);
 //   ConsoleScreens::openStage(stage, 400, 240);   // (on the main thread)
 //   BottomScreen bottom;                          // the touch screen
 #pragma once
 
+#include <ScratchPadd/ConsoleScreens/RememberedWindow.hpp>
 #include <ScratchPadd/ConsoleScreens/ScreenLayout.hpp>
 #include <ScratchPadd/Input/Gamepad.hpp>
 #include <ScratchPadd/Input/Keyboard.hpp>
@@ -37,21 +43,37 @@
 
 namespace ScratchPadd::ConsoleScreens {
 
+// What a recording's frames show: the window as it shows the screens, or
+// the two stacked as a 3DS has them (the top screen over the touch screen,
+// each console pixel two of the frame's), however the window shows them
+enum class Recorded { AsShown, Stacked };
+
 // Where the window goes on the desktop (its top left), how big it is (in
 // points; 0: as the screens need, the main one at twice its size), what
-// it's called and how the screens are shown at first. Or, recording (a
-// folder), the window drawn hidden and its frames written there, ten a
-// second, as PNGs (at its size in points: half a Retina screen's pixels
-// across, for smaller files), so a recording needs nothing of the
-// desktop's own screen. Set before the stage opens
+// it's called and how the screens are shown at first. `remember`: a file
+// in the app's files folder (Storage::Folders) that keeps how the screens
+// were shown and the window's size and place when it closes, for the next
+// run to open as it was (remembered(), below; none: nothing kept). Or,
+// recording (a folder), the window drawn hidden and its frames written
+// there, ten a second, as PNGs (as shown: at the window's size in points,
+// half a Retina screen's pixels across, for smaller files), so a recording
+// needs nothing of the desktop's own screen; a recording keeps nothing.
+// Set before the stage opens
 struct Window {
   std::string title = "ScratchPadd";
   int left = 80, top = 60;
   int width = 0, height = 0;
   ScreenChoice screens;
+  std::string remember;
   std::string record;
+  Recorded recordAs = Recorded::AsShown;
 };
 void placeWindow(Window window);
+
+// `window` with what its `remember` file kept (as it was where that says
+// nothing, or there's no file): the app's own settings over it after, such
+// as its command line's
+Window remembered(Window window);
 
 // Nothing to set up on a desktop
 class Graphics {};

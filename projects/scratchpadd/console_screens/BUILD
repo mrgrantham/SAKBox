@@ -13,13 +13,31 @@ filegroup(
 
 # Where the two screens go in one desktop window, and what the mouse does
 # there (ScreenLayout.hpp): whole-number scales, the arrangements, the
-# swap rules. Plain arithmetic, tested without a window
+# swap rules, the small screen's size; and what the window keeps between
+# runs, as lines of words (RememberedWindow.hpp). Plain arithmetic, tested
+# without a window
 cc_library(
     name = "screen_layout",
-    srcs = ["src/ScreenLayout.cpp"],
-    hdrs = ["include/ScratchPadd/ConsoleScreens/ScreenLayout.hpp"],
+    srcs = [
+        "src/RememberedWindow.cpp",
+        "src/ScreenLayout.cpp",
+    ],
+    hdrs = [
+        "include/ScratchPadd/ConsoleScreens/RememberedWindow.hpp",
+        "include/ScratchPadd/ConsoleScreens/ScreenLayout.hpp",
+    ],
     strip_include_prefix = "include/",
     visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "RememberedWindow_test",
+    size = "small",
+    srcs = ["tests/RememberedWindow_test.cpp"],
+    deps = [
+        ":screen_layout",
+        "@gtest//:gtest_main",
+    ],
 )
 
 cc_test(
@@ -52,6 +70,7 @@ cc_library(
         "//projects/scratchpadd/input",
         "//projects/scratchpadd/scene",
         "//projects/scratchpadd/scene/desktop",
+        "//projects/scratchpadd/storage",
         "@glfw",
         "@stb",  # (a recording's frames: stb_image_write)
     ],

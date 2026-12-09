@@ -13,6 +13,8 @@
 #include <ScratchPadd/Scene/MeshData.hpp>
 #include <ScratchPadd/Scene/Overlay.hpp>
 #include <ScratchPadd/Scene/Scene.hpp>
+#include <ScratchPadd/Storage/Files.hpp>
+#include <ScratchPadd/Storage/Folders.hpp>
 
 #include <GLFW/glfw3.h>
 
@@ -49,8 +51,10 @@ constexpr float kMargin = 8, kButtonPadding = 8, kEdge = 1;
 // The main screen's scale in a new window, in points (on a Retina screen
 // twice that in pixels)
 constexpr int kNewWindowScale = 2;
-// A recording's frames: one every tenth of a second
+// A recording's frames: one every tenth of a second; stacked, each console
+// pixel a square this many across
 constexpr auto kFrameEvery = std::chrono::milliseconds(100);
+constexpr int kStackedScale = 2;
 // Every view in the window is seen by the same camera, its quad kDistance
 // away filling it
 constexpr float kDistance = 5, kFieldOfView = 60;
@@ -84,7 +88,28 @@ LayoutSizes layoutSizes(Size top, Size touch, float pixelsPerPoint) {
           .touch = touch,
           .margin = pixels(kMargin),
           .button = {pixels(Scene::Overlay::textWidth(kButtonLabel) + 2 * kButtonPadding),
-                     pixels(Scene::Overlay::lineHeight() + kButtonPadding)}};
+                     pixels(Scene::Overlay::lineHeight() + kButtonPadding)},
+          .pixelsPerPoint = std::max(1, pixels(1))};
+}
+
+// The remembered file's path (none: nothing's remembered)
+std::string rememberedPath(const Window &window) {
+  return window.remember.empty() ? std::string()
+                                 : Storage::Folders::forApp().files + window.remember;
+}
+
+// Whether a window at (left, top) has its title bar on one of the desktop's
+// screens (a screen since unplugged leaves it nowhere to be seen)
+bool onADesktopScreen(int left, int top) {
+  int count = 0;
+  GLFWmonitor **monitors = glfwGetMonitors(&count);
+  for (int i = 0; i < count; ++i) {
+    int x = 0, y = 0, width = 0, height = 0;
+    glfwGetMonitorWorkarea(monitors[i], &x, &y, &width, &height);
+    if (left >= x && top >= y && left < x + width && top < y + height)
+      return true;
+  }
+  return false;
 }
 
 // A line `kEdge` points wide just outside `rect` (in points)
@@ -139,13 +164,15 @@ public:
     top_.make(renderer_, stage);
     touch_.make(renderer_, LayoutSizes{}.touch); // (until its first picture)
     if (GLFWwindow *window = display_.glfw()) {
-      glfwSetWindowPos(window, placed.left, placed.top);
+      if (onADesktopScreen(placed.left, placed.top))
+        glfwSetWindowPos(window, placed.left, placed.top);
       // (never smaller than the screens at their own size)
       const Size least = smallest(stage);
       glfwSetWindowSizeLimits(window, least.width, least.height, GLFW_DONT_CARE, GLFW_DONT_CARE);
     }
   }
   ~OneWindow() {
+    remember();
     if (pointing_)
       glfwDestroyCursor(pointing_);
   }
@@ -202,7 +229,10 @@ public:
     draw();
     if (!placed_.record.empty() && Clock::now() >= nextFrame_) {
       nextFrame_ = Clock::now() + kFrameEvery;
-      recordFrame();
+      if (placed_.recordAs == Recorded::Stacked)
+        recordStacked();
+      else
+        recordFrame();
     }
   }
 
@@ -330,6 +360,57 @@ private:
     overlay.textCentred(x + w / 2, y + h / 2, kButtonLabel, kButtonWords);
   }
 
+  // How the screens are shown and the window's size and place, kept for the
+  // next run (not a recording's, whose window was never seen)
+  void remember() const {
+    const std::string path = rememberedPath(placed_);
+    if (path.empty() || !placed_.record.empty() || !display_.glfw())
+      return;
+    RememberedWindow kept{.screens = choice_, .size = Size{display_.width(), display_.height()}};
+    Point at;
+    glfwGetWindowPos(display_.glfw(), &at.x, &at.y);
+    kept.at = at;
+    const std::string text = toText(kept);
+    std::string error;
+    if (!Storage::saveFile(path, {reinterpret_cast<const std::uint8_t *>(text.data()), text.size()},
+                           error))
+      std::fprintf(stderr, "The window's layout wasn't kept: %s\n", error.c_str());
+  }
+
+  // The two screens stacked as a 3DS has them, the touch screen centred under
+  // the top one, each console pixel kStackedScale across, as a PNG
+  void recordStacked() {
+    const int width = std::max(top_.size.width, touch_.size.width) * kStackedScale;
+    const int height = (top_.size.height + touch_.size.height) * kStackedScale;
+    std::vector<unsigned char> rgb(static_cast<std::size_t>(width) * height * 3);
+    for (std::size_t i = 0; i < rgb.size(); i += 3) {
+      rgb[i] = kBorder.r;
+      rgb[i + 1] = kBorder.g;
+      rgb[i + 2] = kBorder.b;
+    }
+    const auto put = [&](const ScreenPicture &picture, int left, int top) {
+      for (int y = 0; y < picture.size.height * kStackedScale; ++y)
+        for (int x = 0; x < picture.size.width * kStackedScale; ++x) {
+          const Scene::Colour &c =
+              picture.pixels[static_cast<std::size_t>(y / kStackedScale) * picture.size.width +
+                             static_cast<std::size_t>(x / kStackedScale)];
+          unsigned char *at = &rgb[(static_cast<std::size_t>(top + y) * width + left + x) * 3];
+          at[0] = c.r;
+          at[1] = c.g;
+          at[2] = c.b;
+        }
+    };
+    put(top_, (width - top_.size.width * kStackedScale) / 2, 0);
+    put(touch_, (width - touch_.size.width * kStackedScale) / 2, top_.size.height * kStackedScale);
+    writeFrame(width, height, rgb);
+  }
+
+  void writeFrame(int width, int height, const std::vector<unsigned char> &rgb) {
+    char name[32];
+    std::snprintf(name, sizeof(name), "/frame%05d.png", frames_++);
+    stbi_write_png((placed_.record + name).c_str(), width, height, 3, rgb.data(), width * 3);
+  }
+
   // The window's frame, at its size in points (whole console pixels: each
   // is a whole number of points from scale 2 on a Retina screen), as a PNG
   void recordFrame() {
@@ -349,9 +430,7 @@ private:
         at[1] = c.g;
         at[2] = c.b;
       }
-    char name[32];
-    std::snprintf(name, sizeof(name), "/frame%05d.png", frames_++);
-    stbi_write_png((placed_.record + name).c_str(), width, height, 3, rgb.data(), width * 3);
+    writeFrame(width, height, rgb);
   }
 
   Window placed_;
@@ -379,6 +458,28 @@ std::unique_ptr<OneWindow> gWindow;
 } // namespace
 
 void placeWindow(Window window) { gPlaced = std::move(window); }
+
+Window remembered(Window window) {
+  const std::string path = rememberedPath(window);
+  const std::optional<Storage::Bytes> bytes = path.empty() ? std::nullopt : Storage::loadFile(path);
+  if (!bytes)
+    return window;
+  RememberedWindow before{.screens = window.screens};
+  if (window.width > 0 && window.height > 0)
+    before.size = Size{window.width, window.height};
+  const RememberedWindow kept = fromText(
+      std::string_view(reinterpret_cast<const char *>(bytes->data()), bytes->size()), before);
+  window.screens = kept.screens;
+  if (kept.size) {
+    window.width = kept.size->width;
+    window.height = kept.size->height;
+  }
+  if (kept.at) {
+    window.left = kept.at->x;
+    window.top = kept.at->y;
+  }
+  return window;
+}
 
 void openStage(std::optional<Scene::Display> &stage, int width, int height) {
   stage.emplace(width, height, gPlaced.title, false); // (hidden: read back)
