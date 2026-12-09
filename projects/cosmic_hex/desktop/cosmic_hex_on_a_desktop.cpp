@@ -19,10 +19,17 @@
 //       [--size WIDTH,HEIGHT]  (the window's, in points; as the screens need, at first)
 //       [--screens top-big|touch-big|side-by-side|top-only|touch-only]
 //                           (how they're shown at first; the swap button, X, V and C change it)
+//       [--small-scale half|same|1..8]  (the small screen: half the big one's scale, the
+//                           same, or that many points a console pixel)
 //       [--demo host --code CODE --people N | --demo join --code CODE [--address ADDRESS]]
 //                           (a joiner without an address picks the host from those nearby)
 //       [--after SECONDS]   (the demo's first tap: after the title's come in)
 //       [--record FOLDER]   (the window as frames, ten a second; drawn hidden)
+//       [--record-as window|stacked]  (the frames as the window shows the screens, or
+//                           stacked as a 3DS has them)
+// The window opens as it was last closed (its layout, size and place, kept
+// in window.txt in the app's files folder); the command line over that. A
+// recording neither reads nor keeps it, so it's the same every time.
 #include "DemoRunPadd.hpp"
 #include "ScreenPadd.hpp"
 #include "TablePadd.hpp"
@@ -35,26 +42,33 @@
 #include <ScratchPadd/ScratchPadd.hpp>
 #include <ScratchPadd/Storage/StoragePadd.hpp>
 
+#include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
+#include <utility>
 
 namespace {
 
 using CosmicHex::Handheld::App::DemoRun;
 using ScratchPadd::ConsoleScreens::Arrangement;
+using ScratchPadd::ConsoleScreens::Recorded;
 using ScratchPadd::ConsoleScreens::Screen;
 using ScratchPadd::ConsoleScreens::ScreenChoice;
+using ScratchPadd::ConsoleScreens::SmallSize;
+using ScratchPadd::ConsoleScreens::Window;
 
 int usage() {
   std::fprintf(
       stderr,
       "usage: cosmic_hex [--name NAME] [--at LEFT,TOP] [--size WIDTH,HEIGHT]\n"
       "                  [--screens top-big|touch-big|side-by-side|top-only|touch-only]\n"
+      "                  [--small-scale half|same|1..8]\n"
       "                  [--demo host|join] [--code CODE] [--address ADDRESS] [--people N]\n"
-      "                  [--after SECONDS] [--record FOLDER]\n");
+      "                  [--after SECONDS] [--record FOLDER] [--record-as window|stacked]\n");
   return 2;
 }
 
@@ -73,11 +87,54 @@ std::optional<ScreenChoice> screensNamed(const std::string &name) {
   return std::nullopt;
 }
 
+// What the command line asks of the window, each over what's remembered
+struct WindowAsked {
+  std::optional<std::string> title;
+  std::optional<std::pair<int, int>> at, size;
+  std::optional<ScreenChoice> screens;
+  std::optional<SmallSize> small;
+  std::string record;
+  Recorded recordAs = Recorded::AsShown;
+
+  Window over(Window window) const {
+    if (title)
+      window.title = *title;
+    if (at)
+      std::tie(window.left, window.top) = *at;
+    if (size)
+      std::tie(window.width, window.height) = *size;
+    if (screens) {
+      // (the small screen's size is its own setting)
+      const SmallSize kept = window.screens.small;
+      window.screens = *screens;
+      window.screens.small = kept;
+    }
+    if (small)
+      window.screens.small = *small;
+    window.record = record;
+    window.recordAs = recordAs;
+    return window;
+  }
+};
+
+// Two whole numbers as "A,B" (none: not that)
+std::optional<std::pair<int, int>> pairFrom(const std::string &value) {
+  std::pair<int, int> pair;
+  const char *end = value.data() + value.size();
+  const auto first = std::from_chars(value.data(), end, pair.first);
+  if (first.ec != std::errc{} || first.ptr == end || *first.ptr != ',')
+    return std::nullopt;
+  const auto second = std::from_chars(first.ptr + 1, end, pair.second);
+  if (second.ec != std::errc{} || second.ptr != end)
+    return std::nullopt;
+  return pair;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
   DemoRun run;
-  ScratchPadd::ConsoleScreens::Window window{.title = "Cosmic Hex"};
+  WindowAsked asked;
   for (int i = 1; i < argc; ++i) {
     const std::string_view flag = argv[i];
     if (i + 1 >= argc)
@@ -85,18 +142,23 @@ int main(int argc, char **argv) {
     const std::string value = argv[++i];
     if (flag == "--name") {
       run.name = value;
-      window.title = "Cosmic Hex: " + value;
+      asked.title = "Cosmic Hex: " + value;
     } else if (flag == "--at") {
-      if (std::sscanf(value.c_str(), "%d,%d", &window.left, &window.top) != 2)
+      asked.at = pairFrom(value);
+      if (!asked.at)
         return usage();
     } else if (flag == "--size") {
-      if (std::sscanf(value.c_str(), "%d,%d", &window.width, &window.height) != 2)
+      asked.size = pairFrom(value);
+      if (!asked.size)
         return usage();
     } else if (flag == "--screens") {
-      const std::optional<ScreenChoice> screens = screensNamed(value);
-      if (!screens)
+      asked.screens = screensNamed(value);
+      if (!asked.screens)
         return usage();
-      window.screens = *screens;
+    } else if (flag == "--small-scale") {
+      asked.small = ScratchPadd::ConsoleScreens::smallSizeNamed(value);
+      if (!asked.small)
+        return usage();
     } else if (flag == "--demo" && (value == "host" || value == "join")) {
       run.demo = value == "host" ? DemoRun::Demo::Host : DemoRun::Demo::Join;
     } else if (flag == "--code") {
@@ -104,15 +166,28 @@ int main(int argc, char **argv) {
     } else if (flag == "--address") {
       run.address = value;
     } else if (flag == "--people") {
-      run.people = std::atoi(value.c_str());
+      const auto [end, error] =
+          std::from_chars(value.data(), value.data() + value.size(), run.people);
+      if (error != std::errc{} || end != value.data() + value.size())
+        return usage();
     } else if (flag == "--after") {
-      run.startAfter = std::atof(value.c_str());
+      char *end = nullptr;
+      run.startAfter = std::strtod(value.c_str(), &end);
+      if (end != value.c_str() + value.size())
+        return usage();
     } else if (flag == "--record") {
-      window.record = value;
+      asked.record = value;
+    } else if (flag == "--record-as" && (value == "window" || value == "stacked")) {
+      asked.recordAs = value == "window" ? Recorded::AsShown : Recorded::Stacked;
     } else {
       return usage();
     }
   }
+  // (a recording is the same every time: nothing remembered read or kept)
+  const Window window = asked.record.empty()
+                            ? asked.over(ScratchPadd::ConsoleScreens::remembered(
+                                  {.title = "Cosmic Hex", .remember = "window.txt"}))
+                            : asked.over({.title = "Cosmic Hex"});
   ScratchPadd::ConsoleScreens::placeWindow(window);
   CosmicHex::Handheld::App::DemoRunPadd::ask(run);
   ScratchPadd::SystemImplementation<

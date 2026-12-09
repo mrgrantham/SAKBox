@@ -1,7 +1,7 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary")
 
 # Cosmic Hex on a Mac (cosmic_hex_on_a_desktop.cpp): the consoles' app in
-# two windows, the top screen and the touch panel, and play between devices
+# one window, the top screen and the touch panel, and play between devices
 # (net_play): host a game or join one. Its command line can name its person
 # and run a demo (../handheld/source/DemoRunPadd). Tagged blender: the title's rocket is
 # Blender's.

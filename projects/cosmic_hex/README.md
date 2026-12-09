@@ -324,16 +324,19 @@ bazel run -c opt //projects/cosmic_hex/desktop:cosmic_hex -- --name Lee
 
 The game keeps its two screens as on a console; the window only shows them.
 
-- **One big, one small:** the main screen big, the other beside it (or under it, in a tall window) at half its scale, rounded down, like a minimap, with the **Swap** button under it. The top screen is big at first.
+- **One big, one small:** the main screen big, the other beside it (or under it, in a tall window) at half its scale, rounded down, like a minimap, with the **Swap** button under it (to its right, under the big one). The small screen and its button are centred along the big one's side. The top screen is big at first.
+- **The small screen's size, a setting:** `--small-scale half|same|1..8`: half the big one's scale (rounded down, the default), the same, or that many points to a console pixel; never bigger than the big one. No key: it's set once, and remembered.
 - **Only the person changes which is big:** the Swap button or **X** swaps them; a click on the small touch panel makes it the big one (the click itself touches nothing, so the next one does). Nothing follows the game's action by itself.
 - **Touching:** a press on the big touch panel touches it, at the console pixel under the mouse, for as long as it's held over it; a press begun elsewhere touches nothing.
 - **Side by side:** **V** shows both at the same scale, next to each other or one over the other, whichever lets them be bigger (and back); the main screen first, no button.
 - **The small screen hidden:** **C** hides it, the big one taking its room (and shows it again); the Swap button stays.
 - **Whole-number scales:** each console pixel is a square of whole screen pixels (nearest-neighbour), the rest of the window a dark border; resizing picks the largest scale that fits.
 - **`--screens top-big|touch-big|side-by-side|top-only|touch-only`:** how they're shown at first (top-big by default).
+- **It opens as it was last closed:** which screen is big, side by side, the small one hidden, its size, and the window's size and place, kept in `window.txt` in the app's files folder (`~/Library/Application Support/cosmic_hex/`, lines of words a person can read and change: `big top`, `arrangement big-and-small`, `small shown`, `small-scale half`, `size 1144,496`, `at 80,60`). The command line's `--at`, `--size`, `--screens` and `--small-scale` go over it. A line not understood is left out; a place on a screen since unplugged is ignored.
 - X, V and C are the window's, not passed on to the game (none of its keys).
 - **A demo that plays itself** (`DemoRunPadd`, the app's own: a 3DS's demo builds run it too): `--demo host --code K7QM --people 3` hosts with that code and, once three are in, sets three players, a bot after 30 s and starts; `--demo join --code K7QM` picks the first table it hears nearby, types the code and joins (with `--address 127.0.0.1`, it types the address instead); then the scripted player takes their turns. `--after SECONDS` waits before the first tap. The taps land where the screens' own buttons are (`TapScreen`, `PlayByScript`, `ThisRun`: messages that drive the screens from outside, the desktop's and the demo builds' alone).
-- **`--record FOLDER`:** the window as PNG frames, ten a second, as it shows the screens (`--screens` and `--size` set it, as nothing clicks): drawn hidden and read back, so a recording needs nothing of the desktop's own screen. At the window's size in points (half a Retina screen's pixels across).
+- **`--record FOLDER`:** the window as PNG frames, ten a second, as it shows the screens (`--screens` and `--size` set it, as nothing clicks): drawn hidden and read back, so a recording needs nothing of the desktop's own screen. At the window's size in points (half a Retina screen's pixels across). A recording neither reads nor keeps `window.txt`, so it's the same every time.
+  - **`--record-as stacked`:** the two screens stacked as a 3DS has them instead (the top screen over the touch screen, centred, each console pixel two of the frame's: 800 x 960), however the window shows them; `--record-as window` is the default.
 - Built for the Mac only (`target_compatible_with`), and tagged `blender` for the title's rocket.
 
 ### Between a Mac and a 3DS
