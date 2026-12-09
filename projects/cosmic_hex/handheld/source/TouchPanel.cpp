@@ -365,18 +365,22 @@ void ScreenPadd::addDriven(Input::Gamepad &pad) {
 // through this frame's driven presses and taps (addDriven). A console's
 // program has none of it
 void ScreenPadd::followDesktop(const std::optional<Input::Keyboard> &keys) {
-  if constexpr (kOnADesktop) {
-    if (keys) {
-      for (const auto &[key, command] : DesktopKeys::kKeys)
-        if (keys->isDown(key) && !lastKeys_.isDown(key))
-          drive(command);
-      lastKeys_ = *keys;
-    }
-    const ConsoleScreens::Pointer pointer = ConsoleScreens::pointer().value_or(lastPointer_);
-    followBoardMouse(pointer);
-    lastPointer_ = pointer;
+#ifdef COSMIC_HEX_ON_A_DESKTOP
+  if (keys) {
+    for (const auto &[key, command] : DesktopKeys::kKeys)
+      if (keys->isDown(key) && !lastKeys_.isDown(key))
+        drive(command);
+    lastKeys_ = *keys;
   }
+  const ConsoleScreens::Pointer pointer = ConsoleScreens::pointer().value_or(lastPointer_);
+  followBoardMouse(pointer);
+  lastPointer_ = pointer;
+#else
+  (void)keys;
+#endif
 }
+
+#ifdef COSMIC_HEX_ON_A_DESKTOP
 
 // The mouse on the 3D board (BoardPick): the spot under it, for what's
 // said of its hex and its ring; a click there (let go where it was pressed)
@@ -464,6 +468,7 @@ void ScreenPadd::drive(DesktopKeys::Command command) {
     ++scriptedPresses_[static_cast<std::size_t>(button)];
   }
 }
+#endif // COSMIC_HEX_ON_A_DESKTOP
 
 void ScreenPadd::playScripted(Input::Gamepad &pad) {
   // (the results looked at a moment, the Charters turned over, first; the
@@ -528,6 +533,7 @@ bool ScreenPadd::onAMenuScreen() const {
          screen == ScreenFlow::Screen::Join || screen == ScreenFlow::Screen::Lobby;
 }
 
+#ifdef COSMIC_HEX_ON_A_DESKTOP
 // The screens docked beside the touch panel (a desktop's own layout:
 // kDockPanels), drawn again when what they show has changed
 void ScreenPadd::drawDockedPanels() {
@@ -546,12 +552,14 @@ void ScreenPadd::drawDockedPanels() {
                                  canvas.pixels().data());
   }
 }
+#endif // COSMIC_HEX_ON_A_DESKTOP
 
 // The touch panel, drawn again: its picture, then on to the screen
 void ScreenPadd::drawTouchPanel() {
   touchDirty_ = false;
-  if constexpr (kOnADesktop)
-    drawDockedPanels();
+#ifdef COSMIC_HEX_ON_A_DESKTOP
+  drawDockedPanels();
+#endif
   bool showingMap = false; // (the map, rather than a menu or a choosing screen)
   const auto drawn = drawTouchPicture(showingMap);
   if (!drawn)

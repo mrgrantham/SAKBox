@@ -42,6 +42,10 @@ constexpr bool kScriptedButtons = false;
 // scripted player asked for, a name for the run), which a console's own
 // scripted builds do from within
 #if !defined(__NDS__) && !defined(__3DS__)
+// (and for what a console's program leaves out altogether, not only skips:
+// a desktop's mouse and keys and its docked panels; the DS's self-playing
+// builds are within a few hundred bytes of the most it loads)
+#define COSMIC_HEX_ON_A_DESKTOP 1
 constexpr bool kOnADesktop = true;
 #else
 constexpr bool kOnADesktop = false;

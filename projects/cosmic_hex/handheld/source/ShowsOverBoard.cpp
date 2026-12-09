@@ -108,13 +108,16 @@ void ScreenPadd::drawText(const TopFrame &frame) {
     drawMoves(overlay);
   drawHeldTag(overlay);
   drawBanner(overlay);
+#ifdef COSMIC_HEX_ON_A_DESKTOP
   drawHover(overlay);
+#endif
 }
 
+#ifdef COSMIC_HEX_ON_A_DESKTOP
 // What's said of the hex under a desktop's mouse (BoardPick::wordsFor), in
 // a box by the pointer, kept on the stage
 void ScreenPadd::drawHover(Scene::Overlay &overlay) {
-  if (!kOnADesktop || !hovered_ || !shows_.latest())
+  if (!hovered_ || !shows_.latest())
     return;
   const std::optional<std::string> words = BoardPick::wordsFor(shows_.latest()->state, *hovered_);
   if (!words)
@@ -127,6 +130,7 @@ void ScreenPadd::drawHover(Scene::Overlay &overlay) {
   overlay.rectangle(x, y, w, h, {12, 18, 30, 220});
   overlay.text(x + kPad, y + kPad, *words, Palette::kWords);
 }
+#endif // COSMIC_HEX_ON_A_DESKTOP
 
 // The HUD (Hud.hpp), as far as it's shown: each player's points, initials
 // and score, the turn's outline easing from the last turn's row to this

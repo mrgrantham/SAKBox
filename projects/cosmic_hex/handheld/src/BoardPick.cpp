@@ -6,6 +6,10 @@
 #include <cmath>
 #include <cstdlib>
 
+// (a desktop's alone: a console's program leaves it out, the DS's memory
+// being near full; the app's COSMIC_HEX_ON_A_DESKTOP)
+#if !defined(__NDS__) && !defined(__3DS__)
+
 namespace CosmicHex::Handheld::BoardPick {
 
 namespace Scene = ScratchPadd::Scene;
@@ -64,3 +68,5 @@ std::optional<std::string> wordsFor(const State &state, Hex hex) {
 }
 
 } // namespace CosmicHex::Handheld::BoardPick
+
+#endif // !defined(__NDS__) && !defined(__3DS__)

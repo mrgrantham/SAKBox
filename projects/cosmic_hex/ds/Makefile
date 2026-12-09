@@ -155,14 +155,15 @@ hot_in_itcm.stamp	:	$(OFILES)
 
 #---------------------------------------------------------------------------------
 # The screens drawn only when they change (the title's menus and setup, How
-# to play, the settings, the results) and the self-playing builds' player
+# to play, the settings, the results, joining and the lobby), a turn's line
+# in the log (TurnLog, once a turn) and the self-playing builds' player
 # (ScriptedPlayer, an input every half second) are compiled for size: none
 # is hot, and the program is near the most a DS loads (the linker's region
 # lma9, 2.5 MB), the self-playing builds within a few hundred bytes of it.
 #---------------------------------------------------------------------------------
 FOR_SIZE	:=	HowToPlay.o StartMenu.o MenuPicture.o SettingsScreen.o ResultsScreen.o \
 				PeopleScreen.o PassScreen.o MenuScreens.o PlayerNames.o Seating.o \
-				TableSnapshot.o ScriptedPlayer.o
+				TableSnapshot.o ScriptedPlayer.o JoinScreen.o LobbyScreen.o TurnLog.o
 $(FOR_SIZE)	:	CXXFLAGS += -Os
 
 #---------------------------------------------------------------------------------
