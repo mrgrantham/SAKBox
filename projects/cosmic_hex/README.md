@@ -15,7 +15,7 @@ It's built on SAKBox's libraries, as its own project: the [hex grid](../hex_grid
 | [`layouts`](layouts) | The boards, as text (`layouts.txt`) |
 | [`handheld`](handheld) | What the console app plays and draws, tested on the Mac ([On a handheld](#on-a-handheld)) |
 | [`net_play`](net_play) | A game between devices: the lobby, the host's table and each device's, on ScratchPadd's message bridge ([Play between devices](#play-between-devices)) |
-| [`desktop`](desktop) | The consoles' app on a Mac, in two windows, playing between devices too ([On a Mac](#on-a-mac)) |
+| [`desktop`](desktop) | The consoles' app on a Mac, both screens in one window, playing between devices too ([On a Mac](#on-a-mac)) |
 | [`ds`](ds), [`3ds`](3ds) | The console apps' builds |
 | [`dice`](dice) | The physics dice ([Dice](#dice)) |
 | [`art`](art) | The tiles', cards' and icons' SVG drawings ([Art](#art)) |
@@ -311,16 +311,29 @@ Before a game between devices, its table fills in a lobby (`Lobby`, at the host:
 
 ### On a Mac
 
-The consoles' app runs on a Mac (`desktop/`): its own code in `handheld/source`, with the 3DS's screens and bots, the two screens two windows (ScratchPadd's `console_screens:desktop`), the mouse in the touch panel's the stylus, and a table between devices beside the one on the Mac.
+The consoles' app runs on a Mac (`desktop/`): its own code in `handheld/source`, with the 3DS's screens and bots, both screens in one window (ScratchPadd's `console_screens:desktop`), the mouse on the touch panel the stylus, and a table between devices beside the one on the Mac.
 
 ```sh
 bazel run -c opt //projects/cosmic_hex/desktop:cosmic_hex -- --name Lee
 ```
 
 - **Several on one Mac:** each is its own person by `--name` (and each its own settings with its own `HOME`); a joiner on the same Mac hears the host nearby (each app hears the broadcasts), or types 127.0.0.1.
-- **`--at LEFT,TOP`:** where its windows go.
+- **`--at LEFT,TOP`:** where its window goes; **`--size WIDTH,HEIGHT`:** how big, in points (at first, the main screen at twice its size).
+
+#### Its one window
+
+The game keeps its two screens as on a console; the window only shows them.
+
+- **One big, one small:** the main screen big, the other beside it (or under it, in a tall window) at half its scale, rounded down, like a minimap, with the **Swap** button under it. The top screen is big at first.
+- **Only the person changes which is big:** the Swap button or **X** swaps them; a click on the small touch panel makes it the big one (the click itself touches nothing, so the next one does). Nothing follows the game's action by itself.
+- **Touching:** a press on the big touch panel touches it, at the console pixel under the mouse, for as long as it's held over it; a press begun elsewhere touches nothing.
+- **Side by side:** **V** shows both at the same scale, next to each other or one over the other, whichever lets them be bigger (and back); the main screen first, no button.
+- **The small screen hidden:** **C** hides it, the big one taking its room (and shows it again); the Swap button stays.
+- **Whole-number scales:** each console pixel is a square of whole screen pixels (nearest-neighbour), the rest of the window a dark border; resizing picks the largest scale that fits.
+- **`--screens top-big|touch-big|side-by-side|top-only|touch-only`:** how they're shown at first (top-big by default).
+- X, V and C are the window's, not passed on to the game (none of its keys).
 - **A demo that plays itself** (`DemoRunPadd`, the app's own: a 3DS's demo builds run it too): `--demo host --code K7QM --people 3` hosts with that code and, once three are in, sets three players, a bot after 30 s and starts; `--demo join --code K7QM` picks the first table it hears nearby, types the code and joins (with `--address 127.0.0.1`, it types the address instead); then the scripted player takes their turns. `--after SECONDS` waits before the first tap. The taps land where the screens' own buttons are (`TapScreen`, `PlayByScript`, `ThisRun`: messages that drive the screens from outside, the desktop's and the demo builds' alone).
-- **`--record FOLDER`:** both screens as PNG frames, ten a second, laid out as a 3DS's: the windows drawn hidden and their frames read back, so a recording needs nothing of the desktop's own screen.
+- **`--record FOLDER`:** the window as PNG frames, ten a second, as it shows the screens (`--screens` and `--size` set it, as nothing clicks): drawn hidden and read back, so a recording needs nothing of the desktop's own screen. At the window's size in points (half a Retina screen's pixels across).
 - Built for the Mac only (`target_compatible_with`), and tagged `blender` for the title's rocket.
 
 ### Between a Mac and a 3DS
