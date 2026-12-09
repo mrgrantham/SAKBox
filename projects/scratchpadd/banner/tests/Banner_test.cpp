@@ -28,6 +28,10 @@ TEST(BannerTest, InHoldOut) {
   EXPECT_LT(going->bandAlpha, 1);
   EXPECT_FALSE(banner.at(10 + banner.seconds() + 0.01).has_value());
   EXPECT_GT(banner.seconds(), 3.0f);
+  // (on a wider screen since: held in its middle)
+  banner.setScreenWidth(1000);
+  banner.start(20, "YOUR TURN", "roll the dice", {235, 70, 70});
+  EXPECT_FLOAT_EQ(banner.at(20 + 1.0)->wordsX, 500);
   EXPECT_LT(banner.seconds(), 4.0f);
 }
 

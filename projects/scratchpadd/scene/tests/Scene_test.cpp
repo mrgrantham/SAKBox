@@ -420,3 +420,25 @@ TEST(OverlayTest, AGroupSlidesTogether) {
   EXPECT_FLOAT_EQ(overlay.triangles()[6].x, overlay.triangles()[0].x + 100);
   EXPECT_FLOAT_EQ(overlay.texts().back().x, 105);
 }
+
+// ...or scaled as one (scaleSince): what was drawn after the mark twice as
+// far from the top left and twice as big, its text's clip with it
+TEST(OverlayTest, AGroupScalesTogether) {
+  ScratchPadd::Scene::Overlay overlay;
+  overlay.rectangle(3, 3, 10, 10, {255, 255, 255});
+  const auto from = overlay.mark();
+  overlay.rectangle(3, 4, 10, 10, {255, 255, 255});
+  overlay.text(5, 6, "hi", {255, 255, 255}, 1.25f);
+  overlay.clipText({.left = 0, .top = 0, .right = 50, .bottom = 20});
+  overlay.text(1, 1, "clipped", {255, 255, 255});
+  overlay.scaleSince(from, 2);
+  EXPECT_FLOAT_EQ(overlay.triangles()[0].x, 3); // (before the mark: as it was)
+  EXPECT_FLOAT_EQ(overlay.triangles()[6].x, 6);
+  EXPECT_FLOAT_EQ(overlay.triangles()[6].y, 8);
+  EXPECT_FLOAT_EQ(overlay.texts()[0].x, 10);
+  EXPECT_FLOAT_EQ(overlay.texts()[0].y, 12);
+  EXPECT_FLOAT_EQ(overlay.texts()[0].scale, 2.5f);
+  EXPECT_FLOAT_EQ(overlay.texts()[1].clip.right, 100);
+  EXPECT_FLOAT_EQ(overlay.texts()[1].clip.bottom, 40);
+  EXPECT_FLOAT_EQ(overlay.texts()[0].clip.right, ScratchPadd::Scene::Overlay::Clip{}.right);
+}

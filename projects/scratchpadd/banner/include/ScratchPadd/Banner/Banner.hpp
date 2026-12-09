@@ -45,6 +45,8 @@ public:
   };
 
   explicit Banner(float screenWidth);
+  // The screen's width since, for one whose size changes (a desktop window)
+  void setScreenWidth(float screenWidth) { width_ = screenWidth; }
 
   // A banner of these slides (or one, timed), from `now`
   void start(double now, std::vector<Slide> slides, Scene::Colour colour);

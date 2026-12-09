@@ -112,6 +112,24 @@ public:
       texts_[i].y += dy;
     }
   }
+  // ...or scaled together `by` times about the screen's top left: a layer
+  // laid out in units of its own, drawn bigger by a whole step (a desktop's
+  // UI size), its text at `by` times its scale and its clips with it
+  void scaleSince(Mark from, float by) {
+    for (std::size_t i = from.triangles; i < triangles_.size(); ++i) {
+      triangles_[i].x *= by;
+      triangles_[i].y *= by;
+    }
+    for (std::size_t i = from.texts; i < texts_.size(); ++i) {
+      Text &text = texts_[i];
+      text.x *= by;
+      text.y *= by;
+      text.scale *= by;
+      if (text.clip != Clip{})
+        text.clip = {text.clip.left * by, text.clip.top * by, text.clip.right * by,
+                     text.clip.bottom * by};
+    }
+  }
 
 private:
   std::vector<Vertex> triangles_;
