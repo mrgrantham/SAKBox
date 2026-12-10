@@ -22,11 +22,14 @@ public:
   const std::string &line() const { return line_; }
   // The three padds allocating most, each with its allocations a second
   const std::string &busiest() const { return busiest_; }
+  // Each measured thread's stack, the most it has used (a debug build on a
+  // DS: StackDepth), as "TablePadd 5.1/8K ..."; or ""
+  const std::string &stacks() const { return stacks_; }
 
 private:
   std::optional<ScratchPadd::MemoryStats::Reader> reader_;
   Clock::time_point at_;
-  std::string line_, busiest_;
+  std::string line_, busiest_, stacks_;
 };
 
 } // namespace CosmicHex::Handheld::App

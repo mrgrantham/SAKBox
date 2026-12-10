@@ -40,6 +40,7 @@
 #include <ScratchPadd/AboutPadd.hpp>
 #include <ScratchPadd/AppEnded/AppEnded.hpp>
 #include <ScratchPadd/ConsoleScreens/ConsoleScreens.hpp>
+#include <ScratchPadd/DebugLog/LastWords.hpp>
 #include <ScratchPadd/DebugLog/Session.hpp>
 #include <ScratchPadd/Input/GamePadd.hpp>
 #include <ScratchPadd/ScratchPadd.hpp>
@@ -103,6 +104,10 @@ int main() {
   const ConsoleScreens::Graphics graphics; // (before ScreenPadd's Display)
 #if defined(SAKBOX_DEBUG)
   ScratchPadd::DebugLog::Session log; // a debug build's log, over Wi-Fi
+  // (and why it stopped, if an error stops it; on a DS, how deep the
+  // main thread's stack goes, measured)
+  const ScratchPadd::DebugLog::LastWords lastWords;
+  ScratchPadd::StackDepth::paintThisThread("main", true);
 #endif
 #if defined(COSMIC_HEX_DEMO_HOST)
   // (starting once two are in)

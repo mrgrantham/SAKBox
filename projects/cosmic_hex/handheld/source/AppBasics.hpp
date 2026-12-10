@@ -22,6 +22,14 @@ constexpr bool kWatchAtStart = true;
 constexpr bool kWatchAtStart = false;
 #endif
 
+// The memory on the stage: the -watch builds, and a debug build (-c dbg),
+// whose stage also shows each thread's stack, the most it has used
+#if defined(SAKBOX_DEBUG)
+constexpr bool kMemoryOnStage = true;
+#else
+constexpr bool kMemoryOnStage = kWatchAtStart;
+#endif
+
 // The build that plays itself (COSMIC_HEX_SCRIPTED_PLAY: the -scripted
 // app): the person's taps and buttons from the scripted player
 // (ScriptedPlayer), as the Mac's scripted runs make them, game after game

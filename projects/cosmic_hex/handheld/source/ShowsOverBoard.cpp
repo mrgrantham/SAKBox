@@ -167,11 +167,14 @@ std::optional<HudTurnLine> ScreenPadd::turnLineLook() const {
 }
 
 // The -watch builds: memory, measured, above the last move; and the bots'
-// search, how many games a move and where its time went
+// search, how many games a move and where its time went. A debug build:
+// the memory, and each thread's stack
 void ScreenPadd::drawWatchReadouts(Scene::Overlay &overlay) {
   static constexpr Scene::Colour kReadout{120, 220, 160};
-  if (kWatchAtStart && !memory_.line().empty())
+  if (kMemoryOnStage && !memory_.line().empty())
     overlay.text(4, stage_.height - 26, memory_.line().substr(0, kCharsPerLine), kReadout);
+  if (kMemoryOnStage && !memory_.stacks().empty())
+    overlay.text(4, stage_.height - 62, memory_.stacks().substr(0, kCharsPerLine), kReadout);
   if (kWatchAtStart && shows_.latest()->botGames > 0) {
     char games[32];
     std::snprintf(games, sizeof games, "bot: %d games a move", shows_.latest()->botGames);
