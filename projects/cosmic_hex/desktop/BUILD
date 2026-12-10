@@ -14,6 +14,7 @@ cc_binary(
     deps = [
         "//projects/cosmic_hex/handheld",
         "//projects/cosmic_hex/handheld:app_parts",
+        "//projects/cosmic_hex/handheld:drawing",
         "//projects/cosmic_hex/handheld:screens",
         "//projects/cosmic_hex/net_play",
         "//projects/scratchpadd/audio",

@@ -43,6 +43,11 @@ void drawBadge(ScratchPadd::Scene::Overlay &overlay, float x, float y, float rad
 // turn, from its top point round
 std::array<ScreenPoint, 10> badgeStar(float x, float y, float radius);
 
+// How far down the badges and their word reach, top right, on a screen
+// `width` wide (in its pixels; a desktop's in its UI size's units): what
+// stays clear of them there (a desktop's folded dock's tab) goes under it
+float badgesBottom(float width);
+
 // A turn just ended, told in a line over the last move's band
 // (GameShows::turnLine): who in their colour, what they did after it
 struct HudTurnLine {

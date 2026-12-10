@@ -39,6 +39,7 @@
 
 #include <AudioPadd.hpp>
 #include <CosmicHex/Handheld/DesktopKeys.hpp>
+#include <CosmicHex/Handheld/Hud.hpp>
 #include <CosmicHex/NetPlay/TablePadds.hpp>
 #include <ScratchPadd/ConsoleScreens/ConsoleScreens.hpp>
 #include <ScratchPadd/Input/GamePadd.hpp>
@@ -47,6 +48,7 @@
 #include <ScratchPadd/Storage/StoragePadd.hpp>
 
 #include <charconv>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <optional>
@@ -211,11 +213,14 @@ int main(int argc, char **argv) {
     }
   }
   // (a recording is the same every time: nothing remembered read or kept)
-  const Window window =
+  Window window =
       asked.record.empty()
           ? asked.over(ScratchPadd::ConsoleScreens::remembered(
                 {.title = "Cosmic Hex", .layout = WindowLayout::Desktop, .remember = "window.txt"}))
           : asked.over({.title = "Cosmic Hex", .layout = WindowLayout::Desktop});
+  // (the folded dock's tab under the HUD's badges, top right: as low as
+  // they reach on the widest board)
+  window.cornerKept = static_cast<int>(std::ceil(CosmicHex::Handheld::badgesBottom(400)));
   ScratchPadd::ConsoleScreens::placeWindow(window);
   CosmicHex::Handheld::App::DemoRunPadd::ask(run);
   ScratchPadd::SystemImplementation<

@@ -18,6 +18,10 @@ using Palette::fadedIn;
 
 namespace {
 
+// The badges' word's middle, under them top right (a DS's pixels, scaled
+// with the screen)
+constexpr float kBadgesWordY = 30;
+
 // How big a pop draws something (ScorePops' size): its overshoot made
 // plain (Settle's is a tenth: on a dash 2 pixels high, nothing to see)
 float popped(float size) { return size + 3 * std::max(0.0f, size - 1); }
@@ -113,7 +117,7 @@ void corners(const TopFrame &f, const State &state, const HudLook &look) {
     if (i < badges && size > 0)
       drawBadge(overlay, x, y, kBadgeRadius * k * popped(size), true, look.shown);
   }
-  overlay.textCentred(bx + kBadgeSpacing * k, 30 * k, "BADGES",
+  overlay.textCentred(bx + kBadgeSpacing * k, kBadgesWordY * k, "BADGES",
                       fadedIn(Palette::kDimWords, look.shown));
 }
 
@@ -145,6 +149,11 @@ void turnLine(const TopFrame &f, const HudTurnLine &line, float shown) {
 }
 
 } // namespace
+
+float badgesBottom(float width) {
+  const float k = std::min(width, 400.0f) / 256;
+  return kBadgesWordY * k + Scene::Overlay::lineHeight() / 2;
+}
 
 std::array<ScreenPoint, 10> badgeStar(float x, float y, float radius) {
   constexpr float kPi = 3.14159265f;
