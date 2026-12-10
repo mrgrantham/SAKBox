@@ -37,7 +37,11 @@ INCLUDES	:=	include build assets third_party cyclone/src/demos $(SAKBOX_INCLUDES
 # each was a library call. ARM made the ragdoll's steps 2.8 times as fast.
 ARCH	:=	-march=armv5te -mtune=arm946e-s -marm
 
-CFLAGS	:=	-g -Wall -O2 -ffunction-sections -fdata-sections\
+# Link-time optimisation (-flto) over the whole program but the hot
+# folders below: the linker's own --gc-sections (calico's ds9.specs) drops
+# only sections nothing refers to, where LTO sees the whole program at once,
+# so it drops what's unused within a section and code inlined everywhere.
+CFLAGS	:=	-g -Wall -O2 -ffunction-sections -fdata-sections -flto\
 			$(ARCH)
 
 CFLAGS	+=	$(INCLUDE) -DARM9
@@ -60,7 +64,7 @@ CFLAGS	+=	-DCYCLONE_FLEX_POINT16
 CXXFLAGS	:= $(CFLAGS) -std=gnu++26
 
 ASFLAGS	:=	-g $(ARCH)
-LDFLAGS	=	-specs=ds_arm9.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
+LDFLAGS	=	-specs=ds_arm9.specs -g $(ARCH) -flto=auto -Wl,-Map,$(notdir $*.map)
 
 #---------------------------------------------------------------------------------
 # any extra libraries we wish to link with the project
@@ -165,6 +169,17 @@ FOR_SIZE	:=	HowToPlay.o StartMenu.o MenuPicture.o SettingsScreen.o ResultsScreen
 				PeopleScreen.o PassScreen.o MenuScreens.o PlayerNames.o Seating.o \
 				TableSnapshot.o ScriptedPlayer.o JoinScreen.o LobbyScreen.o TurnLog.o
 $(FOR_SIZE)	:	CXXFLAGS += -Os
+
+#---------------------------------------------------------------------------------
+# The rules (the bots' search runs through them) and Cyclone's physics are
+# compiled without LTO, as they were: their [[gnu::hot]] code is renamed into
+# ITCM above, which needs real sections in their objects (an LTO object
+# holds the compiler's own form until the link), and the bots' speed was
+# measured on a DS Lite as compiled that way.
+#---------------------------------------------------------------------------------
+OUT_OF_LTO	:=	$(foreach dir,$(filter %/cosmic_hex/rules/src %/cyclone/src,$(VPATH)),\
+				$(patsubst %.cpp,%.o,$(notdir $(wildcard $(dir)/*.cpp))))
+$(OUT_OF_LTO)	:	CXXFLAGS += -fno-lto
 
 #---------------------------------------------------------------------------------
 %.o	:	%.bin
