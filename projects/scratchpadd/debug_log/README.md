@@ -49,6 +49,15 @@ int main() {
 - **How the file is written:** it's an [`AppendFile`](../storage/README.md#files-that-grow-appendfile), registered as a storage source. Logging a line only adds it to the file's batch in memory. StoragePadd writes the batches on its own thread, when nothing else has work. Warnings, errors, and lines whose batch has waited 2 s are written at once by the thread logging them, so a busy app can't keep its log from the card. Before the padds start and after they stop, the thread logging writes each batch. Every 16 syncs, and when it closes, the file gets a line of what the syncs cost, as a `[Storage]` logger's: `16 syncs so far: 7.1 ms each, 24.2 ms at worst; StoragePadd's writes waited 3 ms at worst to run; 0 written at once`.
 - **How it routes:** `Session` points every ScratchPadd logger (`Logger::routeTo`) at its file and the rest, instead of or as well as the terminal: loggers made before it as well as after. When it ends, logging goes back to the terminal.
 
+## When an error stops the app: `LastWords`
+
+A debug build opens `LastWords` after its `Session`, for the app's life (`const ScratchPadd::DebugLog::LastWords lastWords;`), so an error that stops the app says why:
+
+- **What stopped it:** an exception nothing caught (`std::terminate`: its type and `what()`, a `std::bad_alloc` being the heap run out) or `abort()`. A padd's thread catches nothing, so an exception in a handler ends the app; on a DS that switched it off without a word (melonDS goes back to its start screen).
+- **The memory then:** the heap in use, free and in how many pieces, the room left, the last allocation the heap refused (its bytes, and where it was asked for: return addresses for `arm-none-eabi-addr2line -f -C -i -e APP.elf`, from the counting allocator in a debug build), and each measured stack's depth (`StackDepth`, painted on each padd's thread in a debug build, and Cosmic Hex's main thread).
+- **Where:** a critical line in the log (written at once), and on a DS on its bottom screen too, where it stays: the thread takes the highest priority and keeps the CPU, so nothing draws over it. A DS's CPU exceptions (a data abort: a bad pointer, a stack run into something else) show libnds' own screen with the registers.
+- **Room for the words:** 16 KB of heap is kept back and let go first, as the heap may be what ran out.
+
 ## Parts
 
 | Target | What |

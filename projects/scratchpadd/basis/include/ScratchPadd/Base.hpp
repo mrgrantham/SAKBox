@@ -27,6 +27,7 @@
 #include <ScratchPadd/Messages/Message.hpp>
 #include <ScratchPadd/PaddAddress.hpp>
 #include <ScratchPadd/SharedState.hpp>
+#include <ScratchPadd/StackDepth.hpp>
 #include <ScratchPadd/System.hpp>
 #include <ScratchPadd/ThreadPriority.hpp>
 #include <ScratchPadd/Threads.hpp>
@@ -741,6 +742,10 @@ private:
   // The work loop of a padd with its own thread: run whatever is queued,
   // then sleep until more work arrives or the padd is stopped.
   void run() {
+#if defined(SAKBOX_DEBUG)
+    // (a debug build on a DS: how deep this thread's stack goes, measured)
+    StackDepth::paintThisThread(name_.c_str());
+#endif
 #if SCRATCHPADD_HAS_THREADS
     takeThreadPriority();
 #endif

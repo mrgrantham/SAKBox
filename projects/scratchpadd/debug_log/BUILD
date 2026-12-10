@@ -26,6 +26,7 @@ cc_library(
     name = "debug_log",
     srcs = ["src/session/Session.cpp"],
     hdrs = [
+        "include/ScratchPadd/DebugLog/LastWords.hpp",
         "include/ScratchPadd/DebugLog/LogBufferSink.hpp",
         "include/ScratchPadd/DebugLog/Session.hpp",
     ],

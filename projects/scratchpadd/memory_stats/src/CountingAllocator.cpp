@@ -10,6 +10,9 @@
 
 #include <cstdlib>
 #include <new>
+#if defined(SAKBOX_DEBUG)
+#include <unwind.h>
+#endif
 
 #if defined(__APPLE__)
 #include <malloc/malloc.h>
@@ -39,13 +42,34 @@ const bool kLinked = [] {
   return true;
 }();
 
+// The heap couldn't give `bytes`: noted for a debug build's last words,
+// with where it was asked for
+void noteRefused(std::size_t bytes) {
+  MS::refused(bytes);
+#if defined(SAKBOX_DEBUG)
+  MS::RefusedAt &at = MS::lastRefusedAt();
+  at.n = 0;
+  _Unwind_Backtrace(
+      [](_Unwind_Context *context, void *out) {
+        auto &at = *static_cast<MS::RefusedAt *>(out);
+        if (at.n == at.calls.size())
+          return _URC_END_OF_STACK;
+        at.calls[at.n++] = _Unwind_GetIP(context);
+        return _URC_NO_REASON;
+      },
+      &at);
+#endif
+}
+
 void *allocate(std::size_t bytes) {
   // (a frame arena in use on this thread: from it, if it has room)
   if (void *p = ScratchPadd::frameAllocate(bytes == 0 ? 1 : bytes))
     return p;
   void *p = std::malloc(bytes == 0 ? 1 : bytes);
-  if (!p)
+  if (!p) {
+    noteRefused(bytes);
     throw std::bad_alloc();
+  }
   if (!MS::takeFromBudget(sizeOf(p))) { // (a heap budget, and past it)
     std::free(p);
     throw std::bad_alloc();
@@ -59,6 +83,8 @@ void *allocateNoThrow(std::size_t bytes) noexcept {
   if (void *p = ScratchPadd::frameAllocate(bytes == 0 ? 1 : bytes))
     return p;
   void *p = std::malloc(bytes == 0 ? 1 : bytes);
+  if (!p)
+    noteRefused(bytes);
   if (p && !MS::takeFromBudget(sizeOf(p))) {
     std::free(p);
     return nullptr;

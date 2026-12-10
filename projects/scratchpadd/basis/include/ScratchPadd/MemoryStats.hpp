@@ -174,6 +174,26 @@ inline bool takeFromBudget(std::size_t bytes) {
   return false;
 }
 inline bool budgetOn() { return Detail::budget().on.load(std::memory_order_relaxed); }
+
+// The last allocation the heap couldn't give, in bytes (0: none), noted by
+// the counting allocator before it fails it: what a debug build's last
+// words report (DebugLog::LastWords)
+inline std::atomic<std::size_t> &lastRefused() {
+  static std::atomic<std::size_t> bytes{0}; // (an atomic: made before main, without new)
+  return bytes;
+}
+// ...and where it was asked for: the return addresses of the calls that
+// asked, the innermost first (a debug build's: the counting allocator
+// notes them; for addr2line with the program's ELF)
+struct RefusedAt {
+  std::array<std::uintptr_t, 12> calls{};
+  std::size_t n = 0;
+};
+inline RefusedAt &lastRefusedAt() {
+  static RefusedAt at; // (plain data: made before main, without new)
+  return at;
+}
+inline void refused(std::size_t bytes) { lastRefused().store(bytes, std::memory_order_relaxed); }
 inline void giveToBudget(std::size_t bytes) {
   Detail::Budget &b = Detail::budget();
   if (b.on.load(std::memory_order_relaxed))

@@ -29,6 +29,17 @@ cc_test(
     ],
 )
 
+# How deep a thread's stack has gone (StackDepth: painted, then read)
+cc_test(
+    name = "StackDepth_test",
+    size = "small",
+    srcs = ["tests/StackDepth_test.cpp"],
+    deps = [
+        ":basis",
+        "@gtest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "MessageStats_test",
     size = "small",
