@@ -80,10 +80,16 @@ A DS or 3DS app built with devkitPro's Makefiles: add `"//projects/game_bots:sou
 | A dice race (chance: the dealer's rolls) | ISMCTS beats random play in at least three games out of four; the same state and generator give the same move; a simulated match is an action log that replays to the same end |
 | A hidden number (hidden information) | The bot's guess is the same whatever the secret number is, and it's right about a third of the time, as a fair guesser is: it doesn't peek |
 
+`BotsMemory_test`, with ScratchPadd's counting allocator linked: a bot's first search takes the tree's room from the heap, and its next ten, in a frame arena, at most two small allocations each.
+
 ```sh
 bazel test //projects/game_bots/...
 ```
 
 ## Memory
 
-`Budget::frameArenaBytes` runs each simulated game in a frame arena (`ScratchPadd/FrameArena.hpp`): its copy of the state and its move lists come from one block, given back after each game, and the search tree grows outside it. It takes effect only with ScratchPadd's counting allocator linked (as Cosmic Hex's console apps do); the moves chosen are the same either way. On a 3DS the search's allocations fell from about 59,000 a second to about 40, and a bot plays about 2.4 times as many games in its 0.8 seconds (Azahar). `lastIterations()` and `lastArenaPeak()` say how many games the last move played and the most one held (about 75 KB in Cosmic Hex).
+`Budget::frameArenaBytes` runs each simulated game in a frame arena (`ScratchPadd/FrameArena.hpp`): its copy of the state and its move lists come from one block, given back after each game, and the search tree grows outside it. It takes effect only with ScratchPadd's counting allocator linked (as Cosmic Hex's console apps do); the moves chosen are the same either way. On a 3DS the search's allocations fell from about 59,000 a second to about 40, and a bot plays about 2.4 times as many games in its 0.8 seconds (Azahar). `lastIterations()` and `lastArenaPeak()` say how many games the last move played and the most one game has held so far (about 75 KB in Cosmic Hex).
+
+- **Kept from move to move:** a bot's search tree and its frame arena are its own, made at its first move and kept, the tree cleared for each move with its room kept (a node a simulated game at most, and the root: one block, up to 4,096 nodes at once). So after its first move a search asks the heap only for its two short lists of the moves at the start (`BotsMemory_test`: 189 allocations and 36 KB a move before, at most two after). Each move had taken a fresh 64 KB arena and grown a tree by doubling, then given them back, and on a DS, between the long-lived allocations of everything else, that broke the heap into pieces too small for the next move's tree: the self-playing DS builds stopped part way through a game (`std::bad_alloc` with about 60 KB free in 400 pieces).
+- **A node's children are linked** (its first and last child, and each child's next), not a list of its own: a node allocates nothing. They're kept in the order they were added, so the moves chosen are the same as before.
+- **One thread at a time:** what a bot keeps (with `logOf`'s table) makes it for one thread at a time, as before; a copy of a bot starts without them and takes its own at its first move.

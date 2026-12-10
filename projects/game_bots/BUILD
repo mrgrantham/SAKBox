@@ -29,6 +29,22 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+# The search and the heap, with the counting allocator: after a bot's
+# first move its searches take nothing from the heap but a few small lists
+cc_test(
+    name = "BotsMemory_test",
+    size = "small",
+    srcs = [
+        "tests/BotsMemory_test.cpp",
+        "tests/TestGames.hpp",
+    ],
+    deps = [
+        ":game_bots",
+        "//projects/scratchpadd/memory_stats:counting_allocator",
+        "@gtest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "Bots_test",
     srcs = [

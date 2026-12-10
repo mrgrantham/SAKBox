@@ -154,12 +154,18 @@ public:
     if (legal.size() == 1)
       return legal.front();
 
+    // The tree and the frame arena are the bot's, kept from move to move,
+    // so after its first moves a search asks the heap for nothing: each
+    // move taking and giving back blocks of its own broke a DS's heap into
+    // pieces too small for the next (the self-playing DS builds stopped
+    // part way through a game, out of memory with 60 KB free in 400 pieces).
     // The root: no move led to it, so its action is a placeholder that's
     // never read (only children's actions are)
-    std::vector<Node> tree{Node{legal.front(), kDealer, -1, {}, 0, 0, 1}};
-    std::optional<ScratchPadd::FrameArena> arena;
-    if (budget.frameArenaBytes > 0)
-      arena.emplace(budget.frameArenaBytes);
+    std::vector<Node> &tree = kept_.tree;
+    tree.clear();
+    tree.reserve(std::min(static_cast<std::size_t>(budget.iterations) + 1, kNodesReserved));
+    tree.push_back(Node{.action = legal.front(), .mover = kDealer});
+    ScratchPadd::FrameArena *arena = arenaOf(budget.frameArenaBytes);
     int done = 0;
     for (; done < budget.iterations; ++done) {
       if (done > 0 && budget.outOfTime && budget.outOfTime())
@@ -186,14 +192,21 @@ public:
     lastArenaPeak_ = arena ? arena->peak() : 0;
 
     // The most tried of the root's moves is the best (the most robust
-    // choice); the second most tried is the "mistake"
-    std::vector<int> ranked = tree[0].children;
-    std::stable_sort(ranked.begin(), ranked.end(),
-                     [&](int a, int b) { return tree[a].visits > tree[b].visits; });
-    assert(!ranked.empty());
-    const bool mistake = ranked.size() > 1 && settings_.mistakePercent > 0 &&
-                         random.chance(settings_.mistakePercent, 100);
-    return tree[static_cast<std::size_t>(ranked[mistake ? 1 : 0])].action;
+    // choice); the second most tried is the "mistake" (the first tried
+    // of those tried as often)
+    int best = -1, second = -1;
+    for (int child = tree[0].firstChild; child >= 0; child = tree[child].nextSibling) {
+      if (best < 0 || tree[child].visits > tree[best].visits) {
+        second = best;
+        best = child;
+      } else if (second < 0 || tree[child].visits > tree[second].visits) {
+        second = child;
+      }
+    }
+    assert(best >= 0);
+    const bool mistake =
+        second >= 0 && settings_.mistakePercent > 0 && random.chance(settings_.mistakePercent, 100);
+    return tree[static_cast<std::size_t>(mistake ? second : best)].action;
   }
 
 private:
@@ -201,7 +214,10 @@ private:
     Action action;       // the move that led here (a placeholder at the root)
     int mover = kDealer; // who made it
     int parent = -1;
-    std::vector<int> children;
+    // Its children, linked in the order they were added: its first and
+    // last (-1: none), and the one after it among its parent's (-1: none),
+    // so a node holds no list of its own to allocate
+    int firstChild = -1, lastChild = -1, nextSibling = -1;
     double reward = 0;                   // the total result, for `mover`, of games through here
     int visits = 0;                      // games through here
     int availability = 1;                // games in which this move was allowed (ISMCTS's
@@ -220,7 +236,8 @@ private:
   }
 
   static int childFor(const std::vector<Node> &tree, int node, const Action &action) {
-    for (int child : tree[static_cast<std::size_t>(node)].children) {
+    for (int child = tree[static_cast<std::size_t>(node)].firstChild; child >= 0;
+         child = tree[static_cast<std::size_t>(child)].nextSibling) {
       if (tree[static_cast<std::size_t>(child)].action == action)
         return child;
     }
@@ -229,10 +246,26 @@ private:
 
   static int addChild(std::vector<Node> &tree, int node, const Action &action, int mover) {
     const ScratchPadd::OutOfFrameArena keep; // (the tree outlives each simulated game)
-    tree.push_back(Node{action, mover, node, {}, 0, 0, 1});
-    const int child = static_cast<int>(tree.size()) - 1;
-    tree[static_cast<std::size_t>(node)].children.push_back(child);
+    const int child = static_cast<int>(tree.size());
+    tree.push_back(Node{.action = action, .mover = mover, .parent = node});
+    Node &parent = tree[static_cast<std::size_t>(node)];
+    if (parent.lastChild < 0)
+      parent.firstChild = child;
+    else
+      tree[static_cast<std::size_t>(parent.lastChild)].nextSibling = child;
+    parent.lastChild = child;
     return child;
+  }
+
+  // The bot's frame arena of `bytes` (made the first time, and again if
+  // the size asked for changes), or none for 0
+  ScratchPadd::FrameArena *arenaOf(std::size_t bytes) const {
+    if (bytes == 0)
+      return nullptr;
+    std::optional<ScratchPadd::FrameArena> &arena = kept_.arena;
+    if (!arena || arena->size() != bytes)
+      arena.emplace(bytes);
+    return &*arena;
   }
 
   // One simulated game from a guess at the hidden information: down the
@@ -422,8 +455,24 @@ private:
   static constexpr std::size_t kLogsReserved = 512;
   static constexpr int kResultsKept = 8; // (players whose results are kept a game)
   mutable std::vector<Flex::Math::FlexPoint16> logs_;
-  // The last choose()'s simulated games, and the most its frame arena held
-  // in one (for measuring)
+  // What a search keeps from move to move (so a bot is for one thread at
+  // a time, as logs_ makes it too): the tree, cleared for each move but its
+  // room kept (room for a node a simulated game, as each adds at most one,
+  // and the root, up to kNodesReserved at once: a bigger search grows it as
+  // it goes), and the frame arena each simulated game's memory comes from
+  // (Budget::frameArenaBytes), made once. A copy of a bot starts without
+  // them, and takes its own at its first move.
+  static constexpr std::size_t kNodesReserved = 4096;
+  struct Kept {
+    std::vector<Node> tree;
+    std::optional<ScratchPadd::FrameArena> arena;
+    Kept() = default;
+    Kept(const Kept &) {}
+    Kept &operator=(const Kept &) { return *this; }
+  };
+  mutable Kept kept_;
+  // The last choose()'s simulated games, and the most its frame arena has
+  // held in one, of all its moves so far (for measuring)
   mutable int lastIterations_ = 0;
   mutable std::size_t lastArenaPeak_ = 0;
 
