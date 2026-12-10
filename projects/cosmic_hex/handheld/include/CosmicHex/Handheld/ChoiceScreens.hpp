@@ -53,6 +53,11 @@ public:
   // Draws one not yet drawn (the resources and the backs); whether they're
   // all ready
   bool prepare();
+  // Every card drawn so far let go, its memory freed (each drawn afresh
+  // when next needed): a screen's, once it has closed
+  void release();
+  // The memory its cards take now, in bytes
+  std::size_t bytes() const;
 
 private:
   int width_ = 0, height_ = 0;

@@ -121,6 +121,8 @@ public:
   const ChoiceScreens::TradeFocus &tradeFocus() const { return tradeFocus_; }
 
   Mode mode() const { return mode_; }
+  // The memory the cards screen's cards take now (none once it has closed)
+  std::size_t bigCardBytes() const { return bigCards_.bytes(); }
   // The resource picker's card in focus (the one a single pick takes), for
   // the top screen to show big; nothing when it isn't open
   std::optional<Resource> resourceInFocus() const;
@@ -285,9 +287,10 @@ private:
   Outcome touch(int x, int y, const std::optional<BoardPicture::Spot> &spot);
   // The D-pad on the board (press's, in Board and Placing)
   Outcome pressOnBoard(Key key);
-  const BoardPicture *map_ = nullptr;                         // (setMap)
-  std::optional<BoardFocus::Target> focus_;                   // (the D-pad's pointer)
-  void dropStaleFocus();                                      // (gone from boardTargets: none)
+  const BoardPicture *map_ = nullptr;       // (setMap)
+  std::optional<BoardFocus::Target> focus_; // (the D-pad's pointer)
+  void dropStaleFocus();                    // (gone from boardTargets: none)
+  void letGoOfClosedCards(); // (the cards screen's, when it isn't showing: their memory freed)
   std::optional<Action> placingAt(const Corner &place) const; // (the place's move)
   // The trade room's D-pad: rows and cards, the buttons at its foot
   ChoiceScreens::TradeFocus tradeFocus_;

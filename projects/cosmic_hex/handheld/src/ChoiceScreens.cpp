@@ -123,10 +123,24 @@ void CardSprites::resize(int width) {
     return;
   width_ = width;
   height_ = CardFace::heightOf(width);
+  release();
+}
+
+void CardSprites::release() {
+  // (a new empty vector moved in: clear() would keep the memory)
   for (auto &sprite : cards_)
-    sprite.clear();
+    sprite = std::vector<Canvas::Colour>();
   for (auto &sprite : backs_)
-    sprite.clear();
+    sprite = std::vector<Canvas::Colour>();
+}
+
+std::size_t CardSprites::bytes() const {
+  std::size_t total = 0;
+  for (const auto &sprite : cards_)
+    total += sprite.capacity() * sizeof(Canvas::Colour);
+  for (const auto &sprite : backs_)
+    total += sprite.capacity() * sizeof(Canvas::Colour);
+  return total;
 }
 
 const std::vector<Canvas::Colour> &CardSprites::card(Art::Card card) {

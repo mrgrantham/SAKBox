@@ -57,6 +57,8 @@ void ScreenPadd::apply(const ScreenFlow::Step &step) {
     shows_.holdFor(GameShows::Hold::Menu, step.holdGame);
   if (step.changed)
     menus_.screenChanged();
+  if (flow_.screen() != ScreenFlow::Screen::Won)
+    results_.close(); // (its cards' memory, for the next game)
 }
 
 void ScreenPadd::startGame() {

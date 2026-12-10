@@ -57,6 +57,17 @@ void BottomScreen::update(const State &state, const std::vector<Action> &legal, 
   if (looking == Mode::Cards || looking == Mode::Others || looking == Mode::Log)
     mode_ = looking;
   dropStaleFocus();
+  letGoOfClosedCards();
+}
+
+// The cards screen's and the keep screen's cards only while one of them
+// shows: each kind of card drawn there is about 19 KB on a DS, and kept
+// until the game's end they helped fill its heap by the results. (The
+// picker's and the trade room's, the resources and the backs, are kept:
+// they're drawn ahead in spare frames, so those screens open at once.)
+void BottomScreen::letGoOfClosedCards() {
+  if (mode_ != Mode::Cards && mode_ != Mode::Keep)
+    bigCards_.release();
 }
 
 void BottomScreen::follow(const State &state, const std::vector<Action> &legal, bool yourMove,
@@ -920,6 +931,7 @@ std::vector<Corner> BottomScreen::placingCorners() const {
 }
 
 void BottomScreen::draw(Canvas &canvas) {
+  letGoOfClosedCards();
   drawChoosing(canvas);
   if (tip_)
     drawTip(canvas, *tip_);

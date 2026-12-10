@@ -60,6 +60,8 @@ public:
   int chosen() const { return chosen_; }
 
   void draw(ScratchPadd::Canvas &canvas, double now);
+  // Gone on from (to the title): its cards let go, their memory freed
+  void close() { cards_.reset(); }
   // Whether it changes yet: cards still turning
   bool moving(double now) const;
   // When it opened (the app's clock)

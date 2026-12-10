@@ -637,6 +637,32 @@ TEST(BottomScreenTest, TheCardsScreenPlaysACard) {
   EXPECT_EQ(screen.mode(), Mode::Board);
 }
 
+// The cards screen's cards are drawn while it shows and let go once it
+// closes (each about 19 KB on a DS: kept, every kind held in a game filled
+// its heap by the results)
+TEST(BottomScreenTest, TheCardsScreensCardsAreLetGoOnceItCloses) {
+  State state = TestTables::playedUntil([](const State &s) {
+    return s.phase == Phase::Main && Game::currentPlayer(s) != GameBots::kDealer;
+  });
+  state.player[static_cast<std::size_t>(state.turn)].contracts.push_back(kEnforcerCard);
+  const std::vector<Action> legal = Game::legalActions(state);
+  BottomScreen screen(kWidth, kHeight);
+  screen.update(state, legal, true);
+  for (const auto &place :
+       BoardButtons::layout(kWidth, kHeight, BoardButtons::situationOf(state, legal, true)))
+    if (place.button == BoardButtons::Button::Cards)
+      screen.tap(static_cast<int>(place.x + place.size / 2),
+                 static_cast<int>(place.y + place.size / 2), std::nullopt);
+  ASSERT_EQ(screen.mode(), Mode::Cards);
+  Canvas canvas(kWidth, kHeight);
+  screen.draw(canvas);
+  EXPECT_GT(screen.bigCardBytes(), 0u); // (the cards held, drawn)
+  screen.press(BottomScreen::Key::Back);
+  ASSERT_EQ(screen.mode(), Mode::Board);
+  screen.update(state, legal, true);
+  EXPECT_EQ(screen.bigCardBytes(), 0u);
+}
+
 // The other players' tabs: Other players opens them on the first other
 // player, the top screen told whose; a new look at the game (as holding it
 // for the view brings) leaves them open; left and right go through them;
