@@ -4,6 +4,7 @@
 #pragma once
 
 #include <CosmicHex/Handheld/ShowTimes.hpp>
+#include <ScratchPadd/Scene/Types.hpp>
 
 #include <algorithm>
 #include <chrono>

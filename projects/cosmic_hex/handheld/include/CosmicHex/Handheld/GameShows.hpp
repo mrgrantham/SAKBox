@@ -25,6 +25,7 @@
 #include <CosmicHex/Handheld/RollDice.hpp>
 #include <CosmicHex/Handheld/ScorePops.hpp>
 #include <CosmicHex/Handheld/SettingsScreen.hpp>
+#include <CosmicHex/Handheld/ShipCloseUp.hpp>
 #include <CosmicHex/Handheld/ShowLog.hpp>
 #include <CosmicHex/Handheld/ShowTimes.hpp>
 #include <CosmicHex/Handheld/TableSnapshot.hpp>
@@ -122,6 +123,9 @@ public:
   // The Bots setting: Quick, the clocks rateOf(Bots) times as fast through
   // a bot's turn (watching, every turn), yours at the Animations' pace
   void setBots(Bots bots);
+  // The Zoom setting: a ship's move shown close up (ShipCloseUp: yours
+  // slowly, another's quickly), or as every piece moves
+  void setCloseUps(bool on) { closeUps_ = on; }
   // Whether the game's screen shows (not the pause menu, the title)
   void setInGame(bool inGame) { inGame_ = inGame; }
   // The first-time tips (Tips): on or off, and which have been shown (the
@@ -172,6 +176,12 @@ public:
   // itself (`pressed`: B; else the Animations setting, every frame)
   bool skippable() const;
   void skip(bool pressed);
+  // A ship's close-up playing (ShipCloseUp: the camera near a ship that
+  // moves), and ending it at once, as a touch, a click or any key does:
+  // the pieces where they were going, the camera back where it was, what
+  // the move turned over shown next (true if one was playing)
+  bool closeUpPlaying() const;
+  bool endCloseUp();
 
   // You've paused a watched game (A), or let it go on
   void togglePaused();
@@ -220,7 +230,7 @@ public:
   // Anything the stage shows moving (the shows, banners, the views
   // opening, the points' outline, scores popping, your hand)
   bool moving() const;
-  bool piecesMoving() const { return gameNow() - motionStarted_ < kSecondsBoardMoving; }
+  bool piecesMoving() const { return gameNow() - motionStarted_ < closeUp_.boardMoving(); }
   // Whether the touch panel needs drawing again since the last asked
   bool takeTouchChanged();
   // How each show stands now (ShowLog)
@@ -236,6 +246,14 @@ public:
   bool lookingAtBoard() const { return lookingSince_.has_value(); }
   const BoardMotion &motion() const { return motion_; }
   double motionStarted() const { return motionStarted_; }
+  // How far through its flight the latest move is (BoardMotion's t: 0 to
+  // 1 as it lands, and on while what landed settles), and how long since
+  // it landed (negative: still to land)
+  float motionThrough() const { return closeUp_.flightAt(gameNow() - motionStarted_); }
+  double sinceLanded() const { return closeUp_.sinceLanded(gameNow() - motionStarted_); }
+  // `game`, the game's camera, as the latest move's close-up has it now
+  // (as it is when there's none)
+  ScratchPadd::Scene::Camera closeUpOf(const ScratchPadd::Scene::Camera &game) const;
   const RollDice &roll() const { return roll_; }
   const ScratchPadd::Banner &banner() const { return banner_; }
   // An offer to you (or a counter to yours) arriving: the trade screen
@@ -273,6 +291,7 @@ public:
 
 private:
   bool startMotion(const TableSnapshot &snapshot);
+  ShipCloseUp closeUpFor(const TableSnapshot &snapshot, const BoardMotion &motion) const;
   void startBanners(const TableSnapshot &snapshot);
   void startShows(const TableSnapshot &snapshot);
   void showGains(const TableSnapshot &snapshot);
@@ -359,6 +378,8 @@ private:
   BoardMotion motion_;
   ScratchPadd::GameClock gameClock_, showClock_;
   double motionStarted_ = -1e9;
+  ShipCloseUp closeUp_; // (how the latest move is shown)
+  bool closeUps_ = true;
   // The roll's physics dice, and the table's seed last thrown
   RollDice roll_;
   std::uint64_t thrownSeed_ = 0;

@@ -4,6 +4,7 @@
 // before them, banners queuing on one band, and B ending what animates but
 // not what's still to come (the README's "Every show is seen whole"); and
 // their sounds, each with its picture (the README's Sound)
+#include <CosmicHex/Handheld/BoardView.hpp>
 #include <CosmicHex/Handheld/BottomScreen.hpp>
 #include <CosmicHex/Handheld/GameShows.hpp>
 #include <CosmicHex/Handheld/Tips.hpp>
@@ -207,6 +208,76 @@ TEST(GameShowsTest, YourMoveWaitsForThePiecesToLand) {
   EXPECT_EQ(stage.played, std::vector<Action>{Action{Kind::EndTurn}});
   EXPECT_FALSE(stage.shows.holding());
   EXPECT_EQ(stage.holds, (std::vector<bool>{true, false}));
+}
+
+namespace {
+// A ship of `player`'s moving (you're seat 0), with close-ups on or off:
+// how long the board moves (the table held), how much nearer the camera
+// came at most (0: not at all, ShipCloseUp::kCloser: the whole way), and
+// the stage at its end
+struct ShipMoveSeen {
+  double seconds = 0;
+  float closer = 0;
+};
+ShipMoveSeen shipMoveSeen(Stage &stage, int player, bool closeUps, bool ended = false) {
+  stage.shows.setCloseUps(closeUps);
+  State before = mainPart(player);
+  before.ships = {Ship{player, Hex{}, false, Corner{{0, 0}, 0}}};
+  State after = before;
+  after.ships[0].corner = Corner{{1, 0}, 1};
+  stage.arrive(TestTables::snapshotWith(before));
+  stage.frame();
+  stage.arrive(TestTables::snapshotWith(after, {{player, {Kind::Move, 0, 1}}}));
+  const ScratchPadd::Scene::Camera game = gameCamera(0);
+  const float away = (game.eye - game.target).length();
+  ShipMoveSeen seen;
+  const double from = stage.now;
+  while (stage.shows.piecesMoving() && stage.now - from < 5) {
+    const ScratchPadd::Scene::Camera camera = stage.shows.closeUpOf(game);
+    seen.closer = std::max(seen.closer, 1 - (camera.eye - camera.target).length() / away);
+    if (ended && seen.closer > 0) {
+      EXPECT_TRUE(stage.shows.closeUpPlaying());
+      EXPECT_TRUE(stage.shows.endCloseUp());
+      break;
+    }
+    stage.frame();
+  }
+  seen.seconds = stage.now - from;
+  return seen;
+}
+} // namespace
+
+// A ship's move made a moment (ShipCloseUp): your own close up, about a
+// second and a half, the table held till the camera's back; a bot's
+// quickly, the camera leaning only a little; the setting off, as every
+// piece moves, the camera still
+TEST(GameShowsTest, AShipsMoveIsShownCloseUp) {
+  Stage yourStage(true), botsStage(true), offStage(true);
+  const ShipMoveSeen yours = shipMoveSeen(yourStage, 0, true);
+  EXPECT_NEAR(yours.seconds, ShipCloseUp::yours().boardMoving(), 2 * kFrame);
+  EXPECT_NEAR(yours.closer, ShipCloseUp::kCloser, 0.01f);
+  const ShipMoveSeen bots = shipMoveSeen(botsStage, 1, true);
+  EXPECT_NEAR(bots.seconds, ShipCloseUp::others().boardMoving(), 2 * kFrame);
+  EXPECT_GT(bots.closer, 0);
+  EXPECT_LT(bots.closer, ShipCloseUp::kCloser / 2);
+  const ShipMoveSeen off = shipMoveSeen(offStage, 0, false);
+  EXPECT_NEAR(off.seconds, ShipCloseUp::none().boardMoving(), 2 * kFrame);
+  EXPECT_FLOAT_EQ(off.closer, 0);
+}
+
+// A touch, a click or a key during a close-up: the pieces where they were
+// going, the camera back, the table let go
+TEST(GameShowsTest, AnInputEndsAShipsCloseUp) {
+  Stage stage(true);
+  const ShipMoveSeen seen = shipMoveSeen(stage, 0, true, true);
+  EXPECT_LT(seen.seconds, 0.5);
+  EXPECT_FALSE(stage.shows.piecesMoving());
+  EXPECT_FALSE(stage.shows.closeUpPlaying());
+  EXPECT_FALSE(stage.shows.endCloseUp()); // (nothing to end)
+  const ScratchPadd::Scene::Camera game = gameCamera(0);
+  EXPECT_NEAR((stage.shows.closeUpOf(game).eye - game.eye).length(), 0, 1e-5f);
+  stage.frame();
+  EXPECT_FALSE(stage.shows.holding());
 }
 
 // A turn's banner and the card played with it: the card waits for the

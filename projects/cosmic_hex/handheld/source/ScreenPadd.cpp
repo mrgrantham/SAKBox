@@ -207,7 +207,7 @@ void ScreenPadd::frame() {
   const std::optional<Input::Keyboard> keys = ConsoleScreens::keyboard();
   if (keys)
     publishState(*keys);
-  followDesktop(keys);
+  const bool desktopPressed = followDesktop(keys);
   Input::Gamepad pad = currentState<Input::Gamepad>().value;
   addDriven(pad);
   // (the self-playing builds' player; or, on a desktop or in a demo,
@@ -232,8 +232,15 @@ void ScreenPadd::frame() {
   // L and R are left and right on a choosing screen
   const bool zooming = pad.isHeld(Input::Button::FaceTop);
   zoomMap(pressed, zooming);
+  const Input::Touch touch = scripted(touchScreen_->touched(pad.touch));
+  // (any button, a touch, a desktop's key or click: a ship's close-up to
+  // its end, once the input has done what it does: ShipCloseUp)
+  const bool anyInput =
+      pressed.pressedBits() != 0 || (touch.down && !touchWasDown_) || desktopPressed;
   handleButtons(pressed, zooming);
-  handleTouch(scripted(touchScreen_->touched(pad.touch)));
+  handleTouch(touch);
+  if (anyInput)
+    shows_.endCloseUp();
   followTouchPanel();
   profile_.frameStarted();
   {

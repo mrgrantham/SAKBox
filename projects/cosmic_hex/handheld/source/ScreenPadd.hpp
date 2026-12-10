@@ -208,7 +208,8 @@ private:
   void drawHover(Scene::Overlay &overlay);
   Input::Touch scripted(const Input::Touch &touch);
   void addDriven(Input::Gamepad &pad);
-  void followDesktop(const std::optional<Input::Keyboard> &keys);
+  // (true: a key or a mouse button went down)
+  bool followDesktop(const std::optional<Input::Keyboard> &keys);
   void drive(DesktopKeys::Command command);
   void driveFromOutside();
   void askTable(const TableAsk &ask);

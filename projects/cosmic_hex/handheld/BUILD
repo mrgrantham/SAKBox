@@ -80,6 +80,7 @@ cc_library(
         "src/ScriptedPlayer.cpp",
         "src/Seating.cpp",
         "src/SettingsScreen.cpp",
+        "src/ShipCloseUp.cpp",
         "src/ShowLog.cpp",
         "src/StartMenu.cpp",
         "src/TableGame.cpp",
@@ -142,6 +143,7 @@ cc_library(
         "include/CosmicHex/Handheld/Seating.hpp",
         "include/CosmicHex/Handheld/SettingsScreen.hpp",
         "include/CosmicHex/Handheld/ShowLog.hpp",
+        "include/CosmicHex/Handheld/ShipCloseUp.hpp",
         "include/CosmicHex/Handheld/ShowTimes.hpp",
         "include/CosmicHex/Handheld/StartMenu.hpp",
         "include/CosmicHex/Handheld/TableGame.hpp",
@@ -350,6 +352,16 @@ cc_test(
     name = "BoardMotion_test",
     size = "small",
     srcs = ["tests/BoardMotion_test.cpp"],
+    deps = [
+        ":handheld",
+        "@gtest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "ShipCloseUp_test",
+    size = "small",
+    srcs = ["tests/ShipCloseUp_test.cpp"],
     deps = [
         ":handheld",
         "@gtest//:gtest_main",

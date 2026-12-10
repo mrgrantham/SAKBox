@@ -87,6 +87,8 @@ public:
   // a ship flies from one place to another, or the blockade swoops
   bool builds() const;
   bool shipsFly() const;
+  // The first ship (of `after`) flying from one place to another, if one is
+  std::optional<std::size_t> flyingShip() const;
   bool blockadeFlies() const { return blockadeMoves_; }
 
   // Ship `ship` (of `after`) at `t` (0: where it was, 1: where it is). A

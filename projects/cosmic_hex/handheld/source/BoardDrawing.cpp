@@ -162,10 +162,11 @@ void ScreenPadd::drawBoard(const State *shown) {
     if (flow_.screen() == ScreenFlow::Screen::Game)
       shows_.boardDown();
   }
-  // (the game's camera, following the corner you've chosen: CameraFollow)
-  const Scene::Camera camera =
-      fittedTo(cameraBetween(topDownCamera(), view_.apply(follow_.camera(turn_, showsNow())), down),
-               stageAspect());
+  // (the game's camera, following the corner you've chosen: CameraFollow;
+  // as a desktop's player has moved it: ViewControl; and near a ship
+  // that moves, back to that after: ShipCloseUp)
+  const Scene::Camera game = shows_.closeUpOf(view_.apply(follow_.camera(turn_, showsNow())));
+  const Scene::Camera camera = fittedTo(cameraBetween(topDownCamera(), game, down), stageAspect());
   beginStage(camera, boardEnvironment(1 - down));
   boardCamera_ = camera; // (the mouse's board: BoardPick)
   if (!shown && descentStarted_)
@@ -313,7 +314,7 @@ void ScreenPadd::drawShip(const ShipPose &pose, const Scene::Transform &placemen
 // A board's tiles, chips, stations and ships, placed by `placement`
 void ScreenPadd::drawPieces(const State &state, const Scene::Transform &placement) {
   // How far through the latest move's animation (0 to 1)
-  const float t = static_cast<float>((gameNow() - shows_.motionStarted()) / kSecondsAnimating);
+  const float t = shows_.motionThrough();
   drawTiles(state, placement, t);
   drawStations(state, placement, t);
   drawShips(state, placement, t);
@@ -373,7 +374,7 @@ void ScreenPadd::drawTiles(const State &state, const Scene::Transform &placement
     if (number > 0 && !turn && chip) {
       float drop = 0;
       if (shows_.motion().planetTurn(i, 0) && !shownBig) {
-        const double since = gameNow() - shows_.motionStarted() - kSecondsAnimating;
+        const double since = shows_.sinceLanded();
         const float landed = ScratchPadd::Motion::along(
             ScratchPadd::Motion::Curve::Settle, static_cast<float>(since / kSecondsChipDrop));
         drop = since < 0 ? kChipDropHeight : (1 - landed) * kChipDropHeight;

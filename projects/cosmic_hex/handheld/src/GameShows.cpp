@@ -188,6 +188,7 @@ bool GameShows::startMotion(const TableSnapshot &snapshot) {
   if (BoardMotion next(latest_->state, snapshot.state, &motion_); next.anything()) {
     if (log_ && piecesMoving())
       log_->replaced(ShowKind::Pieces);
+    closeUp_ = closeUpFor(snapshot, next);
     motion_ = std::move(next);
     moved = true;
   }
@@ -195,6 +196,27 @@ bool GameShows::startMotion(const TableSnapshot &snapshot) {
   // another, once the ship's slide is done (DiscoveryShow)
   discovery_.arrived(latest_->state, snapshot.state, showsNow() + kSecondsAnimating);
   return moved;
+}
+
+// A player's ship flying: close up, slowly if it's yours (the person
+// holding the console's), quickly if it's a bot's or another person's;
+// with the Zoom setting off, or nothing flying, the board's usual move
+ShipCloseUp GameShows::closeUpFor(const TableSnapshot &snapshot, const BoardMotion &motion) const {
+  if (!closeUps_ || !motion.flyingShip())
+    return ShipCloseUp::none();
+  for (const TableGame::Played &move : snapshot.played)
+    if (move.action.kind == Action::Kind::Move)
+      return playing_ && move.player == you_ ? ShipCloseUp::yours() : ShipCloseUp::others();
+  return ShipCloseUp::none();
+}
+
+ScratchPadd::Scene::Camera GameShows::closeUpOf(const ScratchPadd::Scene::Camera &game) const {
+  const auto ship = motion_.flyingShip();
+  if (!ship || !piecesMoving())
+    return game;
+  const double elapsed = gameNow() - motionStarted_;
+  return closeUp_.camera(game, motion_.shipAt(*ship, std::min(1.0f, closeUp_.flightAt(elapsed))),
+                         elapsed);
 }
 
 namespace {
@@ -670,6 +692,9 @@ void GameShows::updateHomePay() { homePay_.update(showsNow()); }
 // A discovery's close-up drawn before it starts, the map drawn again as
 // its tile fades in
 void GameShows::updateDiscovery() {
+  // (what a ship turned over waits for its close-up to end: the camera back)
+  if (closeUpPlaying())
+    discovery_.waitFor(showsNow());
   const DiscoveryShow::Step step = discovery_.update(showsNow(), hooks_.closeUpTile);
   if (step.redrawMap)
     touchChanged_ = true;
@@ -973,7 +998,7 @@ void GameShows::skip(bool pressed) {
   if (firstRoll_.done(showsNow()))
     endFirstRoll();
   // The board's pieces where they were going, the turn's banner gone
-  motionStarted_ = std::min(motionStarted_, gameNow() - 2 * kSecondsBoardMoving);
+  motionStarted_ = std::min(motionStarted_, gameNow() - 2 * closeUp_.boardMoving());
   banner_.hurry(gameNow()); // (a prompt waiting for you stays)
   tradeArrival_.skip();     // (the trade screen in place)
   const bool wasRolling = roll_.stage() == RollDice::Stage::Rolling;
@@ -983,6 +1008,19 @@ void GameShows::skip(bool pressed) {
   for (SoundTimeline *timeline : {&flightSounds_, &cardPlaySounds_, &dealtSounds_, &piecesSounds_,
                                   &discoverySounds_, &homePaySounds_})
     timeline->skipped();
+}
+
+bool GameShows::closeUpPlaying() const { return latest_ && closeUp_.nearest > 0 && piecesMoving(); }
+
+bool GameShows::endCloseUp() {
+  if (!closeUpPlaying())
+    return false;
+  if (log_)
+    log_->skipped(true);
+  motionStarted_ = gameNow() - 2 * closeUp_.boardMoving();
+  piecesSounds_.skipped();
+  updateHolds();
+  return true;
 }
 
 // --------------------------------------------------------- The win
@@ -1160,13 +1198,15 @@ void GameShows::soundShows() {
   // (heard only while its pieces move: B, or the next move's pieces in
   // their place, takes what's still to come with them)
   std::vector<SoundMark> pieces;
+  // (on its flight's time: after a close-up's way in, as long as it flies)
+  const double takeOff = motionStarted_ + closeUp_.lead;
   if (motion_.shipsFly())
-    addMark(pieces, {.at = motionStarted_, .moment = SoundMoment::Flight});
+    addMark(pieces, {.at = takeOff, .moment = SoundMoment::Flight});
   if (motion_.blockadeFlies())
-    addMark(pieces, {.at = motionStarted_, .moment = SoundMoment::Flight, .pitch = kBlockadePitch});
+    addMark(pieces, {.at = takeOff, .moment = SoundMoment::Flight, .pitch = kBlockadePitch});
   if (motion_.builds())
-    addMark(pieces, {.at = motionStarted_ + BoardMotion::kLanded * kSecondsAnimating,
-                     .moment = SoundMoment::Build});
+    addMark(pieces,
+            {.at = takeOff + BoardMotion::kLanded * closeUp_.flight, .moment = SoundMoment::Build});
   follow(piecesSounds_, piecesMoving() ? std::optional(motionStarted_) : std::nullopt, pieces, g);
 }
 

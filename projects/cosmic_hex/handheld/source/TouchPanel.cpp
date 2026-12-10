@@ -362,21 +362,28 @@ void ScreenPadd::addDriven(Input::Gamepad &pad) {
 
 // A desktop's commands (DesktopKeys): a key as it goes down, and the right
 // button as it's let go (Back), each pressing the game's own buttons
-// through this frame's driven presses and taps (addDriven). A console's
-// program has none of it
-void ScreenPadd::followDesktop(const std::optional<Input::Keyboard> &keys) {
+// through this frame's driven presses and taps (addDriven); whether any key
+// or mouse button went down. A console's program has none of it
+bool ScreenPadd::followDesktop(const std::optional<Input::Keyboard> &keys) {
 #ifdef COSMIC_HEX_ON_A_DESKTOP
+  bool wentDown = false;
   if (keys) {
     for (const auto &[key, command] : DesktopKeys::kKeys)
       if (keys->isDown(key) && !lastKeys_.isDown(key))
         drive(command);
+    for (std::size_t i = 0; i < keys->down.size(); ++i)
+      wentDown = wentDown || (keys->down[i] & ~lastKeys_.down[i]) != 0;
     lastKeys_ = *keys;
   }
   const ConsoleScreens::Pointer pointer = ConsoleScreens::pointer().value_or(lastPointer_);
+  wentDown =
+      wentDown || (pointer.left && !lastPointer_.left) || (pointer.right && !lastPointer_.right);
   followBoardMouse(pointer);
   lastPointer_ = pointer;
+  return wentDown;
 #else
   (void)keys;
+  return false;
 #endif
 }
 

@@ -4,10 +4,6 @@
 // them
 #pragma once
 
-#include <CosmicHex/Handheld/BoardMotion.hpp>
-
-#include <algorithm>
-
 namespace CosmicHex::Handheld {
 
 // The points bars' outline moving to the next player's row
@@ -26,16 +22,12 @@ constexpr double kSecondsAMove = 0.6;
 // own thread)
 constexpr double kSecondsABotThinks = 0.8;
 // (a ship's flight: long enough to see its engine burn, within a move's
-// time on screen)
+// time on screen; a ship's close-up takes its own: ShipCloseUp)
 constexpr double kSecondsAnimating = 0.5;
 // A planet's number chip, once it's turned over, drops this far onto it
 // and settles in this long
 constexpr double kSecondsChipDrop = 0.35;
 constexpr float kChipDropHeight = 1.2f;
-// How long the board moves after a move: the pieces, a chip dropping, a
-// building's dust fading
-constexpr double kSecondsBoardMoving =
-    std::max(kSecondsAnimating + kSecondsChipDrop, BoardMotion::kLandingEnds *kSecondsAnimating);
 // The HUD fading out as a show takes the stage, and back in as it gives
 // it back (the overlay's 0.2 s: quick, but seen)
 constexpr float kSecondsHudFade = 0.2f;
