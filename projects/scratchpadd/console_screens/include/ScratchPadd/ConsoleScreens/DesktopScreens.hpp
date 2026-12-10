@@ -70,6 +70,10 @@ struct Window {
   // says
   WindowLayout layout = WindowLayout::TwoScreens;
   int uiSize = 1;
+  // How far down the stage's top right corner the app draws its own, in
+  // its UI size's units (Cosmic Hex's badges): in the app's own layout the
+  // folded dock's tab goes under it
+  int cornerKept = 0;
   ScreenChoice screens;
   std::string remember;
   std::string record;

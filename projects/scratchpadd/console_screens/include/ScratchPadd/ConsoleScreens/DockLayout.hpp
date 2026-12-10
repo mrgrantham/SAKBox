@@ -9,9 +9,9 @@
 // Everything here is in the window's points; a panel's pixels are `uiSize`
 // points each (the UI size, 1 or 2), so on any screen they're a whole
 // number of its pixels. Below `foldBelow` the dock folds: the board takes
-// the whole window, and a tab at its top right opens the panels over the
-// board's edge (the board giving them room while they're open) and closes
-// them again.
+// the whole window, and a tab at its top right (under what the app keeps
+// in that corner: cornerKept) opens the panels over the board's edge (the
+// board giving them room while they're open) and closes them again.
 //
 //   const DockLayout layout = dockIn(window, plan, open);
 //   if (const auto panel = panelAt(layout, x, y)) ...   // a press on panel *panel
@@ -30,14 +30,16 @@ enum class WindowLayout { Desktop, TwoScreens };
 
 // What the dock holds and how: each panel's picture size (in its own
 // pixels), top to bottom; the UI size; the gap round and between them;
-// the window below which it folds; and the size of the tab that opens it
-// folded
+// the window below which it folds; the size of the tab that opens it
+// folded; and how far down the board's top right corner the app draws its
+// own (its HUD's), which the tab goes under
 struct DockPlan {
   std::vector<Size> panels{{320, 240}};
   int uiSize = 1;
   int margin = 8;
   Size foldBelow{1100, 700};
   Size tab{64, 24};
+  int cornerKept = 0;
 };
 
 // Where everything is: the board (the stage's 3D and what the app lays out

@@ -56,6 +56,16 @@ TEST(DockLayoutTest, AFoldedDockOpensUnderItsTab) {
   EXPECT_EQ(layout.board, (Rect{0, 0, 1000 - 336, 800}));
 }
 
+// The tab goes under what the app keeps in the board's top right corner
+// (its HUD's), the panels under the tab when it's opened
+TEST(DockLayoutTest, TheTabGoesUnderTheAppsCorner) {
+  const DockPlan plan{.cornerKept = 104};
+  const DockLayout folded = dockIn({1000, 600}, plan);
+  EXPECT_EQ(folded.tab, (Rect{1000 - 72, 112, 64, 24}));
+  const DockLayout open = dockIn({1000, 600}, plan, true);
+  EXPECT_EQ(open.panels[0].y, 112 + 24 + 8);
+}
+
 TEST(DockLayoutTest, APressFindsItsPanel) {
   const DockPlan plan{.panels = {{320, 240}, {200, 100}}};
   const DockLayout layout = dockIn({1440, 900}, plan);

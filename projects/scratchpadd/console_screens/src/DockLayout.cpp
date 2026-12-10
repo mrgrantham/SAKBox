@@ -40,10 +40,10 @@ DockLayout dockIn(Size window, const DockPlan &plan, bool open) {
     layout.panels = stacked(plan, window.width, plan.margin);
     return layout;
   }
-  // Folded: the tab at the top right; open, the panels under it and the
-  // board left of them
-  layout.tab = {window.width - plan.margin - plan.tab.width, plan.margin, plan.tab.width,
-                plan.tab.height};
+  // Folded: the tab at the top right, under the app's own corner; open, the
+  // panels under it and the board left of them
+  layout.tab = {window.width - plan.margin - plan.tab.width, plan.cornerKept + plan.margin,
+                plan.tab.width, plan.tab.height};
   if (!open) {
     layout.board = {0, 0, window.width, window.height};
     layout.panels.assign(plan.panels.size(), Rect{});

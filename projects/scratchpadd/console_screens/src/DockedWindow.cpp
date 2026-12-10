@@ -44,7 +44,8 @@ DockPlan DockedWindow::plan() const {
           .uiSize = std::max(1, placed_.uiSize),
           .margin = static_cast<int>(kMargin),
           .tab = {static_cast<int>(Scene::Overlay::textWidth(kTabLabel) + 2 * kTabPadding),
-                  static_cast<int>(Scene::Overlay::lineHeight() + kTabPadding)}};
+                  static_cast<int>(Scene::Overlay::lineHeight() + kTabPadding)},
+          .cornerKept = placed_.cornerKept * std::max(1, placed_.uiSize)};
 }
 
 void DockedWindow::layOutAgain() {
