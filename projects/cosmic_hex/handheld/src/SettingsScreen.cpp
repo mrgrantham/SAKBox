@@ -77,10 +77,11 @@ SettingsScreen::SettingsScreen(int width, int height) : width_(width), height_(h
 }
 
 void SettingsScreen::open(std::string name, bool fromConsole, Animations animations, Bots bots,
-                          bool tips, SoundSettings sound) {
+                          bool tips, SoundSettings sound, bool closeUps) {
   name_ = std::move(name);
   fromConsole_ = fromConsole;
   animations_ = animations;
+  closeUps_ = closeUps;
   bots_ = bots;
   tips_ = tips;
   sound_ = sound;
@@ -105,6 +106,7 @@ void SettingsScreen::setButtons() {
   buttons_.set(
       {{.id = IdChange, .area = {140 * k, 40 * k, 62 * k, 24 * k}, .label = "Change"},
        {.id = IdAnimations, .area = row(0), .label = std::string(wordOf(animations_))},
+       {.id = IdCloseUps, .area = row(0, 1), .label = closeUps_ ? "Zoom on" : "Zoom off"},
        {.id = IdBots, .area = row(1), .label = std::string(wordOf(bots_))},
        {.id = IdBotSounds, .area = row(1, 1), .label = sound_.quieterBots ? "Softer" : "Same"},
        {.id = IdTips, .area = row(2), .label = tips_ ? "On" : "Off"},
@@ -151,12 +153,15 @@ SettingsScreen::Outcome SettingsScreen::press(Key key, double now) {
       if (*focused == IdBack)
         return Outcome::Back;
       if (*focused != IdChange) {
-        // (Full, Quick, Off; Normal, Quick; Same, Softer; On, Off; a step
-        // louder, the loudest to Off; and round again)
+        // (Full, Quick, Off; On, Off; Normal, Quick; Same, Softer; On, Off;
+        // a step louder, the loudest to Off; and round again)
         Outcome changed = Outcome::SoundsChanged;
         if (*focused == IdAnimations) {
           animations_ = static_cast<Animations>((static_cast<int>(animations_) + 1) % 3);
           changed = Outcome::AnimationsChanged;
+        } else if (*focused == IdCloseUps) {
+          closeUps_ = !closeUps_;
+          changed = Outcome::CloseUpsChanged;
         } else if (*focused == IdBots) {
           bots_ = bots_ == Bots::Normal ? Bots::Quick : Bots::Normal;
           changed = Outcome::BotsChanged;

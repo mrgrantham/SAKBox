@@ -2,7 +2,8 @@
 // your name (your console's owner name at first, the user's), Change to
 // type another on a keyboard (ScratchPadd::OnScreenKeyboard); how much the
 // game animates (Animations: Full, Quick or Off, the user's: for playing
-// through quickly); the bots' pace (Bots: Normal or Quick, their turns
+// through quickly) and whether a ship's move is shown close up ("Zoom on"
+// or "Zoom off": ShipCloseUp), side by side; the bots' pace (Bots: Normal or Quick, their turns
 // faster and yours as they are) and their sounds (Same as yours, or
 // Softer), side by side, the row saying which is which ("Bots: pace,
 // sound"); the first-time tips (Tips: On or Off, on again bringing every
@@ -15,6 +16,7 @@
 //   settings.touch(x, y, now) / settings.press(Key::Confirm, now)
 //   if (outcome == Outcome::NameChanged) save settings.name()
 //   if (outcome == Outcome::AnimationsChanged) save settings.animations()
+//   if (outcome == Outcome::CloseUpsChanged) save settings.closeUps()
 //   if (outcome == Outcome::BotsChanged) save settings.bots()
 //   if (outcome == Outcome::TipsChanged) save settings.tips()
 //   if (outcome == Outcome::SoundsChanged) save settings.sound() (the sounds, music, bots')
@@ -62,9 +64,10 @@ public:
 
   // Shown, with `name`, which is the console's own when `fromConsole`
   void open(std::string name, bool fromConsole, Animations animations, Bots bots, bool tips = true,
-            SoundSettings sound = {});
+            SoundSettings sound = {}, bool closeUps = true);
   const std::string &name() const { return name_; }
   Animations animations() const { return animations_; }
+  bool closeUps() const { return closeUps_; }
   Bots bots() const { return bots_; }
   bool tips() const { return tips_; }
   SoundLevel sounds() const { return sound_.sounds; }
@@ -77,6 +80,7 @@ public:
     Back,
     NameChanged,
     AnimationsChanged,
+    CloseUpsChanged,
     BotsChanged,
     TipsChanged,
     SoundsChanged
@@ -103,6 +107,7 @@ private:
   enum Id : int {
     IdChange = 1,
     IdAnimations,
+    IdCloseUps,
     IdBots,
     IdBotSounds,
     IdTips,
@@ -117,6 +122,7 @@ private:
   std::string name_;
   bool fromConsole_ = false;
   Animations animations_ = Animations::Full;
+  bool closeUps_ = true;
   Bots bots_ = Bots::Normal;
   bool tips_ = true;
   SoundSettings sound_;

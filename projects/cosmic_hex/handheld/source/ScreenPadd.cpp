@@ -333,6 +333,7 @@ void ScreenPadd::save(const char *file, std::string_view bytes) {
 void ScreenPadd::applySettings() {
   shows_.setNow(Clock::now());
   shows_.setAnimations(menus_.animations());
+  shows_.setCloseUps(menus_.closeUps());
   shows_.setBots(menus_.bots());
   sounds_.setSettings(menus_.sound());
 }

@@ -17,8 +17,8 @@ using Screen = ScreenFlow::Screen;
 MenuScreens::MenuScreens(const ScreenFlow &flow, Hooks hooks)
     : flow_(flow), hooks_(std::move(hooks)), consoleName_(ScratchPadd::OwnerName::get()),
       yourName_(savedName().value_or(consoleName_)), animations_(savedAnimations()),
-      bots_(savedBots()), tips_(savedTips()), sound_(savedSound()), preview_(previewOf(setup_)),
-      previewBefore_(preview_) {}
+      closeUps_(savedCloseUps()), bots_(savedBots()), tips_(savedTips()), sound_(savedSound()),
+      preview_(previewOf(setup_)), previewBefore_(preview_) {}
 
 bool MenuScreens::showing() const {
   const Screen screen = flow_.screen();
@@ -320,7 +320,7 @@ void MenuScreens::choose(std::size_t button) {
     }
     if (flow_.screen() == Screen::Settings)
       settings_.open(yourName_, yourName_ == consoleName_ && !consoleName_.empty(), animations_,
-                     bots_, tips_.on(), sound_);
+                     bots_, tips_.on(), sound_, closeUps_);
     if (flow_.screen() == Screen::HowToPlay)
       howToPlay_.open(preview_.settings); // (the setup's game's numbers)
     updatePreview();
@@ -389,6 +389,10 @@ void MenuScreens::settingsOutcome(SettingsScreen::Outcome outcome) {
     animations_ = settings_.animations();
     hooks_.settingsChanged();
     hooks_.save(kAnimationsFile, wordOf(animations_));
+  } else if (outcome == SettingsScreen::Outcome::CloseUpsChanged) {
+    closeUps_ = settings_.closeUps();
+    hooks_.settingsChanged();
+    hooks_.save(kCloseUpsFile, closeUps_ ? "On" : "Off");
   } else if (outcome == SettingsScreen::Outcome::BotsChanged) {
     bots_ = settings_.bots();
     hooks_.settingsChanged();
@@ -467,6 +471,8 @@ Animations MenuScreens::savedAnimations() {
   const auto word = savedWord(kAnimationsFile);
   return word ? animationsFrom(*word).value_or(Animations::Full) : Animations::Full;
 }
+
+bool MenuScreens::savedCloseUps() { return savedWord(kCloseUpsFile) != "Off"; }
 
 void MenuScreens::keepTips(const Tips &tips) {
   if (tips == tips_)

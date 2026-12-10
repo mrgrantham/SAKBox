@@ -104,6 +104,27 @@ TEST(SettingsScreenTest, AnimationsGoRound) {
   EXPECT_DOUBLE_EQ(rateOf(Animations::Quick), 2);
 }
 
+// A ship's close-up (Zoom) beside the animations: on at first, off and on
+// again by touch or A, the button saying which; Animations left as it was
+TEST(SettingsScreenTest, ZoomBesideTheAnimations) {
+  SettingsScreen settings(256, 192);
+  settings.open("James", true, Animations::Quick, Bots::Normal);
+  EXPECT_TRUE(settings.closeUps());
+  EXPECT_EQ(settings.touch(210, 82, 0), Outcome::CloseUpsChanged);
+  EXPECT_FALSE(settings.closeUps());
+  EXPECT_EQ(settings.animations(), Animations::Quick);
+  const auto labelled = [&](std::string_view label) {
+    return std::ranges::any_of(settings.buttons(),
+                               [&](const auto &button) { return button.label == label; });
+  };
+  EXPECT_TRUE(labelled("Zoom off"));
+  EXPECT_EQ(settings.press(Key::Confirm, 0), Outcome::CloseUpsChanged); // (still focused)
+  EXPECT_TRUE(settings.closeUps());
+  EXPECT_TRUE(labelled("Zoom on"));
+  settings.open("James", true, Animations::Full, Bots::Normal, true, {}, false);
+  EXPECT_FALSE(settings.closeUps());
+}
+
 // Tips: On and Off and round again, by touch or A, from the D-pad's way
 // down the rows; the other settings left as they were
 TEST(SettingsScreenTest, TipsGoRound) {
