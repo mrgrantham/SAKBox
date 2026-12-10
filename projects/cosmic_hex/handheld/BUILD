@@ -1008,6 +1008,19 @@ cc_test(
     ],
 )
 
+# The table's memory over a long game: what it keeps of the moves stays
+# small (the counting allocator)
+cc_test(
+    name = "TableGameMemory_test",
+    size = "small",
+    srcs = ["tests/TableGameMemory_test.cpp"],
+    deps = [
+        ":handheld",
+        "//projects/scratchpadd/memory_stats:counting_allocator",
+        "@gtest//:gtest_main",
+    ],
+)
+
 # Full-length games (the agreed rules' win at 12): run by hand before
 # merging (manual: //... and the everyday run skip it)
 cc_test(

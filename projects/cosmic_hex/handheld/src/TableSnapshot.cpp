@@ -43,7 +43,7 @@ TableSnapshot snapshotOf(const TableGame &game, std::size_t playedFrom, bool pau
                        .moves = std::move(moves),
                        .moveText = std::move(moveText),
                        .waitingForDice = dice,
-                       .diceSeed = dice ? seed * 1000003u + history.size() : 0,
+                       .diceSeed = dice ? seed * 1000003u + game.movesMade() : 0,
                        .firstRoll = game.firstRoll(),
                        .played = std::move(seen),
                        .turns = game.turnLog().turns(),

@@ -29,6 +29,7 @@
 
 #include <array>
 #include <cstdint>
+#include <deque>
 #include <optional>
 #include <string>
 #include <vector>
@@ -141,19 +142,26 @@ public:
   // A person's move: false if it isn't theirs to make or isn't allowed
   bool play(const Action &move);
 
-  // Every move so far, in words ("Lyra builds a station.", named as
-  // TableSettings::cast says), oldest first
+  // The last moves in words ("Lyra builds a station.", named as
+  // TableSettings::cast says), oldest first: as many as the screens show
+  // (TableSnapshot::lastMoves). Every move's words, kept all game, grew a
+  // DS's heap by about 50 bytes a move
+  static constexpr std::size_t kMovesInWords = 8;
   const std::vector<std::string> &history() const { return history_; }
+  // How many moves have been made in all (the dealer's too)
+  std::size_t movesMade() const { return movesMade_; }
   const Cast &cast() const { return settings_.cast; }
   // Each turn in a line, once it's ended (named as the cast says)
   const TurnLog &turnLog() const { return turnLog_; }
   // And as they were made: whose turn it was, and the move (the dealer's
-  // too: the screen shows what the dice said, the home die's face, say)
+  // too: the screen shows what the dice said, the home die's face, say).
+  // In pieces (a deque), so a long game's list never needs one big block
+  // to grow into, as a vector does each time it doubles
   struct Played {
     int player;
     Action action;
   };
-  const std::vector<Played> &played() const { return played_; }
+  const std::deque<Played> &played() const { return played_; }
 
 private:
   void record(const State &before, const Action &move);
@@ -174,8 +182,9 @@ public:
   const GameBots::SearchTimes &lastSearch() const { return lastSearch_; }
 
 private:
-  std::vector<std::string> history_;
-  std::vector<Played> played_;
+  std::vector<std::string> history_; // (the last kMovesInWords)
+  std::size_t movesMade_ = 0;
+  std::deque<Played> played_;
   TurnLog turnLog_;
   double lastThinkSeconds_ = 0;
 };

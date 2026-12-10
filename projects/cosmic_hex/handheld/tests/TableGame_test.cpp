@@ -19,7 +19,8 @@ TEST(TableGameTest, FourBotsPlayAGame) {
     ASSERT_TRUE(game.step().has_value());
   }
   EXPECT_TRUE(game.over());
-  EXPECT_EQ(game.history().size(), game.log().actions.size());
+  EXPECT_EQ(game.movesMade(), game.log().actions.size());
+  EXPECT_EQ(game.history().size(), TableGame::kMovesInWords); // (the last few, as shown)
   // The log replays to the same end (as the lab would)
   EXPECT_TRUE(ActionLog::replay(game.log()).ok());
 }
@@ -181,7 +182,7 @@ TEST(TableGameTest, MovesAreKeptAsMade) {
   for (int i = 0; i < 40 && game.step(); ++i) {
   }
   ASSERT_FALSE(game.played().empty());
-  EXPECT_EQ(game.played().size(), game.history().size());
+  EXPECT_EQ(game.played().size(), game.movesMade());
   for (const TableGame::Played &move : game.played()) {
     EXPECT_GE(move.player, 0);
     EXPECT_LT(move.player, settings.players);
