@@ -331,6 +331,7 @@ The board at the window's own size, the touch panel docked down its right edge (
 - **The log, open under it:** the turns, the latest first, always in view (the dock's second panel). The touch panel's screens (`BottomScreen`) are one brain: the panels shown beside its main screen are a list in one place (`kDockPanels` in `ScreenLayout.hpp`), each drawn from the same state (`BottomScreen::drawPanel`); a console shows its main screen alone. More panels (the other players, build, trade) come next.
 - **`--ui-size 1|2`:** points to a panel's pixel and the HUD's (1 by default).
 - **A small window** (under 1100 x 700 points) folds the dock: the board takes the whole window and the **Panels** tab at the top right opens the touch panel over its edge, and closes it.
+- **The Panels tab under the badges:** the HUD's badges and their word stay clear, the tab under them (`Window::cornerKept`, from `badgesBottom`: as low as they reach on the widest board).
 - **`--layout desktop|two-screens`:** this layout (the default) or the two screens below; remembered with the rest (`layout`, `ui-size` in `window.txt`). Changing it takes a restart.
 
 #### The two screens (Two screens)
@@ -714,6 +715,7 @@ What the app plays and draws is in `handheld/`, tested on the Mac. The code that
 The app itself is in `handheld/source/`, built by the consoles' Makefiles (every file there). Its parts that need no console (`app_parts`) are also built on the Mac, so clang-tidy checks them.
 
 - **Every DS build fits the most a DS loads** (the linker's region `lma9`, 2.5 MB), the self-playing builds too, which carry the scripted player besides: `full_check.sh` builds them all. The menus' screens (How to play, the setup, the settings, the results) and the scripted player are compiled for size on the DS (`FOR_SIZE` in its Makefile); the rest for speed.
+- **The DS program is optimised at link time** (`-flto`, its Makefile), all but the rules and Cyclone's physics, which are compiled as before so their `[[gnu::hot]]` code still goes to ITCM (the Makefile's `hot_in_itcm` renames sections in real objects; an LTO object has none until the link). The linker already dropped sections nothing refers to (`--gc-sections`, calico's `ds9.specs`; `-ffunction-sections -fdata-sections` were set): LTO, seeing the whole program, took every DS build about 121 KB smaller (the self-playing builds from 2.9 KB inside `lma9` to 124 KB inside).
 
 | File | What it holds |
 | --- | --- |
