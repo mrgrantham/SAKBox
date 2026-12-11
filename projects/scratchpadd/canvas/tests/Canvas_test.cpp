@@ -183,7 +183,8 @@ TEST(CanvasTest, SixteenBitPicturesShowAsThirtyTwoDid) {
   drawAScreen(full);
   EXPECT_LE(mostStepsApart(sixteen, full), 1);
   // (the fills, the outline, the words and the triangle exactly)
-  for (const auto [x, y] : {std::pair{0, 0}, std::pair{30, 46}, std::pair{4, 4}, std::pair{52, 10}})
+  for (const auto &[x, y] :
+       {std::pair{0, 0}, std::pair{30, 46}, std::pair{4, 4}, std::pair{52, 10}})
     EXPECT_EQ(ScratchPadd::toPixel16(sixteen.at(x, y)), ScratchPadd::toPixel16(full.at(x, y)));
   // (and half the memory)
   EXPECT_EQ(sixteen.pixels().size_bytes() * 2, full.pixels().size_bytes());
