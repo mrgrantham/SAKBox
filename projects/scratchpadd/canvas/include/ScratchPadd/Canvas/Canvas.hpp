@@ -5,12 +5,16 @@
 // texture recipes) blended over. Made for Cosmic Hex's bottom screen (round
 // 101) and moved here for every app.
 //
+// BasicCanvas keeps either kind of pixel (Pixel.hpp): 32-bit colours, or
+// a DS's own 16 bits, half the memory; drawing takes colours either way.
+//
 //   ScratchPadd::Canvas canvas(256, 192);
 //   canvas.clear(kBackground);
 //   canvas.fillRect(4, 4, 60, 20, kButton);
 //   canvas.textCentred(34, 14, "Build", kWords);
 #pragma once
 
+#include <ScratchPadd/Canvas/Pixel.hpp>
 #include <ScratchPadd/Scene/Types.hpp>
 
 #include <span>
@@ -25,30 +29,32 @@ struct FontAtlas;
 struct TextPiece;
 } // namespace Scene
 
-class Canvas {
+template <CanvasPixel P> class BasicCanvas {
 public:
   using Colour = ScratchPadd::Scene::Colour;
+  using Pixel = P;
   // A picture of its own, `width` x `height`
-  Canvas(int width, int height);
+  BasicCanvas(int width, int height);
   // Drawing over pixels it doesn't own (another picture's, the same size),
   // so a picture drawn by something else needn't be copied to be drawn on
   // (the board's buttons drawn straight onto the map, not onto a
   // copy of it, 196 KB a redraw on a DS)
-  static Canvas over(std::span<Colour> pixels, int width, int height);
+  static BasicCanvas over(std::span<Pixel> pixels, int width, int height);
 
-  Canvas(const Canvas &other);
-  Canvas &operator=(const Canvas &other);
-  Canvas(Canvas &&) noexcept = default;
-  Canvas &operator=(Canvas &&) noexcept = default;
+  BasicCanvas(const BasicCanvas &other);
+  BasicCanvas &operator=(const BasicCanvas &other);
+  BasicCanvas(BasicCanvas &&) noexcept = default;
+  BasicCanvas &operator=(BasicCanvas &&) noexcept = default;
 
   int width() const { return width_; }
   int height() const { return height_; }
-  std::span<const Colour> pixels() const { return pixels_; }
+  std::span<const Pixel> pixels() const { return pixels_; }
+  // The colour at (x, y) (a 16-bit pixel's widened: Pixel.hpp's toColour)
   Colour at(int x, int y) const;
 
   void clear(Colour colour);
   // Another picture of the same size, as it is (nothing if it isn't)
-  void copy(std::span<const Colour> pixels);
+  void copy(std::span<const Pixel> pixels);
   void fillRect(float x, float y, float w, float h, Colour colour);
   // The same, see-through: `colour` laid over what's there, `opacity` of it
   // (0 to 1; a button's press glow)
@@ -66,20 +72,30 @@ public:
   // Words in another font from now on (a test on a desktop drawing what a
   // DS shows, in Silkscreen)
   void useFont(const Scene::Font &font) { font_ = &font; }
-  // `sprite` (RGBA, `w` x `h`, rows from the top) over the picture, its
-  // top left at (x, y), by its alpha; `opacity` dims it (0 to 1)
-  void blend(const std::vector<Colour> &sprite, int w, int h, int x, int y, float opacity = 1);
+  // `sprite` (`w` x `h`, rows from the top) over the picture, its top
+  // left at (x, y), by its alpha; `opacity` dims it (0 to 1). In 32-bit
+  // colours its edges blend smoothly; in 16-bit pixels (drawn ahead in a
+  // DS's own, half the memory) each pixel is there or not
+  template <CanvasPixel S>
+  void blend(const std::vector<S> &sprite, int w, int h, int x, int y, float opacity = 1);
 
 private:
-  Canvas() = default;
+  BasicCanvas() = default;
   // A smooth font's letter blended in by its alpha, the text's top left at
   // (x, y)
   void blendLetter(const Scene::FontAtlas &atlas, const Scene::TextPiece &piece, float x, float y,
                    Colour colour);
+  Pixel &pixel(int x, int y) {
+    return pixels_[static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) +
+                   static_cast<std::size_t>(x)];
+  }
   int width_ = 0, height_ = 0;
-  std::vector<Colour> owned_;         // (empty when drawing over another's)
-  std::span<Colour> pixels_;          // what's drawn on: owned_'s, or another's
+  std::vector<Pixel> owned_;          // (empty when drawing over another's)
+  std::span<Pixel> pixels_;           // what's drawn on: owned_'s, or another's
   const Scene::Font *font_ = nullptr; // (Font::platform, unless useFont)
 };
+
+// The canvas for a screen's pictures
+using Canvas = BasicCanvas<Scene::Colour>;
 
 } // namespace ScratchPadd

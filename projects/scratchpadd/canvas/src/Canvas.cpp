@@ -25,15 +25,25 @@ float letterAlpha(const Scene::FontAtlas &atlas, const Scene::TextPiece &piece, 
   return (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) +
          (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
 }
+
+// `over` laid on `under`, `a` of the way (0 to 255), `under`'s alpha kept
+Scene::Colour mixed(Scene::Colour under, Scene::Colour over, int a) {
+  const auto mix = [a](int from, int to) {
+    return static_cast<std::uint8_t>(from + (to - from) * a / 255);
+  };
+  return {mix(under.r, over.r), mix(under.g, over.g), mix(under.b, over.b), under.a};
+}
 } // namespace
 
-Canvas::Canvas(int width, int height)
+template <CanvasPixel P>
+BasicCanvas<P>::BasicCanvas(int width, int height)
     : width_(width), height_(height),
       owned_(static_cast<std::size_t>(width) * static_cast<std::size_t>(height)), pixels_(owned_),
       font_(&Scene::Font::platform()) {}
 
-Canvas Canvas::over(std::span<Colour> pixels, int width, int height) {
-  Canvas canvas;
+template <CanvasPixel P>
+BasicCanvas<P> BasicCanvas<P>::over(std::span<Pixel> pixels, int width, int height) {
+  BasicCanvas canvas;
   canvas.font_ = &Scene::Font::platform();
   canvas.width_ = width;
   canvas.height_ = height;
@@ -43,46 +53,50 @@ Canvas Canvas::over(std::span<Colour> pixels, int width, int height) {
 }
 
 // (a copy owns its pixels when the original did, else draws over the same)
-Canvas::Canvas(const Canvas &other)
+template <CanvasPixel P>
+BasicCanvas<P>::BasicCanvas(const BasicCanvas &other)
     : width_(other.width_), height_(other.height_), owned_(other.owned_),
-      pixels_(other.owned_.empty() ? other.pixels_ : std::span<Colour>(owned_)),
-      font_(other.font_) {}
+      pixels_(other.owned_.empty() ? other.pixels_ : std::span<Pixel>(owned_)), font_(other.font_) {
+}
 
-Canvas &Canvas::operator=(const Canvas &other) {
+template <CanvasPixel P> BasicCanvas<P> &BasicCanvas<P>::operator=(const BasicCanvas &other) {
   if (this != &other) {
     width_ = other.width_;
     height_ = other.height_;
     owned_ = other.owned_;
-    pixels_ = other.owned_.empty() ? other.pixels_ : std::span<Colour>(owned_);
+    pixels_ = other.owned_.empty() ? other.pixels_ : std::span<Pixel>(owned_);
     font_ = other.font_;
   }
   return *this;
 }
 
-Canvas::Colour Canvas::at(int x, int y) const {
-  return pixels_[static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) +
-                 static_cast<std::size_t>(x)];
+template <CanvasPixel P> Scene::Colour BasicCanvas<P>::at(int x, int y) const {
+  return toColour(pixels_[static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) +
+                          static_cast<std::size_t>(x)]);
 }
 
-void Canvas::clear(Colour colour) { std::fill(pixels_.begin(), pixels_.end(), colour); }
+template <CanvasPixel P> void BasicCanvas<P>::clear(Colour colour) {
+  std::fill(pixels_.begin(), pixels_.end(), pixelOf<P>(colour));
+}
 
-void Canvas::copy(std::span<const Colour> pixels) {
+template <CanvasPixel P> void BasicCanvas<P>::copy(std::span<const Pixel> pixels) {
   if (pixels.size() == pixels_.size())
     std::copy(pixels.begin(), pixels.end(), pixels_.begin());
 }
 
-void Canvas::fillRect(float x, float y, float w, float h, Colour colour) {
+template <CanvasPixel P>
+void BasicCanvas<P>::fillRect(float x, float y, float w, float h, Colour colour) {
   const int x0 = std::max(0, static_cast<int>(std::lround(x)));
   const int y0 = std::max(0, static_cast<int>(std::lround(y)));
   const int x1 = std::min(width_, static_cast<int>(std::lround(x + w)));
   const int y1 = std::min(height_, static_cast<int>(std::lround(y + h)));
+  const P fill = pixelOf<P>(colour);
   for (int py = y0; py < y1; ++py)
-    std::fill_n(&pixels_[static_cast<std::size_t>(py) * static_cast<std::size_t>(width_) +
-                         static_cast<std::size_t>(x0)],
-                std::max(0, x1 - x0), colour);
+    std::fill_n(&pixel(x0, py), std::max(0, x1 - x0), fill);
 }
 
-void Canvas::blendRect(float x, float y, float w, float h, Colour colour, float opacity) {
+template <CanvasPixel P>
+void BasicCanvas<P>::blendRect(float x, float y, float w, float h, Colour colour, float opacity) {
   const int x0 = std::max(0, static_cast<int>(std::lround(x)));
   const int y0 = std::max(0, static_cast<int>(std::lround(y)));
   const int x1 = std::min(width_, static_cast<int>(std::lround(x + w)));
@@ -96,21 +110,24 @@ void Canvas::blendRect(float x, float y, float w, float h, Colour colour, float 
   };
   for (int py = y0; py < y1; ++py)
     for (int px = x0; px < x1; ++px) {
-      Colour &under = pixels_[static_cast<std::size_t>(py) * static_cast<std::size_t>(width_) +
-                              static_cast<std::size_t>(px)];
-      under = {mix(under.r, colour.r), mix(under.g, colour.g), mix(under.b, colour.b), under.a};
+      P &to = pixel(px, py);
+      const Colour under = toColour(to);
+      to = pixelOf<P>(
+          {mix(under.r, colour.r), mix(under.g, colour.g), mix(under.b, colour.b), under.a});
     }
 }
 
-void Canvas::outline(float x, float y, float w, float h, Colour colour, float thickness) {
+template <CanvasPixel P>
+void BasicCanvas<P>::outline(float x, float y, float w, float h, Colour colour, float thickness) {
   fillRect(x, y, w, thickness, colour);
   fillRect(x, y + h - thickness, w, thickness, colour);
   fillRect(x, y, thickness, h, colour);
   fillRect(x + w - thickness, y, thickness, h, colour);
 }
 
-void Canvas::fillTriangle(float ax, float ay, float bx, float by, float cx, float cy,
-                          Colour colour) {
+template <CanvasPixel P>
+void BasicCanvas<P>::fillTriangle(float ax, float ay, float bx, float by, float cx, float cy,
+                                  Colour colour) {
   // Each pixel's middle tested against the three sides, in 256ths of a
   // pixel, whole numbers (no floating point a pixel on a DS)
   const auto fixed = [](float v) { return static_cast<std::int64_t>(std::lround(v * 256)); };
@@ -123,18 +140,19 @@ void Canvas::fillTriangle(float ax, float ay, float bx, float by, float cx, floa
   const int top = std::max(0, static_cast<int>(std::floor(std::min({ay, by, cy}))));
   const int right = std::min(width_, static_cast<int>(std::ceil(std::max({ax, bx, cx}))) + 1);
   const int bottom = std::min(height_, static_cast<int>(std::ceil(std::max({ay, by, cy}))) + 1);
+  const P fill = pixelOf<P>(colour);
   for (int py = top; py < bottom; ++py)
     for (int px = left; px < right; ++px) {
       const std::int64_t x = px * 256 + 128, y = py * 256 + 128;
       const std::int64_t s0 = side(x0, y0, x1, y1, x, y), s1 = side(x1, y1, x2, y2, x, y),
                          s2 = side(x2, y2, x0, y0, x, y);
       if ((s0 >= 0 && s1 >= 0 && s2 >= 0) || (s0 <= 0 && s1 <= 0 && s2 <= 0))
-        pixels_[static_cast<std::size_t>(py) * static_cast<std::size_t>(width_) +
-                static_cast<std::size_t>(px)] = colour;
+        pixel(px, py) = fill;
     }
 }
 
-void Canvas::text(float x, float y, std::string_view words, Colour colour, float scale) {
+template <CanvasPixel P>
+void BasicCanvas<P>::text(float x, float y, std::string_view words, Colour colour, float scale) {
   // In the overlay's font: a pixel font's runs filled, a smooth font's
   // letters blended in by their alpha
   const Scene::Font &font = *font_;
@@ -148,8 +166,9 @@ void Canvas::text(float x, float y, std::string_view words, Colour colour, float
   }
 }
 
-void Canvas::blendLetter(const Scene::FontAtlas &atlas, const Scene::TextPiece &piece, float x,
-                         float y, Colour colour) {
+template <CanvasPixel P>
+void BasicCanvas<P>::blendLetter(const Scene::FontAtlas &atlas, const Scene::TextPiece &piece,
+                                 float x, float y, Colour colour) {
   // On whole pixels (a letter between them is blurred), its picture
   // scaled to the piece's size
   const int left = static_cast<int>(std::lround(x + piece.x));
@@ -165,39 +184,56 @@ void Canvas::blendLetter(const Scene::FontAtlas &atlas, const Scene::TextPiece &
       const int a = static_cast<int>(letterAlpha(atlas, piece, sx, sy)) * colour.a / 255;
       if (a == 0)
         continue;
-      Colour &d = pixels_[static_cast<std::size_t>(top + py) * static_cast<std::size_t>(width_) +
-                          static_cast<std::size_t>(left + px)];
-      const auto mix = [a](int from, int to) {
-        return static_cast<std::uint8_t>(from + (to - from) * a / 255);
-      };
-      d = {mix(d.r, colour.r), mix(d.g, colour.g), mix(d.b, colour.b), d.a};
+      P &to = pixel(left + px, top + py);
+      to = pixelOf<P>(mixed(toColour(to), colour, a));
     }
   }
 }
 
-void Canvas::textCentred(float x, float y, std::string_view words, Colour colour, float scale) {
+template <CanvasPixel P>
+void BasicCanvas<P>::textCentred(float x, float y, std::string_view words, Colour colour,
+                                 float scale) {
   const Scene::Overlay::Ink ink = font_->ink(words, scale);
   text(x - ink.left - ink.width / 2, y - ink.top - ink.height / 2, words, colour, scale);
 }
 
-void Canvas::blend(const std::vector<Colour> &sprite, int w, int h, int x, int y, float opacity) {
+template <CanvasPixel P>
+template <CanvasPixel S>
+void BasicCanvas<P>::blend(const std::vector<S> &sprite, int w, int h, int x, int y,
+                           float opacity) {
   if (sprite.size() < static_cast<std::size_t>(w) * static_cast<std::size_t>(h))
     return;
   const int keep = static_cast<int>(std::lround(std::clamp(opacity, 0.0f, 1.0f) * 256));
   for (int sy = std::max(0, -y); sy < h && y + sy < height_; ++sy)
     for (int sx = std::max(0, -x); sx < w && x + sx < width_; ++sx) {
-      const Colour &s = sprite[static_cast<std::size_t>(sy) * static_cast<std::size_t>(w) +
-                               static_cast<std::size_t>(sx)];
+      const S &from = sprite[static_cast<std::size_t>(sy) * static_cast<std::size_t>(w) +
+                             static_cast<std::size_t>(sx)];
+      const Colour s = toColour(from);
       const int a = s.a * keep / 256; // (whole numbers: no floating point on a DS)
       if (a == 0)
         continue;
-      Colour &d = pixels_[static_cast<std::size_t>(y + sy) * static_cast<std::size_t>(width_) +
-                          static_cast<std::size_t>(x + sx)];
-      const auto mix = [a](int from, int to) {
-        return static_cast<std::uint8_t>(from + (to - from) * a / 255);
-      };
-      d = {mix(d.r, s.r), mix(d.g, s.g), mix(d.b, s.b), 255};
+      P &to = pixel(x + sx, y + sy);
+      // (opaque and undimmed: the sprite's own pixel, in the same kind a
+      // plain copy)
+      if constexpr (std::same_as<S, P>)
+        if (a == 255) {
+          to = from;
+          continue;
+        }
+      Colour blended = mixed(toColour(to), s, a);
+      blended.a = 255;
+      to = pixelOf<P>(blended);
     }
 }
+
+template class BasicCanvas<Scene::Colour>;
+template class BasicCanvas<Pixel16>;
+template void BasicCanvas<Scene::Colour>::blend(const std::vector<Scene::Colour> &, int, int, int,
+                                                int, float);
+template void BasicCanvas<Scene::Colour>::blend(const std::vector<Pixel16> &, int, int, int, int,
+                                                float);
+template void BasicCanvas<Pixel16>::blend(const std::vector<Scene::Colour> &, int, int, int, int,
+                                          float);
+template void BasicCanvas<Pixel16>::blend(const std::vector<Pixel16> &, int, int, int, int, float);
 
 } // namespace ScratchPadd
