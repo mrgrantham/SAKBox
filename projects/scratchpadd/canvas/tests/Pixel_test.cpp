@@ -91,3 +91,9 @@ TEST(PixelTest, PicturesConvert) {
   EXPECT_EQ(back[1].a, 0);
   EXPECT_EQ(back[2], toColour(pixels[2]));
 }
+
+// The DS keeps its screens' pictures in its own 16 bits; elsewhere 32
+TEST(PixelTest, ScreenPixelsAre32BitsOffTheDs) {
+  EXPECT_EQ(sizeof(ScratchPadd::ScreenPixel), 4u);
+  EXPECT_EQ(sizeof(Pixel16), 2u);
+}

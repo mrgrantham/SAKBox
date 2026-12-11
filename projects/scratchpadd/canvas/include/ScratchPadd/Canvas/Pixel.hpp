@@ -1,11 +1,14 @@
 // Pixel.hpp - the pixels a Canvas keeps: a colour's own 32 bits (red,
 // green, blue and alpha, a byte each: Scene::Colour), or a DS's 16
 // (Pixel16: five bits each of red, green and blue, and a bit for opaque, as
-// its screens and textures hold them).
+// its screens and textures hold them). ScreenPixel is this platform's: the
+// DS's 16 bits, which halve what its bottom screen's pictures take of its
+// 4 MB (the screen's picture, the map's, the cards drawn ahead), and 32
+// elsewhere, where memory isn't short and the screens show more colours.
 //
 //   const Pixel16 p = toPixel16({255, 128, 0, 255}); // p.bits == 0x821F
 //   const Scene::Colour c = toColour(p);              // {255, 132, 0, 255}
-//   std::vector<Pixel16> picture(256 * 192, pixelOf<Pixel16>(kSpace));
+//   std::vector<ScreenPixel> picture(256 * 192, pixelOf<ScreenPixel>(kSpace));
 #pragma once
 
 #include <ScratchPadd/Scene/Types.hpp>
@@ -86,5 +89,15 @@ template <CanvasPixel P> std::vector<Scene::Colour> coloursOf(const std::vector<
     return colours;
   }
 }
+
+// The pixels this platform's pictures for a screen are kept in (a
+// Canvas's, the pictures drawn ahead to go on one): the DS's own 16 bits
+// there, so its bottom screen is a plain copy and its pictures take half
+// the memory; a colour's 32 elsewhere
+#if defined(__NDS__)
+using ScreenPixel = Pixel16;
+#else
+using ScreenPixel = Scene::Colour;
+#endif
 
 } // namespace ScratchPadd

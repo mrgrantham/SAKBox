@@ -5,8 +5,10 @@
 // texture recipes) blended over. Made for Cosmic Hex's bottom screen (round
 // 101) and moved here for every app.
 //
-// BasicCanvas keeps either kind of pixel (Pixel.hpp): 32-bit colours, or
-// a DS's own 16 bits, half the memory; drawing takes colours either way.
+// Its pixels are this platform's screen pixels (Pixel.hpp: ScreenPixel):
+// on a DS its own 16 bits, half the memory, elsewhere 32-bit colours.
+// Drawing takes colours either way; BasicCanvas draws in either kind
+// anywhere (a test of the DS's pictures on a desktop).
 //
 //   ScratchPadd::Canvas canvas(256, 192);
 //   canvas.clear(kBackground);
@@ -95,7 +97,7 @@ private:
   const Scene::Font *font_ = nullptr; // (Font::platform, unless useFont)
 };
 
-// The canvas for a screen's pictures
-using Canvas = BasicCanvas<Scene::Colour>;
+// The canvas for this platform's screens: its pixels ScreenPixel's
+using Canvas = BasicCanvas<ScreenPixel>;
 
 } // namespace ScratchPadd
