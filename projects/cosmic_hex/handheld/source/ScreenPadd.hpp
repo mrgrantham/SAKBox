@@ -97,18 +97,10 @@ private:
   // (and, the board's pieces, the renderer's own CPU time and
   // its overlay's, from Scene::FrameTimes, and of the touch panel, the
   // map and the buttons over it)
-  enum : std::size_t {
-    kProfileBottom,
-    kProfileOut,
-    kProfileDice,
-    kProfileTop,
-    kProfileWait,
-    kProfilePieces,
-    kProfileRenderer,
-    kProfileOverlay,
-    kProfileMap,
-    kProfileButtons
-  };
+  static constexpr std::size_t kProfileBottom = 0, kProfileOut = 1, kProfileDice = 2,
+                               kProfileTop = 3, kProfileWait = 4, kProfilePieces = 5,
+                               kProfileRenderer = 6, kProfileOverlay = 7, kProfileMap = 8,
+                               kProfileButtons = 9;
   // The gaps' meshes for the last two boards drawn: while the setup's
   // boards slide, both show at once (the user's: the old one's
   // outlines went missing during the slide), each with the tiles it's for

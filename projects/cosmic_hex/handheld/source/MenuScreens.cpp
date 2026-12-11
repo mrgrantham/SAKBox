@@ -190,9 +190,9 @@ bool MenuScreens::press(const Input::Edges &pressed, Input::Button confirm, Inpu
         else if (showing == Screen::People)
           peopleOutcome(people_.press(key, now));
         else if constexpr (kThisPlatform.network) {
-          if (showing == Screen::Join)
+          if (together_ && showing == Screen::Join)
             joinOutcome(together_->join.press(key, now));
-          else
+          else if (together_)
             lobbyOutcome(together_->lobby.press(key, now));
         }
         changed = true;
@@ -234,9 +234,9 @@ void MenuScreens::tap(int x, int y, double now) {
       hooks_.step(ScreenFlow::Event::Back);
   } else if (screen == Screen::Join || screen == Screen::Lobby) {
     if constexpr (kThisPlatform.network) {
-      if (screen == Screen::Join)
+      if (together_ && screen == Screen::Join)
         joinOutcome(together_->join.touch(x, y, now));
-      else
+      else if (together_)
         lobbyOutcome(together_->lobby.touch(x, y, now));
     }
   } else if (screen == Screen::Title || screen == Screen::Paused || screen == Screen::Together) {
@@ -252,14 +252,16 @@ std::span<const Scene::Colour> MenuScreens::draw(ScratchPadd::Canvas &canvas, do
     picture_.draw(screen == Screen::Title ? titleMenu_ : menuOn(screen));
     lastPicture_ = picture_.pixels();
   } else if (screen == Screen::Together) {
-    if constexpr (kThisPlatform.network)
-      picture_.draw(together_->menu, together_->note);
+    if constexpr (kThisPlatform.network) {
+      if (together_)
+        picture_.draw(together_->menu, together_->note);
+    }
     lastPicture_ = picture_.pixels();
   } else if (screen == Screen::Join || screen == Screen::Lobby) {
     if constexpr (kThisPlatform.network) {
-      if (screen == Screen::Join)
+      if (together_ && screen == Screen::Join)
         together_->join.draw(canvas, now);
-      else
+      else if (together_)
         together_->lobby.draw(canvas, now);
     }
     lastPicture_ = canvas.pixels();
@@ -339,11 +341,14 @@ void MenuScreens::choose(std::size_t button) {
 // listened for; the code and the address, the last one typed kept on the
 // card), or Back
 void MenuScreens::togetherChosen(std::size_t button) {
-  together_->note.clear();
-  JoinScreen &join = together_->join;
+  if (!together_)
+    return;
+  Together &together = *together_;
+  together.note.clear();
+  JoinScreen &join = together.join;
   if (button == 0) {
     ask(OpenTable{.name = yourName_, .code = code_});
-    together_->lobby.show({}, true, "", "");
+    together.lobby.show({}, true, "", "");
     hooks_.step(ScreenFlow::Event::Host);
   } else if (button == 1) {
     join.open(join.code(),
@@ -356,6 +361,8 @@ void MenuScreens::togetherChosen(std::size_t button) {
 }
 
 void MenuScreens::joinOutcome(JoinScreen::Outcome outcome) {
+  if (!together_)
+    return;
   JoinScreen &join = together_->join;
   if (outcome == JoinScreen::Outcome::Join) {
     hooks_.save(kHostAddressFile, join.address());
@@ -373,7 +380,7 @@ void MenuScreens::lobbyOutcome(LobbyScreen::Outcome outcome) {
     hooks_.step(ScreenFlow::Event::Back);
   } else if (outcome == LobbyScreen::Outcome::Start) {
     ask(StartTable{});
-  } else if (outcome == LobbyScreen::Outcome::Chose) {
+  } else if (outcome == LobbyScreen::Outcome::Chose && together_) {
     const TableLobby chosen = together_->lobby.choices();
     ask(ChooseTable{.players = chosen.players,
                     .board = chosen.board,

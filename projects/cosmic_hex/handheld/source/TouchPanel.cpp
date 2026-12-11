@@ -213,8 +213,9 @@ void ScreenPadd::pressMoveList(const Input::Edges &pressed, Input::Button confir
     cursor_ = 0;
     touchDirty_ = true;
   }
-  if (pressed.pressed(confirm) && cursor_ < shown.size()) {
-    shows_.play(shows_.latest()->moves[shown[cursor_]]);
+  if (const auto &latest = shows_.latest();
+      latest && pressed.pressed(confirm) && cursor_ < shown.size()) {
+    shows_.play(latest->moves[shown[cursor_]]);
     selected_.reset();
     cursor_ = 0;
     touchDirty_ = true;
@@ -265,7 +266,7 @@ void ScreenPadd::handleTouch(const Input::Touch &touch) {
     // (dragging moves the board only while the board is showing)
     if (std::abs(touch.x - touchStart_[0]) + std::abs(touch.y - touchStart_[1]) > 6 && onTheBoard())
       dragged_ = true;
-    if (dragged_ && (dx != 0 || dy != 0)) {
+    if (dragged_ && (dx != 0 || dy != 0) && picture_) {
       picture_->pan(static_cast<float>(dx), static_cast<float>(dy));
       touchDirty_ = true;
     }
@@ -280,7 +281,8 @@ void ScreenPadd::handleTouch(const Input::Touch &touch) {
 // (its buttons, its choosing screens, a place for what's being built);
 // what it doesn't use selects a corner
 void ScreenPadd::tapBoard() {
-  tapBoardAt(touchStart_[0], touchStart_[1], picture_->at(touchStart_[0], touchStart_[1]));
+  tapBoardAt(touchStart_[0], touchStart_[1],
+             picture_ ? picture_->at(touchStart_[0], touchStart_[1]) : std::nullopt);
 }
 
 // ...at (x, y) on the touch panel, `spot` the board's under it (the map's,
@@ -578,72 +580,83 @@ void ScreenPadd::drawTouchPanel() {
 // place, or the board with its buttons drawn straight onto it (no copy of
 // the map); none before a game's first state
 std::optional<std::span<const Scene::Colour>> ScreenPadd::drawTouchPicture(bool &showingMap) {
-  if (menus_.showing())
-    return menus_.draw(*touchCanvas_, now());
-  if (flow_.screen() == ScreenFlow::Screen::Won) {
-    results_.draw(*touchCanvas_, now());
-    return touchCanvas_->pixels();
-  }
-  if (!shows_.latest())
+  if (!touchCanvas_)
     return std::nullopt;
+  Canvas &canvas = *touchCanvas_;
+  if (menus_.showing())
+    return menus_.draw(canvas, now());
+  if (flow_.screen() == ScreenFlow::Screen::Won) {
+    results_.draw(canvas, now());
+    return canvas.pixels();
+  }
+  if (!shows_.latest() || !bottomScreen_ || !picture_)
+    return std::nullopt;
+  BottomScreen &bottom = *bottomScreen_;
+  const BoardPicture &picture = *picture_;
   // (the console being passed: no one's cards, whom to pass it to)
   if (shows_.passing()) {
     const int to = shows_.passingTo();
-    drawPassScreen(*touchCanvas_, shows_.names()[to], Palette::player(to));
-    return touchCanvas_->pixels();
+    drawPassScreen(canvas, shows_.names()[to], Palette::player(to));
+    return canvas.pixels();
   }
-  if (bottomScreen_->coversBoard()) {
-    bottomScreen_->draw(*touchCanvas_);
-    return touchCanvas_->pixels();
+  if (bottom.coversBoard()) {
+    bottom.draw(canvas);
+    return canvas.pixels();
   }
   // (the map drawn when the game changes, not again each frame of the
   // fade)
   if (!fading_)
     drawMapWithButtons();
   showingMap = true;
-  return picture_->pixels();
+  return picture.pixels();
 }
 
 // The map, its marks, and the buttons over it
 void ScreenPadd::drawMapWithButtons() {
   // The touched corner (or the blockade's hex), and where what's
   // being built may go
+  const auto &latest = shows_.latest();
+  if (!latest || !bottomScreen_ || !picture_)
+    return;
+  const auto &snapshot = *latest;
+  BottomScreen &bottom = *bottomScreen_;
+  BoardPicture &picture = *picture_;
   BoardPicture::Marks marks;
   if (selected_ && choosingAHex())
     marks.hex = selected_->hex;
   // (the blockade: where it can go, thinly; the one chosen, thicker)
-  marks.hexes = bottomScreen_->placingHexes();
-  if (bottomScreen_->placingBlockade())
-    if (const auto chosen = bottomScreen_->chosenPlacement())
-      marks.hex = shows_.latest()->state.planets[static_cast<std::size_t>(chosen->a)].hex;
+  marks.hexes = bottom.placingHexes();
+  if (bottom.placingBlockade())
+    if (const auto chosen = bottom.chosenPlacement())
+      marks.hex = snapshot.state.planets[static_cast<std::size_t>(chosen->a)].hex;
   // (the pointer, flat and still, where the top screen's chevron is going:
   // its target now, not where it was last aimed, which lags a tap by a frame)
   marks.pointer = pointerCorner();
   flatPointer_ = marks.pointer;
   // (and at the start, what's been touched, shown as the piece)
-  const std::optional<CosmicHex::Action> chosen = bottomScreen_->chosenPlacement();
+  const std::optional<CosmicHex::Action> chosen = bottom.chosenPlacement();
   std::optional<CosmicHex::Corner> chosenAt;
   if (chosen)
     chosenAt = CosmicHex::boardCorners()[static_cast<std::size_t>(chosen->a)];
-  for (const CosmicHex::Corner &corner : bottomScreen_->placingCorners())
+  for (const CosmicHex::Corner &corner : bottom.placingCorners())
     if (corner != chosenAt)
       marks.corners.push_back(corner);
-  marks.fuelCorners = bottomScreen_->placingCornersWithFuel();
-  if (chosen)
+  marks.fuelCorners = bottom.placingCornersWithFuel();
+  if (chosen && chosenAt)
     marks.preview = BoardPicture::Marks::Preview{
-        *chosenAt, shows_.latest()->state.turn, chosen->kind == CosmicHex::Action::Kind::PlaceShip};
+        *chosenAt, snapshot.state.turn, chosen->kind == CosmicHex::Action::Kind::PlaceShip};
   // (the ships and the blockade facing the way the top screen's do)
-  for (std::size_t i = 0; i < shows_.latest()->state.ships.size(); ++i)
+  for (std::size_t i = 0; i < snapshot.state.ships.size(); ++i)
     marks.shipHeadings.push_back(shows_.motion().restingHeading(i));
   marks.blockadeHeading = shows_.motion().blockadeHeading();
   // The map under the buttons, where they were and are, drawn
   // again, so they're drawn over it once (the map's
   // draw changes only what's changed)
   for (const BoardPicture::Area &area : overBoardAreas_)
-    picture_->redrawNext(area);
-  overBoardAreas_ = bottomScreen_->overBoardAreas();
+    picture.redrawNext(area);
+  overBoardAreas_ = bottom.overBoardAreas();
   for (const BoardPicture::Area &area : overBoardAreas_)
-    picture_->redrawNext(area);
+    picture.redrawNext(area);
   {
     auto timing = profile_.time(kProfileMap);
     // Tiles turned over still face down on the map until the stage
@@ -652,11 +665,11 @@ void ScreenPadd::drawMapWithButtons() {
     if (const auto revealing = shows_.discovery().revealing(showsNow()))
       marks.revealing =
           BoardPicture::Marks::Revealing{.hex = revealing->hex, .shown = revealing->shown};
-    picture_->draw(shows_.latest()->state, marks);
+    picture.draw(snapshot.state, marks);
   }
   auto timing = profile_.time(kProfileButtons);
-  Canvas board = Canvas::over(picture_->pixelsToDrawOver(), kTouchWidth, kTouchHeight);
-  bottomScreen_->drawOverBoard(board);
+  Canvas board = Canvas::over(picture.pixelsToDrawOver(), kTouchWidth, kTouchHeight);
+  bottom.drawOverBoard(board);
 }
 
 // Whether the trade screen is coming in over the board (an offer to you
@@ -676,8 +689,8 @@ void ScreenPadd::presentTradeArriving(std::span<const Scene::Colour> trade) {
   touchDirty_ = true;      // (and again next frame, until it's in place)
   screenShowsMap_ = false; // (the map shown again in full once it's gone)
   const float down = shows_.tradeArrival().down(shows_.gameNow());
-  const int rows = static_cast<int>(down * static_cast<float>(kTouchHeight) + 0.5f);
-  if (rows > 0)
+  const int rows = static_cast<int>(std::lround(down * static_cast<float>(kTouchHeight)));
+  if (rows > 0 && touchScreen_)
     touchScreen_->present(kTouchWidth, kTouchHeight,
                           trade.data() + static_cast<std::size_t>(kTouchHeight - rows) *
                                              static_cast<std::size_t>(kTouchWidth),
@@ -695,6 +708,9 @@ void ScreenPadd::presentTouchPanel(std::span<const Scene::Colour> drawn, bool sh
     presentTradeArriving(drawn);
     return;
   }
+  if (!touchScreen_)
+    return;
+  ConsoleScreens::BottomScreen &screen = *touchScreen_;
   const float down = descent();
   std::optional<std::span<const Scene::Colour>> from;
   int weight = 256; // (of the map, out of 256)
@@ -726,16 +742,17 @@ void ScreenPadd::presentTouchPanel(std::span<const Scene::Colour> drawn, bool sh
   screenShowsMap_ = showingMap && !mixFrom && !fromBlack;
   if (!mixFrom && !fromBlack) {
     if (!mapAgain) {
-      touchScreen_->present(kTouchWidth, kTouchHeight, to); // (as it is: the quick copy)
+      screen.present(kTouchWidth, kTouchHeight, to); // (as it is: the quick copy)
       return;
     }
     int fromRow = kTouchHeight, toRow = 0;
-    for (const BoardPicture::Area &area : picture_->changed()) {
-      fromRow = std::min(fromRow, area.y);
-      toRow = std::max(toRow, area.y + area.height);
-    }
+    if (picture_)
+      for (const BoardPicture::Area &area : picture_->changed()) {
+        fromRow = std::min(fromRow, area.y);
+        toRow = std::max(toRow, area.y + area.height);
+      }
     if (fromRow < toRow)
-      touchScreen_->present(kTouchWidth, kTouchHeight, to, fromRow, toRow);
+      screen.present(kTouchWidth, kTouchHeight, to, fromRow, toRow);
     return;
   }
   const auto colourAt = [to, mixFrom, weight](std::size_t i) -> Scene::Colour {
@@ -749,7 +766,7 @@ void ScreenPadd::presentTouchPanel(std::span<const Scene::Colour> drawn, bool sh
             static_cast<std::uint8_t>(a.g + (((b.g - a.g) * weight) >> 8)),
             static_cast<std::uint8_t>(a.b + (((b.b - a.b) * weight) >> 8)), 255};
   };
-  touchScreen_->present(kTouchWidth, kTouchHeight, colourAt);
+  screen.present(kTouchWidth, kTouchHeight, colourAt);
 }
 
 } // namespace CosmicHex::Handheld::App
