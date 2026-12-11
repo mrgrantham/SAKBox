@@ -27,6 +27,8 @@
 #include <optional>
 
 #if defined(__NDS__)
+#include <ScratchPadd/Canvas/Pixel.hpp>
+
 #include <nds.h>
 #else
 #include <3ds.h>
@@ -114,7 +116,8 @@ inline void waitForTheRefresh() {
 }
 
 // The bottom screen as one picture, written straight to the hardware: the
-// DS's 16-bit bitmap background (VRAM bank C: the scene layer has B, D and
+// DS's 16-bit bitmap background (a picture in its own 16 bits copied as it
+// is; 32-bit colours made 16 bits on the way) (VRAM bank C: the scene layer has B, D and
 // E), or the 3DS's framebuffer (24-bit, turned a quarter: its rows are the
 // screen's columns)
 class BottomScreen {
@@ -164,6 +167,29 @@ public:
     present(width, height, [pixels](std::size_t i) { return pixels[i]; }, fromRow, toRow);
 #endif
   }
+
+#if defined(__NDS__)
+  // A picture in the DS's own pixels (Pixel16: a Canvas's on a DS), its
+  // rows copied as they are, two pixels a word, each marked opaque (where
+  // bit 15 is clear the bitmap shows the backdrop)
+  void present(int width, int height, const ScratchPadd::Pixel16 *pixels, int fromRow = 0,
+               int toRow = -1) {
+    if (toRow < 0 || toRow > height)
+      toRow = height;
+    fromRow = fromRow < 0 ? 0 : fromRow;
+    // (a vector's data is aligned for any type: its pixels as words, which
+    // may alias them)
+    using Word [[gnu::may_alias]] = std::uint32_t;
+    const auto *from =
+        static_cast<const Word *>(__builtin_assume_aligned(static_cast<const void *>(pixels), 4));
+    for (int y = fromRow; y < toRow; ++y) {
+      auto *to = reinterpret_cast<volatile std::uint32_t *>(pixels_ + y * 256);
+      const Word *row = from + static_cast<std::ptrdiff_t>(y) * width / 2;
+      for (int x = 0; x + 1 < width; x += 2)
+        to[x / 2] = row[x / 2] | 0x80008000u;
+    }
+  }
+#endif
 
   // The picture, `colourAt(i)` the colour of pixel i (rows of `width`):
   // rows `fromRow` to before `toRow` (-1: to the last)
