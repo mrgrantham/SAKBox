@@ -20,6 +20,7 @@
 #include <ScratchPadd/Scene/Types.hpp>
 #include <ScratchPadd/TextureRecipe/TextureRecipe.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -164,7 +165,21 @@ Turn turnOf(float turned);
 // A card's pixels (`width` x `height`) as they show part way through its
 // turn: `across` columns wide (Turn::across of its width), each the
 // card's column under it, nearest, so it narrows about its middle as the
-// top screen's quad does (the bottom screen's canvas has no scaling)
-std::vector<Colour> narrowed(std::span<const Colour> pixels, int width, int height, int across);
+// top screen's quad does (the bottom screen's canvas has no scaling); in
+// either kind of pixel (a 32-bit colour, or the screen's own: a DS's 16)
+template <typename Pixel>
+std::vector<Pixel> narrowed(const std::vector<Pixel> &pixels, int width, int height, int across) {
+  across = std::clamp(across, 0, width);
+  std::vector<Pixel> out(static_cast<std::size_t>(across) * static_cast<std::size_t>(height));
+  for (int x = 0; x < across; ++x) {
+    const int from = std::min(width - 1, (2 * x + 1) * width / (2 * across));
+    for (int y = 0; y < height; ++y)
+      out[static_cast<std::size_t>(y) * static_cast<std::size_t>(across) +
+          static_cast<std::size_t>(x)] =
+          pixels[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
+                 static_cast<std::size_t>(from)];
+  }
+  return out;
+}
 
 } // namespace CosmicHex::Handheld::CardFace

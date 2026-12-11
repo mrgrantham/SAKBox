@@ -246,7 +246,8 @@ void MenuScreens::tap(int x, int y, double now) {
   }
 }
 
-std::span<const Scene::Colour> MenuScreens::draw(ScratchPadd::Canvas &canvas, double now) {
+std::span<const ScratchPadd::Canvas::Pixel> MenuScreens::draw(ScratchPadd::Canvas &canvas,
+                                                              double now) {
   const Screen screen = flow_.screen();
   if (screen == Screen::Title || screen == Screen::Paused) {
     picture_.draw(screen == Screen::Title ? titleMenu_ : menuOn(screen));

@@ -45,9 +45,9 @@ public:
   // in its band (dark letters on a light band) as it fits
   // (CardFace::titleToFit: cut short on a small card, or none on the
   // smallest)
-  const std::vector<Canvas::Colour> &card(Art::Card card);
+  const std::vector<Canvas::Pixel> &card(Art::Card card);
   // A card's back, the same size
-  const std::vector<Canvas::Colour> &back(Art::CardBack design);
+  const std::vector<Canvas::Pixel> &back(Art::CardBack design);
   int width() const { return width_; }
   int height() const { return height_; }
   // Draws one not yet drawn (the resources and the backs); whether they're
@@ -61,8 +61,10 @@ public:
 
 private:
   int width_ = 0, height_ = 0;
-  std::array<std::vector<Canvas::Colour>, Art::kCards> cards_;
-  std::array<std::vector<Canvas::Colour>, 2> backs_;
+  // (in the screen's own pixels, Canvas::Pixel: a DS's 16 bits, half the
+  // memory, each pixel there or not)
+  std::array<std::vector<Canvas::Pixel>, Art::kCards> cards_;
+  std::array<std::vector<Canvas::Pixel>, 2> backs_;
 };
 
 // The resource picker's cards' width on a screen `screenWidth` wide (a

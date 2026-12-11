@@ -8,7 +8,7 @@
 //
 //   BoardPicture picture(320, 240);       // the 3DS's bottom screen
 //   picture.draw(state, {.corners = {selected}});
-//   picture.pixels()                      // RGBA, rows from the top
+//   picture.pixels()                      // rows from the top (Pixel)
 //   picture.changed()                     // the areas that draw changed
 //   picture.at(touchX, touchY)            // the corner (and hex) touched
 //
@@ -30,6 +30,7 @@
 #include <CosmicHex/Rules.hpp>
 
 #include <HexGrid/Layout.hpp>
+#include <ScratchPadd/Canvas/Canvas.hpp>
 #include <ScratchPadd/Scene/Types.hpp>
 #include <ScratchPadd/TextureRecipe/TextureRecipe.hpp>
 
@@ -43,6 +44,8 @@ namespace CosmicHex::Handheld {
 
 class BoardPicture {
 public:
+  // Its pixels: a canvas's, the screen's own (Canvas.hpp)
+  using Pixel = ScratchPadd::Canvas::Pixel;
   // `smoothing`: the tile faces' edges (TextureRecipe; Coarse on the DS)
   BoardPicture(int width, int height,
                ScratchPadd::TextureRecipe::Smoothing smoothing =
@@ -171,10 +174,10 @@ public:
   void redrawNext(Area area);
   // All of it drawn again by the next draw
   void redrawAll();
-  const std::vector<ScratchPadd::Scene::Colour> &pixels() const { return pixels_; }
+  const std::vector<Pixel> &pixels() const { return pixels_; }
   // The same, to draw over (the bottom screen's buttons, onto the map
   // itself: Canvas::over)
-  std::span<ScratchPadd::Scene::Colour> pixelsToDrawOver() { return pixels_; }
+  std::span<Pixel> pixelsToDrawOver() { return pixels_; }
 
   // What's under a touch at (x, y): the hex it's in, and that hex's corner
   // nearest it (the user's: a touch picks a corner, where the
@@ -246,7 +249,7 @@ private:
   ScratchPadd::TextureRecipe::Smoothing smoothing_;
   int zoom_ = 1;
   HexGrid::Point offset_{}; // the board moved by panning, in pixels
-  std::vector<ScratchPadd::Scene::Colour> pixels_;
+  std::vector<Pixel> pixels_;
   // A set of the faces and chips at one size: each face a square of pixels
   // facesSize a side (RGBA), each chip (indexed by its number) chipsSize
   struct Sprites {

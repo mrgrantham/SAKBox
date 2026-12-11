@@ -310,7 +310,8 @@ void HowToPlay::draw(ScratchPadd::Canvas &canvas, TextMeasure measure) {
         pictures_[i] = recipePixels(Art::chipRecipeOf(picture.which), size);
         break;
       case Kind::Card:
-        pictures_[i] = cards_.card(static_cast<Art::Card>(picture.which));
+        // (the card as the screens' pictures keep it, in full colour again)
+        pictures_[i] = ScratchPadd::coloursOf(cards_.card(static_cast<Art::Card>(picture.which)));
         break;
       case Kind::Piece:
       case Kind::None:

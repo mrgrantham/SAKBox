@@ -25,20 +25,25 @@ namespace TR = ScratchPadd::TextureRecipe;
 // 9 x sqrt(3) hex sizes wide and 14 tall (with a little margin)
 constexpr float kBoardWide = 9 * 1.7320508f + 0.4f, kBoardTall = 14.4f;
 
-// `over` on `under` by over's alpha. Without dividing: the DS's
+using Pixel = BoardPicture::Pixel;
+using ScratchPadd::pixelOf;
+
+// `over` on `under` (the picture's pixel, a DS's 16 bits read as a colour
+// and written back) by over's alpha. Without dividing: the DS's
 // ARM9 has no divide instruction, so each "/ 255" was a library call, three
 // a pixel, and blending the tiles' faces took most of a redraw's 125 to 260
 // ms. x / 255 is (x + 1 + (x >> 8)) >> 8 for 0 <= x <= 255 * 255, exactly
 // (Blinn, "Three Wrongs Make a Right"); opaque pixels are copied.
-Colour blend(Colour under, Colour over) {
+Pixel blend(Pixel underPixel, Colour over) {
   const int a = over.a;
   if (a == 255)
-    return over;
+    return pixelOf<Pixel>(over);
+  const Colour under = ScratchPadd::toColour(underPixel);
   const auto mix = [a](int u, int o) {
     const int x = o * a + u * (255 - a);
     return static_cast<std::uint8_t>((x + 1 + (x >> 8)) >> 8);
   };
-  return {mix(under.r, over.r), mix(under.g, over.g), mix(under.b, over.b), 255};
+  return pixelOf<Pixel>({mix(under.r, over.r), mix(under.g, over.g), mix(under.b, over.b), 255});
 }
 
 float distance(HexGrid::Point a, HexGrid::Point b) { return std::hypot(a.x - b.x, a.y - b.y); }
@@ -359,7 +364,7 @@ void BoardPicture::blendSpriteOf(const std::vector<Colour> &own, const std::vect
       over.a = static_cast<std::uint8_t>(over.a * fade_ / 255);
       if (over.a == 0)
         continue;
-      Colour &under = pixels_[indexOf(x, y, width_)];
+      Pixel &under = pixels_[indexOf(x, y, width_)];
       under = blend(under, over);
     }
   }
@@ -376,18 +381,19 @@ void BoardPicture::blendSprite(const std::vector<Colour> &sprite, int size, HexG
       over.a = static_cast<std::uint8_t>(over.a * fade_ / 255);
       if (over.a == 0)
         continue;
-      Colour &under = pixels_[indexOf(x, y, width_)];
+      Pixel &under = pixels_[indexOf(x, y, width_)];
       under = blend(under, over);
     }
 }
 
 void BoardPicture::fillRect(float x, float y, float w, float h, Colour colour) {
   const Area area = rectArea(x, y, w, h);
+  const Pixel fill = pixelOf<Pixel>(colour);
   for (int py = std::max(area.y, clip_.y);
        py < std::min(area.y + area.height, clip_.y + clip_.height); ++py)
     for (int px = std::max(area.x, clip_.x);
          px < std::min(area.x + area.width, clip_.x + clip_.width); ++px)
-      pixels_[indexOf(px, py, width_)] = colour;
+      pixels_[indexOf(px, py, width_)] = fill;
 }
 
 namespace {
@@ -435,6 +441,7 @@ void BoardPicture::fillTriangle(HexGrid::Point a, HexGrid::Point b, HexGrid::Poi
     return (q.x - p.x) * (y - p.y) - (q.y - p.y) * (x - p.x);
   };
   const Area area = triangleArea(a, b, c);
+  const Pixel fill = pixelOf<Pixel>(colour);
   for (int py = std::max(area.y, clip_.y);
        py < std::min(area.y + area.height, clip_.y + clip_.height); ++py)
     for (int px = std::max(area.x, clip_.x);
@@ -442,14 +449,15 @@ void BoardPicture::fillTriangle(HexGrid::Point a, HexGrid::Point b, HexGrid::Poi
       const std::int64_t x = px * 256 + 128, y = py * 256 + 128;
       const std::int64_t s0 = side(p0, p1, x, y), s1 = side(p1, p2, x, y), s2 = side(p2, p0, x, y);
       if ((s0 >= 0 && s1 >= 0 && s2 >= 0) || (s0 <= 0 && s1 <= 0 && s2 <= 0))
-        pixels_[indexOf(px, py, width_)] = colour;
+        pixels_[indexOf(px, py, width_)] = fill;
     }
 }
 
 void BoardPicture::line(HexGrid::Point a, HexGrid::Point b, int thickness, Colour colour) {
+  const Pixel fill = pixelOf<Pixel>(colour);
   forEachLinePixel(a, b, thickness, [&](int x, int y) {
     if (x >= clip_.x && x < clip_.x + clip_.width && y >= clip_.y && y < clip_.y + clip_.height)
-      pixels_[indexOf(x, y, width_)] = colour;
+      pixels_[indexOf(x, y, width_)] = fill;
   });
 }
 
@@ -713,12 +721,13 @@ void BoardPicture::drawArea(Area area) {
   // the edges, in empty space too), then each piece over it, in order
   for (int y = area.y; y < area.y + area.height; ++y)
     std::fill_n(pixels_.begin() + static_cast<std::ptrdiff_t>(indexOf(area.x, y, width_)),
-                area.width, BoardColours::kSpace);
+                area.width, pixelOf<Pixel>(BoardColours::kSpace));
+  const Pixel grid = pixelOf<Pixel>(kGrid);
   for (const std::uint32_t pixel : gridPixels_) {
     const int x = static_cast<int>(pixel % static_cast<std::uint32_t>(width_)),
               y = static_cast<int>(pixel / static_cast<std::uint32_t>(width_));
     if (x >= area.x && x < area.x + area.width && y >= area.y && y < area.y + area.height)
-      pixels_[pixel] = kGrid;
+      pixels_[pixel] = grid;
   }
   for (const Piece &piece : pieces_)
     if (overlap(piece.area, area))

@@ -210,11 +210,11 @@ private:
   bool onAMenuScreen() const;
   void drawTouchPanel();
   void drawDockedPanels();
-  std::optional<std::span<const Scene::Colour>> drawTouchPicture(bool &showingMap);
+  std::optional<std::span<const ScratchPadd::Canvas::Pixel>> drawTouchPicture(bool &showingMap);
   void drawMapWithButtons();
-  void presentTouchPanel(std::span<const Scene::Colour> drawn, bool showingMap);
+  void presentTouchPanel(std::span<const ScratchPadd::Canvas::Pixel> drawn, bool showingMap);
   bool tradeArriving() const;
-  void presentTradeArriving(std::span<const Scene::Colour> trade);
+  void presentTradeArriving(std::span<const ScratchPadd::Canvas::Pixel> trade);
 
   // The stage: its display and renderer, and what it draws with
   std::optional<Scene::Display> display_;

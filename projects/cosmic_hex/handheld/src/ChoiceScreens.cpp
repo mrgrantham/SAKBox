@@ -129,49 +129,53 @@ void CardSprites::resize(int width) {
 void CardSprites::release() {
   // (a new empty vector moved in: clear() would keep the memory)
   for (auto &sprite : cards_)
-    sprite = std::vector<Canvas::Colour>();
+    sprite = std::vector<Canvas::Pixel>();
   for (auto &sprite : backs_)
-    sprite = std::vector<Canvas::Colour>();
+    sprite = std::vector<Canvas::Pixel>();
 }
 
 std::size_t CardSprites::bytes() const {
   std::size_t total = 0;
   for (const auto &sprite : cards_)
-    total += sprite.capacity() * sizeof(Canvas::Colour);
+    total += sprite.capacity() * sizeof(Canvas::Pixel);
   for (const auto &sprite : backs_)
-    total += sprite.capacity() * sizeof(Canvas::Colour);
+    total += sprite.capacity() * sizeof(Canvas::Pixel);
   return total;
 }
 
-const std::vector<Canvas::Colour> &CardSprites::card(Art::Card card) {
+const std::vector<Canvas::Pixel> &CardSprites::card(Art::Card card) {
   auto &sprite = cards_[static_cast<std::size_t>(card)];
   if (!sprite.empty())
     return sprite;
-  // Its layers and its icon, as the top screen draws them
+  // Its layers and its icon, as the top screen draws them, in full colour
+  // (made the screen's own pixels once it's drawn)
   const CardFace::PixelArea icon = CardFace::iconPixelsOn(card, width_);
-  sprite = CardFace::pixelsOf(card, width_, CardFace::iconPixels(card, icon.width, icon.height));
+  std::vector<Colour> drawn =
+      CardFace::pixelsOf(card, width_, CardFace::iconPixels(card, icon.width, icon.height));
   // Its short title on its band, as it fits (CardFace::titleToFit: cut
   // short on a small card), dark on a light band
-  const std::string title = CardFace::titleToFit(card, static_cast<float>(width_));
-  if (title.empty())
-    return sprite;
-  Canvas band(width_, height_);
-  band.copy(sprite);
-  const float u = static_cast<float>(width_) / Art::kCardWidth;
-  band.textCentred(static_cast<float>(width_) / 2,
-                   (Art::kCardTitle.y + Art::kCardTitle.height / 2) * u, title,
-                   CardFace::titleInkOf(card));
-  // (the corners stay see-through: only where the card is drawn changes)
-  for (std::size_t p = 0; p < sprite.size(); ++p)
-    if (sprite[p].a > 0)
-      sprite[p] = {band.pixels()[p].r, band.pixels()[p].g, band.pixels()[p].b, sprite[p].a};
+  if (const std::string title = CardFace::titleToFit(card, static_cast<float>(width_));
+      !title.empty()) {
+    ScratchPadd::BasicCanvas<Colour> band(width_, height_);
+    band.copy(drawn);
+    const float u = static_cast<float>(width_) / Art::kCardWidth;
+    band.textCentred(static_cast<float>(width_) / 2,
+                     (Art::kCardTitle.y + Art::kCardTitle.height / 2) * u, title,
+                     CardFace::titleInkOf(card));
+    // (the corners stay see-through: only where the card is drawn changes)
+    for (std::size_t p = 0; p < drawn.size(); ++p)
+      if (drawn[p].a > 0)
+        drawn[p] = {band.pixels()[p].r, band.pixels()[p].g, band.pixels()[p].b, drawn[p].a};
+  }
+  sprite = ScratchPadd::pixelsOf<Canvas::Pixel>(std::move(drawn));
   return sprite;
 }
 
-const std::vector<Canvas::Colour> &CardSprites::back(Art::CardBack design) {
+const std::vector<Canvas::Pixel> &CardSprites::back(Art::CardBack design) {
   auto &sprite = backs_[static_cast<std::size_t>(design)];
   if (sprite.empty())
-    sprite = recipePixels(Art::cardBackRecipe(design), width_, height_);
+    sprite = ScratchPadd::pixelsOf<Canvas::Pixel>(
+        recipePixels(Art::cardBackRecipe(design), width_, height_));
   return sprite;
 }
 
@@ -370,7 +374,7 @@ void drawPlayers(Canvas &canvas, const Pickers::PlayerChoice &choice, const Play
   canvas.text(8 * k, 21 * k, "only players beside the planet", kDim);
   // The cards' backs at half a small card's width, overlapping
   const int bw = cards.width() / 2, bh = cards.height() / 2;
-  std::vector<Canvas::Colour> half(static_cast<std::size_t>(bw) * static_cast<std::size_t>(bh));
+  std::vector<Canvas::Pixel> half(static_cast<std::size_t>(bw) * static_cast<std::size_t>(bh));
   const auto &whole = cards.back(backs);
   if (!whole.empty())
     for (int y = 0; y < bh; ++y)

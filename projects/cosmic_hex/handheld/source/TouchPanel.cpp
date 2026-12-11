@@ -579,7 +579,8 @@ void ScreenPadd::drawTouchPanel() {
 // The touch panel's picture: a menu, a choosing screen in the board's
 // place, or the board with its buttons drawn straight onto it (no copy of
 // the map); none before a game's first state
-std::optional<std::span<const Scene::Colour>> ScreenPadd::drawTouchPicture(bool &showingMap) {
+std::optional<std::span<const ScratchPadd::Canvas::Pixel>>
+ScreenPadd::drawTouchPicture(bool &showingMap) {
   if (!touchCanvas_)
     return std::nullopt;
   Canvas &canvas = *touchCanvas_;
@@ -685,7 +686,7 @@ bool ScreenPadd::tradeArriving() const {
 // rather than a fade: it reads as coming from the banner above, stays
 // sharp throughout, and is a plain copy of rows on a DS, where a fade
 // mixes every pixel)
-void ScreenPadd::presentTradeArriving(std::span<const Scene::Colour> trade) {
+void ScreenPadd::presentTradeArriving(std::span<const ScratchPadd::Canvas::Pixel> trade) {
   touchDirty_ = true;      // (and again next frame, until it's in place)
   screenShowsMap_ = false; // (the map shown again in full once it's gone)
   const float down = shows_.tradeArrival().down(shows_.gameNow());
@@ -703,7 +704,8 @@ void ScreenPadd::presentTradeArriving(std::span<const Scene::Colour> trade) {
 // in a game) and the map, mixed as they go to the screen, in whole numbers
 // (no floating point and no buffers of their own: the DS has neither the
 // hardware nor the memory); or the title fading in from black
-void ScreenPadd::presentTouchPanel(std::span<const Scene::Colour> drawn, bool showingMap) {
+void ScreenPadd::presentTouchPanel(std::span<const ScratchPadd::Canvas::Pixel> drawn,
+                                   bool showingMap) {
   if (!showingMap && tradeArriving()) {
     presentTradeArriving(drawn);
     return;
@@ -712,7 +714,7 @@ void ScreenPadd::presentTouchPanel(std::span<const Scene::Colour> drawn, bool sh
     return;
   ConsoleScreens::BottomScreen &screen = *touchScreen_;
   const float down = descent();
-  std::optional<std::span<const Scene::Colour>> from;
+  std::optional<std::span<const ScratchPadd::Canvas::Pixel>> from;
   int weight = 256; // (of the map, out of 256)
   if (fadeFromMenu_ && down < 1 && menus_.lastPicture().size() == drawn.size()) {
     from = menus_.lastPicture();
@@ -729,14 +731,14 @@ void ScreenPadd::presentTouchPanel(std::span<const Scene::Colour> drawn, bool sh
     weight = static_cast<int>(titleFadedIn() * 256);
     touchDirty_ = true; // (and again next frame, until it's done)
   }
-  const std::span<const Scene::Colour> pixels = drawn;
+  const std::span<const ScratchPadd::Canvas::Pixel> pixels = drawn;
   auto copying = profile_.time(kProfileOut); // (the picture to the screen)
   // A pixel's colour on its way to the screen: the picture's, or mid-fade
   // the menu's moved `weight` / 256 of the way to it. (Plain arithmetic on
   // the bytes: as a lambda a pixel this took 120 ms a frame on the DS,
   // the copy alone 2 to 6)
-  const Scene::Colour *to = pixels.data();
-  const Scene::Colour *mixFrom = from ? from->data() : nullptr;
+  const ScratchPadd::Canvas::Pixel *to = pixels.data();
+  const ScratchPadd::Canvas::Pixel *mixFrom = from ? from->data() : nullptr;
   // (the map shown again: only its rows that changed; else all of it)
   const bool mapAgain = showingMap && screenShowsMap_;
   screenShowsMap_ = showingMap && !mixFrom && !fromBlack;
@@ -756,12 +758,12 @@ void ScreenPadd::presentTouchPanel(std::span<const Scene::Colour> drawn, bool sh
     return;
   }
   const auto colourAt = [to, mixFrom, weight](std::size_t i) -> Scene::Colour {
-    const Scene::Colour b = to[i];
+    const Scene::Colour b = ScratchPadd::toColour(to[i]);
     if (!mixFrom) // (from black)
       return {static_cast<std::uint8_t>((b.r * weight) >> 8),
               static_cast<std::uint8_t>((b.g * weight) >> 8),
               static_cast<std::uint8_t>((b.b * weight) >> 8), 255};
-    const Scene::Colour a = mixFrom[i];
+    const Scene::Colour a = ScratchPadd::toColour(mixFrom[i]);
     return {static_cast<std::uint8_t>(a.r + (((b.r - a.r) * weight) >> 8)),
             static_cast<std::uint8_t>(a.g + (((b.g - a.g) * weight) >> 8)),
             static_cast<std::uint8_t>(a.b + (((b.b - a.b) * weight) >> 8)), 255};

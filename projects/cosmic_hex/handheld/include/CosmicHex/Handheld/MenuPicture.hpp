@@ -5,7 +5,7 @@
 //
 //   MenuPicture picture(320, 240);
 //   picture.draw(menu);
-//   picture.pixels()  // RGBA, rows from the top
+//   picture.pixels()  // rows from the top (the canvas's pixels)
 #pragma once
 
 #include <CosmicHex/Handheld/ButtonMenu.hpp>
@@ -32,7 +32,7 @@ public:
   // The title's and the pause menu's buttons (a note above them, if any:
   // why a table between devices ended)
   void draw(const ButtonMenu &menu, std::string_view note = {});
-  std::span<const ScratchPadd::Scene::Colour> pixels() const { return canvas_.pixels(); }
+  std::span<const ScratchPadd::Canvas::Pixel> pixels() const { return canvas_.pixels(); }
 
 private:
   // `text` centred in a box, or from its left when `centred` is false

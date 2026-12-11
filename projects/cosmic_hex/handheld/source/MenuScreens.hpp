@@ -70,10 +70,10 @@ public:
   // A tap on a menu screen (as the stylus comes down)
   void tap(int x, int y, double now);
   // The picture of the menu showing, drawn (the settings' into `canvas`)
-  std::span<const Scene::Colour> draw(ScratchPadd::Canvas &canvas, double now);
+  std::span<const ScratchPadd::Canvas::Pixel> draw(ScratchPadd::Canvas &canvas, double now);
   // The menus' last picture: the setup's or who's playing's, as a game
   // starts (the touch panel fades from it to the map)
-  std::span<const Scene::Colour> lastPicture() const { return lastPicture_; }
+  std::span<const ScratchPadd::Canvas::Pixel> lastPicture() const { return lastPicture_; }
   // A key's glow still fading (the settings', who's playing's)
   bool pressing(double now) const;
   // Each change of screen: the pause menu's focus back on Resume
@@ -204,7 +204,7 @@ private:
   // Who's playing (the other people's names as they were last typed)
   PeopleScreen people_{kTouchWidth, kTouchHeight};
   MenuPicture picture_{kTouchWidth, kTouchHeight};
-  std::span<const Scene::Colour> lastPicture_;
+  std::span<const ScratchPadd::Canvas::Pixel> lastPicture_;
   State preview_;
   State previewBefore_; // (the board sliding out)
   bool sliding_ = false;
