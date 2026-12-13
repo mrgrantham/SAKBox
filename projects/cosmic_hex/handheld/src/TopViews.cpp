@@ -476,35 +476,11 @@ void drawCardPlay(const TopFrame &f, const CardPlayShow &show, const State &stat
 
 // -------------------------------------------------------------------- Roll
 
-// The dice on the glass, in front of the board; once they've settled, the
-// roll in big words in the middle of the screen on a hexagon (the user's),
-// going with the glass as it's pulled away
-void drawRoll(const TopFrame &f, const RollDice &dice) {
-  if (dice.idle() || !f.pictures.die)
-    return;
-  const Dice::DiceTray &tray = dice.tray();
-  const auto toFloat = [](cyclone::real r) { return static_cast<float>(static_cast<double>(r)); };
-  const Scene::Transform glass =
-      glassFrame(f.camera, f.width / f.height, static_cast<float>(Dice::DiceTray::kWidth),
-                 static_cast<float>(Dice::DiceTray::kDepth));
-  for (int d = 0; d < 2; ++d) {
-    const cyclone::Vector3 at = tray.position(d);
-    const cyclone::Quaternion turn = tray.orientation(d);
-    f.renderer.draw(f.pictures.die,
-                    dieOnGlass(glass, {toFloat(at.x), toFloat(at.y), toFloat(at.z)},
-                               {toFloat(turn.r), toFloat(turn.i), toFloat(turn.j), toFloat(turn.k)},
-                               static_cast<float>(tray.offset())),
-                    {.shading = Scene::Material::Shading::Lit});
-  }
-  // Once they've settled, the roll in big words in the middle of the
-  // screen on a hexagon (the user's), going with the glass as
-  // it's pulled away (its middle, wherever the glass has got to)
-  if (dice.stage() == RollDice::Stage::Rolling)
-    return;
-  const auto middle = onScreen(f.camera, f.width, f.height,
-                               glass.apply({-static_cast<float>(tray.offset()), 0, 0}));
-  if (!middle)
-    return;
+namespace {
+// The roll on its hexagon at the pixel `middle`, once the dice have settled
+// (always inlined: the consoles' drawRoll as it was)
+[[gnu::always_inline]] inline void rollWords(const TopFrame &f, const RollDice &dice,
+                                             std::array<float, 2> middle) {
   const auto [first, second] = dice.rolled();
   char total[8], pair[16];
   std::snprintf(total, sizeof total, "%d", first + second);
@@ -514,7 +490,7 @@ void drawRoll(const TopFrame &f, const RollDice &dice) {
   const float big = f.width >= 400 ? 4 : 3; // (the 3DS's wider screen: bigger)
   const float small = f.width >= 400 ? 1.5f : 1;
   const float radius = f.width >= 400 ? 50.0f : 42.0f;
-  const float x = (*middle)[0], y = (*middle)[1];
+  const float x = middle[0], y = middle[1];
   // Popping in as the dice settle (the user's: as the home's card does):
   // the hexagon growing a little past its size and settling; then, once
   // it has, its words fading in (never on something still moving)
@@ -542,6 +518,45 @@ void drawRoll(const TopFrame &f, const RollDice &dice) {
                       big);
   overlay.textCentred(x, y + height / 2 - pairInk.height / 2, pair, faded(Palette::kWords), small);
 }
+} // namespace
+
+// The dice on the glass, in front of the board; once they've settled, the
+// roll in big words in the middle of the screen on a hexagon (the user's),
+// going with the glass as it's pulled away
+void drawRoll(const TopFrame &f, const RollDice &dice) {
+  if (dice.idle() || !f.pictures.die)
+    return;
+  const Dice::DiceTray &tray = dice.tray();
+  const auto toFloat = [](cyclone::real r) { return static_cast<float>(static_cast<double>(r)); };
+  const Scene::Transform glass =
+      glassFrame(f.camera, f.width / f.height, static_cast<float>(Dice::DiceTray::kWidth),
+                 static_cast<float>(Dice::DiceTray::kDepth));
+  for (int d = 0; d < 2; ++d) {
+    const cyclone::Vector3 at = tray.position(d);
+    const cyclone::Quaternion turn = tray.orientation(d);
+    f.renderer.draw(f.pictures.die,
+                    dieOnGlass(glass, {toFloat(at.x), toFloat(at.y), toFloat(at.z)},
+                               {toFloat(turn.r), toFloat(turn.i), toFloat(turn.j), toFloat(turn.k)},
+                               static_cast<float>(tray.offset())),
+                    {.shading = Scene::Material::Shading::Lit});
+  }
+  // Once they've settled, the roll in big words in the middle of the
+  // screen on a hexagon (the user's), going with the glass as
+  // it's pulled away (its middle, wherever the glass has got to)
+  if (dice.stage() == RollDice::Stage::Rolling)
+    return;
+  if (const auto middle = onScreen(f.camera, f.width, f.height,
+                                   glass.apply({-static_cast<float>(tray.offset()), 0, 0})))
+    rollWords(f, dice, *middle);
+}
+
+#if !defined(__NDS__) && !defined(__3DS__)
+// (a desktop's alone: its dice on the table, TableEffects)
+void drawRollWords(const TopFrame &f, const RollDice &dice, std::array<float, 2> middle) {
+  if (dice.stage() != RollDice::Stage::Rolling && !dice.idle())
+    rollWords(f, dice, middle);
+}
+#endif
 
 // --------------------------------------------------------- Show resources
 

@@ -252,6 +252,10 @@ void drawGained(const TopFrame &f, const Resources &held, const HandShow &show);
 // A roll's dice on the glass and, once they settle, the roll popping in
 // over them (RollDice)
 void drawRoll(const TopFrame &f, const RollDice &dice);
+// ...the roll itself, once they settle: popping in on a hexagon at the
+// pixel `middle` of the screen, over a desktop's dice on the table (a
+// desktop's alone: a console's drawRoll draws it over the glass's middle)
+void drawRollWords(const TopFrame &f, const RollDice &dice, std::array<float, 2> middle);
 
 // Who goes first: each player's die in the glass in their colour, their
 // numbers by their names as they land, then the order by name
