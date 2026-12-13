@@ -2,14 +2,13 @@
 // effects): what the board's frames cost while the effects are on, read off
 // a real DS's screen, as melonDS doesn't model its caches and so can't say.
 // Each drawn frame of the board gives its 3D's CPU time (Scene::FrameTimes:
-// from beginFrame to the flush, the overlay's text included, the wait for
-// the refresh not) and its polygons (Scene::FrameCounts, the DS's own
-// counter); the time between frames drawn one after another is the frame's
-// period (a DS draws at 60 a second, so 16.7 ms, or 33.4 when one was
-// missed). Once a second the readout says the average and worst of that
-// second and the worst since it began (or was started again), in a few
-// short lines (Gregory, Game Engine Architecture 4th ed. vol. 1, 10.8,
-// "In-Game Profiling": measured in the running game, on its own screen).
+// from beginFrame to the flush, less the overlay's shapes and words, which
+// the DS's CPU draws, and not the wait for the refresh) and its polygons (Scene::FrameCounts, the
+// DS's own counter); the time between frames drawn one after another is the frame's period (a DS
+// draws at 60 a second, so 16.7 ms, or 33.4 when one was missed). Once a second the readout says
+// the average and worst of that second and the worst since it began (or was started again), in a
+// few short lines (Gregory, Game Engine Architecture 4th ed. vol. 1, 10.8, "In-Game Profiling":
+// measured in the running game, on its own screen).
 //
 //   FrameMeter meter;
 //   meter.drawn(now, times.cpu, counts.polygons);   // each frame the board's drawn
@@ -91,6 +90,11 @@ private:
   static std::string line(const char *name, const Measure &second, const Measure &ever,
                           int decimals) {
     char text[48];
+    if (second.count == 0) { // (none this second: a still board, one frame)
+      std::snprintf(text, sizeof text, "%s - - | %.*f", name, decimals,
+                    static_cast<double>(ever.worst));
+      return text;
+    }
     std::snprintf(text, sizeof text, "%s %.*f %.*f | %.*f", name, decimals,
                   static_cast<double>(second.average()), decimals,
                   static_cast<double>(second.worst), decimals, static_cast<double>(ever.worst));

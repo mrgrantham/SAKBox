@@ -328,10 +328,10 @@ void ScreenPadd::showProfile() {
   if (shows_.firstRoll().on() || shows_.others().showing(showsNow()) || shows_.dealt().on() ||
       shows_.discovery().moving(showsNow()) || shows_.homePay().moving(showsNow()))
     return;
-  if constexpr (kEffectsMeter) {
-    drawEffectsMeter(renderer_->overlay());
-    return;
-  }
+#ifdef COSMIC_HEX_EFFECTS_METER
+  drawEffectsMeter(renderer_->overlay());
+  return;
+#endif
   // (three lines where the stage's narrow)
   for (std::size_t from = 0, row = 0; from < profileLine_.size() && row < 4;
        from += kCharsPerLine, ++row)
@@ -343,6 +343,7 @@ void ScreenPadd::showProfile() {
 // effects are on and what the last frame drew of them, then the board's
 // frames' cost (FrameMeter: the last second's average and worst, and the
 // worst since the effects were last turned on or off)
+#ifdef COSMIC_HEX_EFFECTS_METER
 void ScreenPadd::drawEffectsMeter(Scene::Overlay &overlay) {
   static constexpr Scene::Colour kOn{240, 200, 120}, kOff{150, 190, 240};
   char head[48];
@@ -363,6 +364,7 @@ void ScreenPadd::drawEffectsMeter(Scene::Overlay &overlay) {
   for (std::size_t row = 0; row < lines.size(); ++row)
     overlay.text(4, stage_.height - 98 + 12 * static_cast<float>(row), lines[row], colour);
 }
+#endif // COSMIC_HEX_EFFECTS_METER
 
 // Close-ups: a picture shown big drawn into its slot
 // (PlatformProfile::closeUpSize; PictureSlot: drawn only when it isn't

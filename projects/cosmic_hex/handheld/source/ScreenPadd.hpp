@@ -36,7 +36,9 @@
 #ifdef COSMIC_HEX_TABLE_EFFECTS
 #include <CosmicHex/Handheld/TableEffects.hpp>
 #endif
+#ifdef COSMIC_HEX_EFFECTS_METER
 #include <CosmicHex/Handheld/FrameMeter.hpp>
+#endif
 #ifdef COSMIC_HEX_ON_A_DESKTOP
 #include <CosmicHex/Handheld/SharpFaces.hpp>
 #endif
@@ -191,8 +193,10 @@ private:
   // their desktop detail (SharpFaces)
   void sharpenFaces(const Scene::Camera &camera);
 #endif
-  // The measuring build's readout (kEffectsMeter: FrameMeter)
+#ifdef COSMIC_HEX_EFFECTS_METER
+  // The measuring build's readout (FrameMeter)
   void drawEffectsMeter(Scene::Overlay &overlay);
+#endif
 
   // ShowsOverBoard.cpp: what shows over the board for a while
   void drawShowsOverBoard(const TopFrame &frame);
@@ -298,10 +302,12 @@ private:
   FaceSharpness faceSharpness_;
   std::unique_ptr<SharpFaces<Scene::Texture>> sharpFaces_;
 #endif
+#ifdef COSMIC_HEX_EFFECTS_METER
   // The measuring build's: what the board's frames cost, and whether
   // SELECT has turned the effects off to compare
   FrameMeter effectsMeter_;
   bool effectsHeldOff_ = false;
+#endif
 
   // The self-playing build's player (kScriptedPlay): its next input's
   // time, and a tap held down for a few frames

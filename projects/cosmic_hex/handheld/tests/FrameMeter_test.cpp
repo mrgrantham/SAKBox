@@ -39,6 +39,16 @@ TEST(FrameMeter, PeriodsBetweenFramesDrawnOneAfterAnother) {
   EXPECT_NEAR(meter.worstPeriod(), 33.3f, 0.1f);
 }
 
+// A second with one frame drawn (a still board, drawn again once a second)
+// has no period: none said, not 0
+TEST(FrameMeter, NoPeriodWhenOnlyOneFrameASecond) {
+  FrameMeter meter;
+  meter.drawn(0, 4, 900);
+  meter.drawn(1.0, 4, 900);
+  ASSERT_TRUE(meter.ready());
+  EXPECT_EQ(meter.lines()[1], "frame ms - - | 0.0");
+}
+
 // The worst since the start outlasts its second, until started again
 TEST(FrameMeter, WorstSinceTheStartUntilRestarted) {
   FrameMeter meter;

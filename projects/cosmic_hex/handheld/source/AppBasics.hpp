@@ -60,15 +60,10 @@ constexpr bool kOnADesktop = true;
 constexpr bool kOnADesktop = false;
 #endif
 
-// The DS's measuring build (COSMIC_HEX_EFFECTS_METER: the -watch-effects
-// app): the watching build with the board's effects on and what its frames
-// cost on the stage (FrameMeter), SELECT turning the effects off and on, to
-// be read on a DS before they're turned on there
-#if defined(COSMIC_HEX_EFFECTS_METER)
-constexpr bool kEffectsMeter = true;
-#else
-constexpr bool kEffectsMeter = false;
-#endif
+// (COSMIC_HEX_EFFECTS_METER: the measuring builds, -watch-effects: the
+// watching build with the board's effects on and what its frames cost on
+// the stage, FrameMeter, SELECT turning the effects off and on, to be read
+// on a DS before they're turned on there; left out of the other builds)
 
 // The board's effects (TableEffects: a ship's puff of dust as it lands,
 // soft shadows under the pieces): a desktop's and a 3DS's; a DS's program

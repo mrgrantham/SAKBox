@@ -222,8 +222,10 @@ void ScreenPadd::drawBoard(const State *shown) {
   };
   profile_.add(kProfileRenderer, spent(times.cpu));
   profile_.add(kProfileOverlay, spent(times.overlay));
-  if constexpr (kEffectsMeter)
-    effectsMeter_.drawn(now(), times.cpu, renderer_->lastFrame().polygons);
+#ifdef COSMIC_HEX_EFFECTS_METER
+  // (the 3D's own time: not the overlay's words, which the readouts add to)
+  effectsMeter_.drawn(now(), times.cpu - times.overlay, renderer_->lastFrame().polygons);
+#endif
 }
 
 // The setup's board, still (the user's: turning didn't help); on
@@ -517,7 +519,11 @@ void ScreenPadd::drawSelectedShip() {
 // shows, so nothing to add to); and in the measuring build, while SELECT
 // holds them off to compare
 bool ScreenPadd::effectsOn() const {
-  return menus_.animations() != Animations::Off && !effectsHeldOff_;
+#ifdef COSMIC_HEX_EFFECTS_METER
+  if (effectsHeldOff_)
+    return false;
+#endif
+  return menus_.animations() != Animations::Off;
 }
 
 // Each frame of the game's board: the dice's table laid down as they're

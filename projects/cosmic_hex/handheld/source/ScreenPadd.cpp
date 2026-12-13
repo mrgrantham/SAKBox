@@ -233,10 +233,12 @@ void ScreenPadd::frame() {
   }
   // SELECT in the measuring build: the effects off, or on again, to compare
   // (what's measured since forgotten)
-  if (kEffectsMeter && pressed.pressed(Input::Button::Select)) {
+#ifdef COSMIC_HEX_EFFECTS_METER
+  if (pressed.pressed(Input::Button::Select)) {
     effectsHeldOff_ = !effectsHeldOff_;
     effectsMeter_.restart();
   }
+#endif
   // Holding X, R and L zoom the map in and out (the user's); without X,
   // L and R are left and right on a choosing screen
   const bool zooming = pad.isHeld(Input::Button::FaceTop);
