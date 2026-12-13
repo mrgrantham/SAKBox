@@ -335,8 +335,11 @@ public:
   static constexpr float kSecondsIn = 0.6f;         // (fading in over the board, first)
 
   // Started for `roll`, the throws from `seed`, the physics stepped
-  // `stepSeconds` at a time (PlatformProfile::diceStep)
-  void start(const FirstRoll &roll, std::uint64_t seed, double stepSeconds, double now);
+  // `stepSeconds` at a time (PlatformProfile::diceStep), `obstacles`
+  // standing in each round's glass (a desktop's pieces, the dice rolled on
+  // the board: the numbers are the game's whatever the dice hit)
+  void start(const FirstRoll &roll, std::uint64_t seed, double stepSeconds, double now,
+             std::vector<Dice::Obstacle> obstacles = {});
   void stop();
   bool on() const { return on_; }
   bool moving() const { return on_; }
@@ -374,6 +377,7 @@ private:
   void throwNext(double now);
 
   FirstRoll roll_;
+  std::vector<Dice::Obstacle> obstacles_;
   std::uint64_t seed_ = 0;
   double step_ = 1.0 / 60, simulated_ = 0;
   bool on_ = false;

@@ -77,6 +77,10 @@ public:
     std::function<void(const Tips &tips)> tipsSeen;
     // (the console passed to the person it waits for: they've taken it)
     std::function<void()> takeConsole;
+    // (dice about to be thrown, a roll's or who goes first's: what stands
+    // in their glass, laid on the board where a desktop rolls them there
+    // and its pieces in the way; none elsewhere)
+    std::function<std::vector<Dice::Obstacle>()> diceObstacles;
   };
 
   // What's drawn over the board now (one at a time: on a DS words are on a
@@ -305,6 +309,10 @@ private:
   void announceFinalRound(const State &state);
   bool hudWanted() const;
   void endFirstRoll();
+  // What stands in the glass of dice about to be thrown (Hooks::diceObstacles)
+  std::vector<Dice::Obstacle> diceObstacles() const {
+    return hooks_.diceObstacles ? hooks_.diceObstacles() : std::vector<Dice::Obstacle>{};
+  }
   bool yourRollWaits(const TableSnapshot &snapshot) const;
   void promptForYourRoll();
   void throwDice();

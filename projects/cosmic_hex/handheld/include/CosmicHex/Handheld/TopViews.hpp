@@ -258,8 +258,12 @@ void drawRoll(const TopFrame &f, const RollDice &dice);
 void drawRollWords(const TopFrame &f, const RollDice &dice, std::array<float, 2> middle);
 
 // Who goes first: each player's die in the glass in their colour, their
-// numbers by their names as they land, then the order by name
-void drawFirstRoll(const TopFrame &frame, const FirstRoll &roll, const FirstRollShow &show);
+// numbers by their names as they land, then the order by name; or, given
+// `table` (a desktop's own layout: the glass laid on the board, trayOnTable),
+// the dice rolled on the board itself, outlined as the pieces are, the
+// words over a band at the top rather than the board darkened
+void drawFirstRoll(const TopFrame &frame, const FirstRoll &roll, const FirstRollShow &show,
+                   const ScratchPadd::Scene::Transform *table = nullptr);
 // What a roll pays: each card out of its planet and off along an arc to
 // its owner (`you`, playing: down to the bottom screen; a bot's, or
 // everyone's when watching: up to their row of the points bars)

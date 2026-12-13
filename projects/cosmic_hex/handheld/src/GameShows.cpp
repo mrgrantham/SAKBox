@@ -110,7 +110,7 @@ void GameShows::startFirstRoll() {
   if (inGame_ && latest_)
     firstRoll_.start(latest_->firstRoll,
                      static_cast<std::uint64_t>(now_.time_since_epoch().count()),
-                     kThisPlatform.diceStep, showsNow());
+                     kThisPlatform.diceStep, showsNow(), diceObstacles());
 }
 
 void GameShows::hurryFirstRoll() {
@@ -489,7 +489,7 @@ void GameShows::throwDice() {
       touchChanged_ = true;
     }
     thrownSeed_ = latest_->diceSeed;
-    roll_.throwFrom(thrownSeed_, gameNow());
+    roll_.throwFrom(thrownSeed_, gameNow(), std::nullopt, diceObstacles());
     sound(SoundMoment::DiceThrow, {.show = ShowKind::Dice});
   }
   // (stepped on the game's clock, their hits heard; the faces, once shown,
@@ -524,7 +524,7 @@ void GameShows::throwHostsDice() {
     const auto seed = static_cast<std::uint64_t>(latest_->state.round) * 101u +
                       static_cast<std::uint64_t>(latest_->state.turn) * 7u +
                       static_cast<std::uint64_t>(hostRoll_->first * 6 + hostRoll_->second);
-    roll_.throwFrom(seed, gameNow(), hostRoll_);
+    roll_.throwFrom(seed, gameNow(), hostRoll_, diceObstacles());
     hostRoll_.reset();
     sound(SoundMoment::DiceThrow, {.show = ShowKind::Dice});
   }

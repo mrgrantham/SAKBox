@@ -7,6 +7,7 @@
 #include <cyclone/core.h>
 
 #include <array>
+#include <vector>
 
 using namespace CosmicHex::Handheld;
 
@@ -84,4 +85,82 @@ TEST(RollDiceTest, ThrownToLandOnAHostsRoll) {
     ASSERT_TRUE(sent.has_value()) << "seed " << seed;
     EXPECT_EQ(*sent, roll) << "seed " << seed;
   }
+}
+
+// Pieces in the way (a desktop's dice rolled on the board, bouncing off
+// the pieces there): the roll is exactly what the same seed throws with
+// nothing in the way, sent as it, and the dice drawn showing it, throw
+// after throw from one RollDice as a game has it; the dice's way differs
+// (they hit the pieces). So the pieces change how the dice land, never the
+// roll, and the roll stays as fair as the empty glass's
+TEST(RollDiceTest, PiecesInTheWayNeverChangeTheRoll) {
+  const std::vector<CosmicHex::Dice::Obstacle> pieces{
+      {.x = -1.5, .z = -1.0, .halfWidth = 0.4, .halfDepth = 0.4, .height = 0.8},
+      {.x = -1.0, .z = 1.2, .halfWidth = 0.35, .halfDepth = 0.35, .height = 0.7},
+      {.x = 1.5, .z = 0.0, .halfWidth = 0.4, .halfDepth = 0.6, .height = 1.0},
+      {.x = 3.4, .z = -1.4, .halfWidth = 0.4, .halfDepth = 0.4, .height = 0.8}};
+  const auto upFace = [](const cyclone::Quaternion &turn) {
+    cyclone::Matrix4 drawn;
+    drawn.setOrientationAndPos(turn, cyclone::Vector3());
+    int face = 0;
+    cyclone::real best = -2;
+    for (int axis = 0; axis < 3; ++axis) {
+      const cyclone::real up = drawn.getAxisVector(axis).y;
+      if (up > best) {
+        best = up;
+        face = axis + 1;
+      }
+      if (-up > best) {
+        best = -up;
+        face = 6 - axis;
+      }
+    }
+    return face;
+  };
+  // A throw to its end, a frame at a time: the faces sent
+  const auto rollOut = [&](RollDice &dice, double &now) {
+    std::optional<std::pair<int, int>> sent;
+    for (int frames = 0; frames < 60 * 30 && !dice.idle(); ++frames) {
+      now += 1.0 / 60;
+      if (const auto faces = dice.update(now))
+        sent = faces;
+      if (dice.stage() == RollDice::Stage::Showing) {
+        EXPECT_EQ(upFace(dice.tray().orientation(0)), dice.rolled().first);
+        EXPECT_EQ(upFace(dice.tray().orientation(1)), dice.rolled().second);
+      }
+    }
+    return sent;
+  };
+  RollDice plain(1.0 / 60, 4), onTheBoard(1.0 / 60, 4);
+  double plainNow = 0, boardNow = 0;
+  int differ = 0;
+  for (std::uint64_t seed = 1; seed <= 40; ++seed) {
+    plain.throwFrom(seed, plainNow);
+    onTheBoard.throwFrom(seed, boardNow, std::nullopt, pieces);
+    // (the first second side by side: whether the dice went another way)
+    bool apart = false;
+    for (int frames = 0; frames < 60; ++frames) {
+      plainNow += 1.0 / 60;
+      boardNow += 1.0 / 60;
+      plain.update(plainNow);
+      onTheBoard.update(boardNow);
+      for (int d = 0; d < 2; ++d)
+        if ((plain.tray().position(d) - onTheBoard.tray().position(d)).magnitude() >
+            static_cast<cyclone::real>(0.01))
+          apart = true;
+    }
+    differ += apart ? 1 : 0;
+    const auto a = rollOut(plain, plainNow), b = rollOut(onTheBoard, boardNow);
+    ASSERT_TRUE(a.has_value()) << "seed " << seed;
+    ASSERT_TRUE(b.has_value()) << "seed " << seed;
+    EXPECT_EQ(*a, *b) << "seed " << seed;
+  }
+  EXPECT_GT(differ, 20); // (of 40: most throws hit a piece)
+  // (and after a roll with pieces, one without throws in the empty glass)
+  RollDice again(1.0 / 60, 4);
+  double now = 0;
+  again.throwFrom(5, now, std::nullopt, pieces);
+  rollOut(again, now);
+  again.throwFrom(6, now);
+  EXPECT_FALSE(again.tray().hasObstacles());
 }

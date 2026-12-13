@@ -950,7 +950,8 @@ void odometer(const TopFrame &f, float x, float y, int value, float seconds, Sce
 }
 } // namespace
 
-void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow &show) {
+void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow &show,
+                   const Scene::Transform *table) {
   if (roll.rounds.empty())
     return;
   const float k = f.k();
@@ -960,16 +961,20 @@ void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow
   const float in = show.appeared(f.now);
   const float drop = -12 * k * (1 - Motion::along(Motion::Curve::Settle, in));
   // A dark backdrop behind the glass (in 3D: the overlay's shapes would
-  // cover the dice), in front of the board
-  f.renderer.draw(f.pictures.pictureSquare,
-                  onScreenAt(f.camera, f.width, f.height, 0, 0, f.width, f.height, 7.5f),
-                  {.shading = Scene::Material::Shading::Unlit,
-                   .colour = {10, 15, 26},
-                   .alpha = static_cast<std::uint8_t>(std::lround(31 * in))});
-  // The glass, and where a point on its floor shows on the screen
+  // cover the dice), in front of the board; on the table, the board stays
+  // to be seen, the words over a band (drawn with them, below)
+  if (!table)
+    f.renderer.draw(f.pictures.pictureSquare,
+                    onScreenAt(f.camera, f.width, f.height, 0, 0, f.width, f.height, 7.5f),
+                    {.shading = Scene::Material::Shading::Unlit,
+                     .colour = {10, 15, 26},
+                     .alpha = static_cast<std::uint8_t>(std::lround(31 * in))});
+  // The glass (or the table), and where a point on its floor shows on the
+  // screen
   const Scene::Transform glass =
-      glassFrame(f.camera, f.width / f.height, static_cast<float>(Dice::DiceTray::kWidth),
-                 static_cast<float>(Dice::DiceTray::kDepth));
+      table ? *table
+            : glassFrame(f.camera, f.width / f.height, static_cast<float>(Dice::DiceTray::kWidth),
+                         static_cast<float>(Dice::DiceTray::kDepth));
   const auto onFloor = [&](double x, double z) {
     return onScreen(f.camera, f.width, f.height,
                     glass.apply({static_cast<float>(x), 0, static_cast<float>(z)}));
@@ -997,7 +1002,8 @@ void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow
               Scene::Transform::scaling({smaller, smaller, smaller}),
           {.shading = Scene::Material::Shading::Lit,
            .colour = Palette::player(p),
-           .alpha = static_cast<std::uint8_t>(31 * (1 - sorted))});
+           .alpha = static_cast<std::uint8_t>(31 * (1 - sorted)),
+           .outline = table != nullptr && sorted <= 0});
     }
     // The walls between the lanes: faint lines down the glass
     for (int p = 1; p < players && sorted < 0.5f; ++p) {
@@ -1014,6 +1020,10 @@ void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow
   const float numberScale = std::round(1.5f * k);
   const auto [titleLine, namesLine, numbersLine, orderLine, tiedLine] =
       Scene::stackDown(3 * k, std::array{2 * k, k, numberScale, k, k}, k);
+  // (on the table: a band behind the words, the board under it still seen)
+  if (table)
+    overlay.rectangle(0, 0, f.width, tiedLine.bottom + k,
+                      {10, 15, 26, static_cast<std::uint8_t>(std::lround(190 * in))});
   // (between devices the roll orders everyone, and says so)
   overlay.textCentred(f.width / 2, titleLine.middle() + drop,
                       roll.ordersEveryone ? "THE ORDER OF PLAY" : "WHO GOES FIRST",

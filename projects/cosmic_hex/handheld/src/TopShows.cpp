@@ -301,9 +301,10 @@ float CardsShow::arrived(int order, double now) const {
 
 // -------------------------------------------------------------- First roll
 
-void FirstRollShow::start(const FirstRoll &roll, std::uint64_t seed, double stepSeconds,
-                          double now) {
+void FirstRollShow::start(const FirstRoll &roll, std::uint64_t seed, double stepSeconds, double now,
+                          std::vector<Dice::Obstacle> obstacles) {
   roll_ = roll;
+  obstacles_ = std::move(obstacles);
   seed_ = seed;
   step_ = stepSeconds;
   on_ = !roll.rounds.empty();
@@ -337,7 +338,8 @@ void FirstRollShow::beginRound(std::size_t round, double now) {
   // (a lane each, the user's: each die down its own lane from the top,
   // walls between, so none hits another; smaller dice than the roll's)
   dice_ = std::make_unique<Dice::DiceInTurn>(
-      step_, Dice::DiceLanes{.count = static_cast<int>(faces.size()), .dieSize = kDieSize});
+      step_, Dice::DiceLanes{.count = static_cast<int>(faces.size()), .dieSize = kDieSize},
+      obstacles_);
   simulated_ = now;
   landedAt_ = now - kSecondsBetween; // (the first thrown at once)
 }

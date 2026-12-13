@@ -6,34 +6,46 @@ namespace CosmicHex::Handheld {
 RollDice::RollDice(double stepSeconds, int mostStepsAFrame)
     : step_(stepSeconds), mostSteps_(mostStepsAFrame), tray_(std::make_unique<Dice::DiceTray>()) {}
 
-void RollDice::throwFrom(std::uint64_t seed, double now, std::optional<std::pair<int, int>> faces) {
+void RollDice::throwFrom(std::uint64_t seed, double now, std::optional<std::pair<int, int>> faces,
+                         std::vector<Dice::Obstacle> obstacles) {
   seed_ = seed;
   landOn_ = faces;
+  obstacles_ = std::move(obstacles);
+  // (pieces in the way: the roll the empty glass would throw, kept through
+  // a watchdog's throw again)
+  if (!obstacles_.empty() && !landOn_)
+    landOn_ = rehearse({});
   throwTray(now);
 }
 
+std::pair<int, int> RollDice::rehearse(std::span<const Dice::Obstacle> obstacles) {
+  std::pair<int, int> rehearsed{};
+  const auto most = static_cast<int>(kMostSecondsRolling / step_);
+  for (bool settled = false; !settled; ++seed_) {
+    Dice::DiceTray rehearsal(obstacles);
+    rehearsal.throwDice(seed_);
+    for (int i = 0; i < most && !rehearsal.settled(); ++i)
+      rehearsal.step(step_);
+    settled = rehearsal.settled();
+    rehearsed = rehearsal.faces();
+    if (settled)
+      break;
+  }
+  return rehearsed;
+}
+
 void RollDice::throwTray(double now) {
-  // (a host's roll comes only between devices: a console without a
-  // network leaves the rehearsal out)
-  if (kThisPlatform.network && landOn_) {
-    // The rehearsal: stepped as the frames will step it, to rest (the
-    // next seed for a throw that wouldn't settle, as the watchdog would)
-    std::pair<int, int> rehearsed{};
-    const auto most = static_cast<int>(kMostSecondsRolling / step_);
-    for (bool settled = false; !settled; ++seed_) {
-      Dice::DiceTray rehearsal;
-      rehearsal.throwDice(seed_);
-      for (int i = 0; i < most && !rehearsal.settled(); ++i)
-        rehearsal.step(step_);
-      settled = rehearsal.settled();
-      rehearsed = rehearsal.faces();
-      if (settled)
-        break;
-    }
-    tray_ = std::make_unique<Dice::DiceTray>(); // (from the same start as the rehearsal's)
+  // (a host's roll comes only between devices, pieces in the glass only
+  // on a desktop: a console without a network leaves the rehearsal out)
+  if ((kThisPlatform.network || !obstacles_.empty()) && landOn_) {
+    const std::pair<int, int> rehearsed = rehearse(obstacles_);
+    // (from the same start as the rehearsal's)
+    tray_ = std::make_unique<Dice::DiceTray>(obstacles_);
     tray_->throwDice(seed_);
     tray_->showFaces(*landOn_, rehearsed);
   } else {
+    if (tray_->hasObstacles())
+      tray_ = std::make_unique<Dice::DiceTray>(); // (the last roll's pieces gone)
     tray_->throwDice(seed_);
   }
   stage_ = Stage::Rolling;

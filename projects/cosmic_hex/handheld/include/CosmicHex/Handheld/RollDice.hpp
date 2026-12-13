@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -36,8 +37,14 @@ public:
   // rehearsed unseen in a glass of its own, then thrown for real in a fresh
   // one from the same start (so it lands as rehearsed), its numbers turned
   // to show the faces (DiceTray::showFaces, as who goes first's do)
+  // ...with `obstacles` standing in the glass (a desktop's pieces on the
+  // board, the dice rolled there: TrayObstacles): the roll is still what
+  // the empty glass would say (rehearsed there, unseen, as the seed throws
+  // it), and the dice, drawn bouncing off them, land on it the way a host's
+  // roll does; so the pieces change how the dice land, never what they say
   void throwFrom(std::uint64_t seed, double now,
-                 std::optional<std::pair<int, int>> faces = std::nullopt);
+                 std::optional<std::pair<int, int>> faces = std::nullopt,
+                 std::vector<Dice::Obstacle> obstacles = {});
   // Each frame: the physics stepped to `now`; the faces, once, when they've
   // been shown long enough (to send to the table), the glass then pulled
   std::optional<std::pair<int, int>> update(double now);
@@ -60,11 +67,16 @@ public:
 private:
   // The throw's start (and its tray made afresh for a rehearsed one)
   void throwTray(double now);
+  // The throw from seed_ rehearsed to rest in a glass with `obstacles`,
+  // unseen, stepped as the frames will step it: the faces it lands on (the
+  // next seed for a throw that wouldn't settle, as the watchdog would)
+  std::pair<int, int> rehearse(std::span<const Dice::Obstacle> obstacles);
 
   double step_;
   int mostSteps_;
   std::unique_ptr<Dice::DiceTray> tray_;
   std::optional<std::pair<int, int>> landOn_; // (the faces this throw shows)
+  std::vector<Dice::Obstacle> obstacles_;     // (what stands in the glass)
   Stage stage_ = Stage::Idle;
   std::uint64_t seed_ = 0;
   double owed_ = 0, last_ = 0, thrownAt_ = 0, shownSeconds_ = 0;
