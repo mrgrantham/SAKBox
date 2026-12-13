@@ -117,15 +117,6 @@ Anything else, such as text, gradients, images or a misspelt colour,
 different. The drawing needs a `viewBox`; its units become the recipe's, in
 sixteenths.
 
-**Detail for a big screen.** Groups of class `desktop-detail` (`<g
-class="desktop-detail">`, nested anywhere) are a desktop's detail: drawn as
-any other by default, and left out altogether with `--without-detail`, as if
-they weren't in the file, so the recipe of a drawing with detail is byte for
-byte the recipe of the drawing without it (its colours numbered as before).
-`texture_recipe()` makes its recipe without the detail, and with `detail =
-True` a second, `NAME_detail` (`SYMBOLDetail`), with it: one file a picture,
-a console's drawing literally the same shapes as the desktop's.
-
 ## Speed on slow devices
 
 Drawing is fixed point (16.16) throughout, and arranged for a DS:
@@ -169,5 +160,5 @@ one.
 
 | Test | Covers |
 | --- | --- |
-| `svg_to_recipe_test` | Shapes, paths and curves, nested transforms, the `viewBox` origin, every CSS colour form, colours shared and opacity kept, even-odd holes, strokes as filled outlines, `fill="none"`, the warning for more than 15 colours, and arcs, text, unknown colours and a missing `viewBox` refused; a desktop's detail groups (nested too) left out by `--without-detail`, byte for byte the drawing without them, and kept by default |
+| `svg_to_recipe_test` | Shapes, paths and curves, nested transforms, the `viewBox` origin, every CSS colour form, colours shared and opacity kept, even-odd holes, strokes as filled outlines, `fill="none"`, the warning for more than 15 colours, and arcs, text, unknown colours and a missing `viewBox` refused |
 | `TextureRecipe_test` | Reading, and errors naming the line; palette pixels exact; colours that fit kept exactly; 20 colours into `Palette16` merging the closest five pairs, and logged as an error; unused colours dropped first; merging moving a small detail's colour, not a big area's; RGBA edges half covered; both fill rules; later shapes over earlier ones; and the example drawing (`examples/tile.svg`, converted by the build) drawn with the expected colours where they belong, its pixels pinned by checksum so any platform drawing differently fails |
