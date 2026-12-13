@@ -58,6 +58,14 @@ void ScreenPadd::drawShowsOverBoard(const TopFrame &frame) {
     drawHudLayer(frame);
   switch (shows_.overBoard()) {
   case GameShows::OverBoard::FirstRoll:
+#ifdef COSMIC_HEX_ON_A_DESKTOP
+    // (on the table in the app's own layout, as a roll's dice are)
+    if (diceOnTable() && diceTable_) {
+      drawFirstRollShadows();
+      drawFirstRoll(frame, latest->firstRoll, shows_.firstRoll(), &*diceTable_);
+      break;
+    }
+#endif
     drawFirstRoll(frame, latest->firstRoll, shows_.firstRoll());
     break;
   case GameShows::OverBoard::OtherPlayers:
@@ -320,11 +328,40 @@ void ScreenPadd::showProfile() {
   if (shows_.firstRoll().on() || shows_.others().showing(showsNow()) || shows_.dealt().on() ||
       shows_.discovery().moving(showsNow()) || shows_.homePay().moving(showsNow()))
     return;
+  if constexpr (kEffectsMeter) {
+    drawEffectsMeter(renderer_->overlay());
+    return;
+  }
   // (three lines where the stage's narrow)
   for (std::size_t from = 0, row = 0; from < profileLine_.size() && row < 4;
        from += kCharsPerLine, ++row)
     renderer_->overlay().text(4, stage_.height - 110 + 12 * static_cast<float>(row),
                               profileLine_.substr(from, kCharsPerLine), {240, 200, 120});
+}
+
+// The measuring build's readout, where the profile's lines go: whether the
+// effects are on and what the last frame drew of them, then the board's
+// frames' cost (FrameMeter: the last second's average and worst, and the
+// worst since the effects were last turned on or off)
+void ScreenPadd::drawEffectsMeter(Scene::Overlay &overlay) {
+  static constexpr Scene::Colour kOn{240, 200, 120}, kOff{150, 190, 240};
+  char head[48];
+#ifdef COSMIC_HEX_TABLE_EFFECTS
+  const int shadows = shadowsDrawn_, motes = motesDrawn_;
+#else
+  const int shadows = 0, motes = 0;
+#endif
+  if (effectsHeldOff_)
+    std::snprintf(head, sizeof head, "FX OFF (SELECT: on)");
+  else
+    std::snprintf(head, sizeof head, "FX ON %d shadows %d motes", shadows, motes);
+  const Scene::Colour colour = effectsHeldOff_ ? kOff : kOn;
+  overlay.text(4, stage_.height - 110, head, colour);
+  if (!effectsMeter_.ready())
+    return;
+  const auto lines = effectsMeter_.lines();
+  for (std::size_t row = 0; row < lines.size(); ++row)
+    overlay.text(4, stage_.height - 98 + 12 * static_cast<float>(row), lines[row], colour);
 }
 
 // Close-ups: a picture shown big drawn into its slot

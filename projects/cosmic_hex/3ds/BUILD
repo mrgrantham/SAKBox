@@ -21,6 +21,8 @@ SOURCES = {
     "//projects/scratchpadd/on_screen_keyboard:sources": "scratchpadd/on_screen_keyboard",
     "//projects/scratchpadd/picture_slot:sources": "scratchpadd/picture_slot",
     "//projects/scratchpadd/still_frames:sources": "scratchpadd/still_frames",
+    # (the board's effects: a ship's puff as it lands, soft shadows)
+    "//projects/scratchpadd/effects:sources": "scratchpadd/effects",
     "//projects/scratchpadd/console_screens:sources": "scratchpadd/console_screens",
     "//projects/cyclone:sources": "cyclone",
     "//projects/cosmic_hex/art:sources": "cosmic_hex/art",
@@ -80,6 +82,22 @@ devkitpro_3ds_app(
     defines = ["COSMIC_HEX_WATCH_AT_START"],
     extra_srcs = SOURCES,
     icon_letters = "CW",
+)
+
+# The watching build with what the board's frames cost on the stage
+# (COSMIC_HEX_EFFECTS_METER: FrameMeter, the DS's -watch-effects build's
+# readout; SELECT turns the board's effects off and on to compare), for
+# measuring them on a 3DS
+devkitpro_3ds_app(
+    name = "cosmic-hex-3ds-watch-effects",
+    tags = ["blender"],  # (the title screen's rocket: tools/assets)
+    srcs = ["Makefile"],
+    defines = [
+        "COSMIC_HEX_WATCH_AT_START",
+        "COSMIC_HEX_EFFECTS_METER",
+    ],
+    extra_srcs = SOURCES,
+    icon_letters = "CE",
 )
 
 # The app playing a game between devices by itself, as the desktop app's

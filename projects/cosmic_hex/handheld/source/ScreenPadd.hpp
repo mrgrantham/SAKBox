@@ -33,8 +33,12 @@
 #include "MenuScreens.hpp"
 #include "ScreenLayout.hpp"
 #include <CosmicHex/Handheld/TableMessages.hpp>
-#ifdef COSMIC_HEX_ON_A_DESKTOP
+#ifdef COSMIC_HEX_TABLE_EFFECTS
 #include <CosmicHex/Handheld/TableEffects.hpp>
+#endif
+#include <CosmicHex/Handheld/FrameMeter.hpp>
+#ifdef COSMIC_HEX_ON_A_DESKTOP
+#include <CosmicHex/Handheld/SharpFaces.hpp>
 #endif
 
 #include <CosmicHex/Art.hpp>
@@ -163,19 +167,32 @@ private:
   void drawStations(const State &state, const Scene::Transform &placement, float t);
   void drawShips(const State &state, const Scene::Transform &placement, float t);
   void drawSelectedShip();
-#ifdef COSMIC_HEX_ON_A_DESKTOP
-  // A desktop's touches on the board (TableEffects): whether they're on
-  // (not with Animations Off), whether the dice roll on the table (the
-  // app's own layout), and each frame's: the effects moved on, the shadows,
-  // the dice on the table and the dust
+#ifdef COSMIC_HEX_TABLE_EFFECTS
+  // The board's effects (TableEffects): whether they're on (not with
+  // Animations Off), and each frame's: the effects moved on, the shadows
+  // and the dust
   bool effectsOn() const;
-  bool diceOnTable() const;
   void updateTableEffects(const Scene::Camera &camera);
   void drawShadow(const Scene::Vector3 &foot, float radius);
   void drawShadows(const State &state, const Scene::Transform &placement, float t);
-  void drawDiceOnTable(const TopFrame &frame);
   void drawDust(const Scene::Camera &camera);
 #endif
+#ifdef COSMIC_HEX_ON_A_DESKTOP
+  // ...and a desktop's: whether the dice roll on the table (the app's own
+  // layout), and the dice drawn there
+  bool diceOnTable() const;
+  void drawDiceOnTable(const TopFrame &frame);
+  // ...the table laid for dice about to be thrown, and the pieces standing
+  // where they'll roll (GameShows::Hooks::diceObstacles); who goes first's
+  // dice's shadows
+  std::vector<Dice::Obstacle> diceObstacles();
+  void drawFirstRollShadows();
+  // ...and the tile faces drawn at the size the board shows them, with
+  // their desktop detail (SharpFaces)
+  void sharpenFaces(const Scene::Camera &camera);
+#endif
+  // The measuring build's readout (kEffectsMeter: FrameMeter)
+  void drawEffectsMeter(Scene::Overlay &overlay);
 
   // ShowsOverBoard.cpp: what shows over the board for a while
   void drawShowsOverBoard(const TopFrame &frame);
@@ -263,15 +280,28 @@ private:
   ScratchPadd::PaddAddress audio_;
   float turn_ = 0;
   Scene::Mesh die_; // (the roll's dice)
-#ifdef COSMIC_HEX_ON_A_DESKTOP
-  // A desktop's touches on the board: the dust; the table the dice were
-  // thrown onto, laid there as the camera looked when they were thrown;
-  // and the soft disc the shadows and the dust's motes are drawn with
+#ifdef COSMIC_HEX_TABLE_EFFECTS
+  // The board's effects: the dust, and the soft disc the shadows and the
+  // dust's motes are drawn with; how many of each the last frame drew (for
+  // the measuring build's readout)
   TableEffects tableEffects_;
+  Scene::Mesh softDisc_;
+  int shadowsDrawn_ = 0, motesDrawn_ = 0;
+#endif
+#ifdef COSMIC_HEX_ON_A_DESKTOP
+  // ...and the table the dice were thrown onto, laid there as the camera
+  // looked when they were thrown
   std::optional<Scene::Transform> diceTable_;
   double diceThrownAt_ = -1;
-  Scene::Mesh softDisc_;
+  bool diceTableLaid_ = false; // (by diceObstacles, as they were thrown)
+  // ...and the tile faces at the window's size: how big, and those drawn
+  FaceSharpness faceSharpness_;
+  std::unique_ptr<SharpFaces<Scene::Texture>> sharpFaces_;
 #endif
+  // The measuring build's: what the board's frames cost, and whether
+  // SELECT has turned the effects off to compare
+  FrameMeter effectsMeter_;
+  bool effectsHeldOff_ = false;
 
   // The self-playing build's player (kScriptedPlay): its next input's
   // time, and a tap held down for a few frames

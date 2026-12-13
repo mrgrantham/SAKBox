@@ -21,6 +21,14 @@ cc_library(
     deps = ["//projects/scratchpadd/scene"],
 )
 
+# The sources, for the consoles' Makefile builds (the 3DS's Cosmic Hex, and
+# the DS's measuring build)
+filegroup(
+    name = "sources",
+    srcs = glob(["include/**", "src/**"]),
+    visibility = ["//visibility:public"],
+)
+
 [cc_test(
     name = name,
     size = "small",

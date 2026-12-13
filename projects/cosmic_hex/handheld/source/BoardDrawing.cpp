@@ -7,6 +7,7 @@
 #include <CosmicHex/Handheld/CardPlaces.hpp>
 #include <CosmicHex/Handheld/DicePieces.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
+#include <CosmicHex/Handheld/RecipePixels.hpp>
 #include <ScratchPadd/Motion/Motion.hpp>
 
 #include <algorithm>
@@ -169,6 +170,9 @@ void ScreenPadd::drawBoard(const State *shown) {
   const Scene::Camera camera = fittedTo(cameraBetween(topDownCamera(), game, down), stageAspect());
   beginStage(camera, boardEnvironment(1 - down));
   boardCamera_ = camera; // (the mouse's board: BoardPick)
+#ifdef COSMIC_HEX_ON_A_DESKTOP
+  sharpenFaces(camera);
+#endif
   if (!shown && descentStarted_)
     shown = &menus_.preview(); // (the game's first state on its way: the same board)
   // (not under another player's panel once it covers the stage: the
@@ -181,12 +185,13 @@ void ScreenPadd::drawBoard(const State *shown) {
     auto timing = profile_.time(kProfilePieces);
     drawGaps(*shown, Scene::Transform::identity());
     drawPieces(*shown, Scene::Transform::identity());
-#ifdef COSMIC_HEX_ON_A_DESKTOP
+#ifdef COSMIC_HEX_TABLE_EFFECTS
+    shadowsDrawn_ = motesDrawn_ = 0;
     if (effectsOn())
       drawShadows(*shown, Scene::Transform::identity(), shows_.motionThrough());
 #endif
   }
-#ifdef COSMIC_HEX_ON_A_DESKTOP
+#ifdef COSMIC_HEX_TABLE_EFFECTS
   updateTableEffects(camera);
   if (!covered)
     drawDust(camera);
@@ -217,6 +222,8 @@ void ScreenPadd::drawBoard(const State *shown) {
   };
   profile_.add(kProfileRenderer, spent(times.cpu));
   profile_.add(kProfileOverlay, spent(times.overlay));
+  if constexpr (kEffectsMeter)
+    effectsMeter_.drawn(now(), times.cpu, renderer_->lastFrame().polygons);
 }
 
 // The setup's board, still (the user's: turning didn't help); on
@@ -503,16 +510,15 @@ void ScreenPadd::drawSelectedShip() {
                    .doubleSided = true});
 }
 
-#ifdef COSMIC_HEX_ON_A_DESKTOP
-// ------------------------------------------- A desktop's touches on the board
+#ifdef COSMIC_HEX_TABLE_EFFECTS
+// ------------------------------------------------- The board's effects
 
 // Brief, so off with the animations (the Animations setting's Off: no
-// shows, so nothing to add to)
-bool ScreenPadd::effectsOn() const { return menus_.animations() != Animations::Off; }
-
-// The dice on the table in the app's own layout, the board the window's;
-// the glass over it in the two screens', as a console has them
-bool ScreenPadd::diceOnTable() const { return ConsoleScreens::docksPanels(); }
+// shows, so nothing to add to); and in the measuring build, while SELECT
+// holds them off to compare
+bool ScreenPadd::effectsOn() const {
+  return menus_.animations() != Animations::Off && !effectsHeldOff_;
+}
 
 // Each frame of the game's board: the dice's table laid down as they're
 // thrown (where the camera looks, across its view, staying there as the
@@ -521,16 +527,24 @@ bool ScreenPadd::diceOnTable() const { return ConsoleScreens::docksPanels(); }
 void ScreenPadd::updateTableEffects(const Scene::Camera &camera) {
   if (!effectsOn())
     tableEffects_.clear();
+#ifdef COSMIC_HEX_ON_A_DESKTOP
   const RollDice &roll = shows_.roll();
   if (diceOnTable() && !roll.idle()) {
     if (!diceTable_ || roll.thrownAt() != diceThrownAt_) {
       diceThrownAt_ = roll.thrownAt();
-      diceTable_ = trayOnTable(camera, camera.target);
+      // (laid as they were thrown, where their pieces were found:
+      // diceObstacles; else here)
+      if (!diceTableLaid_ || !diceTable_)
+        diceTable_ = trayOnTable(camera, camera.target);
+      diceTableLaid_ = false;
       tableEffects_.diceThrown();
     }
     if (effectsOn() && roll.stage() == RollDice::Stage::Rolling)
       tableEffects_.diceRolling(roll.tray(), *diceTable_, showsNow());
   }
+#else
+  (void)camera;
+#endif
   if (!effectsOn())
     return;
   std::optional<Scene::Vector3> landing;
@@ -544,10 +558,12 @@ void ScreenPadd::updateTableEffects(const Scene::Camera &camera) {
 // `radius` across where it stands (ScratchPadd's ShadowBlob)
 void ScreenPadd::drawShadow(const Scene::Vector3 &foot, float radius) {
   if (const auto blob =
-          ScratchPadd::Effects::shadowUnder(foot, 0, radius, {.darkest = kShadowDarkest}))
+          ScratchPadd::Effects::shadowUnder(foot, 0, radius, {.darkest = kShadowDarkest})) {
+    ++shadowsDrawn_;
     renderer_->draw(
         softDisc_, blob->where,
         {.shading = Scene::Material::Shading::Unlit, .colour = {0, 0, 6}, .alpha = blob->alpha});
+  }
 }
 
 // Shadows under the stations and colonies (one dropping in, its shadow
@@ -569,6 +585,105 @@ void ScreenPadd::drawShadows(const State &state, const Scene::Transform &placeme
       drawShadow(placement.apply(shows_.celebration()->pose(i, showsNow()).at), kShipShadow);
   if (const auto pose = shows_.motion().blockade(t))
     drawShadow(placement.apply(pose->at), kShipShadow);
+}
+
+// The dust's motes, each a soft disc facing the camera, a little above
+// where it is (so the board doesn't cut its lower half), fading as it goes
+void ScreenPadd::drawDust(const Scene::Camera &camera) {
+  tableEffects_.dust().forEach([&](const ScratchPadd::Effects::Mote &mote) {
+    const auto alpha = static_cast<std::uint8_t>(std::lround(kDustAlpha * mote.opacity()));
+    if (alpha == 0)
+      return;
+    ++motesDrawn_;
+    const float size = mote.size();
+    renderer_->draw(
+        softDisc_,
+        ScratchPadd::Effects::facing(camera, {mote.at.x, mote.at.y + 0.8f * size, mote.at.z}, size),
+        {.shading = Scene::Material::Shading::Unlit, .colour = kDustColour, .alpha = alpha});
+  });
+}
+#endif // COSMIC_HEX_TABLE_EFFECTS
+
+#ifdef COSMIC_HEX_ON_A_DESKTOP
+// ------------------------------------------- A desktop's dice on the table
+
+// The dice on the table in the app's own layout, the board the window's;
+// the glass over it in the two screens', as a console has them
+bool ScreenPadd::diceOnTable() const { return ConsoleScreens::docksPanels(); }
+
+// Dice about to be thrown (a roll's, who goes first's): on the table, it's
+// laid where the camera looks, and the pieces standing there are in their
+// way, each a box the dice bounce off (TrayObstacles: how the dice land,
+// never what they say). None in the two screens' layout
+std::vector<Dice::Obstacle> ScreenPadd::diceObstacles() {
+  if (!diceOnTable() || !boardCamera_)
+    return {};
+  diceTable_ = trayOnTable(*boardCamera_, boardCamera_->target);
+  diceTableLaid_ = true;
+  if (!shows_.latest())
+    return {};
+  const State &state = shows_.latest()->state;
+  std::vector<StandingPiece> pieces;
+  for (const CosmicHex::Station &station : state.stations)
+    pieces.push_back(
+        {.at = BoardPieces::at(station.at),
+         .reach = station.colony ? kColonyReach : kStationReach,
+         .height = station.colony ? BoardPieces::kColonyTop : BoardPieces::kStationTop});
+  for (std::size_t i = 0; i < state.ships.size(); ++i)
+    pieces.push_back({.at = shows_.motion().ship(i, 1).at,
+                      .reach = kShipReach,
+                      .height = BoardPieces::kShipTop});
+  if (const auto pose = shows_.motion().blockade(1))
+    pieces.push_back({.at = pose->at, .reach = kShipReach, .height = BoardPieces::kShipTop});
+  return obstaclesInTray(pieces, *diceTable_);
+}
+
+// The tile faces drawn at the size the nearest tile shows on the window's
+// board (its pixels: the stage's points times the UI size), a few a frame
+// when that changes (the window, the UI size, a zoom), with their desktop
+// detail; until then, as the start drew them (a 3DS's 64 pixels)
+void ScreenPadd::sharpenFaces(const Scene::Camera &camera) {
+  if (!sharpFaces_)
+    sharpFaces_ = std::make_unique<SharpFaces<Scene::Texture>>(
+        CosmicHex::Art::kFaces,
+        [this](int face, int size) {
+          // (smoothed less from 256: as smooth to the eye there, at a
+          // quarter of the work)
+          const std::vector<Scene::Colour> pixels = recipePixels(
+              CosmicHex::Art::detailedRecipeOf(static_cast<CosmicHex::Art::Face>(face)), size,
+              size >= 256 ? ScratchPadd::TextureRecipe::Smoothing::Coarse
+                          : ScratchPadd::TextureRecipe::Smoothing::Fine);
+          return pixels.empty() ? Scene::Texture{}
+                                : renderer_->load(Scene::TextureImage{size, size, pixels});
+        },
+        [this](const Scene::Texture &texture) {
+          if (texture && renderer_)
+            renderer_->unload(texture);
+        });
+  const auto pixelsHigh = static_cast<float>(stage_.height * stage_.scale);
+  if (faceSharpness_.update(tilePixelsAcross(camera, pixelsHigh)))
+    sharpFaces_->want(faceSharpness_.size());
+  sharpFaces_->step();
+  if (const std::vector<Scene::Texture> *faces = sharpFaces_->current())
+    for (std::size_t i = 0; i < faces->size() && i < pictures_.faces.size(); ++i)
+      if ((*faces)[i])
+        pictures_.faces[i] = (*faces)[i];
+}
+
+// Who goes first's dice on the table: their soft shadows under them
+void ScreenPadd::drawFirstRollShadows() {
+  const Dice::DiceInTurn *dice = shows_.firstRoll().dice();
+  if (!dice || !diceTable_ || !effectsOn() || shows_.firstRoll().sorted(showsNow()) > 0)
+    return;
+  const auto half = static_cast<float>(dice->dieSize() / 2);
+  for (int p = 0; p < Dice::DiceInTurn::kMostDice; ++p) {
+    if (!dice->thrown(p))
+      continue;
+    const cyclone::Vector3 at = dice->position(p);
+    const auto toFloat = [](cyclone::real r) { return static_cast<float>(static_cast<double>(r)); };
+    drawShadow(diceTable_->apply({toFloat(at.x), toFloat(at.y) - half, toFloat(at.z)}),
+               kDieShadow * static_cast<float>(dice->dieSize() / Dice::DiceTray::kDieSize));
+  }
 }
 
 // The roll's dice on the table, outlined as the pieces are, their shadows
@@ -603,21 +718,6 @@ void ScreenPadd::drawDiceOnTable(const TopFrame &frame) {
                              diceTable_->apply({between.x, 2.5f, between.z}));
   if (over)
     drawRollWords(frame, dice, *over);
-}
-
-// The dust's motes, each a soft disc facing the camera, a little above
-// where it is (so the board doesn't cut its lower half), fading as it goes
-void ScreenPadd::drawDust(const Scene::Camera &camera) {
-  tableEffects_.dust().forEach([&](const ScratchPadd::Effects::Mote &mote) {
-    const auto alpha = static_cast<std::uint8_t>(std::lround(kDustAlpha * mote.opacity()));
-    if (alpha == 0)
-      return;
-    const float size = mote.size();
-    renderer_->draw(
-        softDisc_,
-        ScratchPadd::Effects::facing(camera, {mote.at.x, mote.at.y + 0.8f * size, mote.at.z}, size),
-        {.shading = Scene::Material::Shading::Unlit, .colour = kDustColour, .alpha = alpha});
-  });
 }
 #endif // COSMIC_HEX_ON_A_DESKTOP
 

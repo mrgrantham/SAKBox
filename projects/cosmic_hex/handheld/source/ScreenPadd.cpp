@@ -187,8 +187,8 @@ void ScreenPadd::loadPieces() {
     sides[static_cast<std::size_t>(r)] =
         BoardColours::ofKind(static_cast<CosmicHex::PlanetKind>(r));
   pictures_.homeDie = renderer_->load(homeDie(sides, Palette::kHighlight).data());
-#ifdef COSMIC_HEX_ON_A_DESKTOP
-  softDisc_ = renderer_->load(ScratchPadd::Effects::SoftDisc(16).data());
+#ifdef COSMIC_HEX_TABLE_EFFECTS
+  softDisc_ = renderer_->load(ScratchPadd::Effects::SoftDisc(kThisPlatform.shadowSegments).data());
 #endif
 }
 
@@ -230,6 +230,12 @@ void ScreenPadd::frame() {
   if (quitting_) {
     system_->stop();
     return;
+  }
+  // SELECT in the measuring build: the effects off, or on again, to compare
+  // (what's measured since forgotten)
+  if (kEffectsMeter && pressed.pressed(Input::Button::Select)) {
+    effectsHeldOff_ = !effectsHeldOff_;
+    effectsMeter_.restart();
   }
   // Holding X, R and L zoom the map in and out (the user's); without X,
   // L and R are left and right on a choosing screen

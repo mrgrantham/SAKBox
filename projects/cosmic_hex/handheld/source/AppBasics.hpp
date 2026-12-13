@@ -60,6 +60,24 @@ constexpr bool kOnADesktop = true;
 constexpr bool kOnADesktop = false;
 #endif
 
+// The DS's measuring build (COSMIC_HEX_EFFECTS_METER: the -watch-effects
+// app): the watching build with the board's effects on and what its frames
+// cost on the stage (FrameMeter), SELECT turning the effects off and on, to
+// be read on a DS before they're turned on there
+#if defined(COSMIC_HEX_EFFECTS_METER)
+constexpr bool kEffectsMeter = true;
+#else
+constexpr bool kEffectsMeter = false;
+#endif
+
+// The board's effects (TableEffects: a ship's puff of dust as it lands,
+// soft shadows under the pieces): a desktop's and a 3DS's; a DS's program
+// leaves them out but in its measuring build (the dice rolled on the table
+// and their dust are a desktop's alone: COSMIC_HEX_ON_A_DESKTOP)
+#if defined(COSMIC_HEX_ON_A_DESKTOP) || defined(__3DS__) || defined(COSMIC_HEX_EFFECTS_METER)
+#define COSMIC_HEX_TABLE_EFFECTS 1
+#endif
+
 // A 3DS's demo builds (COSMIC_HEX_DEMO_HOST, COSMIC_HEX_DEMO_JOIN: the
 // -demo-host and -demo-join apps), which play a game between devices by
 // themselves as the desktop app's --demo does (DemoRunPadd), for an

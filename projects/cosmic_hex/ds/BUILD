@@ -86,6 +86,26 @@ devkitpro_nds_app(
     icon_letters = "CW",
 )
 
+# The watching build measuring the board's effects (COSMIC_HEX_EFFECTS_METER):
+# a ship's puff of dust as it lands and soft shadows under the pieces, as
+# the 3DS has them, with what the board's frames cost on the stage (the 3D's
+# CPU time, the frame's period, the polygons: FrameMeter) and SELECT turning
+# the effects off and on to compare. For a DS from the SD card, as melonDS
+# doesn't model its caches; the other DS builds leave the effects out
+devkitpro_nds_app(
+    name = "cosmic-hex-ds-watch-effects",
+    tags = ["blender"],  # (the title screen's rocket: tools/assets)
+    srcs = ["Makefile"],
+    defines = [
+        "COSMIC_HEX_WATCH_AT_START",
+        "COSMIC_HEX_EFFECTS_METER",
+    ],
+    extra_srcs = SOURCES | {
+        "//projects/scratchpadd/effects:sources": "scratchpadd/effects",
+    },
+    icon_letters = "CE",
+)
+
 # The app playing itself (COSMIC_HEX_SCRIPTED_PLAY): player 0's taps and
 # buttons from the scripted player (handheld's ScriptedPlayer), as the Mac's
 # scripted runs make them, game after game, to watch the shows in melonDS
