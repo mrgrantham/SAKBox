@@ -569,6 +569,9 @@ void GameShows::frame() {
   followIdleHint();
   updatePick();
   updateHand();
+  // (the cards dealt thrown once the stage is theirs)
+  if (dealt_.on() && overBoard() != OverBoard::Dealt)
+    dealt_.waitFor(showsNow());
   if (bannerWaiting_ && !bannerMustWait()) {
     banner_.start(gameNow(), {{bannerWaiting_->title, bannerWaiting_->note}},
                   bannerWaiting_->colour);

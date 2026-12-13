@@ -913,6 +913,28 @@ TEST(GameShowsTest, TheCardsToKeepOpenOnceDealt) {
   EXPECT_EQ(screen.mode(), BottomScreen::Mode::Keep);
 }
 
+// The cards dealt after buying wait for the stage: thrown from when it's
+// theirs, not from when they came (thrown unseen under a home's pay, they
+// appeared at once, turned over, as it ended)
+TEST(GameShowsTest, TheCardsDealtWaitForTheStage) {
+  Stage stage(true);
+  BottomScreen screen(256, 192);
+  stage.shows.setBottomScreen(&screen);
+  TableSnapshot keeping = yourChoiceAt(Phase::KeepContract);
+  keeping.played = {
+      {keeping.state.turn, {Kind::RollHomeDie, static_cast<int>(Resource::Minerals)}}};
+  stage.arrive(keeping);
+  ASSERT_TRUE(stage.shows.dealt().on());
+  bool homePaySeen = false;
+  ASSERT_TRUE(stage.framesUntil([&] {
+    homePaySeen = homePaySeen || stage.shows.overBoard() == GameShows::OverBoard::HomePay;
+    return stage.shows.overBoard() == GameShows::OverBoard::Dealt;
+  }));
+  EXPECT_TRUE(homePaySeen);
+  EXPECT_LT(stage.shows.dealt().thrown(0, stage.shows.showsNow()), 0.2f);
+  EXPECT_TRUE(stage.shows.dealt().dealing(stage.shows.showsNow()));
+}
+
 namespace {
 // The dice thrown on a bot's turn, on `stage`
 void throwTheDice(Stage &stage) {

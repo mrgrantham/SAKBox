@@ -234,6 +234,12 @@ public:
   // The cards to keep one of (shown till they're gone: stop())
   void deal(const std::vector<Art::Card> &cards, double now);
   void stop() { shown_.stop(); }
+  // Not thrown yet: held at its start while another show has the stage
+  // (thrown unseen under a home's pay, they appeared at once, turned over)
+  void waitFor(double now) {
+    if (on())
+      shown_.start(now);
+  }
   bool on() const { return shown_.on(); }
   bool moving() const { return on(); }
   double seconds(double now) const { return shown_.seconds(now); } // (since thrown)
