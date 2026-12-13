@@ -567,9 +567,13 @@ Over the board:
 
 Words over a card or tile (its name, a token's number, a card's words) wait for it to settle, then fade in (`kSecondsWordsIn`).
 
+- **Words fade see-through** on the 3DS and desktops, as shapes do (`Palette::fadedIn`); a DS, whose text layer can't be see-through, blends them toward the dark under them. Blended on the others too, the HUD's numbers went black over the board's lighter blue for a few frames as it faded.
+
 Every show is seen whole unless you skip it (`GameShows`; the scripted runs check it: [Scripted play](#scripted-play)):
 
 - **One show over the board at a time,** in the order they came: a discovery, a home's pay and a card played each wait while another has the stage, a banner sweeps or the dice are out (`GameShows::takeTurn`); the dice wait for the shows before them, even those still to come. A banner that comes while a show plays waits for it; one that comes while another banner sweeps follows on its band, never cutting it short.
+- **A banner waits for the dice out** (`GameShows::bannerMustWait`): a bot's roll lands on faces the table already knows, so its turn can end before the dice settle; the next turn's banner swept in over them and the roll came up under its words.
+- **The cards dealt after buying are thrown once the stage is theirs** (`DealtShow::waitFor`): bought while a home's pay played, they were thrown unseen under it and popped in, turned over, as it ended.
 - **The table waits for the stage:** the game is held from the moment a move brings something to show until it has shown (a discovery, a home's pay unless it waits for the game, cards flying, a card played), and while the board's pieces move or a banner sweeps (`GameShows::updateHolds`). The table waits a move's time after every state it sends, so the screen's hold reaches it first, and the dealer's draws after your move or the dice (a planet a ship reached, turned over) come with it as one state (`TableGame::playDraws`).
 - **The game's own clock stops only when you pause** (A while watching, the pause menu, a view you opened), never because a show holds the table: a banner never freezes half across.
 - **Your move waits for the pieces:** made while the last move's pieces still fly, it's sent once they've landed.
