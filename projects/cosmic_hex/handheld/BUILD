@@ -222,10 +222,28 @@ cc_library(
     ],
 )
 
-# A desktop's touches on the 3D board (TableEffects): the dice rolled on
-# the table, their dust and a ship's as it lands, and the soft shadows'
-# sizes. A desktop's alone: a console's program leaves it out (its source
-# builds to nothing there), and its Makefile stages no ScratchPadd effects.
+# A desktop's tile faces drawn at the size its window shows them (SharpFaces)
+cc_library(
+    name = "sharp_faces",
+    hdrs = ["include/CosmicHex/Handheld/SharpFaces.hpp"],
+    strip_include_prefix = "include/",
+    visibility = ["//projects/cosmic_hex:__subpackages__"],
+    deps = ["//projects/scratchpadd/scene"],
+)
+
+# The DS's measuring build's readout (FrameMeter: cosmic-hex-ds-watch-effects)
+cc_library(
+    name = "frame_meter",
+    hdrs = ["include/CosmicHex/Handheld/FrameMeter.hpp"],
+    strip_include_prefix = "include/",
+    visibility = ["//projects/cosmic_hex:__subpackages__"],
+)
+
+# The board's touches (TableEffects): the dice rolled on the table, their
+# dust and a ship's as it lands, and the soft shadows' sizes. A desktop's
+# and a 3DS's (its Makefile stages ScratchPadd's effects); a DS's program
+# leaves it out (its source builds to nothing there) but in the measuring
+# build, cosmic-hex-ds-watch-effects.
 cc_library(
     name = "table_effects",
     srcs = ["src/TableEffects.cpp"],
@@ -300,7 +318,9 @@ cc_library(
     deps = [
         ":app_parts",
         ":drawing",
+        ":frame_meter",
         ":handheld",
+        ":sharp_faces",
         ":table_effects",
         "//projects/cosmic_hex/art",
         "//projects/cosmic_hex/dice",
@@ -606,6 +626,26 @@ cc_test(
     deps = [
         ":handheld",
         ":test_tables",
+        "@gtest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "SharpFaces_test",
+    size = "small",
+    srcs = ["tests/SharpFaces_test.cpp"],
+    deps = [
+        ":sharp_faces",
+        "@gtest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "FrameMeter_test",
+    size = "small",
+    srcs = ["tests/FrameMeter_test.cpp"],
+    deps = [
+        ":frame_meter",
         "@gtest//:gtest_main",
     ],
 )

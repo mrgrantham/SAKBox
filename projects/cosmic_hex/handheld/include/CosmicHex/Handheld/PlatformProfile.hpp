@@ -39,6 +39,10 @@ struct PlatformProfile {
   ScratchPadd::TextureRecipe::Smoothing recipeSmoothing;
   int titleStars;
   bool holdStillFrames;
+  // The soft shadows' disc (ScratchPadd's SoftDisc): its segments round
+  // (where the board's effects are drawn: AppBasics' COSMIC_HEX_TABLE_EFFECTS;
+  // on a DS, polygons of its 2048 a frame)
+  int shadowSegments;
   // The most memory the bottom board's sharp tiles may take zoomed in
   // (BoardPicture::setZoomBudget: the faces on screen, as many as fit). On
   // the DS zoom 2's chips take 11 KB and each face 12 KB, so 112 KB is 8
@@ -99,6 +103,7 @@ inline constexpr PlatformProfile kDsProfile{
     .recipeSmoothing = ScratchPadd::TextureRecipe::Smoothing::Coarse,
     .titleStars = 110, // (two polygons each, of the DS's 2048)
     .holdStillFrames = true,
+    .shadowSegments = 8, // (about 20 polygons a shadow, as the DS counts them)
     .boardZoomBytes = 112 * 1024,
     .boardZoomReserve = 128 * 1024,
     // (32 KB each in video memory, banks A and B; drawn 16 rows at a time,
@@ -130,6 +135,7 @@ inline constexpr PlatformProfile kThreeDsProfile{
     .recipeSmoothing = ScratchPadd::TextureRecipe::Smoothing::Fine,
     .titleStars = 260,
     .holdStillFrames = false,
+    .shadowSegments = 16,
     .boardZoomBytes = 8 * 1024 * 1024,
     .boardZoomReserve = 0,
     .closeUpSize = 128,
