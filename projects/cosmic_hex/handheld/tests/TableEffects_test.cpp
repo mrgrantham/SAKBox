@@ -214,3 +214,27 @@ TEST(TableEffects, WhatTheyWouldCostADs) {
   }
   EXPECT_GT(board, 0u);
 }
+
+// The pieces standing where the dice roll, in the tray's units: where the
+// tray laid on the board says they are (trayOnTable taking them back), as
+// tall and as wide as they are, a tray unit being kTrayOnTable world units
+TEST(TableEffects, PiecesInTheTraysUnits) {
+  Scene::Camera camera;
+  camera.eye = {3, 6, 5};
+  camera.target = {1, 0, -0.5f};
+  camera.up = {0, 1, 0};
+  const Scene::Transform table = trayOnTable(camera, camera.target);
+  const Scene::Vector3 inTray{2.0f, 0, -1.5f};
+  const std::vector<StandingPiece> pieces{
+      {.at = camera.target, .reach = kStationReach, .height = BoardPieces::kStationTop},
+      {.at = table.apply(inTray), .reach = kColonyReach, .height = BoardPieces::kColonyTop}};
+  const std::vector<CosmicHex::Dice::Obstacle> obstacles = obstaclesInTray(pieces, table);
+  ASSERT_EQ(obstacles.size(), 2u);
+  EXPECT_NEAR(obstacles[0].x, 0, 1e-4);
+  EXPECT_NEAR(obstacles[0].z, 0, 1e-4);
+  EXPECT_NEAR(obstacles[0].height, BoardPieces::kStationTop / kTrayOnTable, 1e-4);
+  EXPECT_NEAR(obstacles[1].x, 2.0, 1e-4);
+  EXPECT_NEAR(obstacles[1].z, -1.5, 1e-4);
+  EXPECT_NEAR(obstacles[1].halfWidth, kColonyReach / kTrayOnTable, 1e-4);
+  EXPECT_NEAR(obstacles[1].halfDepth, kColonyReach / kTrayOnTable, 1e-4);
+}

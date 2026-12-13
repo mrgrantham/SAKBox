@@ -1,4 +1,4 @@
-// TableEffects.hpp - a desktop's touches on the 3D board (the owner's): the
+// TableEffects.hpp - the touches on the 3D board (the owner's): the
 // roll's dice thrown onto the table itself, a small puff of dust where they
 // hit it and where a ship lands, and soft shadows under what stands or
 // flies over it. Brief and quiet, each a confirmation of something the
@@ -6,8 +6,9 @@
 // ch. 15, Lens #63 Feedback and Lens #64 Juiciness: the response a little
 // richer, never in the way), the polish Swink's game feel calls for
 // (Fullerton, Game Design Workshop 5th ed. ch. 8, "Prototyping for Game
-// Feel"). A console's program leaves all of it out (the app's
-// COSMIC_HEX_ON_A_DESKTOP; nothing here is built for one).
+// Feel"). A desktop has all of it; a 3DS a ship's puff and the shadows (its
+// dice are on the glass); a DS's program leaves it out but in its measuring
+// build (the app's COSMIC_HEX_TABLE_EFFECTS).
 //
 //   TableEffects effects;
 //   const Scene::Transform table = trayOnTable(camera, camera.target);  // at the throw
@@ -26,6 +27,8 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
+#include <vector>
 
 namespace CosmicHex::Handheld {
 
@@ -55,6 +58,21 @@ Scene::Transform dieOnTable(const Scene::Transform &table, const Scene::Vector3 
 // How far the dice have gone from the table (0 to 1), eased in, as the
 // tray's pull has gone `offset` (DiceTray::offset)
 float goneFromTable(double offset);
+
+// A piece standing on the board where the dice roll: its foot, how far it
+// reaches out from its middle, and how tall it is (world units, a hex 1)
+struct StandingPiece {
+  Scene::Vector3 at;
+  float reach = 0.2f, height = 0.4f;
+};
+// The pieces' reach (BoardPieces' boxes; a ship's dart, turned any way)
+inline constexpr float kStationReach = 0.2f, kColonyReach = 0.24f, kShipReach = 0.22f;
+// The pieces in the tray laid on the board at `table` (trayOnTable's,
+// `scale` world units a tray unit): each a box the dice bounce off
+// (TrayObstacles), in the tray's units
+std::vector<Dice::Obstacle> obstaclesInTray(std::span<const StandingPiece> pieces,
+                                            const Scene::Transform &table,
+                                            float scale = kTrayOnTable);
 
 // When each die hits the table: watched from frame to frame by its height
 // (its middle's, in the tray's units), a hit where one falling fast enough

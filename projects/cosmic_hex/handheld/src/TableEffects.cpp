@@ -1,8 +1,8 @@
-// TableEffects.cpp - a desktop's touches on the 3D board (TableEffects.hpp)
+// TableEffects.cpp - the touches on the 3D board (TableEffects.hpp)
 
-// (a desktop's alone: a console's program leaves it out, the DS's memory
-// being near full; the app's COSMIC_HEX_ON_A_DESKTOP)
-#if !defined(__NDS__) && !defined(__3DS__)
+// (a desktop's and a 3DS's: a DS's program leaves it out, its memory being
+// near full, but in its measuring build; the app's COSMIC_HEX_TABLE_EFFECTS)
+#if !defined(__NDS__) || defined(COSMIC_HEX_EFFECTS_METER)
 
 #include <CosmicHex/Handheld/TableEffects.hpp>
 
@@ -33,6 +33,31 @@ Scene::Transform dieOnTable(const Scene::Transform &table, const Scene::Vector3 
                             const std::array<float, 4> &turn, float gone) {
   const float size = 1 - std::clamp(gone, 0.0f, 1.0f);
   return dieOnGlass(table, position, turn, 0) * Scene::Transform::scaling({size, size, size});
+}
+
+std::vector<Dice::Obstacle> obstaclesInTray(std::span<const StandingPiece> pieces,
+                                            const Scene::Transform &table, float scale) {
+  // (the table's across and toward the viewer, `scale` long each, and its
+  // middle: trayOnTable's axes)
+  const auto column = [&](int c) {
+    return Scene::Vector3{static_cast<float>(table.m[0][static_cast<std::size_t>(c)]),
+                          static_cast<float>(table.m[1][static_cast<std::size_t>(c)]),
+                          static_cast<float>(table.m[2][static_cast<std::size_t>(c)])};
+  };
+  const Scene::Vector3 across = column(0), toward = column(2), middle = column(3);
+  const float squared = scale * scale;
+  std::vector<Dice::Obstacle> obstacles;
+  obstacles.reserve(pieces.size());
+  for (const StandingPiece &piece : pieces) {
+    const Scene::Vector3 from = piece.at - middle;
+    const double reach = piece.reach / scale;
+    obstacles.push_back({.x = static_cast<double>(from.dot(across)) / squared,
+                         .z = static_cast<double>(from.dot(toward)) / squared,
+                         .halfWidth = reach,
+                         .halfDepth = reach,
+                         .height = piece.height / scale});
+  }
+  return obstacles;
 }
 
 float goneFromTable(double offset) {
@@ -104,4 +129,4 @@ void TableEffects::clear() {
 
 } // namespace CosmicHex::Handheld
 
-#endif // !defined(__NDS__) && !defined(__3DS__)
+#endif // !defined(__NDS__) || defined(COSMIC_HEX_EFFECTS_METER)
