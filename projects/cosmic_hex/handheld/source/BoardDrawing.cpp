@@ -181,7 +181,16 @@ void ScreenPadd::drawBoard(const State *shown) {
     auto timing = profile_.time(kProfilePieces);
     drawGaps(*shown, Scene::Transform::identity());
     drawPieces(*shown, Scene::Transform::identity());
+#ifdef COSMIC_HEX_ON_A_DESKTOP
+    if (effectsOn())
+      drawShadows(*shown, Scene::Transform::identity(), shows_.motionThrough());
+#endif
   }
+#ifdef COSMIC_HEX_ON_A_DESKTOP
+  updateTableEffects(camera);
+  if (!covered)
+    drawDust(camera);
+#endif
   drawShowsOverBoard(TopFrame{*renderer_, renderer_->overlay(), camera,
                               static_cast<float>(stage_.width), static_cast<float>(stage_.height),
                               pictures_, shows_.names(), showsNow(),
@@ -493,5 +502,123 @@ void ScreenPadd::drawSelectedShip() {
                    .alpha = static_cast<std::uint8_t>(std::lround(31 * look->shown)),
                    .doubleSided = true});
 }
+
+#ifdef COSMIC_HEX_ON_A_DESKTOP
+// ------------------------------------------- A desktop's touches on the board
+
+// Brief, so off with the animations (the Animations setting's Off: no
+// shows, so nothing to add to)
+bool ScreenPadd::effectsOn() const { return menus_.animations() != Animations::Off; }
+
+// The dice on the table in the app's own layout, the board the window's;
+// the glass over it in the two screens', as a console has them
+bool ScreenPadd::diceOnTable() const { return ConsoleScreens::docksPanels(); }
+
+// Each frame of the game's board: the dice's table laid down as they're
+// thrown (where the camera looks, across its view, staying there as the
+// camera moves), their hits' dust while they roll, a ship's as it lands,
+// and the dust moved on
+void ScreenPadd::updateTableEffects(const Scene::Camera &camera) {
+  if (!effectsOn())
+    tableEffects_.clear();
+  const RollDice &roll = shows_.roll();
+  if (diceOnTable() && !roll.idle()) {
+    if (!diceTable_ || roll.thrownAt() != diceThrownAt_) {
+      diceThrownAt_ = roll.thrownAt();
+      diceTable_ = trayOnTable(camera, camera.target);
+      tableEffects_.diceThrown();
+    }
+    if (effectsOn() && roll.stage() == RollDice::Stage::Rolling)
+      tableEffects_.diceRolling(roll.tray(), *diceTable_, showsNow());
+  }
+  if (!effectsOn())
+    return;
+  std::optional<Scene::Vector3> landing;
+  if (const auto ship = shows_.motion().flyingShip())
+    landing = shows_.motion().shipAt(*ship, 1);
+  tableEffects_.shipMoving(shows_.sinceLanded(), landing);
+  tableEffects_.update(showsNow());
+}
+
+// A soft shadow on the board under `foot` (the bottom of something),
+// `radius` across where it stands (ScratchPadd's ShadowBlob)
+void ScreenPadd::drawShadow(const Scene::Vector3 &foot, float radius) {
+  if (const auto blob =
+          ScratchPadd::Effects::shadowUnder(foot, 0, radius, {.darkest = kShadowDarkest}))
+    renderer_->draw(
+        softDisc_, blob->where,
+        {.shading = Scene::Material::Shading::Unlit, .colour = {0, 0, 6}, .alpha = blob->alpha});
+}
+
+// Shadows under the stations and colonies (one dropping in, its shadow
+// growing darker as it comes down) and the ships (lighter as they hop),
+// the winner's flying round and the blockade's swoop: `t` of the way
+// through the latest move, as drawPieces has them
+void ScreenPadd::drawShadows(const State &state, const Scene::Transform &placement, float t) {
+  for (std::size_t i = 0; i < state.stations.size(); ++i) {
+    const CosmicHex::Station &station = state.stations[i];
+    const Landing landing = shows_.motion().landing(i, t);
+    drawShadow(placement.apply(BoardPieces::at(station.at) + Scene::Vector3{0, landing.drop, 0}),
+               station.colony ? kColonyShadow : kStationShadow);
+  }
+  for (std::size_t i = 0; i < state.ships.size(); ++i)
+    if (!shows_.celebration() || state.ships[i].owner != state.winner)
+      drawShadow(placement.apply(shows_.motion().ship(i, t).at), kShipShadow);
+  if (shows_.celebration() && state.winner >= 0)
+    for (std::size_t i = 0; i < shows_.celebration()->ships(); ++i)
+      drawShadow(placement.apply(shows_.celebration()->pose(i, showsNow()).at), kShipShadow);
+  if (const auto pose = shows_.motion().blockade(t))
+    drawShadow(placement.apply(pose->at), kShipShadow);
+}
+
+// The roll's dice on the table, outlined as the pieces are, their shadows
+// under them, shrinking away as the glass would be pulled; once they've
+// settled, the roll over them
+void ScreenPadd::drawDiceOnTable(const TopFrame &frame) {
+  const RollDice &dice = shows_.roll();
+  if (dice.idle() || !pictures_.die || !diceTable_)
+    return;
+  const Dice::DiceTray &tray = dice.tray();
+  const auto toFloat = [](cyclone::real r) { return static_cast<float>(static_cast<double>(r)); };
+  const float gone = goneFromTable(tray.offset());
+  constexpr auto kHalfDie = static_cast<float>(Dice::DiceTray::kDieSize / 2) * kTrayOnTable;
+  Scene::Vector3 between{};
+  for (int d = 0; d < 2; ++d) {
+    const cyclone::Vector3 at = tray.position(d);
+    const cyclone::Quaternion turn = tray.orientation(d);
+    const Scene::Vector3 position{toFloat(at.x), toFloat(at.y), toFloat(at.z)};
+    const Scene::Transform where =
+        dieOnTable(*diceTable_, position,
+                   {toFloat(turn.r), toFloat(turn.i), toFloat(turn.j), toFloat(turn.k)}, gone);
+    renderer_->draw(pictures_.die, where,
+                    {.shading = Scene::Material::Shading::Lit, .outline = kOutlinedPieces});
+    if (effectsOn()) {
+      const Scene::Vector3 centre = where.position();
+      drawShadow({centre.x, centre.y - kHalfDie * (1 - gone), centre.z}, kDieShadow * (1 - gone));
+    }
+    between = between + position * 0.5f;
+  }
+  // (the roll a little above them, between the two)
+  const auto over = onScreen(frame.camera, frame.width, frame.height,
+                             diceTable_->apply({between.x, 2.5f, between.z}));
+  if (over)
+    drawRollWords(frame, dice, *over);
+}
+
+// The dust's motes, each a soft disc facing the camera, a little above
+// where it is (so the board doesn't cut its lower half), fading as it goes
+void ScreenPadd::drawDust(const Scene::Camera &camera) {
+  tableEffects_.dust().forEach([&](const ScratchPadd::Effects::Mote &mote) {
+    const auto alpha = static_cast<std::uint8_t>(std::lround(kDustAlpha * mote.opacity()));
+    if (alpha == 0)
+      return;
+    const float size = mote.size();
+    renderer_->draw(
+        softDisc_,
+        ScratchPadd::Effects::facing(camera, {mote.at.x, mote.at.y + 0.8f * size, mote.at.z}, size),
+        {.shading = Scene::Material::Shading::Unlit, .colour = kDustColour, .alpha = alpha});
+  });
+}
+#endif // COSMIC_HEX_ON_A_DESKTOP
 
 } // namespace CosmicHex::Handheld::App

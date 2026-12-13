@@ -27,8 +27,14 @@ void ScreenPadd::drawShowsOverBoard(const TopFrame &frame) {
   // The roll's dice (behind another player's view they wait unseen: the
   // game's held)
   const double t = showsNow();
-  if (!shows_.others().showing(t))
-    drawRoll(frame, shows_.roll());
+  if (!shows_.others().showing(t)) {
+#ifdef COSMIC_HEX_ON_A_DESKTOP
+    if (diceOnTable())
+      drawDiceOnTable(frame);
+    else
+#endif
+      drawRoll(frame, shows_.roll());
+  }
   const auto &latest = shows_.latest();
   if (!latest) {
     drawText(frame);

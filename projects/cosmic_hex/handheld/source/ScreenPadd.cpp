@@ -187,6 +187,9 @@ void ScreenPadd::loadPieces() {
     sides[static_cast<std::size_t>(r)] =
         BoardColours::ofKind(static_cast<CosmicHex::PlanetKind>(r));
   pictures_.homeDie = renderer_->load(homeDie(sides, Palette::kHighlight).data());
+#ifdef COSMIC_HEX_ON_A_DESKTOP
+  softDisc_ = renderer_->load(ScratchPadd::Effects::SoftDisc(16).data());
+#endif
 }
 
 // Each frame: the pad and the stylus, the shows moved on, the touch panel

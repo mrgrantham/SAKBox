@@ -33,6 +33,9 @@
 #include "MenuScreens.hpp"
 #include "ScreenLayout.hpp"
 #include <CosmicHex/Handheld/TableMessages.hpp>
+#ifdef COSMIC_HEX_ON_A_DESKTOP
+#include <CosmicHex/Handheld/TableEffects.hpp>
+#endif
 
 #include <CosmicHex/Art.hpp>
 #include <CosmicHex/Handheld/BoardMotion.hpp>
@@ -160,6 +163,19 @@ private:
   void drawStations(const State &state, const Scene::Transform &placement, float t);
   void drawShips(const State &state, const Scene::Transform &placement, float t);
   void drawSelectedShip();
+#ifdef COSMIC_HEX_ON_A_DESKTOP
+  // A desktop's touches on the board (TableEffects): whether they're on
+  // (not with Animations Off), whether the dice roll on the table (the
+  // app's own layout), and each frame's: the effects moved on, the shadows,
+  // the dice on the table and the dust
+  bool effectsOn() const;
+  bool diceOnTable() const;
+  void updateTableEffects(const Scene::Camera &camera);
+  void drawShadow(const Scene::Vector3 &foot, float radius);
+  void drawShadows(const State &state, const Scene::Transform &placement, float t);
+  void drawDiceOnTable(const TopFrame &frame);
+  void drawDust(const Scene::Camera &camera);
+#endif
 
   // ShowsOverBoard.cpp: what shows over the board for a while
   void drawShowsOverBoard(const TopFrame &frame);
@@ -247,6 +263,15 @@ private:
   ScratchPadd::PaddAddress audio_;
   float turn_ = 0;
   Scene::Mesh die_; // (the roll's dice)
+#ifdef COSMIC_HEX_ON_A_DESKTOP
+  // A desktop's touches on the board: the dust; the table the dice were
+  // thrown onto, laid there as the camera looked when they were thrown;
+  // and the soft disc the shadows and the dust's motes are drawn with
+  TableEffects tableEffects_;
+  std::optional<Scene::Transform> diceTable_;
+  double diceThrownAt_ = -1;
+  Scene::Mesh softDisc_;
+#endif
 
   // The self-playing build's player (kScriptedPlay): its next input's
   // time, and a tap held down for a few frames
