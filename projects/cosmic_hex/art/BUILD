@@ -1,5 +1,4 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
-load("@rules_python//python:defs.bzl", "py_test")
 load("//projects/scratchpadd/texture_recipe:texture_recipe.bzl", "texture_recipe")
 load("//tools/embed_file:embed_file.bzl", "embed_file")
 
@@ -7,42 +6,13 @@ load("//tools/embed_file:embed_file.bzl", "embed_file")
 # 79): planets face down and by kind, the home world's two sides (its city
 # side one for each resource it can give), and the deep-space zone's finds.
 # The build turns each into a texture recipe; Art.hpp gives a face's recipe,
-# which the game draws into a texture when it starts. Each face's file also
-# has a desktop's detail (groups of class desktop-detail: a lit rim and stars
-# shared by every face, written in by desktop_detail.py, and some faces' own
-# light and surface marks): its recipe leaves them out, as the consoles draw
-# it (byte for byte the drawing without them), and its _detail recipe keeps
-# them, for the Mac's board drawn big (detailedRecipeOf).
-
-# The tile faces (each with a desktop's detail too)
-FACES = [
-    "find_face_down",
-    "find_nothing",
-    "find_outpost",
-    "find_pirates",
-    "find_ruins",
-    "find_salvage",
-    "home",
-    "home_exhausted_crystals",
-    "home_exhausted_food",
-    "home_exhausted_fuel",
-    "home_exhausted_minerals",
-    "home_exhausted_water",
-    "planet_crystals",
-    "planet_face_down",
-    "planet_food",
-    "planet_fuel",
-    "planet_minerals",
-    "planet_moon",
-    "planet_water",
-]
+# which the game draws into a texture when it starts.
 
 texture_recipe(
     name = "find_face_down",
     svg = "find_face_down.svg",
     namespace = "CosmicHex::Art::Recipes",
     symbol = "kFindFaceDown",
-    detail = True,
 )
 
 texture_recipe(
@@ -50,7 +20,6 @@ texture_recipe(
     svg = "find_nothing.svg",
     namespace = "CosmicHex::Art::Recipes",
     symbol = "kFindNothing",
-    detail = True,
 )
 
 texture_recipe(
@@ -58,7 +27,6 @@ texture_recipe(
     svg = "find_outpost.svg",
     namespace = "CosmicHex::Art::Recipes",
     symbol = "kFindOutpost",
-    detail = True,
 )
 
 texture_recipe(
@@ -66,7 +34,6 @@ texture_recipe(
     svg = "find_pirates.svg",
     namespace = "CosmicHex::Art::Recipes",
     symbol = "kFindPirates",
-    detail = True,
 )
 
 texture_recipe(
@@ -74,7 +41,6 @@ texture_recipe(
     svg = "find_ruins.svg",
     namespace = "CosmicHex::Art::Recipes",
     symbol = "kFindRuins",
-    detail = True,
 )
 
 texture_recipe(
@@ -82,7 +48,6 @@ texture_recipe(
     svg = "find_salvage.svg",
     namespace = "CosmicHex::Art::Recipes",
     symbol = "kFindSalvage",
-    detail = True,
 )
 
 texture_recipe(
@@ -90,7 +55,6 @@ texture_recipe(
     svg = "home.svg",
     namespace = "CosmicHex::Art::Recipes",
     symbol = "kHome",
-    detail = True,
 )
 
 texture_recipe(
@@ -98,7 +62,6 @@ texture_recipe(
     svg = "home_exhausted_crystals.svg",
     namespace = "CosmicHex::Art::Recipes",
     symbol = "kHomeExhaustedCrystals",
-    detail = True,
 )
 
 texture_recipe(
@@ -106,7 +69,6 @@ texture_recipe(
     svg = "home_exhausted_food.svg",
     namespace = "CosmicHex::Art::Recipes",
     symbol = "kHomeExhaustedFood",
-    detail = True,
 )
 
 texture_recipe(
@@ -114,7 +76,6 @@ texture_recipe(
     svg = "home_exhausted_fuel.svg",
     namespace = "CosmicHex::Art::Recipes",
     symbol = "kHomeExhaustedFuel",
-    detail = True,
 )
 
 texture_recipe(
@@ -122,7 +83,6 @@ texture_recipe(
     svg = "home_exhausted_minerals.svg",
     namespace = "CosmicHex::Art::Recipes",
     symbol = "kHomeExhaustedMinerals",
-    detail = True,
 )
 
 texture_recipe(
@@ -130,7 +90,6 @@ texture_recipe(
     svg = "home_exhausted_water.svg",
     namespace = "CosmicHex::Art::Recipes",
     symbol = "kHomeExhaustedWater",
-    detail = True,
 )
 
 texture_recipe(
@@ -138,7 +97,6 @@ texture_recipe(
     svg = "planet_crystals.svg",
     namespace = "CosmicHex::Art::Recipes",
     symbol = "kPlanetCrystals",
-    detail = True,
 )
 
 texture_recipe(
@@ -146,7 +104,6 @@ texture_recipe(
     svg = "planet_face_down.svg",
     namespace = "CosmicHex::Art::Recipes",
     symbol = "kPlanetFaceDown",
-    detail = True,
 )
 
 texture_recipe(
@@ -154,7 +111,6 @@ texture_recipe(
     svg = "planet_food.svg",
     namespace = "CosmicHex::Art::Recipes",
     symbol = "kPlanetFood",
-    detail = True,
 )
 
 texture_recipe(
@@ -162,7 +118,6 @@ texture_recipe(
     svg = "planet_fuel.svg",
     namespace = "CosmicHex::Art::Recipes",
     symbol = "kPlanetFuel",
-    detail = True,
 )
 
 texture_recipe(
@@ -170,7 +125,6 @@ texture_recipe(
     svg = "planet_minerals.svg",
     namespace = "CosmicHex::Art::Recipes",
     symbol = "kPlanetMinerals",
-    detail = True,
 )
 
 texture_recipe(
@@ -178,7 +132,6 @@ texture_recipe(
     svg = "planet_moon.svg",
     namespace = "CosmicHex::Art::Recipes",
     symbol = "kPlanetMoon",
-    detail = True,
 )
 
 texture_recipe(
@@ -186,7 +139,6 @@ texture_recipe(
     svg = "planet_water.svg",
     namespace = "CosmicHex::Art::Recipes",
     symbol = "kPlanetWater",
-    detail = True,
 )
 
 # The planets' number chips: a number on a round chip with a dot
@@ -270,10 +222,7 @@ cc_library(
         ":planet_moon",
         ":planet_water",
     ] + [":number_%d" % n for n in CHIP_NUMBERS] +
-    [":icon_" + name for name in ICONS] + [":card_" + name for name in CARDS] + [":card_words", ":card_back_rings", ":card_back_planets"] +
-    # (a desktop's detailed faces: not the consoles', whose sources below
-    # leave them out)
-    [":" + face + "_detail" for face in FACES],
+    [":icon_" + name for name in ICONS] + [":card_" + name for name in CARDS] + [":card_words", ":card_back_rings", ":card_back_planets"],
 )
 
 # The sources, for the consoles' Makefile builds: Art.cpp and the recipes'
@@ -318,15 +267,4 @@ cc_test(
         "//projects/scratchpadd/texture_recipe",
         "@gtest//:gtest_main",
     ],
-)
-
-# Every face has the shared desktop detail as desktop_detail.py writes it
-py_test(
-    name = "desktop_detail_test",
-    size = "small",
-    srcs = [
-        "desktop_detail.py",
-        "tests/desktop_detail_test.py",
-    ],
-    data = glob(["*.svg"]) + ["detail/rim_and_stars.svg"],
 )

@@ -646,8 +646,9 @@ std::vector<Dice::Obstacle> ScreenPadd::diceObstacles() {
 
 // The tile faces drawn at the size the nearest tile shows on the window's
 // board (its pixels: the stage's points times the UI size), a few a frame
-// when that changes (the window, the UI size, a zoom), with their desktop
-// detail; until then, as the start drew them (a 3DS's 64 pixels)
+// when that changes (the window, the UI size, a zoom): the consoles' very
+// drawings, only sharper; until then, as the start drew them (a 3DS's 64
+// pixels)
 void ScreenPadd::sharpenFaces(const Scene::Camera &camera) {
   if (!sharpFaces_)
     sharpFaces_ = std::make_unique<SharpFaces<Scene::Texture>>(
@@ -655,10 +656,10 @@ void ScreenPadd::sharpenFaces(const Scene::Camera &camera) {
         [this](int face, int size) {
           // (smoothed less from 256: as smooth to the eye there, at a
           // quarter of the work)
-          const std::vector<Scene::Colour> pixels = recipePixels(
-              CosmicHex::Art::detailedRecipeOf(static_cast<CosmicHex::Art::Face>(face)), size,
-              size >= 256 ? ScratchPadd::TextureRecipe::Smoothing::Coarse
-                          : ScratchPadd::TextureRecipe::Smoothing::Fine);
+          const std::vector<Scene::Colour> pixels =
+              recipePixels(CosmicHex::Art::recipeOf(static_cast<CosmicHex::Art::Face>(face)), size,
+                           size >= 256 ? ScratchPadd::TextureRecipe::Smoothing::Coarse
+                                       : ScratchPadd::TextureRecipe::Smoothing::Fine);
           return pixels.empty() ? Scene::Texture{}
                                 : renderer_->load(Scene::TextureImage{size, size, pixels});
         },

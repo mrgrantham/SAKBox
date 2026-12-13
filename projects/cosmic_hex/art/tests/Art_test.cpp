@@ -26,27 +26,6 @@ TEST(ArtTest, EveryFaceDraws) {
   }
 }
 
-// Every face's desktop recipe (detailedRecipeOf) reads and draws as its
-// console one does, the detail inside the hex (the corner still
-// see-through) and more of it: the shared rim and stars at least
-TEST(ArtTest, EveryFacesDetailDraws) {
-  const auto fills = [](std::string_view text) {
-    std::size_t count = 0;
-    for (std::size_t at = text.find("\nfill "); at != std::string_view::npos;
-         at = text.find("\nfill ", at + 1))
-      ++count;
-    return count;
-  };
-  for (int i = 0; i < Art::kFaces; ++i) {
-    const auto face = static_cast<Art::Face>(i);
-    const auto recipe = TR::read(Art::detailedRecipeOf(face));
-    ASSERT_TRUE(recipe.has_value()) << "face " << i << ": " << recipe.error();
-    const TR::Image image = TR::draw(*recipe, 128, 128, TR::Format::Rgba8);
-    EXPECT_EQ(image.at(0, 0).a, 0) << "face " << i;
-    EXPECT_GE(fills(Art::detailedRecipeOf(face)), fills(Art::recipeOf(face)) + 9) << "face " << i;
-  }
-}
-
 // Every number chip but 7 draws: a round chip (its centre's top cream, its
 // square's corner see-through); 7 and numbers off the dice have none
 TEST(ArtTest, EveryNumberChipDraws) {

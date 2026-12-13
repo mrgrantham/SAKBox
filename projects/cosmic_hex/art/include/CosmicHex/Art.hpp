@@ -42,10 +42,6 @@ inline constexpr int kFaces = 19;
 
 // The face's recipe (its text, as TextureRecipe::read takes it)
 std::string_view recipeOf(Face face);
-// ...with its desktop detail (a lit rim and stars, some faces' light and
-// surface marks: the drawing's desktop-detail groups), for a desktop's
-// board drawn big; a console's program has only recipeOf's
-std::string_view detailedRecipeOf(Face face);
 
 // A planet's number chip: the number on a round chip, a dot for
 // each way two dice make it; 2 to 12 but 7 (no planet has one). The chip's

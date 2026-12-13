@@ -189,8 +189,8 @@ private:
   // dice's shadows
   std::vector<Dice::Obstacle> diceObstacles();
   void drawFirstRollShadows();
-  // ...and the tile faces drawn at the size the board shows them, with
-  // their desktop detail (SharpFaces)
+  // ...and the tile faces drawn at the size the board shows them: the
+  // consoles' drawings, only sharper (SharpFaces)
   void sharpenFaces(const Scene::Camera &camera);
 #endif
 #ifdef COSMIC_HEX_EFFECTS_METER
