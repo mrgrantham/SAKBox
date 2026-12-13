@@ -4,7 +4,14 @@ a device turns into pixels at whatever size and colour depth its profile
 allows (ScratchPadd/TextureRecipe). The parsing happens here, at build time,
 so no device needs an SVG parser.
 
-Usage: svg_to_recipe.py IN.svg OUT.recipe
+Usage: svg_to_recipe.py [--without-detail] IN.svg OUT.recipe
+
+Groups marked as a desktop's detail (<g class="desktop-detail">: a light,
+surface marks, a rim and stars, which a big screen has room for) are drawn
+as any other; with --without-detail they're left out altogether, as if they
+weren't in the file, so a console's recipe of a drawing with detail is the
+very recipe of the drawing without it (its colours numbered as before). One
+file a tile: the console's drawing is the same shapes as the desktop's.
 
 What it reads (enough for flat, drawn textures; anything else is an error,
 so a drawing never quietly loses a part):
@@ -389,15 +396,24 @@ def colour_with_opacity(text, opacity):
     return (r, g, b, round(255 * a * max(0.0, min(1.0, opacity))))
 
 
-def walk(element, transform, style, out):
+DETAIL = "desktop-detail"  # the class of a desktop's detail groups
+
+
+def is_detail(element):
+    return DETAIL in element.attrib.get("class", "").split()
+
+
+def walk(element, transform, style, out, detail=True):
     t = tag(element)
     if t in ("title", "desc", "metadata", "defs"):
+        return
+    if not detail and is_detail(element):
         return
     transform = multiply(transform, parse_transform(element.attrib.get("transform")))
     style = style_of(element, style)
     if t in ("svg", "g"):
         for child in element:
-            walk(child, transform, style, out)
+            walk(child, transform, style, out, detail)
         return
     subpaths = shapes_of(element, transform, style)
     opacity = float(style.get("opacity", "1"))
@@ -415,7 +431,9 @@ def walk(element, transform, style, out):
         out.append((stroke, "nonzero", pieces))
 
 
-def convert(svg_text):
+def convert(svg_text, detail=True):
+    """The recipe of a drawing; without its desktop detail groups if not
+    `detail`"""
     root = ET.fromstring(svg_text)
     if tag(root) != "svg":
         raise RecipeError("not an SVG drawing")
@@ -429,7 +447,7 @@ def convert(svg_text):
     if vw <= 0 or vh <= 0:
         raise RecipeError("the drawing has no size (a viewBox, or width and height)")
     shapes = []
-    walk(root, (1, 0, 0, 1, -vx, -vy), {}, shapes)
+    walk(root, (1, 0, 0, 1, -vx, -vy), {}, shapes, detail)
     colours = []
     lines = ["recipe 1", f"size {round(vw)} {round(vh)}"]
     body = []
@@ -445,12 +463,14 @@ def convert(svg_text):
 
 
 def main(argv):
+    detail = "--without-detail" not in argv
+    argv = [a for a in argv if a != "--without-detail"]
     if len(argv) != 3:
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
     try:
         with open(argv[1]) as f:
-            recipe = convert(f.read())
+            recipe = convert(f.read(), detail)
     except (RecipeError, ET.ParseError, ValueError) as error:
         print(f"{argv[1]}: {error}", file=sys.stderr)
         return 1

@@ -24,6 +24,43 @@ def outline_points(text):
 
 
 class ConvertTest(unittest.TestCase):
+    def test_a_desktops_detail_left_out_for_a_console(self):
+        # A drawing with detail groups (anywhere, nested too) gives, without
+        # them, byte for byte the recipe of the drawing that never had them:
+        # its colours numbered as before
+        plain = '<rect width="10" height="10" fill="#182237"/><circle cx="5" cy="5" r="3" fill="#aad7f5"/>'
+        detailed = ('<rect width="10" height="10" fill="#182237"/>'
+                    '<g class="desktop-detail"><circle cx="3" cy="3" r="1" fill="#ffffff" opacity="0.3"/></g>'
+                    '<circle cx="5" cy="5" r="3" fill="#aad7f5"/>'
+                    '<g><g class="rim desktop-detail"><rect width="10" height="1" fill="#ff0000"/></g></g>')
+        without = svg_to_recipe.convert(
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">{detailed}</svg>', detail=False)
+        self.assertEqual(without, recipe(plain))
+        # Kept by default (the desktop's): its shapes and colours there too
+        kept = recipe(detailed)
+        self.assertEqual(len(lines(kept, "fill")), 4)
+        self.assertIn("colour 1 255 255 255 76", lines(kept, "colour"))
+        # (a group not marked, or marked otherwise, is drawn either way)
+        other = '<g class="details"><rect width="1" height="1" fill="#00ff00"/></g>'
+        self.assertEqual(len(lines(svg_to_recipe.convert(
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">{other}</svg>', detail=False), "fill")), 1)
+
+    def test_the_flag_on_the_command_line(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            source = os.path.join(folder, "tile.svg")
+            with open(source, "w") as f:
+                f.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
+                        '<rect width="10" height="10" fill="#182237"/>'
+                        '<g class="desktop-detail"><rect width="2" height="2" fill="#ffffff"/></g></svg>')
+            out = os.path.join(folder, "tile.recipe")
+            self.assertEqual(svg_to_recipe.main(["svg_to_recipe.py", "--without-detail", source, out]), 0)
+            with open(out) as f:
+                self.assertEqual(len(lines(f.read(), "fill")), 1)
+            self.assertEqual(svg_to_recipe.main(["svg_to_recipe.py", source, out]), 0)
+            with open(out) as f:
+                self.assertEqual(len(lines(f.read(), "fill")), 2)
+
     def test_a_rectangle(self):
         text = recipe('<rect x="1" y="2" width="3" height="4" fill="#ff0000"/>')
         self.assertTrue(text.startswith("recipe 1\nsize 10 10\n"))
