@@ -72,8 +72,9 @@ TEST(ShadowBlob, TheDiscIsSoftSolidInTheMiddleClearAtItsRim) {
   EXPECT_EQ(mesh.vertices.front().colour.a, 255);
   for (const Scene::Vertex &vertex : mesh.vertices) {
     const float out = Scene::Vector3{vertex.position.x, vertex.position.y, 0}.length();
-    if (out > 0.99f)
+    if (out > 0.99f) {
       EXPECT_EQ(vertex.colour.a, 0);
+    }
   }
   EXPECT_TRUE(Scene::hasTranslucentVertices(mesh)); // (drawn after the solid things)
 }
