@@ -55,6 +55,10 @@ struct PuffLook {
   float drag = 5, rise = 0.3f;
 };
 
+// Mote `i` of a puff `look` at `at`, its way round turned by `turn`
+// radians: what Puffs::puff spawns
+Mote moteOf(Point at, const PuffLook &look, int i, float turn);
+
 // The motes thrown out evenly round `at` (a little turned each puff, so no
 // two look the same), as many as the pool has room for
 template <std::size_t Capacity> class Puffs {
@@ -82,9 +86,5 @@ private:
   ParticlePool<Mote, Capacity> pool_;
   float turn_ = 0;
 };
-
-// Mote `i` of a puff `look` at `at`, its way round turned by `turn`
-// radians: what Puffs::puff spawns
-Mote moteOf(Point at, const PuffLook &look, int i, float turn);
 
 } // namespace ScratchPadd::Effects
