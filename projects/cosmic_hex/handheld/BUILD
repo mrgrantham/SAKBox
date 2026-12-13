@@ -222,6 +222,24 @@ cc_library(
     ],
 )
 
+# A desktop's touches on the 3D board (TableEffects): the dice rolled on
+# the table, their dust and a ship's as it lands, and the soft shadows'
+# sizes. A desktop's alone: a console's program leaves it out (its source
+# builds to nothing there), and its Makefile stages no ScratchPadd effects.
+cc_library(
+    name = "table_effects",
+    srcs = ["src/TableEffects.cpp"],
+    hdrs = ["include/CosmicHex/Handheld/TableEffects.hpp"],
+    strip_include_prefix = "include/",
+    visibility = ["//projects/cosmic_hex:__subpackages__"],
+    deps = [
+        ":handheld",
+        "//projects/cosmic_hex/dice",
+        "//projects/scratchpadd/effects",
+        "//projects/scratchpadd/scene",
+    ],
+)
+
 # The app's parts that need no console (source/): the table's padd and its
 # messages, the menus, the memory readout, the screens' sizes, the demo that
 # drives the screens (DemoRunPadd). Built on
@@ -283,6 +301,7 @@ cc_library(
         ":app_parts",
         ":drawing",
         ":handheld",
+        ":table_effects",
         "//projects/cosmic_hex/art",
         "//projects/cosmic_hex/dice",
         "//projects/cosmic_hex/models:rocket",
@@ -587,6 +606,18 @@ cc_test(
     deps = [
         ":handheld",
         ":test_tables",
+        "@gtest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "TableEffects_test",
+    size = "small",
+    srcs = ["tests/TableEffects_test.cpp"],
+    deps = [
+        ":table_effects",
+        ":test_tables",
+        "//projects/cosmic_hex/dice",
         "@gtest//:gtest_main",
     ],
 )
