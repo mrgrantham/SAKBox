@@ -42,3 +42,17 @@ TEST(PaletteTest, EveryPlayersColourReadsOnEveryGround) {
       EXPECT_GE(contrast(onADS(Palette::player(p)), onADS(ground)), kSmallText) << p;
     }
 }
+
+// Words fading where the letters can be see-through (the 3DS's, a
+// desktop's, these tests'): their colour kept and their alpha going, never
+// darker than they are; nothing left of them at the end
+TEST(PaletteTest, WordsFadeSeeThroughNotDarker) {
+  static_assert(Palette::kSeeThroughWords);
+  const Palette::Colour half = Palette::fadedIn(Palette::kWords, 0.5f);
+  EXPECT_EQ(half.r, Palette::kWords.r);
+  EXPECT_EQ(half.g, Palette::kWords.g);
+  EXPECT_EQ(half.b, Palette::kWords.b);
+  EXPECT_NEAR(half.a, Palette::kWords.a / 2, 1);
+  EXPECT_EQ(Palette::fadedIn(Palette::kWords, 0).a, 0);
+  EXPECT_EQ(Palette::fadedIn(Palette::kWords, 1).a, Palette::kWords.a);
+}

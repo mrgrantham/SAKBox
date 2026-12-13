@@ -76,15 +76,25 @@ constexpr Colour withAlpha(Colour colour, std::uint8_t alpha) {
 }
 
 // Fading in or out, `amount` 0 (gone) to 1 (all there). A shape: see-through
-// by as much. Words: blended up from `under` (what they're over, as near as
-// can be: the DS's text layer can't be see-through)
+// by as much. Words: see-through by as much too where the overlay's letters
+// can be (the 3DS's and a desktop's); on a DS, whose text layer can't be,
+// blended up from `under` (what they're over, as near as can be). Blended
+// there, they darkened over the board as they went, its blue lighter than
+// `under`: a HUD fading out left its numbers black for a few frames
 inline constexpr Colour kFadeUnder{8, 12, 22};
+#if defined(__NDS__)
+inline constexpr bool kSeeThroughWords = false;
+#else
+inline constexpr bool kSeeThroughWords = true;
+#endif
 constexpr Colour faded(Colour colour, float amount) {
   colour.a =
       static_cast<std::uint8_t>(static_cast<float>(colour.a) * std::clamp(amount, 0.0f, 1.0f));
   return colour;
 }
 inline Colour fadedIn(Colour colour, float amount, Colour under = kFadeUnder) {
+  if constexpr (kSeeThroughWords)
+    return faded(colour, amount);
   const float a = std::clamp(amount, 0.0f, 1.0f);
   const auto mix = [a](std::uint8_t from, std::uint8_t to) {
     return static_cast<std::uint8_t>(std::lround(from + (to - from) * a));

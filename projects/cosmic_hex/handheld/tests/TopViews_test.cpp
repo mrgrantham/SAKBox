@@ -252,8 +252,9 @@ TEST_F(TopViewsTest, TheFinalRoundMarksTheRoundHexagon) {
 }
 
 // The HUD fading (out as a show takes the stage, back as it gives it
-// back): nothing at 0; part way, its shapes see-through and its words
-// darker; all there at 1
+// back): nothing at 0; part way, its shapes and words see-through, the
+// words their own colour (blended toward the dark under them, they went
+// black over the board); all there at 1
 TEST_F(TopViewsTest, TheHudFades) {
   frames({0}, [&](const TopFrame &f) {
     drawHud(f, state, {.names = &names, .lastMove = "Lyra builds a ship.", .shown = 0});
@@ -267,7 +268,8 @@ TEST_F(TopViewsTest, TheHudFades) {
       EXPECT_LE(v.colour.a, 128);
     const Scene::Overlay::Text *round = textOf(f.overlay, "ROUND");
     ASSERT_NE(round, nullptr);
-    EXPECT_LT(round->colour.r, Palette::kDimWords.r);
+    EXPECT_EQ(round->colour.r, Palette::kDimWords.r);
+    EXPECT_LE(round->colour.a, 128);
   });
 }
 
