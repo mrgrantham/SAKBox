@@ -340,6 +340,8 @@ private:
   bool onStage(ShowKind kind) const;
   bool stageWaitsForGame() const;
   bool stageTaken() const;
+  // ...or the dice are out: a banner waits for either
+  bool bannerMustWait() const;
   void takeTurn(ShowKind kind);
   // What comes in after a banner's words: nothing, the trade screen down
   // the touch panel (an offer to you: TradeArrival), or your turn's figure

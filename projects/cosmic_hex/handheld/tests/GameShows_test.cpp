@@ -446,6 +446,34 @@ TEST(GameShowsTest, ABannerWhileAShowPlaysWaitsForIt) {
   EXPECT_EQ(banners[0].cut(), ShowLog::Cut::None);
 }
 
+// The next turn's banner waits for the last roll's dice to go: a bot's roll
+// lands on faces the table knows, so its turn can end before they've
+// settled (the next turn's banner swept in over them, the roll coming up
+// under its words)
+TEST(GameShowsTest, ABannerWaitsForTheDiceOut) {
+  Stage stage;
+  stage.arrive(TestTables::snapshotWith(mainPart(1)));
+  stage.frame();
+  TableSnapshot rolling = TestTables::snapshotWith(mainPart(1));
+  rolling.waitingForDice = true;
+  rolling.diceSeed = 7;
+  stage.arrive(rolling);
+  ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.roll().idle(); }));
+  stage.arrive(TestTables::snapshotWith(mainPart(2)));
+  EXPECT_FALSE(stage.shows.banner().showing(stage.shows.gameNow()));
+  EXPECT_TRUE(stage.shows.held(Hold::Stage)); // (a banner waiting holds the table too)
+  bool bannerSeen = false;
+  ASSERT_TRUE(stage.framesUntil([&] {
+    const bool banner = stage.shows.banner().showing(stage.shows.gameNow());
+    if (banner) {
+      EXPECT_TRUE(stage.shows.roll().idle()) << "the banner over the dice, at " << stage.now;
+    }
+    bannerSeen = bannerSeen || banner;
+    return bannerSeen && !stage.shows.holding();
+  }));
+  EXPECT_EQ(stage.rolled.size(), 1u);
+}
+
 // B ends what's animating, not what's to come: the turn's banner skipped,
 // the home's pay waiting for it starts afresh after, seen whole
 TEST(GameShowsTest, SkipEndsWhatAnimatesNotWhatsToCome) {

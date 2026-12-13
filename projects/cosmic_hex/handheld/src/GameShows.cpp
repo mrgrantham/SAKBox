@@ -569,7 +569,7 @@ void GameShows::frame() {
   followIdleHint();
   updatePick();
   updateHand();
-  if (bannerWaiting_ && !stageTaken()) {
+  if (bannerWaiting_ && !bannerMustWait()) {
     banner_.start(gameNow(), {{bannerWaiting_->title, bannerWaiting_->note}},
                   bannerWaiting_->colour);
     afterWords(bannerWaiting_->after);
@@ -818,6 +818,12 @@ bool GameShows::stageTaken() const {
          (onStage(ShowKind::HomePay) && !homePay_.waitingForGame(showsNow()));
 }
 
+// A banner waits while a show has the stage, and while the dice are out (a
+// bot's roll lands on its known faces, so the table can bring the next
+// turn before they've settled: that turn's banner swept in over them and
+// hid the roll as it came up)
+bool GameShows::bannerMustWait() const { return stageTaken() || !roll_.idle(); }
+
 // A show still to start waits while another has the stage or a banner
 // sweeps (they took turns before only by luck, each timed as it came: a
 // home's die spun unseen under a discovery and then appeared half done)
@@ -853,15 +859,15 @@ void GameShows::takeTurn(ShowKind kind) {
 }
 
 // A banner: after the one sweeping, on the same band (never cutting it
-// short); or, while a show has the stage, once it's done (drawn under it,
-// it swept by unseen). What comes in `after` its words is timed from them,
-// whenever they come in
+// short); or, while a show has the stage or the dice are out, once they're
+// done (drawn under them, it swept by unseen). What comes in `after` its
+// words is timed from them, whenever they come in
 void GameShows::showBanner(const std::string &title, const std::string &note,
                            ScratchPadd::Scene::Colour colour, AfterWords after) {
   if (banner_.moving(gameNow())) {
     banner_.then(gameNow(), {title, note}, colour);
     afterWords(after);
-  } else if (stageTaken()) {
+  } else if (bannerMustWait()) {
     // (a waiting offer's banner replaced: its screen in place, not waiting
     // for words that won't come)
     if (bannerWaiting_ && bannerWaiting_->after == AfterWords::Trade)
