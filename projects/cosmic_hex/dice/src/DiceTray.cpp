@@ -62,9 +62,14 @@ DiceTray::DiceTray(std::span<const Obstacle> obstacles)
     world_.addBody(&die.rigid);
     world_.addShape(&die);
   }
-  // (after the dice: an empty tray is as it always was)
+  // (after the dice: an empty tray is as it always was; a console's dice
+  // are on the glass, where nothing stands: TrayObstacles)
+#if !defined(__NDS__) && !defined(__3DS__)
   if (!obstacles.empty())
     obstacles_.addTo(world_, obstacles, kWidth, kDepth, kHeight);
+#else
+  (void)obstacles;
+#endif
 }
 
 void DiceTray::throwDice(std::uint64_t seed) {

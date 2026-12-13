@@ -77,10 +77,12 @@ public:
     std::function<void(const Tips &tips)> tipsSeen;
     // (the console passed to the person it waits for: they've taken it)
     std::function<void()> takeConsole;
+#if !defined(__NDS__) && !defined(__3DS__)
     // (dice about to be thrown, a roll's or who goes first's: what stands
     // in their glass, laid on the board where a desktop rolls them there
-    // and its pieces in the way; none elsewhere)
+    // and its pieces in the way; none elsewhere, and a console has none)
     std::function<std::vector<Dice::Obstacle>()> diceObstacles;
+#endif
   };
 
   // What's drawn over the board now (one at a time: on a DS words are on a
@@ -311,7 +313,11 @@ private:
   void endFirstRoll();
   // What stands in the glass of dice about to be thrown (Hooks::diceObstacles)
   std::vector<Dice::Obstacle> diceObstacles() const {
+#if defined(__NDS__) || defined(__3DS__)
+    return {}; // (a desktop's alone)
+#else
     return hooks_.diceObstacles ? hooks_.diceObstacles() : std::vector<Dice::Obstacle>{};
+#endif
   }
   bool yourRollWaits(const TableSnapshot &snapshot) const;
   void promptForYourRoll();

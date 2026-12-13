@@ -17,6 +17,11 @@ constexpr double kHeavy = 1000;
 
 void TrayObstacles::addTo(cyclone::World &world, std::span<const Obstacle> obstacles, double width,
                           double depth, double height) {
+#if defined(__NDS__) || defined(__3DS__)
+  // (a desktop's alone: a console's dice are on the glass, where nothing
+  // stands, and its program is the smaller without this)
+  (void)world, (void)obstacles, (void)width, (void)depth, (void)height;
+#else
   for (const Obstacle &o : obstacles) {
     // (cut to the tray, a hair inside its walls, floor and lid)
     const double left = std::max(o.x - o.halfWidth, -width / 2 + kClear);
@@ -55,6 +60,7 @@ void TrayObstacles::addTo(cyclone::World &world, std::span<const Obstacle> obsta
     world.addShape(box.get());
     boxes_.push_back(std::move(box));
   }
+#endif
 }
 
 } // namespace CosmicHex::Dice

@@ -27,19 +27,19 @@ void ScreenPadd::onSnapshot(const TableSnapshot &snapshot) {
 // What the shows ask of the app: the table held or let go, a move made,
 // the dice's faces sent; pictures drawn sharp before they're shown big
 void ScreenPadd::hookShows() {
-  GameShows::Hooks hooks{
+  shows_.setHooks({
       .hold = [this](bool held) { send(SetHold{held}); },
       .play = [this](const CosmicHex::Action &move) { send(PlayMove{move}); },
       .diceRolled = [this](int first, int second) { send(DiceRolled{first, second}); },
       .closeUpTile = [this](CosmicHex::Art::Face face) { closeUpTile(face); },
       .tipsSeen = [this](const Tips &tips) { menus_.keepTips(tips); },
-      .takeConsole = [this] { send(TakeConsole{}); }};
+      .takeConsole = [this] { send(TakeConsole{}); },
 #ifdef COSMIC_HEX_ON_A_DESKTOP
-  // (a desktop's dice rolled on the board: the table laid there, its pieces
-  // in their way)
-  hooks.diceObstacles = [this] { return diceObstacles(); };
+      // (a desktop's dice rolled on the board: the table laid there, its
+      // pieces in their way)
+      .diceObstacles = [this] { return diceObstacles(); },
 #endif
-  shows_.setHooks(std::move(hooks));
+  });
 }
 
 // What a step of the flow asks for: stop the game, start one (as the setup

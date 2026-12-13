@@ -3,6 +3,16 @@
 
 namespace CosmicHex::Handheld {
 
+namespace {
+// Pieces stand in the glass only on a desktop, its dice rolled on the board
+// (a console's program leaves that out: the DS's memory is near full)
+#if defined(__NDS__) || defined(__3DS__)
+constexpr bool kPiecesInTheGlass = false;
+#else
+constexpr bool kPiecesInTheGlass = true;
+#endif
+} // namespace
+
 RollDice::RollDice(double stepSeconds, int mostStepsAFrame)
     : step_(stepSeconds), mostSteps_(mostStepsAFrame), tray_(std::make_unique<Dice::DiceTray>()) {}
 
@@ -13,7 +23,7 @@ void RollDice::throwFrom(std::uint64_t seed, double now, std::optional<std::pair
   obstacles_ = std::move(obstacles);
   // (pieces in the way: the roll the empty glass would throw, kept through
   // a watchdog's throw again)
-  if (!obstacles_.empty() && !landOn_)
+  if (kPiecesInTheGlass && !obstacles_.empty() && !landOn_)
     landOn_ = rehearse({});
   throwTray(now);
 }
@@ -37,14 +47,14 @@ std::pair<int, int> RollDice::rehearse(std::span<const Dice::Obstacle> obstacles
 void RollDice::throwTray(double now) {
   // (a host's roll comes only between devices, pieces in the glass only
   // on a desktop: a console without a network leaves the rehearsal out)
-  if ((kThisPlatform.network || !obstacles_.empty()) && landOn_) {
+  if ((kThisPlatform.network || (kPiecesInTheGlass && !obstacles_.empty())) && landOn_) {
     const std::pair<int, int> rehearsed = rehearse(obstacles_);
     // (from the same start as the rehearsal's)
     tray_ = std::make_unique<Dice::DiceTray>(obstacles_);
     tray_->throwDice(seed_);
     tray_->showFaces(*landOn_, rehearsed);
   } else {
-    if (tray_->hasObstacles())
+    if (kPiecesInTheGlass && tray_->hasObstacles())
       tray_ = std::make_unique<Dice::DiceTray>(); // (the last roll's pieces gone)
     tray_->throwDice(seed_);
   }
