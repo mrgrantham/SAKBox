@@ -165,6 +165,98 @@ std::string_view recipeOf(Face face) {
   return {};
 }
 
+// (a desktop's alone: the consoles' programs have no detailed recipes, their
+// sources leaving them out)
+#if !defined(__NDS__) && !defined(__3DS__)
+namespace Recipes {
+extern const unsigned char kFindFaceDownDetail[];
+extern const std::size_t kFindFaceDownDetailSize;
+extern const unsigned char kFindNothingDetail[];
+extern const std::size_t kFindNothingDetailSize;
+extern const unsigned char kFindOutpostDetail[];
+extern const std::size_t kFindOutpostDetailSize;
+extern const unsigned char kFindPiratesDetail[];
+extern const std::size_t kFindPiratesDetailSize;
+extern const unsigned char kFindRuinsDetail[];
+extern const std::size_t kFindRuinsDetailSize;
+extern const unsigned char kFindSalvageDetail[];
+extern const std::size_t kFindSalvageDetailSize;
+extern const unsigned char kHomeDetail[];
+extern const std::size_t kHomeDetailSize;
+extern const unsigned char kHomeExhaustedCrystalsDetail[];
+extern const std::size_t kHomeExhaustedCrystalsDetailSize;
+extern const unsigned char kHomeExhaustedFoodDetail[];
+extern const std::size_t kHomeExhaustedFoodDetailSize;
+extern const unsigned char kHomeExhaustedFuelDetail[];
+extern const std::size_t kHomeExhaustedFuelDetailSize;
+extern const unsigned char kHomeExhaustedMineralsDetail[];
+extern const std::size_t kHomeExhaustedMineralsDetailSize;
+extern const unsigned char kHomeExhaustedWaterDetail[];
+extern const std::size_t kHomeExhaustedWaterDetailSize;
+extern const unsigned char kPlanetCrystalsDetail[];
+extern const std::size_t kPlanetCrystalsDetailSize;
+extern const unsigned char kPlanetFaceDownDetail[];
+extern const std::size_t kPlanetFaceDownDetailSize;
+extern const unsigned char kPlanetFoodDetail[];
+extern const std::size_t kPlanetFoodDetailSize;
+extern const unsigned char kPlanetFuelDetail[];
+extern const std::size_t kPlanetFuelDetailSize;
+extern const unsigned char kPlanetMineralsDetail[];
+extern const std::size_t kPlanetMineralsDetailSize;
+extern const unsigned char kPlanetMoonDetail[];
+extern const std::size_t kPlanetMoonDetailSize;
+extern const unsigned char kPlanetWaterDetail[];
+extern const std::size_t kPlanetWaterDetailSize;
+} // namespace Recipes
+
+std::string_view detailedRecipeOf(Face face) {
+  const auto text = [](const unsigned char *bytes, std::size_t size) {
+    return std::string_view(reinterpret_cast<const char *>(bytes), size);
+  };
+  switch (face) {
+  case Face::FindFaceDown:
+    return text(Recipes::kFindFaceDownDetail, Recipes::kFindFaceDownDetailSize);
+  case Face::FindNothing:
+    return text(Recipes::kFindNothingDetail, Recipes::kFindNothingDetailSize);
+  case Face::FindOutpost:
+    return text(Recipes::kFindOutpostDetail, Recipes::kFindOutpostDetailSize);
+  case Face::FindPirates:
+    return text(Recipes::kFindPiratesDetail, Recipes::kFindPiratesDetailSize);
+  case Face::FindRuins:
+    return text(Recipes::kFindRuinsDetail, Recipes::kFindRuinsDetailSize);
+  case Face::FindSalvage:
+    return text(Recipes::kFindSalvageDetail, Recipes::kFindSalvageDetailSize);
+  case Face::Home:
+    return text(Recipes::kHomeDetail, Recipes::kHomeDetailSize);
+  case Face::HomeExhaustedCrystals:
+    return text(Recipes::kHomeExhaustedCrystalsDetail, Recipes::kHomeExhaustedCrystalsDetailSize);
+  case Face::HomeExhaustedFood:
+    return text(Recipes::kHomeExhaustedFoodDetail, Recipes::kHomeExhaustedFoodDetailSize);
+  case Face::HomeExhaustedFuel:
+    return text(Recipes::kHomeExhaustedFuelDetail, Recipes::kHomeExhaustedFuelDetailSize);
+  case Face::HomeExhaustedMinerals:
+    return text(Recipes::kHomeExhaustedMineralsDetail, Recipes::kHomeExhaustedMineralsDetailSize);
+  case Face::HomeExhaustedWater:
+    return text(Recipes::kHomeExhaustedWaterDetail, Recipes::kHomeExhaustedWaterDetailSize);
+  case Face::PlanetCrystals:
+    return text(Recipes::kPlanetCrystalsDetail, Recipes::kPlanetCrystalsDetailSize);
+  case Face::PlanetFaceDown:
+    return text(Recipes::kPlanetFaceDownDetail, Recipes::kPlanetFaceDownDetailSize);
+  case Face::PlanetFood:
+    return text(Recipes::kPlanetFoodDetail, Recipes::kPlanetFoodDetailSize);
+  case Face::PlanetFuel:
+    return text(Recipes::kPlanetFuelDetail, Recipes::kPlanetFuelDetailSize);
+  case Face::PlanetMinerals:
+    return text(Recipes::kPlanetMineralsDetail, Recipes::kPlanetMineralsDetailSize);
+  case Face::PlanetMoon:
+    return text(Recipes::kPlanetMoonDetail, Recipes::kPlanetMoonDetailSize);
+  case Face::PlanetWater:
+    return text(Recipes::kPlanetWaterDetail, Recipes::kPlanetWaterDetailSize);
+  }
+  return {};
+}
+#endif // !defined(__NDS__) && !defined(__3DS__)
+
 std::string_view chipRecipeOf(int number) {
   const auto text = [](const unsigned char *bytes, std::size_t size) {
     return std::string_view(reinterpret_cast<const char *>(bytes), size);
