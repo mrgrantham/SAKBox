@@ -82,3 +82,43 @@ TEST(DiceTrayTest, AThrowKnocksAsTheDiceHit) {
   tray.takeKnocks(knocks);
   EXPECT_TRUE(knocks.empty());
 }
+
+// Pieces standing in the glass (TrayObstacles): the dice bounce off them,
+// never inside one, and still settle; an empty list is the empty glass
+TEST(DiceTrayTest, DiceBounceOffWhatStandsInTheGlass) {
+  using CosmicHex::Dice::Obstacle;
+  const std::vector<Obstacle> pieces{
+      {.x = -1.5, .z = -1.0, .halfWidth = 0.4, .halfDepth = 0.4, .height = 0.8},
+      {.x = -1.0, .z = 1.2, .halfWidth = 0.35, .halfDepth = 0.35, .height = 0.7},
+      {.x = 1.5, .z = 0.0, .halfWidth = 0.4, .halfDepth = 0.6, .height = 1.0},
+      {.x = 3.4, .z = -1.4, .halfWidth = 0.4, .halfDepth = 0.4, .height = 0.8}};
+  int differ = 0;
+  for (std::uint64_t seed = 1; seed <= 20; ++seed) {
+    DiceTray empty, none(std::vector<Obstacle>{}), tray(pieces);
+    EXPECT_FALSE(none.hasObstacles());
+    EXPECT_TRUE(tray.hasObstacles());
+    empty.throwDice(seed);
+    none.throwDice(seed);
+    tray.throwDice(seed);
+    bool apart = false;
+    for (int i = 0; i < 60 * 15 && !tray.settled(); ++i) {
+      empty.step(kStep);
+      none.step(kStep);
+      tray.step(kStep);
+      for (int d = 0; d < 2; ++d) {
+        EXPECT_EQ(empty.position(d).x, none.position(d).x); // (the same glass)
+        const auto at = tray.position(d);
+        for (const Obstacle &o : pieces)
+          EXPECT_FALSE(std::abs(static_cast<double>(at.x) - o.x) < o.halfWidth &&
+                       std::abs(static_cast<double>(at.z) - o.z) < o.halfDepth &&
+                       static_cast<double>(at.y) < o.height)
+              << "seed " << seed << " die " << d;
+        if ((empty.position(d) - at).magnitude() > static_cast<cyclone::real>(0.01))
+          apart = true;
+      }
+    }
+    EXPECT_TRUE(tray.settled()) << "seed " << seed;
+    differ += apart ? 1 : 0;
+  }
+  EXPECT_GT(differ, 10); // (most throws hit something)
+}

@@ -21,6 +21,8 @@
 // screen's shape), the floor at y = 0, y up, looking down from above.
 #pragma once
 
+#include <CosmicHex/Dice/TrayObstacles.hpp>
+
 #include <cyclone/collide_fine.h>
 #include <cyclone/world.h>
 #include <impact_knocks.h>
@@ -29,6 +31,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -46,7 +49,9 @@ public:
   // second); the setup's boards slide on the same curve
   static constexpr double kPullAcceleration = 30;
 
-  DiceTray();
+  // The glass, empty; or with `obstacles` standing on its floor for the
+  // dice to bounce off (TrayObstacles: a desktop's pieces on the board)
+  explicit DiceTray(std::span<const Obstacle> obstacles = {});
   // (the dice's shapes point at their own bodies: a tray stays where it's made)
   DiceTray(const DiceTray &) = delete;
   DiceTray &operator=(const DiceTray &) = delete;
@@ -78,6 +83,9 @@ public:
   cyclone::Vector3 position(int die) const;
   cyclone::Quaternion orientation(int die) const;
 
+  // Whether it has things standing in it (TrayObstacles)
+  bool hasObstacles() const { return !obstacles_.empty(); }
+
   // How long the throw took to settle, in seconds (for tuning and tests)
   double secondsToSettle() const { return settleTime_; }
 
@@ -98,6 +106,7 @@ private:
   std::array<cyclone::Quaternion, 2> numbersTurned_{}; // (showFaces; none: as they land)
   std::optional<std::pair<int, int>> shown_;
   ImpactKnocks knocks_; // (the world's contacts heard as they're found)
+  TrayObstacles obstacles_;
   bool settled_ = false;
   double still_ = 0; // seconds both dice have been barely moving
   double time_ = 0;  // since the throw

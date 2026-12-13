@@ -17,11 +17,14 @@
 //   dice.settleNow(0);                         // or: at rest at once (A)
 //   draw die i at dice.position(i), turned dice.orientation(i)
 //
-// The container is DiceTray's (its size, walls and glass). With lanes (the
+// The container is DiceTray's (its size, walls and glass, and anything
+// standing in it: TrayObstacles). With lanes (the
 // user's), the glass is split across into one lane a die, walls between
 // them, and each die is thrown down its own lane from the top (z = -depth
 // / 2, towards +z), so no die hits another.
 #pragma once
+
+#include <CosmicHex/Dice/TrayObstacles.hpp>
 
 #include <cyclone/collide_fine.h>
 #include <cyclone/world.h>
@@ -29,6 +32,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 namespace CosmicHex::Dice {
 
@@ -43,7 +47,11 @@ class DiceInTurn {
 public:
   static constexpr int kMostDice = 4;
 
-  explicit DiceInTurn(double stepSeconds, DiceLanes lanes = {});
+  // ...with `obstacles` standing in the glass, which every throw bounces
+  // off (TrayObstacles: a desktop's pieces on the board; the numbers are
+  // the game's whatever they do)
+  explicit DiceInTurn(double stepSeconds, DiceLanes lanes = {},
+                      std::vector<Obstacle> obstacles = {});
   // Lane `lane`'s middle, across the glass (x), and its width
   double laneMiddle(int lane) const;
   double laneWidth() const;
@@ -85,6 +93,7 @@ private:
 
   double step_;
   DiceLanes lanes_;
+  std::vector<Obstacle> obstacles_;
   std::array<Slot, kMostDice> slots_{};
   std::unique_ptr<Throw> live_;
   int moving_ = -1;

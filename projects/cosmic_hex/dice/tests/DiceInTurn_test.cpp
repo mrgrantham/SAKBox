@@ -4,7 +4,9 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cmath>
+#include <vector>
 
 using namespace CosmicHex::Dice;
 
@@ -87,4 +89,50 @@ TEST(DiceInTurnTest, InLanesEachStaysInItsLane) {
     EXPECT_GT(x, dice.laneMiddle(i) - dice.laneWidth() / 2);
     EXPECT_LT(x, dice.laneMiddle(i) + dice.laneWidth() / 2);
   }
+}
+
+// Pieces standing in the glass (a desktop's board, TrayObstacles): each
+// die still lands on its number, in its lane, and never inside a piece;
+// and some throws go otherwise than in the empty glass (they hit them)
+TEST(DiceInTurnTest, PiecesInTheGlassChangeHowNotWhat) {
+  const std::vector<Obstacle> pieces{
+      {.x = -3.75, .z = -0.6, .halfWidth = 0.35, .halfDepth = 0.35, .height = 0.8},
+      {.x = -1.25, .z = 0.4, .halfWidth = 0.4, .halfDepth = 0.4, .height = 1.0},
+      {.x = 1.25, .z = -0.2, .halfWidth = 0.3, .halfDepth = 0.5, .height = 0.6},
+      {.x = 3.75, .z = 0.8, .halfWidth = 0.35, .halfDepth = 0.35, .height = 0.8}};
+  const std::array<int, 4> wanted{2, 5, 6, 1};
+  int otherwise = 0;
+  for (std::uint64_t seed = 1; seed <= 6; ++seed) {
+    DiceInTurn empty(1.0 / 30, {.count = 4, .dieSize = 0.85});
+    DiceInTurn dice(1.0 / 30, {.count = 4, .dieSize = 0.85}, pieces);
+    for (int i = 0; i < 4; ++i) {
+      empty.throwDie(i, seed * 10 + static_cast<std::uint64_t>(i),
+                     wanted[static_cast<std::size_t>(i)]);
+      dice.throwDie(i, seed * 10 + static_cast<std::uint64_t>(i),
+                    wanted[static_cast<std::size_t>(i)]);
+      bool apart = false;
+      for (int steps = 0; !dice.settled(i) && steps < 400; ++steps) {
+        dice.step();
+        empty.step();
+        const cyclone::Vector3 at = dice.position(i);
+        // (its middle never inside a piece)
+        for (const Obstacle &o : pieces)
+          EXPECT_FALSE(std::abs(static_cast<double>(at.x) - o.x) < o.halfWidth &&
+                       std::abs(static_cast<double>(at.z) - o.z) < o.halfDepth &&
+                       static_cast<double>(at.y) < o.height)
+              << "seed " << seed << " die " << i;
+        if (!empty.settled(i) &&
+            (empty.position(i) - at).magnitude() > static_cast<cyclone::real>(0.01))
+          apart = true;
+      }
+      ASSERT_TRUE(dice.settled(i));
+      EXPECT_EQ(shownOnTop(dice.orientation(i)), wanted[static_cast<std::size_t>(i)])
+          << "seed " << seed << " die " << i;
+      const double x = static_cast<double>(dice.position(i).x);
+      EXPECT_GT(x, dice.laneMiddle(i) - dice.laneWidth() / 2);
+      EXPECT_LT(x, dice.laneMiddle(i) + dice.laneWidth() / 2);
+      otherwise += apart ? 1 : 0;
+    }
+  }
+  EXPECT_GT(otherwise, 4); // (of 24 throws)
 }

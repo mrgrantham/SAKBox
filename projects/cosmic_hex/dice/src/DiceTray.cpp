@@ -33,7 +33,7 @@ real between(SeededRandom::Generator &random, double low, double high) {
 }
 } // namespace
 
-DiceTray::DiceTray()
+DiceTray::DiceTray(std::span<const Obstacle> obstacles)
     : world_(cyclone::World::Settings{.maxContacts = 64,
                                       .subSteps = 4,
                                       .friction = static_cast<real>(kFriction),
@@ -62,6 +62,9 @@ DiceTray::DiceTray()
     world_.addBody(&die.rigid);
     world_.addShape(&die);
   }
+  // (after the dice: an empty tray is as it always was)
+  if (!obstacles.empty())
+    obstacles_.addTo(world_, obstacles, kWidth, kDepth, kHeight);
 }
 
 void DiceTray::throwDice(std::uint64_t seed) {

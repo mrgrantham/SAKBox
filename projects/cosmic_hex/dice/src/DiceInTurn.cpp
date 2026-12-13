@@ -98,9 +98,11 @@ struct DiceInTurn::Throw {
                                .sweepTolerance = static_cast<real>(kSweepTolerance)}};
   std::vector<std::unique_ptr<Die>> fixed; // (the dice already settled)
   Die moving;
+  TrayObstacles obstacles; // (what stands in the glass)
 };
 
-DiceInTurn::DiceInTurn(double stepSeconds, DiceLanes lanes) : step_(stepSeconds), lanes_(lanes) {}
+DiceInTurn::DiceInTurn(double stepSeconds, DiceLanes lanes, std::vector<Obstacle> obstacles)
+    : step_(stepSeconds), lanes_(lanes), obstacles_(std::move(obstacles)) {}
 
 double DiceInTurn::laneWidth() const {
   return lanes_.count > 0 ? DiceTray::kWidth / lanes_.count : DiceTray::kWidth;
@@ -197,6 +199,8 @@ std::unique_ptr<DiceInTurn::Throw> DiceInTurn::makeThrow(int die, std::uint64_t 
   body.calculateDerivedData();
   t->world.addBody(&body);
   t->world.addShape(&d);
+  if (!obstacles_.empty())
+    t->obstacles.addTo(t->world, obstacles_, DiceTray::kWidth, DiceTray::kDepth, DiceTray::kHeight);
   return t;
 }
 

@@ -9,10 +9,12 @@ cc_library(
     srcs = [
         "src/DiceInTurn.cpp",
         "src/DiceTray.cpp",
+        "src/TrayObstacles.cpp",
     ],
     hdrs = [
         "include/CosmicHex/Dice/DiceInTurn.hpp",
         "include/CosmicHex/Dice/DiceTray.hpp",
+        "include/CosmicHex/Dice/TrayObstacles.hpp",
     ],
     strip_include_prefix = "include/",
     visibility = ["//projects/cosmic_hex:__subpackages__"],
@@ -69,6 +71,7 @@ filegroup(
         "include/**",
         "src/DiceInTurn.cpp",
         "src/DiceTray.cpp",
+        "src/TrayObstacles.cpp",
     ]),
     visibility = ["//visibility:public"],
 )
