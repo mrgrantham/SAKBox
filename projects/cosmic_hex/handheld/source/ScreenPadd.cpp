@@ -99,6 +99,8 @@ void ScreenPadd::prepare() {
 void ScreenPadd::starting() {
   const Clock::time_point startedAt = Clock::now();
   ConsoleScreens::openStage(display_, kStageWidth, kStageHeight); // the stage (the top screen)
+  if (!display_)
+    return; // (no stage to draw on)
   // The touch panel (the bottom screen): the flat board (BoardPicture),
   // written straight into its one framebuffer when it changes
   touchScreen_.emplace();
@@ -112,13 +114,13 @@ void ScreenPadd::starting() {
   bottomScreen_->setMoveListButton(true);
 #endif
   touchCanvas_.emplace(kTouchWidth, kTouchHeight);
-  renderer_.emplace(*display_);
-  ConsoleScreens::watchStage(*renderer_); // (a desktop's recording reads its frames)
+  Scene::Renderer &renderer = renderer_.emplace(*display_);
+  ConsoleScreens::watchStage(renderer); // (a desktop's recording reads its frames)
   stage_ = ConsoleScreens::stageArea(kStageWidth, kStageHeight);
   loadPieces();
   // The title scene: the 3D title, the rocket, the night sky
   // (fewer stars on the DS: each is two of its 2048 polygons)
-  title_.emplace(*renderer_, Assets::kRocket,
+  title_.emplace(renderer, Assets::kRocket,
                  ScratchPadd::TitleScene::Settings{.title = "COSMIC HEX",
                                                    .aspect = static_cast<float>(kStageWidth) /
                                                              static_cast<float>(kStageHeight),
@@ -131,13 +133,13 @@ void ScreenPadd::starting() {
   // made the rocket stutter for its first turn). The map's faces first:
   // the stage's are made from them where they're no smaller.
   // (behind a splash, fading in and out while it runs)
-  ScratchPadd::StartupSplash splash(*renderer_, {.width = stage_.width * stage_.scale,
-                                                 .height = stage_.height * stage_.scale,
-                                                 .title = "Vibe Coding by James",
-                                                 .subtitle = "presents",
-                                                 .words = Palette::kWords,
-                                                 .softWords = Palette::kDimWords,
-                                                 .markColour = Palette::kAccent});
+  ScratchPadd::StartupSplash splash(renderer, {.width = stage_.width * stage_.scale,
+                                               .height = stage_.height * stage_.scale,
+                                               .title = "Vibe Coding by James",
+                                               .subtitle = "presents",
+                                               .words = Palette::kWords,
+                                               .softWords = Palette::kDimWords,
+                                               .markColour = Palette::kAccent});
   splash.run([this] {
     while (!picture_->prepare()) {
     }
@@ -167,6 +169,8 @@ void ScreenPadd::starting() {
 // The board's pieces, the dice and the pictures they're drawn with, loaded
 // into the renderer
 void ScreenPadd::loadPieces() {
+  if (!renderer_)
+    return;
   const BoardPieces pieces;
   pictures_.hexTile = renderer_->load(pieces.hexTile.data());
   pictures_.numberChip = renderer_->load(pieces.numberChip.data());
@@ -243,7 +247,8 @@ void ScreenPadd::frame() {
   // L and R are left and right on a choosing screen
   const bool zooming = pad.isHeld(Input::Button::FaceTop);
   zoomMap(pressed, zooming);
-  const Input::Touch touch = scripted(touchScreen_->touched(pad.touch));
+  const Input::Touch touch =
+      scripted(touchScreen_ ? touchScreen_->touched(pad.touch) : Input::Touch{});
   // (any button, a touch, a desktop's key or click: a ship's close-up to
   // its end, once the input has done what it does: ShipCloseUp)
   const bool anyInput =
@@ -275,6 +280,8 @@ void ScreenPadd::frame() {
 }
 
 void ScreenPadd::zoomMap(const Input::Edges &pressed, bool zooming) {
+  if (!picture_)
+    return;
   if (zooming && pressed.pressed(Input::Button::R)) {
     picture_->setZoom(picture_->zoom() + 1);
     touchDirty_ = true;
@@ -319,6 +326,8 @@ void ScreenPadd::updateShows() {
 // The map, sharpened (the map's faces at the whole board's size, and the
 // touch panel's pictures, are drawn at the start: starting())
 void ScreenPadd::prepareMap() {
+  if (!picture_)
+    return;
   // (what memory's left, where it runs out: the zoom's sharp tiles leave
   // the game its share)
   if (const ScratchPadd::MemoryStats::Heap heap = ScratchPadd::MemoryStats::heap(); heap.roomKnown)
