@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
+#include <string_view>
 #include <vector>
 
 // Sounds made in code, so programs can make noise without sound files:
@@ -44,8 +46,9 @@ std::vector<float> whoosh(std::uint32_t sampleRate);
 std::vector<float> crackle(std::uint32_t sampleRate);
 
 // A game's answers to a touch, and its small sounds (Cosmic Hex's: short,
-// so a DS keeps them in little memory; and soft: each rises over a
-// millisecond or more and fades out by its end, with little above 3 kHz)
+// so a DS keeps them in little memory; and gentle: each eased in over a
+// few milliseconds and out by its end, through two gentle low-passes, so
+// that little is left above 2 kHz)
 
 // A touch's tap: a short, soft tick with a ring (0.03 s)
 std::vector<float> tap(std::uint32_t sampleRate);
@@ -54,12 +57,15 @@ std::vector<float> tap(std::uint32_t sampleRate);
 // that can't do anything now
 std::vector<float> refusal(std::uint32_t sampleRate);
 
-// Dice rattled and thrown: a few quick ticks over a soft rush (0.18 s)
+// Dice shaken in a hand and thrown: diceShaken on kWoodenTable (0.13 s)
 std::vector<float> rattle(std::uint32_t sampleRate);
 
-// A die hitting glass: a tick and a short ring (0.07 s). Played louder
-// for a harder hit, a little higher or lower each time.
+// A die knocking on a wooden table: dieKnock on kWoodenTable, a firm hit
+// (0.04 s), and a soft and a hard one: played louder for a harder hit, and
+// the knock for how hard, so a harder hit sounds brighter too
 std::vector<float> clack(std::uint32_t sampleRate);
+std::vector<float> softClack(std::uint32_t sampleRate);
+std::vector<float> hardClack(std::uint32_t sampleRate);
 
 // A card flicked over: a papery snap (0.09 s)
 std::vector<float> flick(std::uint32_t sampleRate);
@@ -78,6 +84,46 @@ std::vector<float> place(std::uint32_t sampleRate);
 // rising (0.22 s)
 std::vector<float> sweep(std::uint32_t sampleRate);
 
+// Dice, made as a struck thing sounds (modal synthesis, as van den Doel,
+// Kry and Pai's FoleyAutomatic; Gregory, Game Engine Architecture 15.6's
+// "physically-based sound synthesis"): a hit is a push, half a sine as
+// long as the two touch, which rings each of the struck things' modes, each
+// a short ring dying away at its own rate (the higher, the sooner, as
+// wood's do). A harder hit touches for less time, so it rings the higher
+// modes more: brighter as well as louder. Many short modes, not one long
+// one, are what make a knock a knock and not a beep.
+
+// A mode: its frequency (Hz), how much a hit rings it, and how long it
+// takes to die to a third (seconds)
+struct Mode {
+  float frequency, loudness, decay;
+};
+
+// The dice and what they land on: the modes a die knocking on it rings
+// (its body, and the die's own), how long a soft and a hard hit touch for
+// (seconds), and the modes two dice ring knocking together in a hand
+// (muffled by it), and for how long they touch
+struct DiceTable {
+  std::span<const Mode> knock;
+  float softContact, hardContact;
+  std::span<const Mode> together;
+  float togetherContact;
+};
+
+// Plastic dice on a wooden table (the game's): a short, woody knock, its
+// body about 640 Hz to 1.5 kHz, a little low thump of the table under it
+extern const DiceTable kWoodenTable;
+
+// How hard a die hit: a soft touch, a firm knock, a hard one
+enum class Hit : std::uint8_t { Soft, Firm, Hard };
+
+// A die knocking on the table, hit as hard as it says (0.04 s)
+std::vector<float> dieKnock(std::uint32_t sampleRate, const DiceTable &table, Hit hit);
+
+// Dice shaken in a hand and let go: ten knocks together, each a little
+// different, muffled by the hand, over a soft rush (0.13 s)
+std::vector<float> diceShaken(std::uint32_t sampleRate, const DiceTable &table);
+
 // Loops, to play with VoiceSettings::loop: the end runs on into the start
 // with no click, so they play seamlessly for as long as they're wanted.
 // Played faster, they sound faster (an engine revving up).
@@ -87,5 +133,10 @@ std::vector<float> engine(std::uint32_t sampleRate);
 
 // Wind: noise swelling and easing, gusting once a loop (2 s)
 std::vector<float> wind(std::uint32_t sampleRate);
+
+// A sound here by its name ("chime", "softClack", ... as its function's),
+// made at the rate given: nothing for a name that isn't one. AudioPadd's
+// LoadMadeSound, and the build's render_made_sounds, make them by name.
+std::vector<float> made(std::string_view name, std::uint32_t sampleRate);
 
 } // namespace ScratchPadd::Audio::MadeSounds

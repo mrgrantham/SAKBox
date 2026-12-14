@@ -185,6 +185,26 @@ TEST(AudioPaddTest, LoadsSixteenBitSamples) {
   EXPECT_NEAR(running.render(16)[0], 16384 / 32767.0f, 1e-6f);
 }
 
+// A sound made as it loads (LoadMadeSound) is made at the output's own
+// rate: played, it's MadeSounds' samples as they are, not resampled; a
+// name that isn't one is answered so
+TEST(AudioPaddTest, MakesSoundsAsTheyLoadAtItsRate) {
+  AudioSystem<Listener> running;
+  auto &listener = running.padd<Listener>();
+  listener.ask(LoadMadeSound{.name = "clack"});
+  listener.ask(LoadMadeSound{.name = "no such sound"});
+  listener.ask(PlaySound{.name = "clack"});
+  ASSERT_TRUE(running.settles());
+  const auto loaded = listener.loaded();
+  ASSERT_EQ(loaded.size(), 2u);
+  EXPECT_TRUE(loaded[0].ok) << loaded[0].error;
+  EXPECT_FALSE(loaded[1].ok);
+  const std::vector<float> made = MadeSounds::made("clack", running.output->sampleRate());
+  const std::vector<float> out = running.render(static_cast<std::uint32_t>(made.size()));
+  for (std::size_t i = 0; i < made.size(); ++i)
+    ASSERT_NEAR(out[2 * i], made[i], 1e-5f) << i;
+}
+
 // What can't be done is answered with why
 TEST(AudioPaddTest, FailuresAreAnswered) {
   AudioSystem<Listener> running;

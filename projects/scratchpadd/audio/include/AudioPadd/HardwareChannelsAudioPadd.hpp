@@ -28,6 +28,8 @@
 // - LoadSoundImaAdpcm keeps IMA-ADPCM samples where they are (compiled
 //   in), which the hardware plays as they are: a quarter of 16-bit's size,
 //   and no copy in memory.
+// - LoadMadeSound is answered that it can't be: making a sound in float
+//   takes a DS seconds.
 // - PlayMidi plays a MIDI file (.mid), and PlayMidiSequence a sequence made
 //   in code, one at a time: its notes are timed by repeat() (every 10 ms,
 //   so a note may be up to 10 ms late) and played on the instrument below.
@@ -112,6 +114,11 @@ public:
         [this, answerLoad](const LoadSoundImaAdpcm &load, ScratchPadd::PaddAddress from) {
           answerLoad(from, load.name, player_.load(load));
         });
+    receive<LoadMadeSound>([answerLoad](const LoadMadeSound &load, ScratchPadd::PaddAddress from) {
+      answerLoad(from, load.name,
+                 "sounds aren't made as they load on a DS (float takes seconds): render them "
+                 "when the program is built (LoadSoundImaAdpcm)");
+    });
     receive<UnloadSound>([this](const UnloadSound &unload) { player_.unload(unload.name); });
     receive<PlaySound>([this](const PlaySound &play, ScratchPadd::PaddAddress from) {
       answerPlay(from, play.name, player_.play(play, from, Clock::now()));

@@ -92,6 +92,14 @@ public:
           answerLoad(from, load.name,
                      engine_.loadSamples(load.name, samples.data(), samples.size(), load.rate, 1));
         });
+    // (made at the engine's rate, as the sound device or the DSP plays)
+    receive<LoadMadeSound>([this](const LoadMadeSound &load, ScratchPadd::PaddAddress from) {
+      const std::vector<float> samples = MadeSounds::made(load.name, engine_.sampleRate());
+      answerLoad(from, load.name,
+                 samples.empty() ? LoadResult{.error = "no sound made as " + load.name}
+                                 : engine_.loadSamples(load.name, samples.data(), samples.size(),
+                                                       engine_.sampleRate(), 1));
+    });
     receive<UnloadSound>([this](const UnloadSound &unload) { engine_.unload(unload.name); });
     receive<PlaySound>([this](const PlaySound &play, ScratchPadd::PaddAddress from) {
       std::optional<VoiceId> voice;

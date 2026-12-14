@@ -38,7 +38,10 @@ public:
       std::lock_guard lock(mutex_);
       playing_.push_back(playing);
     });
-    receive<SoundLoaded>([](const SoundLoaded &) {});
+    receive<SoundLoaded>([this](const SoundLoaded &loaded) {
+      std::lock_guard lock(mutex_);
+      loaded_.push_back(loaded);
+    });
     receive<VoiceFinished>([](const VoiceFinished &) {});
   }
   std::string name() override { return "Asker"; }
@@ -51,10 +54,15 @@ public:
     std::lock_guard lock(mutex_);
     return playing_;
   }
+  std::vector<SoundLoaded> loaded() {
+    std::lock_guard lock(mutex_);
+    return loaded_;
+  }
 
 private:
   std::mutex mutex_;
   std::vector<Playing> playing_;
+  std::vector<SoundLoaded> loaded_;
 };
 
 template <typename Condition> bool eventually(Condition condition) {
@@ -209,6 +217,17 @@ TEST(HardwareChannelsAudioPaddTest, ImaAdpcmPlaysFromWhereItIs) {
   EXPECT_EQ(played[0].sample.format, SoundChannels::Format::ImaAdpcm);
   EXPECT_EQ(played[0].sample.data, kPacked.data());
   EXPECT_EQ(played[0].sample.bytes, kPacked.size());
+}
+
+// A sound to make as it loads is answered that it can't be: float takes a
+// DS seconds (its sounds are rendered when it's built)
+TEST(HardwareChannelsAudioPaddTest, SoundsArentMadeAsTheyLoad) {
+  Running running;
+  running.asker().ask(LoadMadeSound{.name = "tap"});
+  ASSERT_TRUE(running.settles());
+  const std::vector<SoundLoaded> loaded = running.asker().loaded();
+  ASSERT_EQ(loaded.size(), 1u);
+  EXPECT_FALSE(loaded[0].ok);
 }
 
 // The instrument's note is IMA-ADPCM in the program, played from there at

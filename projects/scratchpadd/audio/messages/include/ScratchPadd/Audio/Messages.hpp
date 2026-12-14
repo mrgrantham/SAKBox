@@ -58,6 +58,16 @@ struct LoadSoundImaAdpcm {
   std::uint32_t rate = 48000;
 };
 
+// Makes sound `name` in code as it loads (MadeSounds::made: one of its
+// names, such as "tap"), at the mixer's own rate, in float: no coding's
+// noise and no resampling. For the mixing AudioPadd (the 3DS and
+// desktops); the DS's answers that it can't, as making a sound in float
+// there takes seconds (render them when the program is built instead:
+// MadeSoundsImaAdpcm, LoadSoundImaAdpcm). Answered with SoundLoaded.
+struct LoadMadeSound {
+  std::string name;
+};
+
 struct SoundLoaded {
   std::string name;
   bool ok = false;

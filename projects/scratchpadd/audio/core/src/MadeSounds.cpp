@@ -3,12 +3,13 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <utility>
 
 namespace ScratchPadd::Audio::MadeSounds {
 
 namespace {
 
-constexpr float kTwoPi = 6.2831853f;
+constexpr float kTwoPi = 6.2831853f, kPi = 3.14159265f;
 
 // Noise from -1 to 1, the same every time (so a made sound is too)
 class Noise {
@@ -111,10 +112,10 @@ std::vector<float> blast(std::uint32_t sampleRate) {
   });
 }
 
-// The game's small sounds are soft (the user's: the first ones had an edge):
-// no clicks of raw noise, every one rising over a few milliseconds and
-// falling to nothing by its end, their rings below 2.5 kHz, and through a
-// gentle low-pass (makeSoft)
+// The game's small sounds are gentle (the user's: the first ones had an
+// edge, then were "a little grating"): no clicks of raw noise, every one
+// eased in over a few milliseconds and out to nothing by its end, their
+// rings below 2.5 kHz, through two gentle low-passes (makeSoft)
 namespace {
 // A gentle low-pass: two one-pole filters in a row, falling 12 dB an
 // octave above `cutoff` Hz, the same at any rate
@@ -138,16 +139,31 @@ float fadeOut(float t, float length, float seconds) {
   return std::clamp((length - t) / seconds, 0.0f, 1.0f);
 }
 
-// A soft sound: `seconds` of `sample(t)` through the low-pass at
-// `cutoff` Hz, rising over `attack` seconds and fading out over its last
-// few milliseconds; peaking at 0.9, as every made sound
+// Rises from 0 to 1 over `seconds` along half a cosine: no corner at the
+// start or at the top, as a straight ramp has
+float easeIn(float t, float seconds) {
+  if (t >= seconds) {
+    return 1;
+  }
+  return 0.5f - 0.5f * std::cos(kPi * std::max(0.0f, t) / seconds);
+}
+
+// How a soft sound is shaped: through a gentle low-pass at `cutoff` Hz and
+// a second at `softer` Hz (the gentler pass: the first alone left an edge),
+// eased in over `attack` seconds and out over its last `release`
+struct Softened {
+  float cutoff, softer, attack, release;
+};
+
+// A soft sound: `seconds` of `sample(t)`, softened; peaking at 0.9, as every
+// made sound
 template <typename Sample>
-std::vector<float> makeSoft(std::uint32_t sampleRate, float seconds, float cutoff, float attack,
+std::vector<float> makeSoft(std::uint32_t sampleRate, float seconds, const Softened &softened,
                             Sample sample) {
-  constexpr float kRelease = 0.006f;
-  LowPass lowPass(cutoff, sampleRate);
+  LowPass lowPass(softened.cutoff, sampleRate), softer(softened.softer, sampleRate);
   return make(sampleRate, seconds, [&](float t) {
-    return fadeIn(t, attack) * fadeOut(t, seconds, kRelease) * lowPass(sample(t));
+    return easeIn(t, softened.attack) * easeIn(seconds - t, softened.release) *
+           softer(lowPass(sample(t)));
   });
 }
 
@@ -179,74 +195,58 @@ float ringFrom(float t, float start, float frequency, float decay, float attack 
   return fadeIn(into, attack) * std::exp(-into / decay) * std::sin(kTwoPi * frequency * into);
 }
 
+// How loud white noise is made, so that what's left of it under a cutoff
+// is as loud at any rate as at 12 kHz, the rate these sounds were first
+// tuned at (its power is spread over the whole band, so at a higher rate
+// less of it is under the cutoff): a sound made as it loads, at a mixer's
+// rate, as it is on a DS
+float noiseAtAnyRate(std::uint32_t sampleRate) {
+  return std::sqrt(static_cast<float>(sampleRate) / 12000.0f);
+}
+
 // Noise with its highs taken out (a one-pole filter at `cutoff` Hz): a
 // soft rush or tick in place of a click
 class SoftNoise {
 public:
   SoftNoise(float cutoff, std::uint32_t sampleRate)
-      : pull_(1 - std::exp(-kTwoPi * cutoff / static_cast<float>(sampleRate))) {}
+      : pull_(1 - std::exp(-kTwoPi * cutoff / static_cast<float>(sampleRate))),
+        scale_(noiseAtAnyRate(sampleRate)) {}
   float next() {
-    low_ += pull_ * (noise_.next() - low_);
+    low_ += pull_ * (scale_ * noise_.next() - low_);
     return low_;
   }
 
 private:
   Noise noise_;
-  float pull_, low_ = 0;
+  float pull_, scale_, low_ = 0;
 };
 } // namespace
 
 std::vector<float> tap(std::uint32_t sampleRate) {
   SoftNoise tick(1800, sampleRate);
-  return makeSoft(sampleRate, 0.03f, 2500, 0.0015f, [&](float t) {
-    const float ring = std::exp(-t / 0.006f) * std::sin(kTwoPi * 1200.0f * t);
-    return ring + 0.4f * std::exp(-t / 0.003f) * tick.next();
-  });
+  return makeSoft(sampleRate, 0.03f,
+                  {.cutoff = 2500, .softer = 1400, .attack = 0.003f, .release = 0.008f},
+                  [&](float t) {
+                    const float ring = std::exp(-t / 0.006f) * std::sin(kTwoPi * 1200.0f * t);
+                    return ring + 0.4f * std::exp(-t / 0.003f) * tick.next();
+                  });
 }
 
 std::vector<float> refusal(std::uint32_t sampleRate) {
-  return makeSoft(sampleRate, 0.16f, 1500, 0.008f, [](float t) {
-    return pulse(t, 0, 0.065f) * hum(t, 196.0f) + pulse(t, 0.08f, 0.07f) * hum(t, 165.0f);
-  });
-}
-
-std::vector<float> rattle(std::uint32_t sampleRate) {
-  SoftNoise snap(2000, sampleRate), rush(600, sampleRate);
-  // (the clicks: when, how high, how loud)
-  constexpr std::array<std::array<float, 3>, 6> kClicks{{{0.0f, 1500, 1.0f},
-                                                         {0.024f, 1800, 0.7f},
-                                                         {0.047f, 1350, 0.9f},
-                                                         {0.079f, 1650, 0.6f},
-                                                         {0.101f, 1450, 0.8f},
-                                                         {0.133f, 1900, 0.5f}}};
-  return makeSoft(sampleRate, 0.18f, 2500, 0.001f, [&](float t) {
-    const float hiss = snap.next();
-    float clicks = 0;
-    for (const auto &[at, frequency, loudness] : kClicks) {
-      const float tick = t >= at ? hiss * std::exp(-(t - at) / 0.003f) : 0;
-      clicks += loudness * (ringFrom(t, at, frequency, 0.008f) + 0.8f * tick);
-    }
-    // (a soft rush under them, swelling and gone)
-    const float swell = std::sin(3.14159265f * t / 0.18f);
-    return clicks + 1.2f * rush.next() * swell * swell;
-  });
-}
-
-std::vector<float> clack(std::uint32_t sampleRate) {
-  SoftNoise tick(2000, sampleRate);
-  return makeSoft(sampleRate, 0.07f, 3000, 0.001f, [&](float t) {
-    return 0.8f * std::exp(-t / 0.003f) * tick.next() + ringFrom(t, 0, 2200.0f, 0.010f) +
-           0.8f * ringFrom(t, 0, 950.0f, 0.016f);
-  });
+  return makeSoft(sampleRate, 0.16f,
+                  {.cutoff = 1500, .softer = 900, .attack = 0.012f, .release = 0.02f}, [](float t) {
+                    return pulse(t, 0, 0.065f) * hum(t, 196.0f) +
+                           pulse(t, 0.08f, 0.07f) * hum(t, 165.0f);
+                  });
 }
 
 std::vector<float> flick(std::uint32_t sampleRate) {
   // (papery: noise between about 500 Hz and 2 kHz, what passes one filter
   // but not a lower one)
   SoftNoise rush(2000, sampleRate), low(500, sampleRate);
-  return makeSoft(sampleRate, 0.09f, 2000, 0.004f, [&](float t) {
-    return std::exp(-t / 0.02f) * (rush.next() - 0.6f * low.next());
-  });
+  return makeSoft(
+      sampleRate, 0.09f, {.cutoff = 2000, .softer = 1100, .attack = 0.008f, .release = 0.015f},
+      [&](float t) { return std::exp(-t / 0.02f) * (rush.next() - 0.6f * low.next()); });
 }
 
 std::vector<float> ping(std::uint32_t sampleRate) {
@@ -256,41 +256,176 @@ std::vector<float> ping(std::uint32_t sampleRate) {
     return ringFrom(t, start, frequency, 0.06f, 0.004f) +
            0.08f * ringFrom(t, start, 2 * frequency, 0.025f, 0.004f);
   };
-  return makeSoft(sampleRate, 0.3f, 2500, 0.004f,
+  return makeSoft(sampleRate, 0.3f,
+                  {.cutoff = 2500, .softer = 1700, .attack = 0.006f, .release = 0.04f},
                   [&](float t) { return bell(t, 0, 1046.5f) + 0.9f * bell(t, 0.07f, 1568.0f); });
 }
 
 std::vector<float> land(std::uint32_t sampleRate) {
   SoftNoise low(190, sampleRate); // (muffled: only the noise's lows)
-  return makeSoft(sampleRate, 0.06f, 2000, 0.003f, [&](float t) {
-    return std::exp(-t / 0.012f) * (2.5f * low.next() + 0.6f * std::sin(kTwoPi * 180.0f * t));
-  });
+  return makeSoft(
+      sampleRate, 0.06f, {.cutoff = 2000, .softer = 800, .attack = 0.004f, .release = 0.012f},
+      [&](float t) {
+        return std::exp(-t / 0.012f) * (2.5f * low.next() + 0.6f * std::sin(kTwoPi * 180.0f * t));
+      });
 }
 
 std::vector<float> place(std::uint32_t sampleRate) {
   SoftNoise tick(2000, sampleRate);
-  return makeSoft(sampleRate, 0.14f, 2500, 0.001f, [&](float t) {
-    // (a hollow body: two low partials, the higher dying first, and a soft
-    // tick as it touches)
-    return 0.5f * std::exp(-t / 0.002f) * tick.next() + ringFrom(t, 0, 420.0f, 0.03f) +
-           0.35f * ringFrom(t, 0, 1130.0f, 0.012f);
-  });
+  return makeSoft(sampleRate, 0.14f,
+                  {.cutoff = 2500, .softer = 1300, .attack = 0.003f, .release = 0.02f},
+                  [&](float t) {
+                    // (a hollow body: two low partials, the higher dying
+                    // first, and a soft tick as it touches)
+                    return 0.5f * std::exp(-t / 0.002f) * tick.next() +
+                           ringFrom(t, 0, 420.0f, 0.03f) + 0.35f * ringFrom(t, 0, 1130.0f, 0.012f);
+                  });
 }
 
 std::vector<float> sweep(std::uint32_t sampleRate) {
   Noise noise;
   float low = 0, band = 0;
+  const float rate = static_cast<float>(sampleRate), loudness = noiseAtAnyRate(sampleRate);
+  return makeSoft(sampleRate, 0.22f,
+                  {.cutoff = 1600, .softer = 1000, .attack = 0.02f, .release = 0.04f},
+                  [&](float t) {
+                    // (noise through a band rising from 400 Hz to 1.8 kHz,
+                    // swelling and gone)
+                    const float centre = 400.0f + 1400.0f * t / 0.22f;
+                    const float pull = std::min(1.0f, kTwoPi * centre / rate);
+                    low += pull * (loudness * noise.next() - low);
+                    band += pull * (low - band);
+                    const float swell = std::sin(kPi * t / 0.22f);
+                    return (low - band) * swell * swell;
+                  });
+}
+
+// ------------------------------------------------------------------ dice
+
+namespace {
+// Plastic dice on a wooden table: the table top's low thump, its body
+// (each mode about four of its cycles to die to a third: a knock, where
+// the first clack's 2.2 kHz rang for twenty), and the die's own, small
+// and quick
+constexpr Mode kTableKnock[] = {{200, 0.25f, 0.008f},   {640, 1.0f, 0.006f},
+                                {1050, 0.8f, 0.0045f},  {1520, 0.65f, 0.0035f},
+                                {2180, 0.45f, 0.0025f}, {2900, 0.25f, 0.0018f}};
+// ...and two plastic dice knocking together, muffled by the hand
+constexpr Mode kPlasticTogether[] = {
+    {700, 0.5f, 0.004f}, {1150, 1.0f, 0.003f}, {1700, 0.6f, 0.002f}, {2400, 0.3f, 0.0015f}};
+
+// A mode ringing: a two-pole resonator (each sample from its last two,
+// turned by the mode's frequency and damped by its decay), as loud as the
+// mode says for a push that's over at once
+class Resonator {
+public:
+  Resonator(const Mode &mode, float tune, std::uint32_t sampleRate) {
+    const float rate = static_cast<float>(sampleRate);
+    const float turn = kTwoPi * mode.frequency * tune / rate;
+    const float damp = std::exp(-1 / (mode.decay * rate));
+    turn_ = 2 * damp * std::cos(turn);
+    damp_ = damp * damp;
+    gain_ = mode.loudness * std::sin(turn);
+  }
+  float operator()(float push) {
+    const float out = gain_ * push + turn_ * last_ - damp_ * beforeLast_;
+    beforeLast_ = last_;
+    last_ = out;
+    return out;
+  }
+
+private:
+  float turn_, damp_, gain_, last_ = 0, beforeLast_ = 0;
+};
+
+// A hit, added into `out` from `start` seconds: the two touching for
+// `contact` seconds, their push half a sine (a little rough: the surfaces'
+// grain), ringing each mode the rate can hold, tuned by `tune`, `loudness`
+// times as loud
+void strike(std::vector<float> &out, std::uint32_t sampleRate, float start,
+            std::span<const Mode> modes, float contact, float loudness, float tune, Noise &grain) {
   const float rate = static_cast<float>(sampleRate);
-  return makeSoft(sampleRate, 0.22f, 1600, 0.004f, [&](float t) {
-    // (noise through a band rising from 400 Hz to 1.8 kHz, swelling and
-    // gone)
-    const float centre = 400.0f + 1400.0f * t / 0.22f;
-    const float pull = std::min(1.0f, kTwoPi * centre / rate);
-    low += pull * (noise.next() - low);
-    band += pull * (low - band);
-    const float swell = std::sin(3.14159265f * t / 0.22f);
-    return (low - band) * swell * swell;
-  });
+  std::vector<Resonator> ringing;
+  for (const Mode &mode : modes) {
+    if (mode.frequency * tune < 0.45f * rate) {
+      ringing.emplace_back(mode, tune, sampleRate);
+    }
+  }
+  // (the push's samples add up to `loudness`, at any rate)
+  const float push = loudness * kPi / (2 * contact * rate);
+  const auto first = static_cast<std::size_t>(start * rate);
+  for (std::size_t i = first; i < out.size(); ++i) {
+    const float into = (static_cast<float>(i - first) + 0.5f) / rate;
+    const float force =
+        into < contact ? push * std::sin(kPi * into / contact) * (1 + 0.3f * grain.next()) : 0;
+    for (Resonator &mode : ringing) {
+      out[i] += mode(force);
+    }
+  }
+}
+} // namespace
+
+const DiceTable kWoodenTable{.knock = kTableKnock,
+                             .softContact = 0.0009f,
+                             .hardContact = 0.0003f,
+                             .together = kPlasticTogether,
+                             .togetherContact = 0.00045f};
+
+std::vector<float> dieKnock(std::uint32_t sampleRate, const DiceTable &table, Hit hit) {
+  constexpr float kSeconds = 0.04f;
+  // (a firm hit's touch between a soft one's and a hard one's)
+  const float contact = hit == Hit::Soft   ? table.softContact
+                        : hit == Hit::Hard ? table.hardContact
+                                           : std::sqrt(table.softContact * table.hardContact);
+  Noise grain;
+  std::vector<float> struck(static_cast<std::size_t>(kSeconds * static_cast<float>(sampleRate)));
+  strike(struck, sampleRate, 0, table.knock, contact, 1, 1, grain);
+  std::size_t next = 0;
+  return makeSoft(sampleRate, kSeconds,
+                  {.cutoff = 3200, .softer = 4500, .attack = 0.002f, .release = 0.01f},
+                  [&](float) { return struck[next++]; });
+}
+
+std::vector<float> diceShaken(std::uint32_t sampleRate, const DiceTable &table) {
+  constexpr float kSeconds = 0.13f;
+  // (the knocks: when, how loud, and each tuned a little differently, as
+  // the dice meet at another corner or face each time)
+  struct Knock {
+    float at, loudness, tune;
+  };
+  constexpr Knock kKnocks[] = {
+      {0.004f, 0.5f, 1.0f},  {0.017f, 0.9f, 0.93f},  {0.029f, 0.4f, 1.06f}, {0.038f, 0.7f, 0.97f},
+      {0.052f, 1.0f, 1.03f}, {0.063f, 0.45f, 0.95f}, {0.077f, 0.8f, 1.08f}, {0.088f, 0.55f, 0.99f},
+      {0.101f, 0.7f, 0.94f}, {0.112f, 0.4f, 1.04f}};
+  Noise grain;
+  std::vector<float> shaken(static_cast<std::size_t>(kSeconds * static_cast<float>(sampleRate)));
+  for (const Knock &knock : kKnocks) {
+    strike(shaken, sampleRate, knock.at, table.together, table.togetherContact, knock.loudness,
+           knock.tune, grain);
+  }
+  // (and the hand: a soft, low rush, swelling and gone)
+  SoftNoise rush(450, sampleRate);
+  std::size_t next = 0;
+  return makeSoft(sampleRate, kSeconds,
+                  {.cutoff = 2200, .softer = 3000, .attack = 0.003f, .release = 0.02f},
+                  [&](float t) {
+                    const float swell = std::sin(kPi * t / kSeconds);
+                    return shaken[next++] + 1.2f * rush.next() * swell * swell;
+                  });
+}
+
+std::vector<float> rattle(std::uint32_t sampleRate) { return diceShaken(sampleRate, kWoodenTable); }
+
+std::vector<float> clack(std::uint32_t sampleRate) {
+  return dieKnock(sampleRate, kWoodenTable, Hit::Firm);
+}
+
+std::vector<float> softClack(std::uint32_t sampleRate) {
+  return dieKnock(sampleRate, kWoodenTable, Hit::Soft);
+}
+
+std::vector<float> hardClack(std::uint32_t sampleRate) {
+  return dieKnock(sampleRate, kWoodenTable, Hit::Hard);
 }
 
 std::vector<float> note(std::uint32_t sampleRate) {
@@ -386,6 +521,24 @@ std::vector<float> wind(std::uint32_t sampleRate) {
     band += 0.3f * cutoff * (low - band);
     return (0.4f + 0.6f * gust) * (low - band);
   });
+}
+
+std::vector<float> made(std::string_view name, std::uint32_t sampleRate) {
+  using Recipe = std::vector<float> (*)(std::uint32_t);
+  static constexpr std::pair<std::string_view, Recipe> kRecipes[] = {
+      {"chime", chime},         {"knock", knock},         {"blast", blast},
+      {"note", note},           {"shot", shot},           {"zap", zap},
+      {"whoosh", whoosh},       {"crackle", crackle},     {"tap", tap},
+      {"refusal", refusal},     {"rattle", rattle},       {"clack", clack},
+      {"softClack", softClack}, {"hardClack", hardClack}, {"flick", flick},
+      {"ping", ping},           {"land", land},           {"place", place},
+      {"sweep", sweep},         {"engine", engine},       {"wind", wind}};
+  for (const auto &[named, recipe] : kRecipes) {
+    if (named == name) {
+      return recipe(sampleRate);
+    }
+  }
+  return {};
 }
 
 } // namespace ScratchPadd::Audio::MadeSounds

@@ -27,14 +27,24 @@ struct Made {
 };
 
 const std::vector<Made> kSounds = {
-    {"chime", MadeSounds::chime, 0.8f},      {"knock", MadeSounds::knock, 0.3f},
-    {"blast", MadeSounds::blast, 2.5f},      {"shot", MadeSounds::shot, 0.4f},
-    {"zap", MadeSounds::zap, 0.3f},          {"whoosh", MadeSounds::whoosh, 0.8f},
-    {"crackle", MadeSounds::crackle, 1.2f},  {"tap", MadeSounds::tap, 0.03f},
-    {"refusal", MadeSounds::refusal, 0.16f}, {"rattle", MadeSounds::rattle, 0.18f},
-    {"clack", MadeSounds::clack, 0.07f},     {"flick", MadeSounds::flick, 0.09f},
-    {"ping", MadeSounds::ping, 0.3f},        {"land", MadeSounds::land, 0.06f},
-    {"place", MadeSounds::place, 0.14f},     {"sweep", MadeSounds::sweep, 0.22f},
+    {"chime", MadeSounds::chime, 0.8f},
+    {"knock", MadeSounds::knock, 0.3f},
+    {"blast", MadeSounds::blast, 2.5f},
+    {"shot", MadeSounds::shot, 0.4f},
+    {"zap", MadeSounds::zap, 0.3f},
+    {"whoosh", MadeSounds::whoosh, 0.8f},
+    {"crackle", MadeSounds::crackle, 1.2f},
+    {"tap", MadeSounds::tap, 0.03f},
+    {"refusal", MadeSounds::refusal, 0.16f},
+    {"rattle", MadeSounds::rattle, 0.13f},
+    {"clack", MadeSounds::clack, 0.04f},
+    {"softClack", MadeSounds::softClack, 0.04f},
+    {"hardClack", MadeSounds::hardClack, 0.04f},
+    {"flick", MadeSounds::flick, 0.09f},
+    {"ping", MadeSounds::ping, 0.3f},
+    {"land", MadeSounds::land, 0.06f},
+    {"place", MadeSounds::place, 0.14f},
+    {"sweep", MadeSounds::sweep, 0.22f},
 };
 
 const std::vector<Made> kLoops = {
@@ -115,8 +125,8 @@ TEST(MadeSoundsTest, LoopsJoinWithoutAClick) {
 // rattle 20%)
 TEST(MadeSoundsTest, AGamesSoundsAreSoft) {
   constexpr std::uint32_t kGameRate = 12000, kNoteRate = 16384;
-  const std::set<std::string> games{"tap",  "refusal", "rattle", "clack", "flick",
-                                    "ping", "land",    "place",  "sweep"};
+  const std::set<std::string> games{"tap",   "refusal", "rattle", "softClack", "clack", "hardClack",
+                                    "flick", "ping",    "land",   "place",     "sweep"};
   for (const Made &sound : kSounds) {
     if (!games.contains(sound.name))
       continue;
@@ -128,4 +138,56 @@ TEST(MadeSoundsTest, AGamesSoundsAreSoft) {
   EXPECT_LT(loudestOfFirst(note, kNoteRate, 0.0005f), 0.25f);
   note.resize(kNoteRate / 4);
   EXPECT_LT(energyAbove(note, kNoteRate, 3000), 0.125f);
+}
+
+// Every sound and loop here made by its name (AudioPadd's LoadMadeSound,
+// the build's render_made_sounds), as its own function makes it; nothing
+// for a name that isn't one
+TEST(MadeSoundsTest, MadeByName) {
+  for (const std::vector<Made> *all : {&kSounds, &kLoops})
+    for (const Made &sound : *all)
+      EXPECT_EQ(MadeSounds::made(sound.name, 12000), sound.make(12000)) << sound.name;
+  EXPECT_EQ(MadeSounds::made("note", 16384), MadeSounds::note(16384));
+  EXPECT_TRUE(MadeSounds::made("no such sound", 12000).empty());
+}
+
+// The game's sounds made at a mixer's rate are the same sounds as at the
+// DS's 12 kHz: their noise as loud beside their rings (white noise
+// spreads over a wider band at a higher rate), so the energy below 2 kHz
+// is within a decibel or so
+TEST(MadeSoundsTest, TheSameSoundAtAnyRate) {
+  for (const char *name : {"tap", "flick", "land", "place", "sweep", "rattle", "clack"}) {
+    const auto lowEnergy = [&](std::uint32_t rate) {
+      const std::vector<float> samples = MadeSounds::made(name, rate);
+      double all = 0;
+      for (const float sample : samples)
+        all += static_cast<double>(sample) * sample;
+      return (1 - energyAbove(samples, rate, 2000)) * all / rate;
+    };
+    const double ratio = lowEnergy(48000) / lowEnergy(12000);
+    EXPECT_NEAR(10 * std::log10(ratio), 0, 1.5) << name;
+  }
+}
+
+// A die's knock is a knock, not a beep: most of its energy within 15 ms
+// (the first clack's 2.2 kHz rang on for 30), and a harder hit brighter:
+// more of its energy above 1.5 kHz the harder it hits
+TEST(MadeSoundsTest, ADiesKnockIsShortAndBrighterTheHarder) {
+  constexpr std::uint32_t kRate = 48000;
+  double brightness = -1;
+  for (const MadeSounds::Hit hit :
+       {MadeSounds::Hit::Soft, MadeSounds::Hit::Firm, MadeSounds::Hit::Hard}) {
+    const std::vector<float> knock = MadeSounds::dieKnock(kRate, MadeSounds::kWoodenTable, hit);
+    double all = 0, first = 0;
+    for (std::size_t i = 0; i < knock.size(); ++i) {
+      const double energy = static_cast<double>(knock[i]) * knock[i];
+      all += energy;
+      if (i < kRate * 15 / 1000)
+        first += energy;
+    }
+    EXPECT_GT(first / all, 0.9) << static_cast<int>(hit);
+    const double above = energyAbove(knock, kRate, 1500);
+    EXPECT_GT(above, brightness) << static_cast<int>(hit);
+    brightness = above;
+  }
 }

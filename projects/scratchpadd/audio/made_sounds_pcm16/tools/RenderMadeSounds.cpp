@@ -15,8 +15,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
-#include <functional>
-#include <map>
 #include <string>
 #include <vector>
 
@@ -27,25 +25,20 @@ int main(int argc, char **argv) {
     return 1;
   }
   const auto rate = static_cast<std::uint32_t>(std::strtoul(argv[1], nullptr, 10));
-  const std::map<std::string, std::function<std::vector<float>(std::uint32_t)>> sounds = {
-      {"chime", MadeSounds::chime},   {"knock", MadeSounds::knock},
-      {"blast", MadeSounds::blast},   {"note", MadeSounds::note},
-      {"tap", MadeSounds::tap},       {"refusal", MadeSounds::refusal},
-      {"rattle", MadeSounds::rattle}, {"clack", MadeSounds::clack},
-      {"flick", MadeSounds::flick},   {"ping", MadeSounds::ping},
-      {"land", MadeSounds::land},     {"place", MadeSounds::place},
-      {"sweep", MadeSounds::sweep}};
   const bool imaAdpcm = std::string(argv[2]) == "--ima-adpcm";
   for (int i = imaAdpcm ? 3 : 2; i < argc; ++i) {
     const std::string arg = argv[i];
     const auto equals = arg.find('=');
-    const auto sound = sounds.find(arg.substr(0, equals));
-    if (equals == std::string::npos || sound == sounds.end()) {
+    const std::vector<float> made = equals == std::string::npos
+                                        ? std::vector<float>{}
+                                        : MadeSounds::made(arg.substr(0, equals), rate);
+    if (made.empty()) {
       std::fprintf(stderr, "no sound like %s\n", arg.c_str());
       return 1;
     }
     std::vector<std::int16_t> samples;
-    for (const float sample : sound->second(rate))
+    samples.reserve(made.size());
+    for (const float sample : made)
       samples.push_back(
           static_cast<std::int16_t>(std::lround(std::clamp(sample, -1.0f, 1.0f) * 32767)));
     std::vector<std::uint8_t> bytes;
