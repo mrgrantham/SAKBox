@@ -1,29 +1,33 @@
 // sound_review - Cosmic Hex's sounds reviewed: each moment's sound heard
 // as each platform plays it (PlatformRenders: the DS's hardware, the 3DS's
-// and a Mac's mixer, and a Mac's with each sound made as it loads) and measured (SoundAnalysis: its
-// loudness, where its energy lies, how hard it starts, its coding noise),
-// for the game's sounds as they are and each candidate direction
-// (Directions, CandidateSounds); how often each repeats in scripted games;
-// and a typical turn of a game heard in each direction, on each platform.
-// Nothing here is the game's: it plays its own sounds, as they are.
+// and a Mac's mixer) and measured (SoundAnalysis: its loudness, where its
+// energy lies, how hard it starts, its coding noise), as it was before the
+// gentler pass (BeforeSounds, kept here) and as the game makes it now
+// (Versions); the dice the owner may pick (DiceVariants) beside the
+// game's; how often each repeats in scripted games; and a typical turn of
+// a game heard before and after, on each platform.
 //
 //   bazel run //projects/cosmic_hex/handheld:sound_review -- OUT_DIR [GAMES]
 //
 // Writes into OUT_DIR:
-//   repetition.csv   each moment: how often a game plays it, and in bursts
-//   banks.csv        each direction's nine sounds: their bytes on the DS,
-//                    and IMA-ADPCM's noise in each
-//   moments.csv      each moment, direction and platform: the measures
-//   instrument.csv   the music's note low and high, on each platform
-//   montage.csv      a turn of a game, each direction and platform
-//   ab/PLATFORM/NN-MOMENT-DIRECTION.wav, ab-strips/PLATFORM/NN-MOMENT.wav
-//                    each moment's sound in each direction, matched in
-//                    loudness to the current one (the strip: current, A, B)
-//   instrument/PLATFORM-KEY.wav, montage/PLATFORM-DIRECTION.wav
-#include "Directions.hpp"
+//   repetition.csv   each moment: how often a game plays it, in bursts,
+//                    and how many its limit held back
+//   knocks.csv       the dice's knocks: how hard they hit, the takes
+//                    played, and how many a throw
+//   banks.csv        each version's sounds: their bytes on the DS, and
+//                    IMA-ADPCM's noise in each
+//   moments.csv      each moment, version and platform: the measures
+//   dice.csv         each version's dice sounds alone: the measures
+//   montage.csv      a turn of a game, before and after, each platform
+//   ab-strips/PLATFORM/NN-MOMENT.wav   each moment before, then after, at
+//                    the same gain (their levels as they are)
+//   dice/PLATFORM/VERSION-alone.wav    a soft, a firm and a hard knock,
+//                    the dice shaken, the home die spun and settling
+//   dice/PLATFORM/VERSION-throw.wav    a throw from a game, knocks and all
+//   montage/PLATFORM-before.wav, montage/PLATFORM-after.wav
 #include "PlatformRenders.hpp"
-#include "SearchedAdpcm.hpp"
 #include "SoundAnalysis.hpp"
+#include "Versions.hpp"
 
 #include <CosmicHex/Handheld/GameTunes.hpp>
 #include <CosmicHex/Handheld/ScriptedGame.hpp>
@@ -39,6 +43,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -47,15 +52,13 @@ namespace {
 
 using namespace CosmicHex::SoundReview;
 using CosmicHex::Handheld::SoundMoment;
-using ScratchPadd::Audio::MidiEvent;
 using ScratchPadd::Audio::MidiSequence;
 using ScratchPadd::Audio::PlayMidiSequence;
 
-constexpr Direction kComparedOneByOne[] = {Direction::Current, Direction::Gentle, Direction::Warm};
-
-// The listening level the files are brought to: the current roll result's
-// loudest 400 ms (the moments), a turn's whole loudness (the montages)
-constexpr double kMomentsLufs = -18, kMontageLufs = -20, kMostPeakDb = -1;
+// The listening level the files are brought to: the roll result before
+// the gentler pass, its loudest 400 ms (the moments), a turn before it,
+// whole (the montages), the game's dice throw now, whole (the dice)
+constexpr double kMomentsLufs = -18, kMontageLufs = -20, kDiceLufs = -20;
 constexpr double kMontageSeconds = 20, kMontageLead = 2;
 
 std::string fileNameOf(SoundMoment moment) {
@@ -87,12 +90,22 @@ void writeWav(const std::filesystem::path &path, const Stereo &sound) {
       .write(reinterpret_cast<const char *>(wav.data()), static_cast<std::streamsize>(wav.size()));
 }
 
+double medianOf(std::vector<double> values) {
+  if (values.empty())
+    return 0;
+  std::nth_element(values.begin(), values.begin() + static_cast<std::ptrdiff_t>(values.size() / 2),
+                   values.end());
+  return values[values.size() / 2];
+}
+
 // -------------------------------------------------------------- the games
 
-// A scripted game's moments as it played them, and its music's changes
+// A scripted game's moments as it played them, its music's changes, and
+// how many of each moment its limit held back
 struct GameHeard {
   std::vector<Heard> heard;
   std::vector<TuneChange> tunes;
+  std::array<std::size_t, CosmicHex::Handheld::kSoundMoments> heldBack{};
   double seconds = 0;
 };
 
@@ -100,12 +113,13 @@ GameHeard playGame(std::uint64_t seed) {
   CosmicHex::Handheld::ScriptedGame game({.seed = seed});
   GameHeard out;
   // (each play as sent, beside the log: the log has the moment, the send
-  // its pan and the rest; a bot's turn as the shows show it)
+  // its sound, pan and the rest; a bot's turn as the shows show it)
   std::vector<Heard> sent;
   game.listen(
       [&](const ScratchPadd::Audio::PlaySound &play) {
         const auto &latest = game.shows().latest();
         sent.push_back({.at = game.seconds(),
+                        .sound = play.name,
                         .settings = play.settings,
                         .bot = latest && latest->state.turn != 0});
       },
@@ -121,6 +135,8 @@ GameHeard playGame(std::uint64_t seed) {
     heard.moment = entry.moment;
     out.heard.push_back(heard);
   }
+  for (std::size_t m = 0; m < out.heldBack.size(); ++m)
+    out.heldBack[m] = game.sounds().heldBack(static_cast<SoundMoment>(m));
   out.seconds = game.seconds();
   std::fprintf(stderr, "game %llu: %.0f s, %zu sounds\n", static_cast<unsigned long long>(seed),
                out.seconds, out.heard.size());
@@ -130,19 +146,22 @@ GameHeard playGame(std::uint64_t seed) {
 void writeRepetition(const std::filesystem::path &path, const std::vector<GameHeard> &games) {
   std::FILE *out = openForWriting(path);
   std::fprintf(out, "moment,per_game,per_minute,share_of_all,median_gap_s,within_1s_of_last,"
-                    "median_volume,bots_share\n");
+                    "median_volume,bots_share,held_back_per_game\n");
   double minutes = 0;
   std::size_t all = 0;
   for (const GameHeard &game : games) {
     minutes += game.seconds / 60;
     all += game.heard.size();
   }
+  const auto perGame = [&](std::size_t count) {
+    return static_cast<double>(count) / static_cast<double>(games.size());
+  };
   for (std::size_t m = 0; m < CosmicHex::Handheld::kSoundMoments; ++m) {
     const auto moment = static_cast<SoundMoment>(m);
-    std::vector<double> gaps;
-    std::vector<float> volumes;
-    std::size_t count = 0, close = 0, bots = 0;
+    std::vector<double> gaps, volumes;
+    std::size_t count = 0, close = 0, bots = 0, heldBack = 0;
     for (const GameHeard &game : games) {
+      heldBack += game.heldBack[m];
       double last = -1e9;
       for (const Heard &heard : game.heard) {
         if (heard.moment != moment)
@@ -156,26 +175,63 @@ void writeRepetition(const std::filesystem::path &path, const std::vector<GameHe
         last = heard.at;
       }
     }
-    const auto median = [](auto values) {
-      if (values.empty())
-        return 0.0;
-      std::nth_element(values.begin(),
-                       values.begin() + static_cast<std::ptrdiff_t>(values.size() / 2),
-                       values.end());
-      return static_cast<double>(values[values.size() / 2]);
-    };
     std::fprintf(
-        out, "%s,%.1f,%.2f,%.3f,%.2f,%.3f,%.3f,%.2f\n",
-        std::string(CosmicHex::Handheld::nameOf(moment)).c_str(),
-        static_cast<double>(count) / static_cast<double>(games.size()),
+        out, "%s,%.1f,%.2f,%.3f,%.2f,%.3f,%.3f,%.2f,%.1f\n",
+        std::string(CosmicHex::Handheld::nameOf(moment)).c_str(), perGame(count),
         static_cast<double>(count) / minutes,
         static_cast<double>(count) / static_cast<double>(std::max<std::size_t>(1, all)),
-        median(gaps), count ? static_cast<double>(close) / static_cast<double>(count) : 0.0,
-        median(volumes), count ? static_cast<double>(bots) / static_cast<double>(count) : 0.0);
+        medianOf(gaps), count ? static_cast<double>(close) / static_cast<double>(count) : 0,
+        medianOf(volumes), count ? static_cast<double>(bots) / static_cast<double>(count) : 0.0,
+        perGame(heldBack));
   }
-  std::fprintf(out, "all,%.1f,%.2f,1,,,,\n",
-               static_cast<double>(all) / static_cast<double>(games.size()),
-               static_cast<double>(all) / minutes);
+  std::fprintf(out, "all,%.1f,%.2f,1,,,,,\n", perGame(all), static_cast<double>(all) / minutes);
+  std::fclose(out);
+}
+
+// The dice's knocks: how hard the physics says each hit (the loudness the
+// game asked, 0 to 1), which take played, and how many knocked a throw
+void writeKnocks(const std::filesystem::path &path, const std::vector<GameHeard> &games) {
+  using namespace CosmicHex::Handheld;
+  const float table = cueOf(SoundMoment::DiceKnock).volume * volumeOf(kSoundsAtFirst);
+  std::vector<double> loudness, perThrow;
+  std::map<std::string, std::size_t> takes;
+  std::size_t knocks = 0, heldBack = 0;
+  for (const GameHeard &game : games) {
+    heldBack += game.heldBack[static_cast<std::size_t>(SoundMoment::DiceKnock)];
+    int thisThrow = -1;
+    for (const Heard &heard : game.heard) {
+      if (heard.moment == SoundMoment::DiceThrow) {
+        if (thisThrow >= 0)
+          perThrow.push_back(thisThrow);
+        thisThrow = 0;
+      } else if (heard.moment == SoundMoment::DiceKnock) {
+        // (quieter bots are off in the scripted games: the volume is the table's and the hit's)
+        loudness.push_back(heard.settings.volume / table);
+        ++takes[heard.sound];
+        ++knocks;
+        thisThrow += thisThrow >= 0 ? 1 : 0;
+      }
+    }
+    if (thisThrow >= 0)
+      perThrow.push_back(thisThrow);
+  }
+  std::sort(loudness.begin(), loudness.end());
+  const auto quantile = [&](double q) {
+    return loudness.empty() ? 0.0 : loudness[static_cast<std::size_t>(q * (loudness.size() - 1))];
+  };
+  std::FILE *out = openForWriting(path);
+  std::fprintf(out, "measure,value\n");
+  std::fprintf(out, "knocks_per_game,%.1f\n", static_cast<double>(knocks) / games.size());
+  std::fprintf(out, "held_back_per_game,%.1f\n", static_cast<double>(heldBack) / games.size());
+  std::fprintf(out, "knocks_per_throw_median,%.0f\n", medianOf(perThrow));
+  std::fprintf(out, "knocks_per_throw_most,%.0f\n",
+               perThrow.empty() ? 0.0 : *std::max_element(perThrow.begin(), perThrow.end()));
+  for (const double q : {0.1, 0.25, 0.5, 0.75, 0.9})
+    std::fprintf(out, "loudness_q%02.0f,%.3f\n", q * 100, quantile(q));
+  for (const auto &[take, count] : takes)
+    std::fprintf(out, "take_share_%s,%.3f\n", take.c_str(),
+                 static_cast<double>(count) /
+                     static_cast<double>(std::max<std::size_t>(1, knocks)));
   std::fclose(out);
 }
 
@@ -183,58 +239,51 @@ void writeRepetition(const std::filesystem::path &path, const std::vector<GameHe
 
 void writeBanks(const std::filesystem::path &path, const std::vector<Bank> &banks) {
   std::FILE *out = openForWriting(path);
-  std::fprintf(out, "direction,coding,sound,seconds,ds_bytes,adpcm_snr_db,adpcm_tail_snr_db,"
-                    "pcm8_snr_db,pcm8_tail_snr_db\n");
+  std::fprintf(out, "version,sound,seconds,ds_bytes,adpcm_snr_db,adpcm_tail_snr_db\n");
   for (const Bank &bank : banks) {
-    const char *coding = bank.coding == Coding::Searched ? "searched" : "as-built";
     for (const auto &[name, bytes] : bank.imaAdpcm) {
       const std::vector<std::int16_t> &original = bank.pcm16.at(name);
       const CodingNoise noise = codingNoise(original, ScratchPadd::Audio::ImaAdpcm::fromDs(bytes));
-      // (the same samples as 8-bit, as the DS's Pcm8 plays them: twice
-      // IMA-ADPCM's bytes)
-      std::vector<std::int16_t> eightBit(original.size());
-      std::transform(original.begin(), original.end(), eightBit.begin(), [](std::int16_t value) {
-        return static_cast<std::int16_t>(std::clamp(std::lround(value / 256.0), -128L, 127L) * 256);
-      });
-      const CodingNoise pcm8 = codingNoise(original, eightBit);
-      std::fprintf(out, "%s,%s,%s,%.3f,%zu,%.1f,%.1f,%.1f,%.1f\n",
-                   std::string(keyOf(bank.direction)).c_str(), coding, name.c_str(),
-                   static_cast<double>(original.size()) / kRate, bytes.size(), noise.snrDb,
-                   noise.tailSnrDb, pcm8.snrDb, pcm8.tailSnrDb);
+      std::fprintf(out, "%s,%s,%.3f,%zu,%.1f,%.1f\n", std::string(keyOf(bank.version)).c_str(),
+                   name.c_str(), static_cast<double>(original.size()) / kRate, bytes.size(),
+                   noise.snrDb, noise.tailSnrDb);
     }
-    std::fprintf(out, "%s,%s,all,,%zu,,,,\n", std::string(keyOf(bank.direction)).c_str(), coding,
-                 bank.bytes());
+    std::fprintf(out, "%s,all,,%zu,,\n", std::string(keyOf(bank.version)).c_str(), bank.bytes());
   }
-  // (the instrument's note, the music's: coded as built, at its own rate)
-  std::vector<std::int16_t> note;
-  for (const float sample :
-       ScratchPadd::Audio::MadeSounds::note(ScratchPadd::Audio::MadeSoundsImaAdpcm::kRate))
-    note.push_back(static_cast<std::int16_t>(std::lround(std::clamp(sample, -1.0f, 1.0f) * 32767)));
-  const auto noteBytes = ScratchPadd::Audio::MadeSoundsImaAdpcm::note();
-  const CodingNoise noteNoise = codingNoise(note, ScratchPadd::Audio::ImaAdpcm::fromDs(noteBytes));
-  const CodingNoise searched =
-      codingNoise(note, ScratchPadd::Audio::ImaAdpcm::fromDs(SearchedAdpcm::forDs(note, 8)));
-  std::fprintf(out, "instrument,as-built,note,%.3f,%zu,%.1f,%.1f,,\n",
-               static_cast<double>(note.size()) / ScratchPadd::Audio::MadeSoundsImaAdpcm::kRate,
-               noteBytes.size(), noteNoise.snrDb, noteNoise.tailSnrDb);
-  std::fprintf(out, "instrument,searched,note,,,%.1f,%.1f,,\n", searched.snrDb, searched.tailSnrDb);
   std::fclose(out);
 }
 
 void writeMeasuresHeader(std::FILE *out, const char *first) {
   std::fprintf(out,
-               "%s,direction,platform,volume,pitch,lufs_m,lufs_i,peak_db,below500,to2k,to5k,"
+               "%s,version,platform,volume,pitch,lufs_m,lufs_i,peak_db,below500,to2k,to5k,"
                "above5k,above6k,centroid_hz,rise_ms,onset_step,dc,clipped\n",
                first);
 }
-void writeMeasures(std::FILE *out, const std::string &first, Direction direction, Platform platform,
+void writeMeasures(std::FILE *out, const std::string &first, Version version, Platform platform,
                    float volume, float pitch, const Measures &m) {
   std::fprintf(
       out, "%s,%s,%s,%.3f,%.3f,%.1f,%.1f,%.1f,%.3f,%.3f,%.3f,%.3f,%.4f,%.0f,%.1f,%.3f,%.4f,%zu\n",
-      first.c_str(), std::string(keyOf(direction)).c_str(), std::string(nameOf(platform)).c_str(),
+      first.c_str(), std::string(keyOf(version)).c_str(), std::string(nameOf(platform)).c_str(),
       volume, pitch, m.momentaryMaxLufs, m.integratedLufs, m.peakDb, m.bands.below500, m.bands.to2k,
       m.bands.to5k, m.bands.above5k, m.bands.above6k, m.bands.centroidHz, m.riseMs, m.onsetStep,
       m.dcOffset, m.clipped);
+}
+
+const Bank &bankOf(const std::vector<Bank> &banks, Version version) {
+  return banks[static_cast<std::size_t>(version)];
+}
+
+// The plays' end: each sound's length at its pitch (the instrument's note
+// 1.5 s)
+double endOf(const std::vector<Play> &plays, const Bank &bank) {
+  double end = 0;
+  for (const Play &play : plays) {
+    const auto found = bank.pcm16.find(play.sound);
+    const double length =
+        found != bank.pcm16.end() ? static_cast<double>(found->second.size()) / kRate : 1.5;
+    end = std::max(end, play.at + length / play.settings.pitch);
+  }
+  return end;
 }
 
 // -------------------------------------------------------------- moments
@@ -250,6 +299,7 @@ Heard typicalOf(SoundMoment moment, const std::vector<GameHeard> &games) {
   if (all.empty()) {
     const auto &cue = CosmicHex::Handheld::cueOf(moment);
     return {.moment = moment,
+            .sound = std::string(cue.sound),
             .settings = {.volume = cue.volume * CosmicHex::Handheld::volumeOf(
                                                     CosmicHex::Handheld::kSoundsAtFirst),
                          .pitch = cue.pitch,
@@ -264,22 +314,9 @@ Heard typicalOf(SoundMoment moment, const std::vector<GameHeard> &games) {
   return typical;
 }
 
-// A moment's sound alone, as a direction plays it: your turn's figure both
-// its notes; the fanfare its tune
-Score scoreOf(Direction direction, const Heard &typical, const Bank &bank) {
-  Score score;
-  if (typical.moment == SoundMoment::Fanfare) {
-    using namespace CosmicHex::Handheld;
-    score.tunes.push_back(
-        {.at = 0.02,
-         .play = PlayMidiSequence{
-             .name = "fanfare",
-             .sequence = sequenceOf(Tune::Fanfare),
-             .rate = kTuneTicksPerSecond,
-             .settings = {.volume = volumeOf(kSoundsAtFirst) * volumeOf(Tune::Fanfare)}}});
-    score.seconds = secondsOf(Tune::Fanfare) + 1.6;
-    return score;
-  }
+// A moment's sound alone, as a version plays it: your turn's figure both
+// its notes
+Score scoreOf(Version version, const Heard &typical, const Bank &bank) {
   std::vector<Heard> heard{typical};
   if (typical.moment == SoundMoment::YourTurn) {
     heard.clear();
@@ -292,20 +329,13 @@ Score scoreOf(Direction direction, const Heard &typical, const Bank &bank) {
       heard.push_back(step);
     }
   }
-  score.plays = playsOf(direction, heard);
-  double end = 0;
-  for (const Play &play : score.plays) {
-    const auto found = bank.pcm16.find(play.sound);
-    const double length = found != bank.pcm16.end()
-                              ? static_cast<double>(found->second.size()) / kRate
-                              : 1.5; // (the instrument's note)
-    end = std::max(end, play.at + length / play.settings.pitch);
-  }
-  score.seconds = end + 0.25;
+  Score score;
+  score.plays = playsOf(version, heard);
+  score.seconds = endOf(score.plays, bank) + 0.25;
   return score;
 }
 
-// Silence of `seconds` at a rate, and sounds one after another
+// Sounds one after another, a gap of silence after each
 Stereo joined(const std::vector<Stereo> &parts, double gapSeconds) {
   Stereo out{.rate = parts.front().rate};
   const auto gap = 2 * static_cast<std::size_t>(gapSeconds * out.rate);
@@ -316,76 +346,148 @@ Stereo joined(const std::vector<Stereo> &parts, double gapSeconds) {
   return out;
 }
 
-void reviewMoments(const std::filesystem::path &outDir, const std::vector<Bank> &banks,
-                   const std::vector<GameHeard> &games) {
+bool isDice(SoundMoment moment) {
+  return moment == SoundMoment::DiceThrow || moment == SoundMoment::DiceKnock ||
+         moment == SoundMoment::DieSpin || moment == SoundMoment::DieSettle;
+}
+
+// Each moment (all but the fanfare: a tune, the same) before and after on
+// each platform, measured; a strip of the two at the same gain (the
+// platform's: the roll's result before at kMomentsLufs); the dice's moments
+// measured with the other dice too. The platforms' gains, for the dice.
+std::map<Platform, double> reviewMoments(const std::filesystem::path &outDir,
+                                         const std::vector<Bank> &banks,
+                                         const std::vector<GameHeard> &games) {
   std::FILE *csv = openForWriting((outDir / "moments.csv"));
   writeMeasuresHeader(csv, "moment");
-  std::map<Platform, double> platformGain; // (dB: the current roll result to kMomentsLufs)
+  std::map<Platform, double> platformGain; // (dB)
   for (const Platform platform : kPlatforms) {
+    const Bank &before = bankOf(banks, Version::Before);
     const Heard ping = typicalOf(SoundMoment::RollResult, games);
-    const Stereo heard = render(platform, banks[0], scoreOf(Direction::Current, ping, banks[0]));
-    platformGain[platform] = kMomentsLufs - momentaryMaxLufs(heard);
+    platformGain[platform] =
+        kMomentsLufs -
+        momentaryMaxLufs(render(platform, before, scoreOf(Version::Before, ping, before)));
   }
   for (std::size_t m = 0; m < CosmicHex::Handheld::kSoundMoments; ++m) {
     const auto moment = static_cast<SoundMoment>(m);
+    if (moment == SoundMoment::Fanfare)
+      continue;
     const Heard typical = typicalOf(moment, games);
     for (const Platform platform : kPlatforms) {
       std::vector<Stereo> strip;
-      double currentLufs = 0;
-      for (const Direction direction : kComparedOneByOne) {
-        if (moment == SoundMoment::Fanfare && direction != Direction::Current)
-          continue; // (the tune on the instrument: the same in each)
-        const Bank &bank = banks[static_cast<std::size_t>(direction)];
-        const Score score = scoreOf(direction, typical, bank);
+      for (const Version version : kVersions) {
+        if (!isDice(moment) && (version == Version::FeltDice || version == Version::WoodenDice))
+          continue;
+        const Bank &bank = bankOf(banks, version);
+        const Score score = scoreOf(version, typical, bank);
         Stereo heard = render(platform, bank, score);
-        const Measures measures = measure(heard);
-        const Play *first = score.plays.empty() ? nullptr : &score.plays.front();
-        writeMeasures(csv, fileNameOf(moment), direction, platform,
-                      first ? first->settings.volume : 1, first ? first->settings.pitch : 1,
-                      measures);
-        // (matched to the current one, all at the platform's listening level)
-        if (direction == Direction::Current)
-          currentLufs = measures.momentaryMaxLufs;
-        scale(heard, platformGain[platform] + currentLufs - measures.momentaryMaxLufs);
-        writeWav(outDir / "ab" / nameOf(platform) /
-                     (fileNameOf(moment) + "-" + std::string(keyOf(direction)) + ".wav"),
-                 heard);
-        strip.push_back(std::move(heard));
+        writeMeasures(csv, fileNameOf(moment), version, platform,
+                      score.plays.front().settings.volume, score.plays.front().settings.pitch,
+                      measure(heard));
+        if (version == Version::Before || version == Version::Game) {
+          scale(heard, platformGain[platform]);
+          strip.push_back(std::move(heard));
+        }
       }
-      if (strip.size() > 1)
-        writeWav(outDir / "ab-strips" / nameOf(platform) / (fileNameOf(moment) + ".wav"),
-                 joined(strip, 0.5));
+      writeWav(outDir / "ab-strips" / nameOf(platform) / (fileNameOf(moment) + ".wav"),
+               joined(strip, 0.5));
     }
   }
   std::fclose(csv);
+  return platformGain;
 }
 
-// The music's note alone, low (a bass note) and high (the melody's
-// highest), on each platform: the DS plays its one sample at each note's
-// pitch
-void reviewInstrument(const std::filesystem::path &outDir, const Bank &bank) {
-  std::FILE *csv = openForWriting((outDir / "instrument.csv"));
-  writeMeasuresHeader(csv, "key");
-  for (const int key : {41, 50, 72, 82}) {
-    auto sequence = std::make_shared<MidiSequence>();
-    sequence->events = {{0, MidiEvent::programChange(0, 11)},
-                        {0, MidiEvent::noteOn(0, key, 70)},
-                        {1500, MidiEvent::noteOff(0, key)}};
-    sequence->frames = 1600;
-    Score score{.tunes = {{.at = 0.02,
-                           .play = PlayMidiSequence{.name = "note",
-                                                    .sequence = sequence,
-                                                    .rate = 1000,
-                                                    .settings = {.volume = 0.5f}}}},
-                .seconds = 1.8};
-    for (const Platform platform : kPlatforms) {
-      Stereo heard = render(platform, bank, score);
-      const Measures measures = measure(heard);
-      writeMeasures(csv, std::to_string(key), Direction::Current, platform, 0.5f, 1, measures);
-      scale(heard, -20 - measures.momentaryMaxLufs);
-      writeWav(outDir / "instrument" /
-                   (std::string(nameOf(platform)) + "-key" + std::to_string(key) + ".wav"),
-               heard);
+// ------------------------------------------------------------- the dice
+
+// A moment as the game sends it at a loudness (0 to 1), its take for it
+Heard asSent(SoundMoment moment, double at, float loudness, std::string sound) {
+  using namespace CosmicHex::Handheld;
+  const SoundCue &cue = cueOf(moment);
+  return {.at = at,
+          .moment = moment,
+          .sound = std::move(sound),
+          .settings = {.volume = cue.volume * loudness * volumeOf(kSoundsAtFirst),
+                       .pitch = cue.pitch,
+                       .priority = cue.priority}};
+}
+
+// The dice's sounds alone: a soft, a firm and a hard knock (as the physics'
+// softest, middling and hardest hits), the dice shaken and thrown, the
+// home die spun and settling
+std::vector<Heard> diceAlone() {
+  return {asSent(SoundMoment::DiceKnock, 0.05, 0.2f, "softClack"),
+          asSent(SoundMoment::DiceKnock, 0.55, 0.5f, "clack"),
+          asSent(SoundMoment::DiceKnock, 1.05, 0.9f, "hardClack"),
+          asSent(SoundMoment::DiceThrow, 1.65, 1, "rattle"),
+          asSent(SoundMoment::DieSpin, 2.35, 1, "rattle"),
+          asSent(SoundMoment::DieSettle, 2.85, 1, "softClack")};
+}
+
+// A throw from a game: the throw, its knocks and its result, the throw
+// with the median count of knocks among the game's
+std::vector<Heard> aThrow(const GameHeard &game) {
+  std::vector<std::vector<Heard>> throws;
+  for (const Heard &heard : game.heard) {
+    if (heard.moment == SoundMoment::DiceThrow)
+      throws.push_back({heard});
+    else if (!throws.empty() &&
+             (heard.moment == SoundMoment::DiceKnock || heard.moment == SoundMoment::RollResult) &&
+             heard.at - throws.back().front().at < 4)
+      throws.back().push_back(heard);
+  }
+  if (throws.empty())
+    return {};
+  std::sort(throws.begin(), throws.end(),
+            [](const auto &a, const auto &b) { return a.size() < b.size(); });
+  std::vector<Heard> chosen = throws[throws.size() / 2];
+  const double from = chosen.front().at - 0.1;
+  for (Heard &heard : chosen)
+    heard.at -= from;
+  return chosen;
+}
+
+// The dice's sounds before and in each of the dice versions, alone and in
+// a throw, on each platform: each version's at the gain that brings its
+// throw to kDiceLufs (matched: what differs is how they sound, not how
+// loud; the levels are moments.csv's); and each alone measured
+void reviewDice(const std::filesystem::path &outDir, const std::vector<Bank> &banks,
+                const GameHeard &game) {
+  std::FILE *csv = openForWriting((outDir / "dice.csv"));
+  writeMeasuresHeader(csv, "sound");
+  const std::vector<Heard> alone = diceAlone(), thrown = aThrow(game);
+  std::FILE *list = openForWriting((outDir / "dice-throw.txt"));
+  for (const Heard &heard : thrown)
+    std::fprintf(list, "%6.3f s  %-11s %-9s volume %.3f\n", heard.at,
+                 std::string(CosmicHex::Handheld::nameOf(heard.moment)).c_str(),
+                 heard.sound.c_str(), static_cast<double>(heard.settings.volume));
+  std::fclose(list);
+  constexpr Version kHeard[] = {Version::Before, Version::Game, Version::FeltDice,
+                                Version::WoodenDice};
+  for (const Platform platform : kPlatforms) {
+    const auto scoreFor = [&](Version version, const std::vector<Heard> &heard) {
+      Score score{.plays = playsOf(version, heard)};
+      score.seconds = endOf(score.plays, bankOf(banks, version)) + 0.4;
+      return score;
+    };
+    for (const Version version : kHeard) {
+      const Bank &bank = bankOf(banks, version);
+      const double gain =
+          kDiceLufs - integratedLufs(render(platform, bank, scoreFor(version, thrown)));
+      for (std::size_t i = 0; i < alone.size(); ++i) {
+        Heard first = alone[i];
+        first.at = 0.02;
+        const Score score = scoreFor(version, {first});
+        writeMeasures(csv, std::to_string(i) + "-" + first.sound, version, platform,
+                      score.plays.front().settings.volume, score.plays.front().settings.pitch,
+                      measure(render(platform, bank, score)));
+      }
+      for (const auto &[what, heard] : {std::pair{"alone", &alone}, std::pair{"throw", &thrown}}) {
+        Stereo sound = render(platform, bank, scoreFor(version, *heard));
+        scale(sound, gain);
+        writeWav(outDir / "dice" / nameOf(platform) /
+                     (std::string(diceKeyOf(version)) + "-" + what + ".wav"),
+                 sound);
+      }
     }
   }
   std::fclose(csv);
@@ -397,6 +499,7 @@ void reviewInstrument(const std::filesystem::path &outDir, const Bank &bank) {
 // it loops), its settings (program, controllers) kept at its start
 std::shared_ptr<const MidiSequence> tuneFrom(const PlayMidiSequence &play, double offset,
                                              double length) {
+  using ScratchPadd::Audio::MidiEvent;
   const MidiSequence &tune = *play.sequence;
   const auto from = static_cast<std::int64_t>(offset * play.rate);
   const auto frames = static_cast<std::int64_t>(length * play.rate);
@@ -441,9 +544,9 @@ double montageStart(const GameHeard &game) {
   return best;
 }
 
-Score montageOf(Direction direction, const GameHeard &game, double from) {
+Score montageOf(Version version, const GameHeard &game, double from) {
   Score score{.seconds = kMontageSeconds};
-  for (Play &play : playsOf(direction, game.heard))
+  for (Play &play : playsOf(version, game.heard))
     if (play.at >= from && play.at < from + kMontageSeconds) {
       play.at -= from;
       score.plays.push_back(std::move(play));
@@ -464,45 +567,33 @@ Score montageOf(Direction direction, const GameHeard &game, double from) {
   return score;
 }
 
+// A turn before and after, on each platform, both at one gain (the turn
+// before at kMontageLufs): the levels as they are
 void reviewMontage(const std::filesystem::path &outDir, const std::vector<Bank> &banks,
                    const GameHeard &game) {
   const double from = montageStart(game);
-  // (what the turn holds: each moment, when, and whose turn)
   std::FILE *list = openForWriting((outDir / "montage-moments.txt"));
   for (const Heard &heard : game.heard)
     if (heard.at >= from && heard.at < from + kMontageSeconds)
-      std::fprintf(list, "%6.2f s  %-12s %s\n", heard.at - from,
+      std::fprintf(list, "%6.2f s  %-12s %-10s %s\n", heard.at - from,
                    std::string(CosmicHex::Handheld::nameOf(heard.moment)).c_str(),
-                   heard.bot ? "a bot's turn" : "yours");
-  for (const Direction direction : kDirections)
-    std::fprintf(list, "%s: %zu plays in the turn\n", std::string(keyOf(direction)).c_str(),
-                 montageOf(direction, game, from).plays.size());
+                   heard.sound.c_str(), heard.bot ? "a bot's turn" : "yours");
   std::fclose(list);
   std::FILE *csv = openForWriting((outDir / "montage.csv"));
   std::fprintf(csv, "# a turn from %.1f s to %.1f s of the game\n", from, from + kMontageSeconds);
-  writeMeasuresHeader(csv, "plays_in_game");
+  writeMeasuresHeader(csv, "window");
   for (const Platform platform : kPlatforms) {
     std::vector<Stereo> heard;
-    std::vector<Measures> measures;
-    for (const Direction direction : kDirections) {
-      const Bank &bank = banks[static_cast<std::size_t>(direction)];
-      heard.push_back(render(platform, bank, montageOf(direction, game, from)));
-      measures.push_back(measure(heard.back()));
-      writeMeasures(csv, std::to_string(playsOf(direction, game.heard).size()), direction, platform,
-                    1, 1, measures.back());
+    for (const Version version : {Version::Before, Version::Game}) {
+      heard.push_back(render(platform, bankOf(banks, version), montageOf(version, game, from)));
+      writeMeasures(csv, "turn", version, platform, 1, 1, measure(heard.back()));
     }
-    // (each matched to the current one's whole loudness, at the listening
-    // level, unless that would take its peak past kMostPeakDb)
-    const double level = kMontageLufs - measures.front().integratedLufs;
-    for (std::size_t d = 0; d < heard.size(); ++d) {
-      const double gain =
-          std::min(level + measures.front().integratedLufs - measures[d].integratedLufs,
-                   kMostPeakDb - measures[d].peakDb);
-      scale(heard[d], gain);
-      writeWav(
-          outDir / "montage" /
-              (std::string(nameOf(platform)) + "-" + std::string(keyOf(kDirections[d])) + ".wav"),
-          heard[d]);
+    const double gain = kMontageLufs - integratedLufs(heard.front());
+    for (std::size_t i = 0; i < heard.size(); ++i) {
+      scale(heard[i], gain);
+      writeWav(outDir / "montage" /
+                   (std::string(nameOf(platform)) + "-" + (i == 0 ? "before" : "after") + ".wav"),
+               heard[i]);
     }
   }
   std::fclose(csv);
@@ -523,17 +614,15 @@ int main(int argc, char **argv) {
   for (long seed = 1; seed <= gameCount; ++seed)
     games.push_back(playGame(static_cast<std::uint64_t>(seed)));
   writeRepetition(outDir / "repetition.csv", games);
+  writeKnocks(outDir / "knocks.csv", games);
 
   std::vector<Bank> banks;
-  for (const Direction direction : kDirections)
-    banks.push_back(makeBank(direction));
-  std::vector<Bank> coded = banks;
-  for (const Direction direction : kDirections)
-    coded.push_back(makeBank(direction, Coding::Searched));
-  writeBanks(outDir / "banks.csv", coded);
+  for (const Version version : kVersions)
+    banks.push_back(makeBank(version));
+  writeBanks(outDir / "banks.csv", banks);
 
   reviewMoments(outDir, banks, games);
-  reviewInstrument(outDir, banks[0]);
+  reviewDice(outDir, banks, games.front());
   reviewMontage(outDir, banks, games.front());
   std::fprintf(stderr, "written to %s\n", outDir.c_str());
   return 0;

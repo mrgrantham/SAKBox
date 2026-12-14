@@ -1130,23 +1130,23 @@ cc_binary(
 )
 
 # The sounds reviewed: each moment's sound heard as each platform plays
-# it and measured, the game's and candidate directions', how often each
-# repeats, and a turn heard in each (the candidates are the tool's own: the
-# game plays its sounds as they are)
+# it and measured, as it was before the gentler pass (the tool keeps those
+# recipes) and as the game makes it now, the other dice the owner may pick
+# beside the game's, how often each repeats, and a turn heard in each
 # (bazel run //projects/cosmic_hex/handheld:sound_review -- OUT_DIR [GAMES])
 cc_binary(
     name = "sound_review",
     srcs = [
-        "tools/sound_review/CandidateSounds.cpp",
-        "tools/sound_review/CandidateSounds.hpp",
-        "tools/sound_review/Directions.cpp",
-        "tools/sound_review/Directions.hpp",
+        "tools/sound_review/BeforeSounds.cpp",
+        "tools/sound_review/BeforeSounds.hpp",
+        "tools/sound_review/DiceVariants.cpp",
+        "tools/sound_review/DiceVariants.hpp",
         "tools/sound_review/PlatformRenders.cpp",
         "tools/sound_review/PlatformRenders.hpp",
-        "tools/sound_review/SearchedAdpcm.cpp",
-        "tools/sound_review/SearchedAdpcm.hpp",
         "tools/sound_review/SoundAnalysis.cpp",
         "tools/sound_review/SoundAnalysis.hpp",
+        "tools/sound_review/Versions.cpp",
+        "tools/sound_review/Versions.hpp",
         "tools/sound_review/sound_review.cpp",
     ],
     deps = [

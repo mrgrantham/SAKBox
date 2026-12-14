@@ -1,8 +1,5 @@
 #include "PlatformRenders.hpp"
 
-#include "CandidateSounds.hpp"
-#include "SearchedAdpcm.hpp"
-
 #include <AudioPadd/HardwareChannelsPlayer.hpp>
 #include <AudioPadd/RecordingChannels.hpp>
 #include <ScratchPadd/Audio/Engine.hpp>
@@ -34,6 +31,7 @@ constexpr double kFrameSeconds = 1.0 / 60;    // (the app's frames: when the DS'
 using Event = std::variant<const Play *, const TuneChange *>;
 std::vector<Event> eventsOf(const Score &score) {
   std::vector<Event> events;
+  events.reserve(score.plays.size() + score.tunes.size());
   for (const Play &play : score.plays)
     events.emplace_back(&play);
   for (const TuneChange &tune : score.tunes)
@@ -174,14 +172,15 @@ Stereo renderDs(const Bank &bank, const Score &score) {
 
 // ------------------------------------------------------------ 3DS and Mac
 
-// The sounds loaded as the mixing AudioPadd loads the game's: decoded from
-// the DS's IMA-ADPCM at its rate (as the game does), or made from their
-// recipes at the mixer's rate (`madeAtLoad`)
-void loadSounds(Engine &engine, const Bank &bank, bool madeAtLoad) {
+// The sounds loaded as the mixing AudioPadd loaded the version's game's:
+// decoded from the DS's IMA-ADPCM at its rate (Before), or made from their
+// recipes at the mixer's rate (the game's now: LoadMadeSound)
+void loadSounds(Engine &engine, const Bank &bank) {
+  const bool madeAtLoad = bank.version != Version::Before;
   const std::uint32_t rate = engine.sampleRate();
   for (const auto &[name, bytes] : bank.imaAdpcm) {
     const std::vector<float> samples =
-        madeAtLoad ? recipe(bank.direction, name, rate) : floats(ImaAdpcm::fromDs(bytes));
+        madeAtLoad ? recipe(bank.version, name, rate) : floats(ImaAdpcm::fromDs(bytes));
     engine.loadSamples(name, samples.data(), samples.size(), madeAtLoad ? rate : kRate, 1);
   }
   const std::vector<float> note =
@@ -190,14 +189,13 @@ void loadSounds(Engine &engine, const Bank &bank, bool madeAtLoad) {
                      madeAtLoad ? rate : MadeSoundsImaAdpcm::kRate, 1);
 }
 
-Stereo renderMixer(const Bank &bank, const Score &score, std::uint32_t rate, bool sixteenBit,
-                   bool madeAtLoad) {
+Stereo renderMixer(const Bank &bank, const Score &score, std::uint32_t rate, bool sixteenBit) {
   OfflineOutput output(rate);
   Engine engine(output);
   std::string error;
   if (!engine.start(error))
     std::fprintf(stderr, "the engine didn't start: %s\n", error.c_str());
-  loadSounds(engine, bank, madeAtLoad);
+  loadSounds(engine, bank);
 
   Stereo out{.samples = std::vector<float>(2 * static_cast<std::size_t>(score.seconds * rate)),
              .rate = rate};
@@ -236,7 +234,7 @@ Stereo renderMixer(const Bank &bank, const Score &score, std::uint32_t rate, boo
 } // namespace
 
 std::string_view nameOf(Platform platform) {
-  constexpr std::array<std::string_view, 4> kNames{"ds", "3ds", "mac", "mac-made-at-load"};
+  constexpr std::array<std::string_view, 3> kNames{"ds", "3ds", "mac"};
   return kNames[static_cast<std::size_t>(platform)];
 }
 
@@ -247,17 +245,14 @@ std::size_t Bank::bytes() const {
   return all;
 }
 
-Bank makeBank(Direction direction, Coding coding) {
-  Bank bank{.direction = direction, .coding = coding};
-  for (const std::string_view name : CandidateSounds::kNames) {
+Bank makeBank(Version version) {
+  Bank bank{.version = version};
+  for (const std::string_view name : soundsOf(version)) {
     std::vector<std::int16_t> samples;
-    for (const float sample : recipe(direction, name, kRate))
+    for (const float sample : recipe(version, name, kRate))
       samples.push_back(
           static_cast<std::int16_t>(std::lround(std::clamp(sample, -1.0f, 1.0f) * 32767)));
-    constexpr int kLookahead = 8;
-    bank.imaAdpcm.emplace(name, coding == Coding::Searched
-                                    ? SearchedAdpcm::forDs(samples, kLookahead)
-                                    : ImaAdpcm::forDs(samples));
+    bank.imaAdpcm.emplace(name, ImaAdpcm::forDs(samples));
     bank.pcm16.emplace(name, std::move(samples));
   }
   return bank;
@@ -268,13 +263,11 @@ Stereo render(Platform platform, const Bank &bank, const Score &score) {
   case Platform::Ds:
     return renderDs(bank, score);
   case Platform::ThreeDs:
-    return renderMixer(bank, score, kThreeDsRate, true, false);
+    return renderMixer(bank, score, kThreeDsRate, true);
   case Platform::Mac:
-    return renderMixer(bank, score, kMacRate, false, false);
-  case Platform::MacMadeAtLoad:
     break;
   }
-  return renderMixer(bank, score, kMacRate, false, true);
+  return renderMixer(bank, score, kMacRate, false);
 }
 
 } // namespace CosmicHex::SoundReview
