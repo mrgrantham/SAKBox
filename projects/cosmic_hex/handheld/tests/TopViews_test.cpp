@@ -299,6 +299,22 @@ TEST(TopViewsLayoutTest, EveryBigCardIsTwoByThreeAndWholeOnTheScreen) {
   }
 }
 
+// The cards dealt on a desktop's own layout keep a 3DS's proportions, as
+// the HUD does: as big as on a 3DS's screen, laid out on one in the
+// middle (each was about 70% of the window high)
+TEST(TopViewsLayoutTest, TheCardsDealtKeepA3DSsProportionsOnADesktop) {
+  const float width = 1480, height = 1000;
+  for (std::size_t i = 0; i < 2; ++i) {
+    const CardBox onA3ds = dealtCardBox(400, 240, i, 2),
+                  onADesktop = dealtCardBox(width, height, i, 2);
+    EXPECT_FLOAT_EQ(onADesktop.width, onA3ds.width);
+    EXPECT_FLOAT_EQ(onADesktop.height, onA3ds.height);
+    EXPECT_FLOAT_EQ(onADesktop.x, onA3ds.x + (width - 400) / 2);
+    EXPECT_FLOAT_EQ(onADesktop.y, onA3ds.y + (height - 240) / 2);
+    EXPECT_LT(onADesktop.height, 0.25f * height);
+  }
+}
+
 // An action card's words read whole on its body at the cards' one shape
 // (CardFace::kHeightPerWidth), on both consoles' top screens in their
 // fonts (the DS's Silkscreen, the 3DS's Orbitron): at the size it's dealt

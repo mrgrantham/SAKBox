@@ -353,6 +353,21 @@ constexpr float kDealtTop = 8, kDealtGap = 16; // (a DS's pixels)
 // The hint under the cards dealt: its line's middle
 float dealtHintY(float height, float k) { return height - 6 * k; }
 
+// Where the cards dealt are laid out: the whole screen; or, on one wider
+// than a 3DS's (a desktop's own layout), a 3DS's screen in its middle, as
+// the HUD keeps a 3DS's proportions (TopFrame::k). Each card was about 70%
+// of a desktop's window high
+struct DealtArea {
+  float x = 0, y = 0, width = 0, height = 0;
+};
+DealtArea dealtArea(float width, float height) {
+  constexpr float kThreeDsWidth = 400, kThreeDsHeight = 240;
+  if (width <= kThreeDsWidth)
+    return {.width = width, .height = height};
+  const float high = std::min(height, kThreeDsHeight);
+  return {(width - kThreeDsWidth) / 2, (height - high) / 2, kThreeDsWidth, high};
+}
+
 // While a player chooses resources: what the screen says
 std::string_view choiceWords(bool yours) { return yours ? "Your choice: below" : "Choosing..."; }
 
@@ -391,12 +406,14 @@ ScreenPoint flightBow(bool toYourHand, float k) {
 } // namespace
 
 CardBox dealtCardBox(float width, float height, std::size_t i, std::size_t count) {
-  const float k = width / 256, n = static_cast<float>(std::max<std::size_t>(count, 1));
+  const DealtArea area = dealtArea(width, height);
+  const float k = area.width / 256, n = static_cast<float>(std::max<std::size_t>(count, 1));
   const float gap = kDealtGap * k, top = kDealtTop * k;
-  const float bottom = dealtHintY(height, k) - Scene::Overlay::lineHeight(k) / 2 - 4 * k;
-  const float w = CardFace::widthToFit((width - 8 * k - (n - 1) * gap) / n, bottom - top);
-  const float left = (width - (n * w + (n - 1) * gap)) / 2;
-  return {left + static_cast<float>(i) * (w + gap), top, w, CardFace::heightOf(w)};
+  const float bottom = dealtHintY(area.height, k) - Scene::Overlay::lineHeight(k) / 2 - 4 * k;
+  const float w = CardFace::widthToFit((area.width - 8 * k - (n - 1) * gap) / n, bottom - top);
+  const float left = (area.width - (n * w + (n - 1) * gap)) / 2;
+  return {area.x + left + static_cast<float>(i) * (w + gap), area.y + top, w,
+          CardFace::heightOf(w)};
 }
 
 void drawDealtCards(const TopFrame &f, const DealtShow &show, int chosen) {
@@ -404,8 +421,9 @@ void drawDealtCards(const TopFrame &f, const DealtShow &show, int chosen) {
   if (!show.on() || cards.empty())
     return;
   const float k = f.k();
-  f.overlay.textCentred(f.width / 2, dealtHintY(f.height, k), "Keep one: touch it below",
-                        Palette::kDimWords, k);
+  const DealtArea area = dealtArea(f.width, f.height);
+  f.overlay.textCentred(f.width / 2, area.y + dealtHintY(area.height, k),
+                        "Keep one: touch it below", Palette::kDimWords, k);
   for (std::size_t i = 0; i < cards.size(); ++i) {
     const CardBox home = dealtCardBox(f.width, f.height, i, cards.size());
     const float w = home.width, cardH = home.height, homeX = home.x, top = home.y;
