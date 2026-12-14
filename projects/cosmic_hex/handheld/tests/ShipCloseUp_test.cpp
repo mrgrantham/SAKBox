@@ -1,11 +1,14 @@
-// A ship's move made a moment (ShipCloseUp): your own about a second and a
-// half, the camera easing in before the ship flies, there while it flies
+// A ship's move made a moment (ShipCloseUp): your own about a second and
+// three quarters, the camera easing in before the ship flies, there while it flies
 // and lands, and easing back; another's under half a second, the camera
 // leaning in and out as it flies; none, the board's usual move
 #include <CosmicHex/Handheld/BoardView.hpp>
 #include <CosmicHex/Handheld/ShipCloseUp.hpp>
 
 #include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
 
 using namespace CosmicHex::Handheld;
 using ScratchPadd::Scene::Vector3;
@@ -21,7 +24,7 @@ TEST(ShipCloseUpTest, NoneIsTheBoardsUsualMove) {
 
 TEST(ShipCloseUpTest, YourMoveEasesInFliesHoldsAndEasesBack) {
   const ShipCloseUp yours = ShipCloseUp::yours();
-  EXPECT_NEAR(yours.seconds(), 1.5, 0.05);
+  EXPECT_NEAR(yours.seconds(), 1.75, 0.05);
   // The ship waits for the camera, then flies and lands
   EXPECT_FLOAT_EQ(yours.flightAt(yours.lead / 2), 0);
   EXPECT_FLOAT_EQ(yours.flightAt(yours.lead + yours.flight), 1);
@@ -39,6 +42,20 @@ TEST(ShipCloseUpTest, YourMoveEasesInFliesHoldsAndEasesBack) {
   EXPECT_GT(yours.nearness(out + yours.back * 0.1), 0.95f);
   EXPECT_FLOAT_EQ(yours.nearness(yours.seconds()), 0);
   EXPECT_GE(yours.boardMoving(), yours.seconds());
+}
+
+// Your close-up comes in and goes back without a lunge: the camera's
+// nearness changes at most 0.08 a frame at 60 frames a second, in and out
+// (at 0.3 s each way it changed 0.1, half the way and twice as close in a
+// few frames)
+TEST(ShipCloseUpTest, YourCloseUpComesInWithoutALunge) {
+  const ShipCloseUp yours = ShipCloseUp::yours();
+  constexpr double kFrame = 1.0 / 60;
+  float most = 0;
+  for (double t = 0; t < yours.seconds(); t += kFrame)
+    most = std::max(most, std::abs(yours.nearness(t + kFrame) - yours.nearness(t)));
+  EXPECT_LT(most, 0.08f);
+  EXPECT_GT(most, 0.05f); // (still a move, not a drift)
 }
 
 TEST(ShipCloseUpTest, AnothersMoveIsQuickAndOnlyLeans) {

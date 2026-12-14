@@ -3,7 +3,7 @@
 // lands and eases back to where it was, slow in and slow out (Lasseter,
 // "Principles of Traditional Animation Applied to 3D Computer Animation":
 // 2.2 Timing, 2.7 Slow in and out). Your own moves are the moments, about
-// a second and a half; a bot's or another person's is quick, under half a
+// a second and three quarters; a bot's or another person's is quick, under half a
 // second, the camera only leaning toward it as it flies (Schell, The Art
 // of Game Design 2nd ed. ch. 16, Lens #68: Moments: the few that matter
 // made as strong as they can be, not every one).
@@ -38,8 +38,10 @@ struct ShipCloseUp {
   // A move with no close-up; your own ship's; another's (a bot's, or
   // another person's: leaning in and out over its flight)
   static ShipCloseUp none() { return {}; }
+  // (yours eases in over 0.45 s and back over 0.4: at 0.3 s each, half
+  // the way and twice as close, it lunged)
   static ShipCloseUp yours() {
-    return {.lead = 0.3, .flight = 0.7, .hold = 0.2, .back = 0.3, .nearest = 1};
+    return {.lead = 0.45, .flight = 0.7, .hold = 0.2, .back = 0.4, .nearest = 1};
   }
   static ShipCloseUp others() { return {.flight = 0.45, .nearest = 0.35f}; }
 

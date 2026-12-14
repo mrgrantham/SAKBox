@@ -248,7 +248,7 @@ ShipMoveSeen shipMoveSeen(Stage &stage, int player, bool closeUps, bool ended = 
 } // namespace
 
 // A ship's move made a moment (ShipCloseUp): your own close up, about a
-// second and a half, the table held till the camera's back; a bot's
+// second and three quarters, the table held till the camera's back; a bot's
 // quickly, the camera leaning only a little; the setting off, as every
 // piece moves, the camera still
 TEST(GameShowsTest, AShipsMoveIsShownCloseUp) {
