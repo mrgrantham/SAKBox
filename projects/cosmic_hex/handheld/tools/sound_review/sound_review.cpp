@@ -376,7 +376,7 @@ std::map<Platform, double> reviewMoments(const std::filesystem::path &outDir,
     for (const Platform platform : kPlatforms) {
       std::vector<Stereo> strip;
       for (const Version version : kVersions) {
-        if (!isDice(moment) && (version == Version::FeltDice || version == Version::WoodenDice))
+        if (!isDice(moment) && (version == Version::TableDice || version == Version::WoodenDice))
           continue;
         const Bank &bank = bankOf(banks, version);
         const Score score = scoreOf(version, typical, bank);
@@ -461,7 +461,7 @@ void reviewDice(const std::filesystem::path &outDir, const std::vector<Bank> &ba
                  std::string(CosmicHex::Handheld::nameOf(heard.moment)).c_str(),
                  heard.sound.c_str(), static_cast<double>(heard.settings.volume));
   std::fclose(list);
-  constexpr Version kHeard[] = {Version::Before, Version::Game, Version::FeltDice,
+  constexpr Version kHeard[] = {Version::Before, Version::Game, Version::TableDice,
                                 Version::WoodenDice};
   for (const Platform platform : kPlatforms) {
     const auto scoreFor = [&](Version version, const std::vector<Heard> &heard) {

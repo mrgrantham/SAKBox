@@ -48,13 +48,13 @@ const BeforeCue &beforeOf(SoundMoment moment) { return kBefore[static_cast<std::
 } // namespace
 
 std::string_view keyOf(Version version) {
-  constexpr std::array<std::string_view, 4> kKeys{"before", "after", "after-felt-dice",
+  constexpr std::array<std::string_view, 4> kKeys{"before", "after", "after-table-dice",
                                                   "after-wooden-dice"};
   return kKeys[static_cast<std::size_t>(version)];
 }
 
 std::string_view diceKeyOf(Version version) {
-  constexpr std::array<std::string_view, 4> kKeys{"before", "table", "felt", "wooden"};
+  constexpr std::array<std::string_view, 4> kKeys{"before", "felt", "table", "wooden"};
   return kKeys[static_cast<std::size_t>(version)];
 }
 
@@ -71,10 +71,10 @@ std::vector<float> recipe(Version version, std::string_view sound, std::uint32_t
     return BeforeSounds::made(sound, rate);
   case Version::Game:
     break;
-  case Version::FeltDice:
+  case Version::TableDice:
   case Version::WoodenDice: {
     const Made::DiceTable &table =
-        version == Version::FeltDice ? DiceVariants::feltTray() : DiceVariants::woodenBoard();
+        version == Version::TableDice ? Made::kWoodenTable : DiceVariants::woodenBoard();
     if (std::vector<float> dice = DiceVariants::made(table, sound, rate); !dice.empty())
       return dice;
     break;

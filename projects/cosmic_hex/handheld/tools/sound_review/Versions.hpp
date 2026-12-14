@@ -1,7 +1,7 @@
 // Versions.hpp - the versions of the game's sounds the review compares:
 // as they were before the gentler pass (BeforeSounds' recipes and the
 // table as it was), as the game makes them now (MadeSounds and GameSounds'
-// table: gentler, quieter, the dice on a wooden table), and the game's
+// table: gentler, quieter, the dice on a felt tray), and the game's
 // with the other dice the owner may pick (DiceVariants). A game's moments,
 // heard as the game played them (a scripted game's sends), become each
 // version's plays.
@@ -22,14 +22,14 @@ namespace CosmicHex::SoundReview {
 
 enum class Version : std::uint8_t {
   Before,     // the sounds and the table before the gentler pass
-  Game,       // the game's now: gentler and quieter, plastic dice on a wooden table
-  FeltDice,   // ...with plastic dice on a felt tray
+  Game,       // the game's now: gentler and quieter, plastic dice on a felt tray
+  TableDice,  // ...with plastic dice on a wooden table (the game's before)
   WoodenDice, // ...with wooden dice on a wooden board
 };
-inline constexpr Version kVersions[] = {Version::Before, Version::Game, Version::FeltDice,
+inline constexpr Version kVersions[] = {Version::Before, Version::Game, Version::TableDice,
                                         Version::WoodenDice};
 std::string_view keyOf(Version version);     // (a file name's: "before", "after")
-std::string_view diceKeyOf(Version version); // (the dice's: "before", "table", "felt", "wooden")
+std::string_view diceKeyOf(Version version); // (the dice's: "before", "felt", "table", "wooden")
 
 // The sounds a version has, by name (Before: the nine; the rest: the
 // eleven, the knock in three takes), and each one's recipe, mono at a rate
