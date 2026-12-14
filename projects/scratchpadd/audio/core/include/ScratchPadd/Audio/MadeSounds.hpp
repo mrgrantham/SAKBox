@@ -57,10 +57,10 @@ std::vector<float> tap(std::uint32_t sampleRate);
 // that can't do anything now
 std::vector<float> refusal(std::uint32_t sampleRate);
 
-// Dice shaken in a hand and thrown: diceShaken on kWoodenTable (0.13 s)
+// Dice shaken in a hand and thrown: diceShaken on kFeltTray (0.13 s)
 std::vector<float> rattle(std::uint32_t sampleRate);
 
-// A die knocking on a wooden table: dieKnock on kWoodenTable, a firm hit
+// A die knocking on a felt tray: dieKnock on kFeltTray, a firm hit
 // (0.04 s), and a soft and a hard one: played louder for a harder hit, and
 // the knock for how hard, so a harder hit sounds brighter too
 std::vector<float> clack(std::uint32_t sampleRate);
@@ -110,8 +110,12 @@ struct DiceTable {
   float togetherContact;
 };
 
-// Plastic dice on a wooden table (the game's): a short, woody knock, its
-// body about 640 Hz to 1.5 kHz, a little low thump of the table under it
+// Plastic dice on a felt tray (the game's): soft and dull, a low "tup",
+// little above 1 kHz, the felt touching long (1.8 ms soft, 0.8 ms hard)
+extern const DiceTable kFeltTray;
+
+// Plastic dice on a wooden table: a short, woody knock, its body about
+// 640 Hz to 1.5 kHz, a little low thump of the table under it
 extern const DiceTable kWoodenTable;
 
 // How hard a die hit: a soft touch, a firm knock, a hard one

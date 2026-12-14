@@ -310,6 +310,13 @@ namespace {
 constexpr Mode kTableKnock[] = {{200, 0.25f, 0.008f},   {640, 1.0f, 0.006f},
                                 {1050, 0.8f, 0.0045f},  {1520, 0.65f, 0.0035f},
                                 {2180, 0.45f, 0.0025f}, {2900, 0.25f, 0.0018f}};
+// Plastic dice on a felt tray: the felt muffles the table, so the die's
+// body rings low and briefly, little above 1 kHz
+constexpr Mode kFeltKnock[] = {{170, 0.6f, 0.010f},
+                               {380, 1.0f, 0.006f},
+                               {700, 0.6f, 0.004f},
+                               {1150, 0.35f, 0.0028f},
+                               {1700, 0.15f, 0.002f}};
 // ...and two plastic dice knocking together, muffled by the hand
 constexpr Mode kPlasticTogether[] = {
     {700, 0.5f, 0.004f}, {1150, 1.0f, 0.003f}, {1700, 0.6f, 0.002f}, {2400, 0.3f, 0.0015f}};
@@ -365,6 +372,13 @@ void strike(std::vector<float> &out, std::uint32_t sampleRate, float start,
 }
 } // namespace
 
+// (the same plastic dice on each, shaken the same in the hand)
+const DiceTable kFeltTray{.knock = kFeltKnock,
+                          .softContact = 0.0018f,
+                          .hardContact = 0.0008f,
+                          .together = kPlasticTogether,
+                          .togetherContact = 0.00045f};
+
 const DiceTable kWoodenTable{.knock = kTableKnock,
                              .softContact = 0.0009f,
                              .hardContact = 0.0003f,
@@ -414,18 +428,18 @@ std::vector<float> diceShaken(std::uint32_t sampleRate, const DiceTable &table) 
                   });
 }
 
-std::vector<float> rattle(std::uint32_t sampleRate) { return diceShaken(sampleRate, kWoodenTable); }
+std::vector<float> rattle(std::uint32_t sampleRate) { return diceShaken(sampleRate, kFeltTray); }
 
 std::vector<float> clack(std::uint32_t sampleRate) {
-  return dieKnock(sampleRate, kWoodenTable, Hit::Firm);
+  return dieKnock(sampleRate, kFeltTray, Hit::Firm);
 }
 
 std::vector<float> softClack(std::uint32_t sampleRate) {
-  return dieKnock(sampleRate, kWoodenTable, Hit::Soft);
+  return dieKnock(sampleRate, kFeltTray, Hit::Soft);
 }
 
 std::vector<float> hardClack(std::uint32_t sampleRate) {
-  return dieKnock(sampleRate, kWoodenTable, Hit::Hard);
+  return dieKnock(sampleRate, kFeltTray, Hit::Hard);
 }
 
 std::vector<float> note(std::uint32_t sampleRate) {

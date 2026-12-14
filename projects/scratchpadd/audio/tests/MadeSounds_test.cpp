@@ -13,6 +13,7 @@
 #include <functional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace ScratchPadd::Audio;
@@ -171,23 +172,54 @@ TEST(MadeSoundsTest, TheSameSoundAtAnyRate) {
 
 // A die's knock is a knock, not a beep: most of its energy within 15 ms
 // (the first clack's 2.2 kHz rang on for 30), and a harder hit brighter:
-// more of its energy above 1.5 kHz the harder it hits
+// more of its energy above its body the harder it hits (wood's 1.5 kHz,
+// felt's 600 Hz: the felt keeps it low)
 TEST(MadeSoundsTest, ADiesKnockIsShortAndBrighterTheHarder) {
   constexpr std::uint32_t kRate = 48000;
-  double brightness = -1;
-  for (const MadeSounds::Hit hit :
-       {MadeSounds::Hit::Soft, MadeSounds::Hit::Firm, MadeSounds::Hit::Hard}) {
-    const std::vector<float> knock = MadeSounds::dieKnock(kRate, MadeSounds::kWoodenTable, hit);
-    double all = 0, first = 0;
-    for (std::size_t i = 0; i < knock.size(); ++i) {
-      const double energy = static_cast<double>(knock[i]) * knock[i];
-      all += energy;
-      if (i < kRate * 15 / 1000)
-        first += energy;
+  const std::pair<const MadeSounds::DiceTable *, float> kTables[] = {
+      {&MadeSounds::kWoodenTable, 1500}, {&MadeSounds::kFeltTray, 600}};
+  for (const auto &[table, body] : kTables) {
+    double brightness = -1;
+    for (const MadeSounds::Hit hit :
+         {MadeSounds::Hit::Soft, MadeSounds::Hit::Firm, MadeSounds::Hit::Hard}) {
+      const std::vector<float> knock = MadeSounds::dieKnock(kRate, *table, hit);
+      double all = 0, first = 0;
+      for (std::size_t i = 0; i < knock.size(); ++i) {
+        const double energy = static_cast<double>(knock[i]) * knock[i];
+        all += energy;
+        if (i < kRate * 15 / 1000)
+          first += energy;
+      }
+      EXPECT_GT(first / all, 0.9) << static_cast<int>(hit);
+      const double above = energyAbove(knock, kRate, body);
+      EXPECT_GT(above, brightness) << static_cast<int>(hit);
+      brightness = above;
     }
-    EXPECT_GT(first / all, 0.9) << static_cast<int>(hit);
-    const double above = energyAbove(knock, kRate, 1500);
-    EXPECT_GT(above, brightness) << static_cast<int>(hit);
-    brightness = above;
   }
+}
+
+// The game's dice are plastic dice on a felt tray (the owner's pick): its
+// knocks are kFeltTray's, duller than the wooden table's (less of their
+// energy above 1 kHz, a firm hit's under a fifth), and its throw is the
+// same plastic dice shaken in the hand
+TEST(MadeSoundsTest, TheGamesDiceAreOnAFeltTray) {
+  constexpr std::uint32_t kRate = 12000;
+  using MadeSounds::Hit;
+  EXPECT_EQ(MadeSounds::softClack(kRate),
+            MadeSounds::dieKnock(kRate, MadeSounds::kFeltTray, Hit::Soft));
+  EXPECT_EQ(MadeSounds::clack(kRate),
+            MadeSounds::dieKnock(kRate, MadeSounds::kFeltTray, Hit::Firm));
+  EXPECT_EQ(MadeSounds::hardClack(kRate),
+            MadeSounds::dieKnock(kRate, MadeSounds::kFeltTray, Hit::Hard));
+  EXPECT_EQ(MadeSounds::rattle(kRate), MadeSounds::diceShaken(kRate, MadeSounds::kFeltTray));
+  EXPECT_EQ(MadeSounds::diceShaken(kRate, MadeSounds::kFeltTray),
+            MadeSounds::diceShaken(kRate, MadeSounds::kWoodenTable)); // (the same dice shaken)
+  for (const Hit hit : {Hit::Soft, Hit::Firm, Hit::Hard}) {
+    const double felt =
+        energyAbove(MadeSounds::dieKnock(kRate, MadeSounds::kFeltTray, hit), kRate, 1000);
+    const double wood =
+        energyAbove(MadeSounds::dieKnock(kRate, MadeSounds::kWoodenTable, hit), kRate, 1000);
+    EXPECT_LT(felt, wood) << static_cast<int>(hit);
+  }
+  EXPECT_LT(energyAbove(MadeSounds::clack(kRate), kRate, 1000), 0.2);
 }
