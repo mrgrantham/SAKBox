@@ -13,9 +13,20 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <utility>
 
 namespace CosmicHex::Handheld::App {
+
+namespace {
+// The renderer, made as the app starts: always there while the stage is
+// drawn (none is a bug, stopped at once rather than drawn through)
+Scene::Renderer &made(std::optional<Scene::Renderer> &renderer) {
+  if (!renderer)
+    std::abort();
+  return *renderer;
+}
+} // namespace
 
 // The stage, by the screen: the title scene (the title, the settings, How
 // to play, and
@@ -60,15 +71,18 @@ void ScreenPadd::drawStage() {
 // menu's on the touch panel), after one who won
 void ScreenPadd::drawTitle() {
   boardCamera_.reset();
-  beginStage(fittedTo(title_->camera(), stageAspect()), title_->environment());
-  title_->draw(*renderer_, static_cast<float>(secondsSince(titleStarted_)));
+  if (!title_)
+    return;
+  auto &title = *title_;
+  beginStage(fittedTo(title.camera(), stageAspect()), title.environment());
+  title.draw(made(renderer_), static_cast<float>(secondsSince(titleStarted_)));
   // Fading in from black, once the start's work is done
   if (const float in = titleFadedIn(); in < 1)
-    renderer_->overlay().rectangle(
+    made(renderer_).overlay().rectangle(
         0, 0, stage_.width, stage_.height,
         {0, 0, 0, static_cast<std::uint8_t>(std::lround((1 - in) * 255))});
   if (flow_.screen() == ScreenFlow::Screen::Won && shows_.latest()) {
-    Scene::Overlay &overlay = renderer_->overlay();
+    Scene::Overlay &overlay = made(renderer_).overlay();
     const std::string won = winLine(shows_.latest()->state);
     // (as big as fits across: a shared win's names are longer)
     const float fits = (stage_.width - 16) / Scene::Overlay::textWidth(won, 1.0f);
@@ -88,9 +102,9 @@ void ScreenPadd::drawTitle() {
 // stage's part of its Display (all of a console's screen; a desktop
 // window's board, beside its dock)
 void ScreenPadd::beginStage(const Scene::Camera &camera, const Scene::Environment &environment) {
-  renderer_->beginFrame(camera, environment);
+  made(renderer_).beginFrame(camera, environment);
   if (stage_.view != Scene::Viewport{})
-    renderer_->beginView(camera, stage_.view);
+    made(renderer_).beginView(camera, stage_.view);
 }
 
 // ...and ended and shown: what was laid out over it in the stage's pixels
@@ -99,8 +113,8 @@ void ScreenPadd::beginStage(const Scene::Camera &camera, const Scene::Environmen
 void ScreenPadd::endStage() {
   if constexpr (kOnADesktop)
     if (stage_.scale != 1)
-      renderer_->overlay().scaleSince({}, static_cast<float>(stage_.scale));
-  ConsoleScreens::endStageFrame(*renderer_);
+      made(renderer_).overlay().scaleSince({}, static_cast<float>(stage_.scale));
+  ConsoleScreens::endStageFrame(made(renderer_));
 }
 
 // The stage's width over its height, for the cameras to fit (fittedTo)
@@ -179,8 +193,8 @@ void ScreenPadd::drawBoard(const State *shown) {
   // DS's frame is then the panel's alone)
   const bool covered = shows_.others().inPlace(showsNow());
   if (!covered)
-    renderer_->draw(stars_, Scene::Transform::identity(),
-                    {.shading = Scene::Material::Shading::Unlit});
+    made(renderer_).draw(stars_, Scene::Transform::identity(),
+                         {.shading = Scene::Material::Shading::Unlit});
   if (shown && !covered) {
     auto timing = profile_.time(kProfilePieces);
     drawGaps(*shown, Scene::Transform::identity());
@@ -196,26 +210,28 @@ void ScreenPadd::drawBoard(const State *shown) {
   if (!covered)
     drawDust(camera);
 #endif
-  drawShowsOverBoard(TopFrame{*renderer_, renderer_->overlay(), camera,
+  drawShowsOverBoard(TopFrame{made(renderer_), made(renderer_).overlay(), camera,
                               static_cast<float>(stage_.width), static_cast<float>(stage_.height),
                               pictures_, shows_.names(), showsNow(),
                               static_cast<float>(stage_.scale)});
   // The blockade's chosen hex, ringed on the 3D board too (a touched
   // corner has the pointer over it instead of a ring: the user's)
   if (selected_ && choosingAHex())
-    renderer_->draw(hexRing_, BoardPieces::onHex(selected_->hex),
-                    {.shading = Scene::Material::Shading::Unlit, .colour = Palette::kHighlight});
+    made(renderer_).draw(
+        hexRing_, BoardPieces::onHex(selected_->hex),
+        {.shading = Scene::Material::Shading::Unlit, .colour = Palette::kHighlight});
   drawSelectedShip();
   // (the hex under a desktop's mouse, ringed faintly)
   if (hovered_ && shown && !covered)
-    renderer_->draw(hexRing_, BoardPieces::onHex(*hovered_),
-                    {.shading = Scene::Material::Shading::Unlit, .colour = Palette::kSoftWords});
+    made(renderer_).draw(
+        hexRing_, BoardPieces::onHex(*hovered_),
+        {.shading = Scene::Material::Shading::Unlit, .colour = Palette::kSoftWords});
   showProfile();
   {
     auto timing = profile_.time(kProfileWait);
     endStage(); // waits for the screen's refresh
   }
-  const Scene::FrameTimes times = renderer_->lastFrameTimes();
+  const Scene::FrameTimes times = made(renderer_).lastFrameTimes();
   const auto spent = [](float milliseconds) {
     return std::chrono::duration_cast<ScratchPadd::FrameProfile::Clock::duration>(
         std::chrono::duration<float, std::milli>(milliseconds));
@@ -224,7 +240,7 @@ void ScreenPadd::drawBoard(const State *shown) {
   profile_.add(kProfileOverlay, spent(times.overlay));
 #ifdef COSMIC_HEX_EFFECTS_METER
   // (the 3D's own time: not the overlay's words, which the readouts add to)
-  effectsMeter_.drawn(now(), times.cpu - times.overlay, renderer_->lastFrame().polygons);
+  effectsMeter_.drawn(now(), times.cpu - times.overlay, made(renderer_).lastFrame().polygons);
 #endif
 }
 
@@ -235,8 +251,8 @@ void ScreenPadd::drawSetup() {
   const Scene::Camera camera = fittedTo(topDownCamera(), stageAspect());
   boardCamera_.reset();
   beginStage(camera, boardEnvironment(1));
-  renderer_->draw(stars_, Scene::Transform::identity(),
-                  {.shading = Scene::Material::Shading::Unlit});
+  made(renderer_).draw(stars_, Scene::Transform::identity(),
+                       {.shading = Scene::Material::Shading::Unlit});
   const float through = menus_.slideThrough();
   if (through >= 1) {
     drawGaps(menus_.preview(), Scene::Transform::identity());
@@ -259,7 +275,7 @@ void ScreenPadd::drawSetup() {
   }
   // The board's name over it, and anything to know about it (the user's:
   // the four-cluster boards' longer games)
-  Scene::Overlay &overlay = renderer_->overlay();
+  Scene::Overlay &overlay = made(renderer_).overlay();
   const StartMenu &setup = menus_.setup();
   const bool lobby = kThisPlatform.network && // (the lobby's board)
                      flow_.screen() == ScreenFlow::Screen::Lobby;
@@ -278,7 +294,7 @@ void ScreenPadd::drawSetup() {
 // made when a board is first drawn (another game, or the setup's choice)
 void ScreenPadd::drawGaps(const State &state, const Scene::Transform &placement) {
   if (const Scene::Mesh gaps = gapsFor(state))
-    renderer_->draw(
+    made(renderer_).draw(
         gaps, placement,
         {.shading = Scene::Material::Shading::Unlit, .colour = {150, 160, 180}, .alpha = 4});
 }
@@ -287,6 +303,7 @@ void ScreenPadd::drawGaps(const State &state, const Scene::Transform &placement)
 // ones they were made for
 Scene::Mesh ScreenPadd::gapsFor(const State &state) {
   std::vector<CosmicHex::Hex> tiles;
+  tiles.reserve(state.planets.size() + state.zone.size());
   for (const CosmicHex::Planet &planet : state.planets)
     tiles.push_back(planet.hex);
   for (const CosmicHex::ZoneSite &site : state.zone)
@@ -298,8 +315,8 @@ Scene::Mesh ScreenPadd::gapsFor(const State &state) {
   BoardGaps &replaced = gaps_[olderGaps_];
   olderGaps_ = 1 - olderGaps_;
   if (replaced.mesh)
-    renderer_->unload(replaced.mesh);
-  replaced.mesh = renderer_->load(BoardPieces::gapsBetween(tiles).data());
+    made(renderer_).unload(replaced.mesh);
+  replaced.mesh = made(renderer_).load(BoardPieces::gapsBetween(tiles).data());
   replaced.tiles = std::move(tiles);
   return replaced.mesh;
 }
@@ -312,16 +329,16 @@ void ScreenPadd::drawShip(const ShipPose &pose, const Scene::Transform &placemen
     return;
   const Scene::Transform at = placement * Scene::Transform::translation(pose.at) *
                               Scene::Transform::rotation({0, 1, 0}, pose.heading);
-  renderer_->draw(ship_, at,
-                  {.shading = Scene::Material::Shading::Toon,
-                   .colour = colour,
-                   .alpha = alpha,
-                   .outline = kOutlinedPieces && alpha == 31});
+  made(renderer_).draw(ship_, at,
+                       {.shading = Scene::Material::Shading::Toon,
+                        .colour = colour,
+                        .alpha = alpha,
+                        .outline = kOutlinedPieces && alpha == 31});
   if (pose.flame <= 0)
     return;
   const float flicker = 0.85f + 0.15f * std::sin(static_cast<float>(gameNow()) * 47);
   const float length = 0.65f * pose.flame * flicker;
-  renderer_->draw(
+  made(renderer_).draw(
       flame_,
       at * Scene::Transform::translation({-0.27f, 0.21f, 0}) *
           Scene::Transform::rotation({0, 1, 0}, pose.gimbal) *
@@ -351,15 +368,15 @@ void ScreenPadd::drawTile(CosmicHex::Hex hex, std::optional<float> turn, CosmicH
                            .texture = pictures_.faces[static_cast<std::size_t>(face)]};
   };
   if (!turn) {
-    renderer_->draw(pictures_.hexTile, placement * BoardPieces::onHex(hex), showing(up));
+    made(renderer_).draw(pictures_.hexTile, placement * BoardPieces::onHex(hex), showing(up));
     return;
   }
   const float half = 1.5707963f;
   const bool upSide = *turn > half;
   const auto lift = Scene::Transform::translation({0, 0.6f * std::sin(*turn), 0});
   const auto spin = Scene::Transform::rotation({1, 0, 0}, upSide ? *turn - 2 * half : *turn);
-  renderer_->draw(pictures_.hexTile, placement * BoardPieces::onHex(hex) * lift * spin,
-                  showing(upSide ? up : down));
+  made(renderer_).draw(pictures_.hexTile, placement * BoardPieces::onHex(hex) * lift * spin,
+                       showing(upSide ? up : down));
 }
 
 // The planets and the zone's finds, `t` of the way through the latest
@@ -397,10 +414,11 @@ void ScreenPadd::drawTiles(const State &state, const Scene::Transform &placement
             ScratchPadd::Motion::Curve::Settle, static_cast<float>(since / kSecondsChipDrop));
         drop = since < 0 ? kChipDropHeight : (1 - landed) * kChipDropHeight;
       }
-      renderer_->draw(pictures_.numberChip,
-                      placement * BoardPieces::onHex(state.planets[i].hex) *
-                          Scene::Transform::translation({0, drop, 0}),
-                      Scene::Material{.shading = Scene::Material::Shading::Toon, .texture = chip});
+      made(renderer_).draw(
+          pictures_.numberChip,
+          placement * BoardPieces::onHex(state.planets[i].hex) *
+              Scene::Transform::translation({0, drop, 0}),
+          Scene::Material{.shading = Scene::Material::Shading::Toon, .texture = chip});
     }
   }
   for (std::size_t i = 0; i < state.zone.size(); ++i) {
@@ -427,16 +445,16 @@ void ScreenPadd::drawStations(const State &state, const Scene::Transform &placem
     const CosmicHex::Station &station = state.stations[i];
     const Landing landing = shows_.motion().landing(i, t);
     const Scene::Transform corner = placement * BoardPieces::onCorner(station.at);
-    renderer_->draw(station.colony ? colony_ : station_,
-                    corner * Scene::Transform::translation({0, landing.drop, 0}) *
-                        Scene::Transform::scaling({1, landing.squash, 1}),
-                    toon(BoardColours::ofPlayer(station.owner)));
+    made(renderer_).draw(station.colony ? colony_ : station_,
+                         corner * Scene::Transform::translation({0, landing.drop, 0}) *
+                             Scene::Transform::scaling({1, landing.squash, 1}),
+                         toon(BoardColours::ofPlayer(station.owner)));
     if (landing.dust) {
       // (from under it out to three times a ring's size)
       const DustRing dust = dustRing(*landing.dust);
-      renderer_->draw(cornerRing_,
-                      corner * Scene::Transform::scaling({dust.spread, 1, dust.spread}),
-                      dust.material);
+      made(renderer_).draw(cornerRing_,
+                           corner * Scene::Transform::scaling({dust.spread, 1, dust.spread}),
+                           dust.material);
     }
   }
 }
@@ -466,14 +484,15 @@ void ScreenPadd::drawSelectedShip() {
   const std::vector<CosmicHex::Corner> fuel = bottomScreen_->placingCornersWithFuel();
   for (const CosmicHex::Corner &corner : bottomScreen_->placingCorners()) {
     const bool withFuel = std::ranges::find(fuel, corner) != fuel.end();
-    renderer_->draw(cornerRing_, BoardPieces::onCorner(corner),
-                    {.shading = Scene::Material::Shading::Unlit,
-                     .colour = withFuel ? kFuelOrange : Palette::kHighlight});
+    made(renderer_).draw(cornerRing_, BoardPieces::onCorner(corner),
+                         {.shading = Scene::Material::Shading::Unlit,
+                          .colour = withFuel ? kFuelOrange : Palette::kHighlight});
   }
   // Where the blockade can go (a 7): a ring round each planet
   for (const CosmicHex::Hex &hex : bottomScreen_->placingHexes())
-    renderer_->draw(hexRing_, BoardPieces::onHex(hex),
-                    {.shading = Scene::Material::Shading::Unlit, .colour = Palette::kHighlight});
+    made(renderer_).draw(
+        hexRing_, BoardPieces::onHex(hex),
+        {.shading = Scene::Material::Shading::Unlit, .colour = Palette::kHighlight});
   // The pointer (CornerPointer): turning and bobbing over the corner in
   // focus, as shown as it's faded in, gliding between corners
   const auto look = pointer_.at(showsNow());
@@ -498,18 +517,19 @@ void ScreenPadd::drawSelectedShip() {
   const float height = hover + (between(1) + surface - hover) * look->dip;
   if (look->dust) {
     const DustRing dust = dustRing(*look->dust);
-    renderer_->draw(cornerRing_,
-                    Scene::Transform::translation({between(0), between(1) + surface, between(2)}) *
-                        Scene::Transform::scaling({dust.spread, 1, dust.spread}),
-                    dust.material);
+    made(renderer_).draw(
+        cornerRing_,
+        Scene::Transform::translation({between(0), between(1) + surface, between(2)}) *
+            Scene::Transform::scaling({dust.spread, 1, dust.spread}),
+        dust.material);
   }
-  renderer_->draw(chevron_,
-                  Scene::Transform::translation({between(0), height, between(2)}) *
-                      Scene::Transform::rotation({0, 1, 0}, t * 2.2f),
-                  {.shading = Scene::Material::Shading::Unlit,
-                   .colour = {255, 255, 255},
-                   .alpha = static_cast<std::uint8_t>(std::lround(31 * look->shown)),
-                   .doubleSided = true});
+  made(renderer_).draw(chevron_,
+                       Scene::Transform::translation({between(0), height, between(2)}) *
+                           Scene::Transform::rotation({0, 1, 0}, t * 2.2f),
+                       {.shading = Scene::Material::Shading::Unlit,
+                        .colour = {255, 255, 255},
+                        .alpha = static_cast<std::uint8_t>(std::lround(31 * look->shown)),
+                        .doubleSided = true});
 }
 
 #ifdef COSMIC_HEX_TABLE_EFFECTS
@@ -566,7 +586,7 @@ void ScreenPadd::drawShadow(const Scene::Vector3 &foot, float radius) {
   if (const auto blob =
           ScratchPadd::Effects::shadowUnder(foot, 0, radius, {.darkest = kShadowDarkest})) {
     ++shadowsDrawn_;
-    renderer_->draw(
+    made(renderer_).draw(
         softDisc_, blob->where,
         {.shading = Scene::Material::Shading::Unlit, .colour = {0, 0, 6}, .alpha = blob->alpha});
   }
@@ -602,7 +622,7 @@ void ScreenPadd::drawDust(const Scene::Camera &camera) {
       return;
     ++motesDrawn_;
     const float size = mote.size();
-    renderer_->draw(
+    made(renderer_).draw(
         softDisc_,
         ScratchPadd::Effects::facing(camera, {mote.at.x, mote.at.y + 0.8f * size, mote.at.z}, size),
         {.shading = Scene::Material::Shading::Unlit, .colour = kDustColour, .alpha = alpha});
@@ -630,6 +650,7 @@ std::vector<Dice::Obstacle> ScreenPadd::diceObstacles() {
     return {};
   const State &state = shows_.latest()->state;
   std::vector<StandingPiece> pieces;
+  pieces.reserve(state.stations.size() + state.ships.size() + 1);
   for (const CosmicHex::Station &station : state.stations)
     pieces.push_back(
         {.at = BoardPieces::at(station.at),
@@ -661,11 +682,11 @@ void ScreenPadd::sharpenFaces(const Scene::Camera &camera) {
                            size >= 256 ? ScratchPadd::TextureRecipe::Smoothing::Coarse
                                        : ScratchPadd::TextureRecipe::Smoothing::Fine);
           return pixels.empty() ? Scene::Texture{}
-                                : renderer_->load(Scene::TextureImage{size, size, pixels});
+                                : made(renderer_).load(Scene::TextureImage{size, size, pixels});
         },
         [this](const Scene::Texture &texture) {
           if (texture && renderer_)
-            renderer_->unload(texture);
+            made(renderer_).unload(texture);
         });
   const auto pixelsHigh = static_cast<float>(stage_.height * stage_.scale);
   if (faceSharpness_.update(tilePixelsAcross(camera, pixelsHigh)))
@@ -682,13 +703,14 @@ void ScreenPadd::drawFirstRollShadows() {
   const Dice::DiceInTurn *dice = shows_.firstRoll().dice();
   if (!dice || !diceTable_ || !effectsOn() || shows_.firstRoll().sorted(showsNow()) > 0)
     return;
+  const Scene::Transform &table = *diceTable_;
   const auto half = static_cast<float>(dice->dieSize() / 2);
   for (int p = 0; p < Dice::DiceInTurn::kMostDice; ++p) {
     if (!dice->thrown(p))
       continue;
     const cyclone::Vector3 at = dice->position(p);
     const auto toFloat = [](cyclone::real r) { return static_cast<float>(static_cast<double>(r)); };
-    drawShadow(diceTable_->apply({toFloat(at.x), toFloat(at.y) - half, toFloat(at.z)}),
+    drawShadow(table.apply({toFloat(at.x), toFloat(at.y) - half, toFloat(at.z)}),
                kDieShadow * static_cast<float>(dice->dieSize() / Dice::DiceTray::kDieSize));
   }
 }
@@ -700,6 +722,7 @@ void ScreenPadd::drawDiceOnTable(const TopFrame &frame) {
   const RollDice &dice = shows_.roll();
   if (dice.idle() || !pictures_.die || !diceTable_)
     return;
+  const Scene::Transform &table = *diceTable_;
   const Dice::DiceTray &tray = dice.tray();
   const auto toFloat = [](cyclone::real r) { return static_cast<float>(static_cast<double>(r)); };
   const float gone = goneFromTable(tray.offset());
@@ -710,10 +733,10 @@ void ScreenPadd::drawDiceOnTable(const TopFrame &frame) {
     const cyclone::Quaternion turn = tray.orientation(d);
     const Scene::Vector3 position{toFloat(at.x), toFloat(at.y), toFloat(at.z)};
     const Scene::Transform where =
-        dieOnTable(*diceTable_, position,
+        dieOnTable(table, position,
                    {toFloat(turn.r), toFloat(turn.i), toFloat(turn.j), toFloat(turn.k)}, gone);
-    renderer_->draw(pictures_.die, where,
-                    {.shading = Scene::Material::Shading::Lit, .outline = kOutlinedPieces});
+    made(renderer_).draw(pictures_.die, where,
+                         {.shading = Scene::Material::Shading::Lit, .outline = kOutlinedPieces});
     if (effectsOn()) {
       const Scene::Vector3 centre = where.position();
       drawShadow({centre.x, centre.y - kHalfDie * (1 - gone), centre.z}, kDieShadow * (1 - gone));
@@ -721,8 +744,8 @@ void ScreenPadd::drawDiceOnTable(const TopFrame &frame) {
     between = between + position * 0.5f;
   }
   // (the roll a little above them, between the two)
-  const auto over = onScreen(frame.camera, frame.width, frame.height,
-                             diceTable_->apply({between.x, 2.5f, between.z}));
+  const auto over =
+      onScreen(frame.camera, frame.width, frame.height, table.apply({between.x, 2.5f, between.z}));
   if (over)
     drawRollWords(frame, dice, *over);
 }
