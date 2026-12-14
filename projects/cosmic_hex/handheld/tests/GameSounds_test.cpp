@@ -19,6 +19,8 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <set>
+#include <string>
 #include <vector>
 
 using namespace CosmicHex::Handheld;
@@ -81,13 +83,13 @@ TEST(GameSoundsTest, TheSoundsAreSmall) {
   }
 }
 
-// The shows that were silent sound with what's already there: the nine
+// The shows that were silent sound with what's already there: the eleven
 // made sounds, or the instrument's note (the music's: its bytes not the
 // game's), each at a pitch of its own; no sample of their own
 TEST(GameSoundsTest, TheSilentShowsSoundWithWhatsThere) {
   const auto own = std::ranges::count_if(GameSoundSamples::all(),
                                          [](const auto &sound) { return !sound.instruments; });
-  EXPECT_EQ(own, 9);
+  EXPECT_EQ(own, 11);
   std::size_t all = 0;
   for (const GameSoundSamples::Rendered &sound : GameSoundSamples::all())
     if (!sound.instruments)
@@ -133,17 +135,21 @@ TEST(GameSoundsTest, EverySoundIsSoftAtItsPitch) {
   };
   for (const SoundMoment moment : kMoments) {
     const SoundCue &cue = cueOf(moment);
-    const GameSoundSamples::Rendered *sound = GameSoundSamples::find(cue.sound);
-    ASSERT_NE(sound, nullptr) << nameOf(moment);
-    std::vector<float> samples;
-    for (const std::int16_t sample : GameSoundSamples::samples(*sound))
-      samples.push_back(static_cast<float>(sample) / 32768);
-    if (sound->instruments)
-      samples.resize(sound->rate / 4);
-    const float pitch = cue.pitch * (1 + cue.pitchSpread) * highestMark(moment);
-    EXPECT_LT(ScratchPadd::Audio::SoundMeasures::energyAbove(samples, sound->rate, 3000 / pitch),
-              0.125f)
-        << nameOf(moment) << " at " << pitch;
+    const std::span<const std::string_view> takes =
+        cue.takes.empty() ? std::span<const std::string_view>(&cue.sound, 1) : cue.takes;
+    for (const std::string_view take : takes) {
+      const GameSoundSamples::Rendered *sound = GameSoundSamples::find(take);
+      ASSERT_NE(sound, nullptr) << nameOf(moment);
+      std::vector<float> samples;
+      for (const std::int16_t sample : GameSoundSamples::samples(*sound))
+        samples.push_back(static_cast<float>(sample) / 32768);
+      if (sound->instruments)
+        samples.resize(sound->rate / 4);
+      const float pitch = cue.pitch * (1 + cue.pitchSpread) * highestMark(moment);
+      EXPECT_LT(ScratchPadd::Audio::SoundMeasures::energyAbove(samples, sound->rate, 3000 / pitch),
+                0.125f)
+          << take << " at " << pitch;
+    }
   }
 }
 
@@ -181,6 +187,47 @@ TEST(GameSoundsTest, ALimitOnHowManyAtOnce) {
   EXPECT_EQ(log.heldBack(SoundMoment::DiceKnock), 2u);
   EXPECT_EQ(log.count(SoundMoment::DiceKnock), static_cast<std::size_t>(most));
   EXPECT_TRUE(sounds.play(SoundMoment::DiceKnock, 1)); // (they've played out)
+}
+
+// At its limit, a louder play takes the quietest one's place (a hard knock
+// heard over a soft one: Gregory 15.5.8.4), and one no louder is held back
+TEST(GameSoundsTest, AtItsLimitTheLouderPlays) {
+  GameSounds sounds;
+  SoundLog log;
+  sounds.setLog(&log);
+  Heard heard(sounds);
+  const int most = cueOf(SoundMoment::DiceKnock).mostAtOnce;
+  for (int i = 0; i < most; ++i)
+    sounds.play(SoundMoment::DiceKnock, 0, {.loudness = 0.2f});
+  EXPECT_FALSE(sounds.play(SoundMoment::DiceKnock, 0, {.loudness = 0.2f}));
+  EXPECT_TRUE(sounds.play(SoundMoment::DiceKnock, 0, {.loudness = 0.9f}));
+  EXPECT_FALSE(sounds.play(SoundMoment::DiceKnock, 0, {.loudness = 0.2f})); // (still full)
+  EXPECT_EQ(log.heldBack(SoundMoment::DiceKnock), 2u);
+  EXPECT_EQ(heard.plays.size(), static_cast<std::size_t>(most + 1));
+}
+
+// A knock is one of its takes for how hard the die hit: the soft one for
+// the softest hits, the hard one for the hardest, and near the line
+// between two, either; each take one made and rendered, and soft as played
+TEST(GameSoundsTest, AKnocksTakeIsForHowHardItHit) {
+  const SoundCue &knock = cueOf(SoundMoment::DiceKnock);
+  ASSERT_EQ(knock.takes.size(), 3u);
+  for (const std::string_view take : knock.takes)
+    EXPECT_NE(GameSoundSamples::find(take), nullptr) << take;
+  const auto takesFor = [&](float loudness) {
+    GameSounds sounds;
+    Heard heard(sounds);
+    std::set<std::string> names;
+    for (int i = 0; i < 200; ++i) {
+      sounds.play(SoundMoment::DiceKnock, i, {.loudness = loudness});
+      names.insert(heard.plays.back().name);
+    }
+    return names;
+  };
+  EXPECT_EQ(takesFor(0.1f), (std::set<std::string>{"softClack"}));
+  EXPECT_EQ(takesFor(0.5f), (std::set<std::string>{"clack"}));
+  EXPECT_EQ(takesFor(1.0f), (std::set<std::string>{"hardClack"}));
+  EXPECT_EQ(takesFor(1.0f / 3), (std::set<std::string>{"softClack", "clack"})); // (on the line)
 }
 
 // Each play a little higher or lower, within the moment's spread; the same

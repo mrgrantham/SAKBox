@@ -3,8 +3,9 @@
 // knocking, a card flipped and landing, a piece built, a banner, the roll's
 // result, the win's fanfare; a tile turned face up, the home die spinning,
 // settling and set back in its place, a ship or the blockade flying, a
-// card stolen from you, your turn), each with its sound (one of the nine
-// made, or the instrument's note: no sample of its own), its loudness, its
+// card stolen from you, your turn), each with its sound (one of the eleven
+// made, the knocks one of three takes for how hard the die hit; or the
+// instrument's note: no sample of its own), its loudness, its
 // pitch and how much that varies, its priority when every voice is in use
 // (AudioPadd: Voice.hpp's whichGivesWay) and how many may sound at once;
 // and the player of them: each moment asked for, played (sent to AudioPadd
@@ -74,6 +75,13 @@ enum class SoundRole : std::uint8_t { Touch, Show, Result };
 // A moment's entry in the table
 struct SoundCue {
   std::string_view sound; // (GameSoundSamples' name; the fanfare's: its tune's)
+  // Takes of its sound for how hard a thing hit, from a soft touch to a
+  // hard hit, played in its place (the dice's knocks: a harder hit
+  // brighter, not only louder); a play's loudness, 0 to 1, picks one, and
+  // near the line between two, either at random, so a run of knocks isn't
+  // one sample again and again (Gregory 15.5.7.2: a cue's "random
+  // selection ... for the sake of variety"). None: the sound alone.
+  std::span<const std::string_view> takes = {};
   float volume;
   float pitch = 1;   // (its sound made higher or lower: a sound used again, its own)
   float pitchSpread; // (each play a little higher or lower: up to this either way)
@@ -179,7 +187,10 @@ public:
   SoundSettings settings() const { return {level_, musicLevel_, quieterBots_}; }
 
   // A moment, at `now` (real seconds): played, unless the settings or its
-  // limit say not (true if it was)
+  // limit say not (true if it was). At its limit, a play louder than the
+  // quietest still sounding takes its place (a hard knock over a soft one:
+  // Gregory 15.5.8.4's instance limiting, the ones that matter most heard,
+  // as the nearest guns are); any other is held back.
   bool play(SoundMoment moment, double now, const SoundAsked &asked = {});
 
   // The music: the title's tune or a game's, looping (nothing: none); a
@@ -197,8 +208,14 @@ private:
   bool quieterBots_ = false;
   std::optional<Tune> tune_; // (the music's, or the fanfare's, sent last)
   SeededRandom::Generator random_;
-  // Each moment's sounds still sounding: when each ends (real seconds)
-  std::array<std::vector<double>, kSoundMoments> sounding_;
+  // Each moment's sounds still sounding: when each ends (real seconds),
+  // and how loud
+  struct Sounding {
+    double ends;
+    float volume;
+  };
+  std::array<std::vector<Sounding>, kSoundMoments> sounding_;
+  std::string_view takeFor(const SoundCue &cue, float loudness);
 };
 
 // A moment on a show's own clock (the shows' time: GameShows::showsNow),

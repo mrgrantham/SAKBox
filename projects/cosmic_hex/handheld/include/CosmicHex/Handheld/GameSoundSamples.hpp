@@ -9,6 +9,10 @@
 // in the program for the music already), loaded as a sound too, for a cue
 // on it at the sounds' level (your turn's figure): no bytes of its own.
 //
+// Where float is quick (the 3DS and desktops: PlatformProfile's
+// soundsMadeAsTheyLoad) each is made again as it loads, by its name, at
+// the mixer's rate (LoadMadeSound): these bytes are then only its length.
+//
 //   for (const GameSoundSamples::Rendered &sound : GameSoundSamples::all())
 //     send(LoadSoundImaAdpcm{.name = std::string(sound.name), .bytes = sound.bytes,
 //                            .rate = sound.rate});

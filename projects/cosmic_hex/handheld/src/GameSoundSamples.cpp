@@ -7,21 +7,23 @@
 
 // The rendered sounds, compiled in (BUILD: embed_file)
 namespace CosmicHex::Handheld::GameSoundSamples::Bytes {
-extern const unsigned char kTap[], kRefusal[], kRattle[], kClack[], kFlick[], kPing[], kLand[],
-    kPlace[], kSweep[];
-extern const std::size_t kTapSize, kRefusalSize, kRattleSize, kClackSize, kFlickSize, kPingSize,
-    kLandSize, kPlaceSize, kSweepSize;
+extern const unsigned char kTap[], kRefusal[], kRattle[], kSoftClack[], kClack[], kHardClack[],
+    kFlick[], kPing[], kLand[], kPlace[], kSweep[];
+extern const std::size_t kTapSize, kRefusalSize, kRattleSize, kSoftClackSize, kClackSize,
+    kHardClackSize, kFlickSize, kPingSize, kLandSize, kPlaceSize, kSweepSize;
 } // namespace CosmicHex::Handheld::GameSoundSamples::Bytes
 
 namespace CosmicHex::Handheld::GameSoundSamples {
 
 namespace {
-const std::array<Rendered, 10> &rendered() {
-  static const std::array<Rendered, 10> kSounds{{
+const std::array<Rendered, 12> &rendered() {
+  static const std::array<Rendered, 12> kSounds{{
       {"tap", {Bytes::kTap, Bytes::kTapSize}},
       {"refusal", {Bytes::kRefusal, Bytes::kRefusalSize}},
       {"rattle", {Bytes::kRattle, Bytes::kRattleSize}},
+      {"softClack", {Bytes::kSoftClack, Bytes::kSoftClackSize}},
       {"clack", {Bytes::kClack, Bytes::kClackSize}},
+      {"hardClack", {Bytes::kHardClack, Bytes::kHardClackSize}},
       {"flick", {Bytes::kFlick, Bytes::kFlickSize}},
       {"ping", {Bytes::kPing, Bytes::kPingSize}},
       {"land", {Bytes::kLand, Bytes::kLandSize}},

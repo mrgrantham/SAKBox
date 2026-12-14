@@ -4,7 +4,19 @@ load("//tools/embed_file:embed_file.bzl", "embed_file")
 # The game's sounds, made in code (ScratchPadd's MadeSounds) and rendered as
 # it's built: IMA-ADPCM in the DS's layout (ImaAdpcm.hpp), mono at 12000 a
 # second (GameSoundSamples.hpp's kRate), compiled in (GameSoundSamples.cpp)
-GAME_SOUNDS = ["tap", "refusal", "rattle", "clack", "flick", "ping", "land", "place", "sweep"]
+GAME_SOUNDS = [
+    "tap",
+    "refusal",
+    "rattle",
+    "softClack",
+    "clack",
+    "hardClack",
+    "flick",
+    "ping",
+    "land",
+    "place",
+    "sweep",
+]
 
 genrule(
     name = "game_sounds_rendered",
@@ -21,7 +33,7 @@ genrule(
     name = "game_sound_" + sound,
     src = "sounds/%s.ima" % sound,
     namespace = "CosmicHex::Handheld::GameSoundSamples::Bytes",
-    symbol = "k" + sound.capitalize(),
+    symbol = "k" + sound[0].upper() + sound[1:],
 ) for sound in GAME_SOUNDS]
 
 # The rendered sounds' generated sources, for the consoles' Makefile builds

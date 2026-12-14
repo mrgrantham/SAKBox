@@ -73,6 +73,11 @@ struct PlatformProfile {
   // there, and what AudioPadd keeps beside; on the 3DS, mixed in float,
   // stereo at the DSP's rate)
   std::size_t soundBytes;
+  // Whether the game's sounds are made from their recipes as they load, at
+  // the mixer's rate in float (LoadMadeSound), or played from the
+  // IMA-ADPCM compiled in (GameSoundSamples), as a DS's hardware plays them:
+  // made, they lose the coding's noise and the low rate's images
+  bool soundsMadeAsTheyLoad;
 
   // The dice's physics: its fixed step (each proved fair by
   // dice_fairness over 20,000 throws at it), and the most steps a frame may
@@ -113,6 +118,7 @@ inline constexpr PlatformProfile kDsProfile{
     .closeUpBandRows = 16,
     .cardIconWidth = 64,
     .soundBytes = 24 * 1024,
+    .soundsMadeAsTheyLoad = false, // (float takes a DS seconds)
     .diceStep = 1.0 / 30,
     .mostDiceSteps = 2,
     .network = false,
@@ -143,6 +149,7 @@ inline constexpr PlatformProfile kThreeDsProfile{
     .closeUpBandRows = 128,
     .cardIconWidth = 128,
     .soundBytes = 1024 * 1024,
+    .soundsMadeAsTheyLoad = true,
     .diceStep = 1.0 / 60,
     .mostDiceSteps = 4,
     .network = true,

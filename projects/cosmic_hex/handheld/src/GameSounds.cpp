@@ -15,61 +15,69 @@ namespace {
 
 using ScratchPadd::Audio::kTopPriority;
 
+// The dice's knocks: a soft, a firm and a hard one (MadeSounds' dieKnock)
+constexpr std::array<std::string_view, 3> kKnockTakes{"softClack", "clack", "hardClack"};
+
 // The table: each moment's sound, loudness, pitch's spread, priority (a
 // touch's answer above all; the results above the shows' small sounds, the
-// knocks lowest: there are many) and most at once; the loudnesses keep the
-// softened sounds about as loud, each to the others, as the first ones were
+// knocks lowest: there are many) and most at once. The loudnesses in order
+// of what matters (Gregory 15.5.8.1: "each sound's gain is appropriate
+// relative to the other sounds"): the roll's result loudest, your turn's
+// figure under it (it had been the loudest of all), a touch's answers and
+// the shows' moments 3 dB under the first ones, the many small ones (the
+// knocks, a card's flick and landing) 6 dB
 constexpr std::array<SoundCue, kSoundMoments> kCues{{
     {.sound = "tap",
-     .volume = 0.6f,
+     .volume = 0.43f,
      .pitchSpread = 0.04f,
      .priority = kTopPriority,
      .mostAtOnce = 2,
      .role = SoundRole::Touch},
     {.sound = "refusal",
-     .volume = 0.55f,
+     .volume = 0.39f,
      .pitchSpread = 0,
      .priority = kTopPriority,
      .mostAtOnce = 1,
      .role = SoundRole::Touch},
     {.sound = "rattle",
-     .volume = 0.65f,
+     .volume = 0.8f,
      .pitchSpread = 0.05f,
      .priority = 170,
      .mostAtOnce = 1,
      .role = SoundRole::Show},
     {.sound = "clack",
-     .volume = 0.9f,
+     .takes = kKnockTakes, // (the physics says how hard: ImpactKnocks)
+     .volume = 0.6f,
      .pitchSpread = 0, // (the physics varies each knock's: ImpactKnocks)
      .priority = 100,
      .mostAtOnce = 4,
      .role = SoundRole::Show},
     {.sound = "flick",
-     .volume = 0.55f,
+     .volume = 0.28f,
      .pitchSpread = 0.08f,
      .priority = 130,
      .mostAtOnce = 3,
      .role = SoundRole::Show},
     {.sound = "ping",
-     .volume = 0.6f,
+     .volume = 0.43f,
      .pitchSpread = 0,
      .priority = 200,
      .mostAtOnce = 1,
      .role = SoundRole::Result},
     {.sound = "land",
-     .volume = 0.5f,
+     .volume = 0.25f,
      .pitchSpread = 0.06f,
      .priority = 120,
      .mostAtOnce = 3,
      .role = SoundRole::Show},
     {.sound = "place",
-     .volume = 0.7f,
+     .volume = 0.5f,
      .pitchSpread = 0.03f,
      .priority = 160,
      .mostAtOnce = 2,
      .role = SoundRole::Show},
     {.sound = "sweep",
-     .volume = 0.35f,
+     .volume = 0.25f,
      .pitchSpread = 0,
      .priority = 140,
      .mostAtOnce = 1,
@@ -85,49 +93,49 @@ constexpr std::array<SoundCue, kSoundMoments> kCues{{
     // place for setting it or a tile back down, the banner's sweep for a
     // flight), or the instrument's note (your turn): no new sample
     {.sound = "ping", // (a tile turned face up: a little brighter than the roll's)
-     .volume = 0.45f,
+     .volume = 0.32f,
      .pitch = 1.19f,
      .pitchSpread = 0,
      .priority = 180,
      .mostAtOnce = 1,
      .role = SoundRole::Show},
-    {.sound = "rattle",
-     .volume = 0.4f,
+    {.sound = "rattle", // (the die spun off: the dice's shake, lower)
+     .volume = 0.42f,
      .pitch = 0.8f,
      .pitchSpread = 0.04f,
      .priority = 150,
      .mostAtOnce = 1,
      .role = SoundRole::Show},
-    {.sound = "clack",
-     .volume = 0.55f,
-     .pitch = 0.85f,
+    {.sound = "softClack", // (...and settling: a soft knock, lower)
+     .volume = 0.42f,
+     .pitch = 0.9f,
      .pitchSpread = 0.03f,
      .priority = 150,
      .mostAtOnce = 1,
      .role = SoundRole::Show},
     {.sound = "place",
-     .volume = 0.5f,
+     .volume = 0.36f,
      .pitch = 0.9f,
      .pitchSpread = 0.03f,
      .priority = 150,
      .mostAtOnce = 2,
      .role = SoundRole::Show},
     {.sound = "sweep", // (under the banner's: a ship's flight is small)
-     .volume = 0.22f,
+     .volume = 0.16f,
      .pitch = 0.75f,
      .pitchSpread = 0.04f,
      .priority = 110,
      .mostAtOnce = 2,
      .role = SoundRole::Show},
     {.sound = "refusal", // (a low "no": yours taken)
-     .volume = 0.45f,
+     .volume = 0.32f,
      .pitch = 0.8f,
      .pitchSpread = 0,
      .priority = 190,
      .mostAtOnce = 1,
      .role = SoundRole::Show},
     {.sound = "note", // (the instrument's, as the music plays it)
-     .volume = 0.4f,
+     .volume = 0.16f,
      .pitchSpread = 0,
      .priority = 195,
      .mostAtOnce = 2,
@@ -186,24 +194,30 @@ bool GameSounds::play(SoundMoment moment, double now, const SoundAsked &asked) {
   const SoundCue &cue = cueOf(moment);
   if (level_.off())
     return false;
-  // (its limit: those still sounding counted)
-  std::vector<double> &sounding = sounding_[static_cast<std::size_t>(moment)];
-  std::erase_if(sounding, [now](double ends) { return ends <= now; });
+  const float volume = cue.volume * asked.loudness * volumeOf(level_) *
+                       (asked.bot && quieterBots_ ? kQuieterBots : 1);
+  // (its limit: those still sounding counted; at it, a louder play takes
+  // the quietest one's place)
+  std::vector<Sounding> &sounding = sounding_[static_cast<std::size_t>(moment)];
+  std::erase_if(sounding, [now](const Sounding &one) { return one.ends <= now; });
   if (static_cast<int>(sounding.size()) >= cue.mostAtOnce) {
-    if (log_)
-      log_->noteHeldBack(moment);
-    return false;
+    const auto quietest = std::ranges::min_element(sounding, {}, &Sounding::volume);
+    if (quietest == sounding.end() || quietest->volume >= volume) {
+      if (log_)
+        log_->noteHeldBack(moment);
+      return false;
+    }
+    sounding.erase(quietest);
   }
+  const std::string_view sound = takeFor(cue, asked.loudness);
   // (a little higher or lower each time: -spread to +spread)
   constexpr std::uint64_t kSteps = 1000;
   const float varied =
       (static_cast<float>(random_.below(2 * kSteps + 1)) / kSteps - 1) * cue.pitchSpread;
   const float pitch = cue.pitch * asked.pitch * (1 + varied);
-  const float volume = cue.volume * asked.loudness * volumeOf(level_) *
-                       (asked.bot && quieterBots_ ? kQuieterBots : 1);
   if (moment == SoundMoment::Fanfare) {
     // (a tune, in place of the music: the game's is over)
-    sounding.push_back(now + secondsOf(Tune::Fanfare));
+    sounding.push_back({now + secondsOf(Tune::Fanfare), volume});
     tune_ = Tune::Fanfare;
     if (sendTune_)
       sendTune_(ScratchPadd::Audio::PlayMidiSequence{
@@ -212,10 +226,11 @@ bool GameSounds::play(SoundMoment moment, double now, const SoundAsked &asked) {
           .rate = kTuneTicksPerSecond,
           .settings = {.volume = volume * volumeOf(Tune::Fanfare), .priority = cue.priority}});
   } else {
-    const GameSoundSamples::Rendered *sound = GameSoundSamples::find(cue.sound);
-    sounding.push_back(now + (sound ? GameSoundSamples::seconds(*sound) : 0) / pitch);
+    const GameSoundSamples::Rendered *rendered = GameSoundSamples::find(sound);
+    sounding.push_back(
+        {now + (rendered ? GameSoundSamples::seconds(*rendered) : 0) / pitch, volume});
     if (send_)
-      send_({.name = std::string(cue.sound),
+      send_({.name = std::string(sound),
              .settings = {.volume = volume,
                           .pan = asked.pan,
                           .pitch = pitch,
@@ -226,6 +241,21 @@ bool GameSounds::play(SoundMoment moment, double now, const SoundAsked &asked) {
     log_->played(
         {.at = now, .moment = moment, .show = asked.show, .volume = volume, .pitch = pitch});
   return true;
+}
+
+// (the take for a loudness: thirds of 0 to 1 for three takes, the softest
+// first, and within a quarter of a third of the line between two, either
+// one at random)
+std::string_view GameSounds::takeFor(const SoundCue &cue, float loudness) {
+  if (cue.takes.empty())
+    return cue.sound;
+  const auto takes = static_cast<float>(cue.takes.size());
+  constexpr std::uint64_t kSteps = 1000;
+  const float nearLine =
+      0.5f * (static_cast<float>(random_.below(kSteps + 1)) / kSteps - 0.5f); // (-0.25 to 0.25)
+  const auto take = static_cast<std::size_t>(
+      std::clamp(std::floor(loudness * takes + nearLine), 0.0f, takes - 1));
+  return cue.takes[take];
 }
 
 void GameSounds::setSettings(const SoundSettings &settings) {
