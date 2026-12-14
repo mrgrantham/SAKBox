@@ -420,9 +420,10 @@ TEST(TopShowsTest, TheFirstRollThrowsInTurn) {
   EXPECT_LT(t, 2.0);
 }
 
-// A tie thrown again together: the last round's dice shrink away first
-// (they vanished), then the tied players' dice are thrown at once, each
-// landing on its number; the waits halved
+// A tie thrown again together: its dice readied while the numbers are
+// read, then the last round's dice shrink away (they vanished) and the
+// tied players' dice are thrown at once, each landing on its number; the
+// waits halved
 TEST(TopShowsTest, AFirstRollsTieIsThrownTogether) {
   FirstRoll roll;
   roll.first = 2;
@@ -440,6 +441,9 @@ TEST(TopShowsTest, AFirstRollsTieIsThrownTogether) {
       const float gone = show.gone(now);
       shrinking = shrinking || (gone > 0 && gone < 1);
       EXPECT_FALSE(show.dice()->thrown(1)) << "thrown before the last round's had gone";
+      // (readied before they shrink, while the numbers were read: a
+      // rehearsal is a moment of a DS's time, and the shrink kept smooth)
+      EXPECT_TRUE(show.dice()->readied(1) && show.dice()->readied(2)) << now;
     }
     const Dice::DiceInTurn &dice = *show.dice();
     EXPECT_EQ(dice.thrown(1), dice.thrown(2)) << "one at a time, at " << now;

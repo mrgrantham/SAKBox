@@ -391,13 +391,17 @@ private:
   void stepTo(double now);
   // Each die that's landed: its number by its player's name
   void noteLanded(double now);
-  // The first round's next die thrown; or a tie's dice readied (one a
-  // frame: each rehearsal is a moment of a DS's time) and, once the last
-  // round's have gone, thrown together; `now`: all of it at once (A)
+  // The first round's next die thrown; a tie's dice thrown together
   void throwNext(double now);
-  void throwTies(double now, bool atOnce = false);
-  // The seed of this round's throw `i`
-  std::uint64_t seedOf(std::size_t i) const;
+  void throwTies(double now);
+  // The next round's glass, its dice readied (each a rehearsal, a moment
+  // of a DS's time: one a frame, or `all` at once); whether they all are
+  bool readyNextRound(bool all);
+  // Who throws in `round`; a fresh glass, a lane each; the seed of round
+  // `round`'s throw `i`
+  std::vector<int> throwersOf(std::size_t round) const;
+  std::unique_ptr<Dice::DiceInTurn> newGlass() const;
+  std::uint64_t seedOf(std::size_t round, std::size_t i) const;
 
   FirstRoll roll_;
   std::vector<Dice::Obstacle> obstacles_;
@@ -409,7 +413,8 @@ private:
   std::vector<std::vector<int>> shown_;
   std::vector<std::vector<double>> shownAt_;
   std::unique_ptr<Dice::DiceInTurn> dice_, leaving_;
-  std::size_t readied_ = 0; // (a tie's dice readied so far)
+  std::unique_ptr<Dice::DiceInTurn> nextRound_; // (a tie's, readied while it waits)
+  std::size_t readied_ = 0;                     // (its dice readied so far)
   std::optional<double> landedAt_, finishedAt_;
   double startedAt_ = 0, leftAt_ = 0;
 };
