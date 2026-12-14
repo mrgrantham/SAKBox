@@ -440,6 +440,51 @@ TEST_F(RendererTest, AReplacedTextureShowsItsNewPicture) {
   EXPECT_FALSE(renderer->replace(Texture{}, TextureImage{8, 8, std::vector<Colour>(64)}));
 }
 
+// Textures and meshes given back, and a texture's picture replaced, in the
+// middle of a frame (a desktop's tile faces drawn again as the board is
+// drawn, the camera close up): the frame still ends, and shows what it drew
+// with them (on Metal, unloading waited for the frame being recorded, which
+// is only sent at its end, and the app hung)
+TEST_F(RendererTest, TexturesAndMeshesCanGoMidFrame) {
+  const Texture red =
+      renderer->load(TextureImage{8, 8, std::vector<Colour>(64, Colour{255, 0, 0})});
+  const Texture blue =
+      renderer->load(TextureImage{8, 8, std::vector<Colour>(64, Colour{0, 0, 255})});
+  ASSERT_TRUE(red);
+  ASSERT_TRUE(blue);
+  const auto square = [&] {
+    return renderer->load(
+        MeshBuilder()
+            .quad({-2, -2, 0}, {2, -2, 0}, {2, 2, 0}, {-2, 2, 0}, {},
+                  {TexCoord{0, 1}, TexCoord{1, 1}, TexCoord{1, 0}, TexCoord{0, 0}})
+            .data());
+  };
+  const Mesh kept = square(), given = square();
+  std::array<float, 2> middle{};
+  renderer->beginFrame(camera, environment);
+  ASSERT_TRUE(renderer->toScreen({0, 0, 0}, middle[0], middle[1]));
+  renderer->endFrame();
+  const auto drawn = frame(
+      [&] {
+        renderer->draw(given, Transform::identity(),
+                       {.shading = Material::Shading::Unlit, .texture = red});
+        renderer->unload(red);
+        renderer->unload(given);
+      },
+      {middle});
+  expectNear(drawn[0], {255, 0, 0});
+  const auto replaced = frame(
+      [&] {
+        ASSERT_TRUE(renderer->replace(
+            blue, TextureImage{8, 8, std::vector<Colour>(64, Colour{0, 255, 0})}));
+        renderer->draw(kept, Transform::identity(),
+                       {.shading = Material::Shading::Unlit, .texture = blue});
+      },
+      {middle});
+  expectNear(replaced[0], {0, 255, 0});
+  renderer->unload(blue);
+}
+
 // A texture sampled nearest-neighbour (pixel art scaled up): two texels,
 // black then white, across a square; two fifths of the way across is all
 // black and three fifths all white, where smooth sampling blends them

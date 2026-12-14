@@ -488,11 +488,12 @@ Renderer::Backend::Backend(Display &display)
 
 Renderer::Backend::~Backend() {
   vkQueueWaitIdle(Vulkan::context()->queue);
-  for (LoadedMesh &mesh : meshes) {
-    Vulkan::destroy(mesh.vertices);
-    Vulkan::destroy(mesh.indices);
-    Vulkan::destroy(mesh.hullVertices);
-  }
+  for (LoadedMesh &mesh : meshes)
+    destroy(mesh);
+  for (LoadedMesh &mesh : meshesUnloaded)
+    destroy(mesh);
+  for (LoadedTexture &texture : texturesUnloaded)
+    destroy(texture);
   for (Vulkan::Buffer &buffer : frameBuffers)
     Vulkan::destroy(buffer);
   Vulkan::destroy(frameUniformBuffer);
@@ -862,10 +863,26 @@ void Renderer::unload(Texture texture) {
   Backend::LoadedTexture &loaded = backend_->textures[texture.id - 1];
   if (!loaded.set)
     return;
-  vkQueueWaitIdle(Vulkan::context()->queue); // (a frame being drawn may use it)
-  vkFreeDescriptorSets(device(), backend_->texturePool, 1, &loaded.set);
-  Vulkan::destroy(loaded.image);
+  // (a frame being drawn may use it: destroyed once it's drawn, if it's
+  // still being recorded)
+  if (backend_->recording) {
+    backend_->texturesUnloaded.push_back(loaded);
+  } else {
+    vkQueueWaitIdle(Vulkan::context()->queue);
+    backend_->destroy(loaded);
+  }
   loaded = {};
+}
+
+void Renderer::Backend::destroy(LoadedTexture &texture) {
+  vkFreeDescriptorSets(device(), texturePool, 1, &texture.set);
+  Vulkan::destroy(texture.image);
+}
+
+void Renderer::Backend::destroy(LoadedMesh &mesh) {
+  Vulkan::destroy(mesh.vertices);
+  Vulkan::destroy(mesh.indices);
+  Vulkan::destroy(mesh.hullVertices);
 }
 
 void Renderer::unload(Mesh mesh) {
@@ -874,11 +891,14 @@ void Renderer::unload(Mesh mesh) {
   Backend::LoadedMesh &loaded = backend_->meshes[mesh.id - 1];
   if (!loaded.vertices.buffer)
     return;
-  // A frame still being drawn may use it
-  vkQueueWaitIdle(Vulkan::context()->queue);
-  Vulkan::destroy(loaded.vertices);
-  Vulkan::destroy(loaded.indices);
-  Vulkan::destroy(loaded.hullVertices);
+  // A frame still being drawn may use it: destroyed once it's drawn, if
+  // it's still being recorded
+  if (backend_->recording) {
+    backend_->meshesUnloaded.push_back(loaded);
+  } else {
+    vkQueueWaitIdle(Vulkan::context()->queue);
+    backend_->destroy(loaded);
+  }
   loaded = {};
 }
 
@@ -888,6 +908,12 @@ void Renderer::beginFrame(const Camera &camera, const Environment &environment) 
   // One frame drawn at a time: the last one's buffers are reused once it's
   // done
   s.waitForLastFrame();
+  for (Backend::LoadedTexture &texture : b.texturesUnloaded)
+    b.destroy(texture);
+  b.texturesUnloaded.clear();
+  for (Backend::LoadedMesh &mesh : b.meshesUnloaded)
+    b.destroy(mesh);
+  b.meshesUnloaded.clear();
   b.frameBufferAt = 0;
   b.frameBufferUsed = 0;
   b.later.clear();

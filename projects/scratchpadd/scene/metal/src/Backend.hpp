@@ -88,9 +88,19 @@ struct Renderer::Backend {
 
   // This frame's
   MTL::CommandBuffer *commands = nullptr; // the last one's, until this one begins
+  // Whether this frame's commands are still being recorded (from beginFrame
+  // to endFrame's commit): until they're sent, waiting for them never ends
+  bool recording = false;
   MTL::RenderCommandEncoder *encoder = nullptr;
   std::vector<MTL::Buffer *> buffers; // frameBuffer's, released when it's drawn
-  Environment environment;            // this frame's (toon bands, outlines)
+  // Textures unloaded while the frame was recorded (it may draw them),
+  // released when it's drawn
+  std::vector<MTL::Texture *> texturesUnloaded;
+  // Waits until the GPU is done with what it may still use: the last
+  // frame sent, or, while one is recorded, nothing (it isn't sent yet, so
+  // what it uses waits for it instead: buffers, texturesUnloaded)
+  void waitForTheGpu();
+  Environment environment; // this frame's (toon bands, outlines)
   glm::vec3 eye{0.0f};
   glm::mat4 viewProj{1.0f};
   std::optional<Frustum> frustum; // this view's

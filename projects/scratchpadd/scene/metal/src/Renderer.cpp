@@ -418,11 +418,13 @@ Renderer::Backend::Backend(Display &display)
 
 Renderer::Backend::~Backend() {
   if (commands) {
-    commands->waitUntilCompleted();
+    waitForTheGpu();
     commands->release();
   }
   for (MTL::Buffer *buffer : buffers)
     buffer->release();
+  for (MTL::Texture *texture : texturesUnloaded)
+    texture->release();
   for (MTL::Texture *texture : textures)
     if (texture)
       texture->release();
@@ -663,8 +665,7 @@ bool Renderer::replace(Texture texture, const TextureImage &image, int firstRow)
       static_cast<NS::UInteger>(firstRow) + static_cast<NS::UInteger>(image.height) >
           loaded->height())
     return false;
-  if (backend_->commands) // (a frame still being drawn may use it)
-    backend_->commands->waitUntilCompleted();
+  backend_->waitForTheGpu(); // (a frame still being drawn may use it)
   // (its rows, from firstRow: the whole picture, or a band of it)
   loaded->replaceRegion(MTL::Region(0, static_cast<NS::UInteger>(firstRow),
                                     static_cast<NS::UInteger>(image.width),
@@ -680,9 +681,14 @@ void Renderer::unload(Texture texture) {
   MTL::Texture *&loaded = backend_->textures[texture.id - 1];
   if (!loaded)
     return;
-  if (backend_->commands) // (a frame still being drawn may use it)
-    backend_->commands->waitUntilCompleted();
-  loaded->release();
+  // (a frame still being drawn may use it: released once it's drawn, if
+  // it's still being recorded)
+  if (backend_->recording) {
+    backend_->texturesUnloaded.push_back(loaded);
+  } else {
+    backend_->waitForTheGpu();
+    loaded->release();
+  }
   loaded = nullptr;
 }
 
@@ -692,13 +698,23 @@ void Renderer::unload(Mesh mesh) {
   Backend::LoadedMesh &loaded = backend_->meshes[mesh.id - 1];
   if (!loaded.vertices)
     return;
-  // A frame still being drawn may use it
-  if (backend_->commands)
-    backend_->commands->waitUntilCompleted();
-  loaded.vertices->release();
-  loaded.indices->release();
-  loaded.hullVertices->release();
+  // A frame still being drawn may use it: released once it's drawn, if
+  // it's still being recorded (with its buffers)
+  if (backend_->recording) {
+    backend_->buffers.insert(backend_->buffers.end(),
+                             {loaded.vertices, loaded.indices, loaded.hullVertices});
+  } else {
+    backend_->waitForTheGpu();
+    loaded.vertices->release();
+    loaded.indices->release();
+    loaded.hullVertices->release();
+  }
   loaded = {};
+}
+
+void Renderer::Backend::waitForTheGpu() {
+  if (commands && !recording)
+    commands->waitUntilCompleted();
 }
 
 void Renderer::beginFrame(const Camera &camera, const Environment &environment) {
@@ -712,6 +728,9 @@ void Renderer::beginFrame(const Camera &camera, const Environment &environment) 
   for (MTL::Buffer *buffer : b.buffers)
     buffer->release();
   b.buffers.clear();
+  for (MTL::Texture *texture : b.texturesUnloaded)
+    texture->release();
+  b.texturesUnloaded.clear();
   b.later.clear();
   b.counting = {};
   b.environment = environment;
@@ -721,6 +740,7 @@ void Renderer::beginFrame(const Camera &camera, const Environment &environment) 
   const int width = b.display.pixelWidth(), height = b.display.pixelHeight();
   b.surface.resize(width, height);
   b.commands = Metal::queue()->commandBuffer()->retain();
+  b.recording = true;
   MTL::RenderPassDescriptor *pass = MTL::RenderPassDescriptor::renderPassDescriptor();
   MTL::RenderPassColorAttachmentDescriptor *colour = pass->colorAttachments()->object(0);
   colour->setTexture(b.surface.samples);
@@ -916,6 +936,7 @@ void Renderer::endFrame() {
   if (drawable)
     b.commands->presentDrawable(drawable);
   b.commands->commit();
+  b.recording = false;
   if (!b.display.visible())
     b.commands->waitUntilCompleted();
   b.last = std::exchange(b.counting, {});

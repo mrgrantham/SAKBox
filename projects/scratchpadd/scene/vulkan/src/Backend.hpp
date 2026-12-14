@@ -151,6 +151,12 @@ struct Renderer::Backend {
 
   // This frame's
   bool recording = false;
+  // Textures and meshes unloaded while the frame was recorded (it may draw
+  // them), destroyed once it's drawn (the next beginFrame)
+  std::vector<LoadedTexture> texturesUnloaded;
+  std::vector<LoadedMesh> meshesUnloaded;
+  void destroy(LoadedTexture &texture);
+  void destroy(LoadedMesh &mesh);
   Environment environment; // (toon bands, outlines)
   glm::vec3 eye{0.0f};
   glm::mat4 viewProj{1.0f};
