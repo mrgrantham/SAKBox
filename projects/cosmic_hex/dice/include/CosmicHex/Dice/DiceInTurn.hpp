@@ -10,18 +10,22 @@
 // to 7). Then it's thrown for real and lands exactly as rehearsed: the
 // steps are fixed and the start is the same. Dice already settled are
 // fixed in place, so a later die bounces off them but can't turn them over.
+// In lanes several can be thrown together (a tie thrown again), each
+// readied first (its rehearsal: a moment of a DS's time, so one a frame).
 //
 //   DiceInTurn dice(1.0 / 30);                 // the step every step() takes
 //   dice.throwDie(0, seed, 4);                 // die 0, to show a 4
 //   while (!dice.settled(0)) dice.step();
 //   dice.settleNow(0);                         // or: at rest at once (A)
+//   dice.ready(1, seed, 6); dice.ready(2, seed2, 6); dice.throwReady();  // (in lanes: together)
 //   draw die i at dice.position(i), turned dice.orientation(i)
 //
 // The container is DiceTray's (its size, walls and glass, and anything
 // standing in it: TrayObstacles). With lanes (the
 // user's), the glass is split across into one lane a die, walls between
 // them, and each die is thrown down its own lane from the top (z = -depth
-// / 2, towards +z), so no die hits another.
+// / 2, towards +z), so no die hits another: each lane's throw is a world of
+// its own, the others' dice out of its reach.
 #pragma once
 
 #include <CosmicHex/Dice/TrayObstacles.hpp>
@@ -63,15 +67,22 @@ public:
   // Die `die` thrown from `seed` to land showing `face` (1 to 6). A die
   // still moving is set at rest first (settleNow)
   void throwDie(int die, std::uint64_t seed, int face);
-  // One step of the simulation (stepSeconds)
+  // Die `die` readied to be thrown from `seed` showing `face`: its throw
+  // rehearsed, unseen; then the dice readied thrown together
+  // (throwReady), dice still moving set at rest first. With lanes only
+  // (each in a world of its own: dice thrown together never meet)
+  void ready(int die, std::uint64_t seed, int face);
+  void throwReady();
+  bool readied(int die) const;
+  // One step of the simulation (stepSeconds), for every die moving
   void step();
 
   bool thrown(int die) const;
   bool settled(int die) const;
-  // The moving die put where it lands, at once (impatient: the user's A)
+  // A moving die put where it lands, at once (impatient: the user's A)
   void settleNow(int die);
   // Whether any thrown die is still moving
-  bool moving() const { return moving_ >= 0; }
+  bool moving() const;
 
   // Where die `die` is and how it's drawn turned (its numbers turned
   // included), in the container's frame (DiceTray's units)
@@ -80,24 +91,27 @@ public:
 
 private:
   struct Die;
+  struct Throw;
   struct Slot {
-    bool thrown = false, settled = false;
+    bool readied = false, thrown = false, settled = false;
+    std::uint64_t seed = 0; // (readied: the throw to make)
     cyclone::Vector3 restAt;
     cyclone::Quaternion restTurn;
     cyclone::Quaternion numbersTurned; // (the drawing's turn inside the die)
+    double still = 0, time = 0;        // (while it moves)
   };
-  // A world with the glass, the settled dice fixed, and die `die` thrown from
-  // `seed`: built the same way for the rehearsal and for real
-  struct Throw;
+  // A world with the glass, the settled dice fixed (out of lanes: in one,
+  // they're out of reach), and die `die` thrown from `seed`: built the
+  // same way for the rehearsal and for real
   std::unique_ptr<Throw> makeThrow(int die, std::uint64_t seed) const;
+  // Every moving die set at rest
+  void settleAll();
 
   double step_;
   DiceLanes lanes_;
   std::vector<Obstacle> obstacles_;
   std::array<Slot, kMostDice> slots_{};
-  std::unique_ptr<Throw> live_;
-  int moving_ = -1;
-  double still_ = 0, time_ = 0;
+  std::array<std::unique_ptr<Throw>, kMostDice> live_; // (each die's while it moves)
 };
 
 // The turn inside a die that puts its `face` side where its `up` side is

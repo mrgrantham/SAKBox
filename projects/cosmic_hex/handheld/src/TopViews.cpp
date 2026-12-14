@@ -987,14 +987,15 @@ void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow
   const float sorted = show.sorted(f.now);
   const auto rankOf = [&](int p) { return (p - roll.first + players) % players; };
   // The dice of this round, each in its player's colour, in its own lane
-  if (dice && f.pictures.die) {
+  // (and the last round's shrinking away in theirs as a tie's begins)
+  const auto drawDice = [&](const Dice::DiceInTurn &these, float size) {
     const auto toFloat = [](cyclone::real r) { return static_cast<float>(static_cast<double>(r)); };
-    const auto smaller = static_cast<float>(dice->dieSize() / Dice::DiceTray::kDieSize);
+    const float smaller = size * static_cast<float>(these.dieSize() / Dice::DiceTray::kDieSize);
     for (int p = 0; p < players; ++p) {
-      if (!dice->thrown(p))
+      if (!these.thrown(p))
         continue;
-      const cyclone::Vector3 at = dice->position(p);
-      const cyclone::Quaternion turn = dice->orientation(p);
+      const cyclone::Vector3 at = these.position(p);
+      const cyclone::Quaternion turn = these.orientation(p);
       f.renderer.draw(
           f.pictures.die,
           dieOnGlass(glass, {toFloat(at.x), toFloat(at.y), toFloat(at.z)},
@@ -1005,6 +1006,11 @@ void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow
            .alpha = static_cast<std::uint8_t>(31 * (1 - sorted)),
            .outline = table != nullptr && sorted <= 0});
     }
+  };
+  if (const Dice::DiceInTurn *leaving = show.leaving(); leaving && f.pictures.die)
+    drawDice(*leaving, 1 - show.gone(f.now));
+  if (dice && f.pictures.die) {
+    drawDice(*dice, 1);
     // The walls between the lanes: faint lines down the glass
     for (int p = 1; p < players && sorted < 0.5f; ++p) {
       const double x = dice->laneMiddle(p) - dice->laneWidth() / 2;

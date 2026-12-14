@@ -420,6 +420,41 @@ TEST(TopShowsTest, TheFirstRollThrowsInTurn) {
   EXPECT_LT(t, 2.0);
 }
 
+// A tie thrown again together: the last round's dice shrink away first
+// (they vanished), then the tied players' dice are thrown at once, each
+// landing on its number; the waits halved
+TEST(TopShowsTest, AFirstRollsTieIsThrownTogether) {
+  FirstRoll roll;
+  roll.first = 2;
+  roll.rounds = {{5, 6, 6, 1}, {0, 2, 4, 0}};
+  FirstRollShow show;
+  show.start(roll, 9, 1.0 / 30, 0);
+  bool shrinking = false, together = false;
+  double now = 0;
+  for (; now < 60 && !show.allLanded(); now += 1.0 / 60) {
+    show.update(now);
+    if (show.round() == 0)
+      continue;
+    if (const Dice::DiceInTurn *leaving = show.leaving()) {
+      EXPECT_TRUE(leaving->settled(0) && leaving->settled(3)); // (the losers' too)
+      const float gone = show.gone(now);
+      shrinking = shrinking || (gone > 0 && gone < 1);
+      EXPECT_FALSE(show.dice()->thrown(1)) << "thrown before the last round's had gone";
+    }
+    const Dice::DiceInTurn &dice = *show.dice();
+    EXPECT_EQ(dice.thrown(1), dice.thrown(2)) << "one at a time, at " << now;
+    together = together || (dice.thrown(1) && !dice.settled(1) && !dice.settled(2));
+  }
+  ASSERT_TRUE(show.allLanded());
+  EXPECT_TRUE(shrinking);
+  EXPECT_TRUE(together);
+  EXPECT_EQ(show.leaving(), nullptr); // (gone)
+  EXPECT_EQ(show.shown(1, 1), 2);
+  EXPECT_EQ(show.shown(1, 2), 4);
+  EXPECT_FLOAT_EQ(FirstRollShow::kSecondsBetween, 0.25f);
+  EXPECT_FLOAT_EQ(FirstRollShow::kSecondsBetweenRounds, 0.5f);
+}
+
 // A moment after a part's end (the shows' times are sums of float
 // constants, a hair off when added up in another order)
 constexpr double kJustAfter = 1e-4;

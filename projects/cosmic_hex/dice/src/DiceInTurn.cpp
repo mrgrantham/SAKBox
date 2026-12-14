@@ -123,8 +123,9 @@ std::unique_ptr<DiceInTurn::Throw> DiceInTurn::makeThrow(int die, std::uint64_t 
   t->world.addPlane(plane({-1, 0, 0}, static_cast<real>(-DiceTray::kWidth / 2)));
   t->world.addPlane(plane({0, 0, 1}, static_cast<real>(-DiceTray::kDepth / 2)));
   t->world.addPlane(plane({0, 0, -1}, static_cast<real>(-DiceTray::kDepth / 2)));
-  // The dice already settled, where they lie, too heavy to move
-  for (int i = 0; i < kMostDice; ++i) {
+  // The dice already settled, where they lie, too heavy to move (in
+  // lanes, out of this one's reach behind its walls: left out)
+  for (int i = 0; i < kMostDice && lanes_.count == 0; ++i) {
     const Slot &slot = slots_[static_cast<std::size_t>(i)];
     if (i == die || !slot.settled)
       continue;
@@ -207,56 +208,93 @@ std::unique_ptr<DiceInTurn::Throw> DiceInTurn::makeThrow(int die, std::uint64_t 
 void DiceInTurn::throwDie(int die, std::uint64_t seed, int face) {
   if (die < 0 || die >= kMostDice)
     return;
-  if (moving_ >= 0)
-    settleNow(moving_);
+  settleAll(); // (before its rehearsal: out of lanes, it bounces off them)
+  ready(die, seed, face);
+  throwReady();
+}
+
+void DiceInTurn::ready(int die, std::uint64_t seed, int face) {
+  if (die < 0 || die >= kMostDice)
+    return;
   Slot &slot = slots_[static_cast<std::size_t>(die)];
   // The rehearsal: the same throw, stepped to rest, unseen
-  {
-    std::unique_ptr<Throw> rehearsal = makeThrow(die, seed);
-    double still = 0;
-    for (double t = 0; t < kLongestThrow && still < kStillFor; t += step_) {
-      rehearsal->world.startFrame();
-      rehearsal->world.runPhysics(static_cast<real>(step_));
-      const cyclone::RigidBody &body = rehearsal->moving.rigid;
-      const bool moving =
-          body.getAwake() && (static_cast<double>(body.getVelocity().magnitude()) > kStillSpeed ||
-                              static_cast<double>(body.getRotation().magnitude()) > kStillSpeed);
-      still = moving ? 0 : still + step_;
-    }
-    slot.restAt = rehearsal->moving.rigid.getPosition();
-    slot.restTurn = rehearsal->moving.rigid.getOrientation();
-    slot.numbersTurned = turnFaceTo(face, topFace(rehearsal->moving.rigid));
+  std::unique_ptr<Throw> rehearsal = makeThrow(die, seed);
+  double still = 0;
+  for (double t = 0; t < kLongestThrow && still < kStillFor; t += step_) {
+    rehearsal->world.startFrame();
+    rehearsal->world.runPhysics(static_cast<real>(step_));
+    const cyclone::RigidBody &body = rehearsal->moving.rigid;
+    const bool moving =
+        body.getAwake() && (static_cast<double>(body.getVelocity().magnitude()) > kStillSpeed ||
+                            static_cast<double>(body.getRotation().magnitude()) > kStillSpeed);
+    still = moving ? 0 : still + step_;
   }
-  // For real, from the same start
-  live_ = makeThrow(die, seed);
-  slot.thrown = true;
-  slot.settled = false;
-  moving_ = die;
-  still_ = time_ = 0;
+  slot.restAt = rehearsal->moving.rigid.getPosition();
+  slot.restTurn = rehearsal->moving.rigid.getOrientation();
+  slot.numbersTurned = turnFaceTo(face, topFace(rehearsal->moving.rigid));
+  slot.seed = seed;
+  slot.readied = true;
+}
+
+void DiceInTurn::throwReady() {
+  settleAll();
+  // For real, from the same start as each one's rehearsal
+  for (int die = 0; die < kMostDice; ++die) {
+    Slot &slot = slots_[static_cast<std::size_t>(die)];
+    if (!slot.readied)
+      continue;
+    live_[static_cast<std::size_t>(die)] = makeThrow(die, slot.seed);
+    slot.readied = false;
+    slot.thrown = true;
+    slot.settled = false;
+    slot.still = slot.time = 0;
+  }
+}
+
+bool DiceInTurn::readied(int die) const {
+  return die >= 0 && die < kMostDice && slots_[static_cast<std::size_t>(die)].readied;
 }
 
 void DiceInTurn::step() {
-  if (!live_ || moving_ < 0)
-    return;
-  live_->world.startFrame();
-  live_->world.runPhysics(static_cast<real>(step_));
-  time_ += step_;
-  const cyclone::RigidBody &body = live_->moving.rigid;
-  const bool moving =
-      body.getAwake() && (static_cast<double>(body.getVelocity().magnitude()) > kStillSpeed ||
-                          static_cast<double>(body.getRotation().magnitude()) > kStillSpeed);
-  still_ = moving ? 0 : still_ + step_;
-  if (still_ >= kStillFor || time_ >= kLongestThrow)
-    settleNow(moving_);
+  for (int die = 0; die < kMostDice; ++die) {
+    Throw *live = live_[static_cast<std::size_t>(die)].get();
+    if (!live)
+      continue;
+    Slot &slot = slots_[static_cast<std::size_t>(die)];
+    live->world.startFrame();
+    live->world.runPhysics(static_cast<real>(step_));
+    slot.time += step_;
+    const cyclone::RigidBody &body = live->moving.rigid;
+    const bool moving =
+        body.getAwake() && (static_cast<double>(body.getVelocity().magnitude()) > kStillSpeed ||
+                            static_cast<double>(body.getRotation().magnitude()) > kStillSpeed);
+    slot.still = moving ? 0 : slot.still + step_;
+    if (slot.still >= kStillFor || slot.time >= kLongestThrow)
+      settleNow(die);
+  }
 }
 
 void DiceInTurn::settleNow(int die) {
-  if (die != moving_ || die < 0)
+  if (die < 0 || die >= kMostDice)
+    return;
+  std::unique_ptr<Throw> &live = live_[static_cast<std::size_t>(die)];
+  if (!live)
     return;
   // (where the rehearsal left it: the same place the throw comes to)
   slots_[static_cast<std::size_t>(die)].settled = true;
-  moving_ = -1;
-  live_.reset();
+  live.reset();
+}
+
+void DiceInTurn::settleAll() {
+  for (int die = 0; die < kMostDice; ++die)
+    settleNow(die);
+}
+
+bool DiceInTurn::moving() const {
+  for (const std::unique_ptr<Throw> &live : live_)
+    if (live)
+      return true;
+  return false;
 }
 
 bool DiceInTurn::thrown(int die) const {
@@ -267,15 +305,14 @@ bool DiceInTurn::settled(int die) const {
 }
 
 cyclone::Vector3 DiceInTurn::position(int die) const {
-  if (die == moving_ && live_)
-    return live_->moving.rigid.getPosition();
-  return slots_[static_cast<std::size_t>(die)].restAt;
+  const Throw *live = live_[static_cast<std::size_t>(die)].get();
+  return live ? live->moving.rigid.getPosition() : slots_[static_cast<std::size_t>(die)].restAt;
 }
 
 cyclone::Quaternion DiceInTurn::orientation(int die) const {
   const Slot &slot = slots_[static_cast<std::size_t>(die)];
-  cyclone::Quaternion turn =
-      die == moving_ && live_ ? live_->moving.rigid.getOrientation() : slot.restTurn;
+  const Throw *live = live_[static_cast<std::size_t>(die)].get();
+  cyclone::Quaternion turn = live ? live->moving.rigid.getOrientation() : slot.restTurn;
   turn *= slot.numbersTurned; // (the body's turn, then the numbers' inside it)
   return turn;
 }

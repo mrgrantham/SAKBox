@@ -698,21 +698,30 @@ void ScreenPadd::sharpenFaces(const Scene::Camera &camera) {
         pictures_.faces[i] = (*faces)[i];
 }
 
-// Who goes first's dice on the table: their soft shadows under them
+// Who goes first's dice on the table: their soft shadows under them (the
+// last round's shrinking with them)
 void ScreenPadd::drawFirstRollShadows() {
-  const Dice::DiceInTurn *dice = shows_.firstRoll().dice();
-  if (!dice || !diceTable_ || !effectsOn() || shows_.firstRoll().sorted(showsNow()) > 0)
+  const FirstRollShow &show = shows_.firstRoll();
+  if (!diceTable_ || !effectsOn() || show.sorted(showsNow()) > 0)
     return;
   const Scene::Transform &table = *diceTable_;
-  const auto half = static_cast<float>(dice->dieSize() / 2);
-  for (int p = 0; p < Dice::DiceInTurn::kMostDice; ++p) {
-    if (!dice->thrown(p))
-      continue;
-    const cyclone::Vector3 at = dice->position(p);
-    const auto toFloat = [](cyclone::real r) { return static_cast<float>(static_cast<double>(r)); };
-    drawShadow(table.apply({toFloat(at.x), toFloat(at.y) - half, toFloat(at.z)}),
-               kDieShadow * static_cast<float>(dice->dieSize() / Dice::DiceTray::kDieSize));
-  }
+  const auto shadowsOf = [&](const Dice::DiceInTurn &dice, float size) {
+    const auto half = static_cast<float>(dice.dieSize() / 2) * size;
+    for (int p = 0; p < Dice::DiceInTurn::kMostDice; ++p) {
+      if (!dice.thrown(p))
+        continue;
+      const cyclone::Vector3 at = dice.position(p);
+      const auto toFloat = [](cyclone::real r) {
+        return static_cast<float>(static_cast<double>(r));
+      };
+      drawShadow(table.apply({toFloat(at.x), toFloat(at.y) - half, toFloat(at.z)}),
+                 kDieShadow * size * static_cast<float>(dice.dieSize() / Dice::DiceTray::kDieSize));
+    }
+  };
+  if (const Dice::DiceInTurn *leaving = show.leaving())
+    shadowsOf(*leaving, 1 - show.gone(showsNow()));
+  if (const Dice::DiceInTurn *dice = show.dice())
+    shadowsOf(*dice, 1);
 }
 
 // The roll's dice on the table, outlined as the pieces are, their shadows

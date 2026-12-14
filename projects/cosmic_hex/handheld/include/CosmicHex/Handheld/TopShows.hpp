@@ -327,18 +327,21 @@ private:
 // ---------------------------------------------------------------------------
 // Who goes first (the user's): each player's die thrown into the glass in
 // turn by the physics (Dice::DiceInTurn), settling on the number the game
-// rolled for them, then the next; those tied throw again, in a new glass;
-// then the order. Impatient (A): the next throw at once, the moving die set
-// down where it lands; once all have landed, on to the game
+// rolled for them, then the next; those tied throw again, together, in a
+// new glass, the last round's dice shrinking away first; then the order.
+// Impatient (A): the next throw at once, the moving die set down where it
+// lands; once all have landed, on to the game
 
 class FirstRollShow {
 public:
-  static constexpr float kSecondsBetween = 0.5f;    // (after a die settles)
-  static constexpr float kSecondsBetweenRounds = 1; // (the ties' new glass)
-  static constexpr float kSecondsRead = 3.2f;       // (the order: sorted, then read)
-  static constexpr float kSecondsSort = 0.7f;       // (a player moving into order)
-  static constexpr float kSortStagger = 0.12f;      // (each after the one before)
-  static constexpr float kSecondsIn = 0.6f;         // (fading in over the board, first)
+  // (the waits halved, the owner's: two players with a tie took 22 s)
+  static constexpr float kSecondsBetween = 0.25f;      // (after a die settles)
+  static constexpr float kSecondsBetweenRounds = 0.5f; // (then the ties' new glass)
+  static constexpr float kSecondsShrink = 0.2f; // (the last round's dice going, as a roll's do)
+  static constexpr float kSecondsRead = 3.2f;   // (the order: sorted, then read)
+  static constexpr float kSecondsSort = 0.7f;   // (a player moving into order)
+  static constexpr float kSortStagger = 0.12f;  // (each after the one before)
+  static constexpr float kSecondsIn = 0.6f;     // (fading in over the board, first)
 
   // Started for `roll`, the throws from `seed`, the physics stepped
   // `stepSeconds` at a time (PlatformProfile::diceStep), `obstacles`
@@ -360,6 +363,10 @@ public:
   // throws this round, each player's numbers so far and when each came
   // (for the odometer), and whether the order's known
   const Dice::DiceInTurn *dice() const { return dice_.get(); }
+  // ...and the last round's, shrinking away as a tie's begins (none once
+  // gone), and how far (0 as they were, 1 gone)
+  const Dice::DiceInTurn *leaving() const { return leaving_.get(); }
+  float gone(double now) const;
   const std::vector<int> &throwers() const { return throwers_; }
   int round() const { return round_; }
   // Player p's settled number in round r (0: none yet, or not thrown)
@@ -380,7 +387,17 @@ public:
 
 private:
   void beginRound(std::size_t round, double now);
+  // The steps the physics is behind `now` (a few at most a frame)
+  void stepTo(double now);
+  // Each die that's landed: its number by its player's name
+  void noteLanded(double now);
+  // The first round's next die thrown; or a tie's dice readied (one a
+  // frame: each rehearsal is a moment of a DS's time) and, once the last
+  // round's have gone, thrown together; `now`: all of it at once (A)
   void throwNext(double now);
+  void throwTies(double now, bool atOnce = false);
+  // The seed of this round's throw `i`
+  std::uint64_t seedOf(std::size_t i) const;
 
   FirstRoll roll_;
   std::vector<Dice::Obstacle> obstacles_;
@@ -391,9 +408,10 @@ private:
   std::vector<int> throwers_; // (this round's: die i is throwers_[i]'s)
   std::vector<std::vector<int>> shown_;
   std::vector<std::vector<double>> shownAt_;
-  std::unique_ptr<Dice::DiceInTurn> dice_;
+  std::unique_ptr<Dice::DiceInTurn> dice_, leaving_;
+  std::size_t readied_ = 0; // (a tie's dice readied so far)
   std::optional<double> landedAt_, finishedAt_;
-  double startedAt_ = 0;
+  double startedAt_ = 0, leftAt_ = 0;
 };
 
 // ---------------------------------------------------------------------------

@@ -325,11 +325,24 @@ float FirstRollShow::appeared(double now) const {
 void FirstRollShow::stop() {
   on_ = false;
   dice_.reset();
+  leaving_.reset();
+}
+
+float FirstRollShow::gone(double now) const {
+  if (!leaving_)
+    return 1;
+  return Motion::along(Motion::Curve::EaseIn,
+                       std::clamp(static_cast<float>(now - leftAt_) / kSecondsShrink, 0.0f, 1.0f));
 }
 
 void FirstRollShow::beginRound(std::size_t round, double now) {
+  // (the last round's dice shrink away as a tie's begins: they vanished)
+  if (dice_ && round > 0) {
+    leaving_ = std::move(dice_);
+    leftAt_ = now;
+  }
   round_ = round;
-  next_ = 0;
+  next_ = readied_ = 0;
   throwers_.clear();
   const std::vector<int> &faces = roll_.rounds[round];
   for (std::size_t p = 0; p < faces.size(); ++p)
@@ -344,15 +357,56 @@ void FirstRollShow::beginRound(std::size_t round, double now) {
   landedAt_ = now - kSecondsBetween; // (the first thrown at once)
 }
 
+std::uint64_t FirstRollShow::seedOf(std::size_t i) const { return seed_ * 31 + round_ * 7 + i; }
+
 void FirstRollShow::throwNext(double now) {
   if (!dice_ || next_ >= throwers_.size())
     return;
   const int player = throwers_[next_];
-  dice_->throwDie(player, seed_ * 31 + round_ * 7 + next_,
-                  roll_.rounds[round_][static_cast<std::size_t>(player)]);
+  dice_->throwDie(player, seedOf(next_), roll_.rounds[round_][static_cast<std::size_t>(player)]);
   ++next_;
   landedAt_.reset();
   simulated_ = now;
+}
+
+void FirstRollShow::throwTies(double now, bool atOnce) {
+  if (!dice_ || next_ >= throwers_.size())
+    return;
+  // (one readied a frame; all of them now when hurried)
+  do {
+    if (readied_ < throwers_.size()) {
+      const int player = throwers_[readied_];
+      dice_->ready(player, seedOf(readied_),
+                   roll_.rounds[round_][static_cast<std::size_t>(player)]);
+      ++readied_;
+    }
+  } while (atOnce && readied_ < throwers_.size());
+  if (readied_ < throwers_.size() || (!atOnce && gone(now) < 1))
+    return;
+  leaving_.reset();
+  dice_->throwReady();
+  next_ = throwers_.size();
+  landedAt_.reset();
+  simulated_ = now;
+}
+
+void FirstRollShow::stepTo(double now) {
+  for (int steps = 0; simulated_ + step_ <= now && steps < 4; ++steps) {
+    dice_->step();
+    simulated_ += step_;
+  }
+  if (simulated_ + step_ <= now)
+    simulated_ = now;
+}
+
+void FirstRollShow::noteLanded(double now) {
+  for (const int thrower : throwers_) {
+    const auto player = static_cast<std::size_t>(thrower);
+    if (dice_->settled(thrower) && shown_[round_][player] == 0) {
+      shown_[round_][player] = roll_.rounds[round_][player];
+      shownAt_[round_][player] = now;
+    }
+  }
 }
 
 void FirstRollShow::update(double now) {
@@ -360,26 +414,20 @@ void FirstRollShow::update(double now) {
     return;
   // The physics stepped to now, a fixed step at a time (a few at most a
   // frame, so a slow frame doesn't stall)
-  for (int steps = 0; simulated_ + step_ <= now && steps < 4; ++steps) {
-    dice_->step();
-    simulated_ += step_;
-  }
-  if (simulated_ + step_ <= now)
-    simulated_ = now;
+  stepTo(now);
+  // A die has landed: its number by its player's name (a tie's each as it
+  // lands)
+  noteLanded(now);
+  if (leaving_ && gone(now) >= 1)
+    leaving_.reset();
   if (dice_->moving())
     return;
-  // A die has landed: its number by its player's name
-  for (std::size_t i = 0; i < next_; ++i) {
-    const auto player = static_cast<std::size_t>(throwers_[i]);
-    if (dice_->settled(throwers_[i]) && shown_[round_][player] == 0) {
-      shown_[round_][player] = roll_.rounds[round_][player];
-      shownAt_[round_][player] = now;
-    }
-  }
   if (!landedAt_)
     landedAt_ = now;
   if (next_ < throwers_.size()) {
-    if (now - *landedAt_ >= kSecondsBetween)
+    if (round_ > 0)
+      throwTies(now);
+    else if (now - *landedAt_ >= kSecondsBetween)
       throwNext(now);
     return;
   }
@@ -400,13 +448,17 @@ void FirstRollShow::hurry(double now) {
     return;
   }
   if (next_ < throwers_.size()) {
-    throwNext(now); // (the moving die set down where it lands)
+    // (the moving die set down where it lands; a tie's thrown at once)
+    if (round_ > 0)
+      throwTies(now, true);
+    else
+      throwNext(now);
     return;
   }
-  // (the round's last die moving, or the round done: the next round now)
-  if (dice_ && dice_->moving())
-    for (std::size_t i = 0; i < next_; ++i)
-      dice_->settleNow(throwers_[i]);
+  // (the round's dice moving, or the round done: the next round now)
+  if (dice_)
+    for (const int thrower : throwers_)
+      dice_->settleNow(thrower);
   landedAt_ = now - kSecondsBetweenRounds;
   update(now);
 }

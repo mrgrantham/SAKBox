@@ -91,6 +91,38 @@ TEST(DiceInTurnTest, InLanesEachStaysInItsLane) {
   }
 }
 
+// In lanes, dice readied and thrown together (a tie thrown again): all in
+// the air at once, each landing on its number in its own lane, where its
+// rehearsal said
+TEST(DiceInTurnTest, InLanesDiceAreThrownTogether) {
+  DiceInTurn dice(1.0 / 30, {.count = 4, .dieSize = 0.85});
+  dice.throwDie(0, 70, 2); // (an earlier throw, landed)
+  while (dice.moving())
+    dice.step();
+  const std::array<int, 3> tied{1, 2, 3}, wanted{6, 6, 6};
+  for (std::size_t i = 0; i < tied.size(); ++i)
+    dice.ready(tied[i], 80 + i, wanted[i]);
+  EXPECT_TRUE(dice.readied(2));
+  EXPECT_FALSE(dice.thrown(2)); // (readied: not yet thrown)
+  dice.throwReady();
+  dice.step();
+  for (const int die : tied) {
+    EXPECT_TRUE(dice.thrown(die));
+    EXPECT_FALSE(dice.settled(die)) << die; // (all three moving at once)
+  }
+  for (int steps = 0; dice.moving() && steps < 400; ++steps)
+    dice.step();
+  ASSERT_FALSE(dice.moving());
+  for (std::size_t i = 0; i < tied.size(); ++i) {
+    EXPECT_TRUE(dice.settled(tied[i]));
+    EXPECT_EQ(shownOnTop(dice.orientation(tied[i])), wanted[i]);
+    const double x = static_cast<double>(dice.position(tied[i]).x);
+    EXPECT_GT(x, dice.laneMiddle(tied[i]) - dice.laneWidth() / 2);
+    EXPECT_LT(x, dice.laneMiddle(tied[i]) + dice.laneWidth() / 2);
+  }
+  EXPECT_EQ(shownOnTop(dice.orientation(0)), 2); // (the earlier one where it lay)
+}
+
 // Pieces standing in the glass (a desktop's board, TrayObstacles): each
 // die still lands on its number, in its lane, and never inside a piece;
 // and some throws go otherwise than in the empty glass (they hit them)
