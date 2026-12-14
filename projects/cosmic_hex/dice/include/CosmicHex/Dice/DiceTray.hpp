@@ -67,6 +67,11 @@ public:
   void step(double seconds);
   // Both dice at rest (asleep, or barely moving for half a second)
   bool settled() const { return settled_; }
+  // Both dice still to the eye: each lying flat on a face and hardly
+  // moving for a moment, sooner than settled() (which waits out the last
+  // creep, unseen). Neither can turn over then, so faces() is the roll
+  // already (or settled)
+  bool looksStill() const { return looksStill_; }
   // The faces on top, 1 to 6 (opposite faces add to 7), as they're drawn
   // (showFaces)
   std::pair<int, int> faces() const;
@@ -100,6 +105,7 @@ private:
     cyclone::RigidBody rigid;
   };
   int topFace(const Die &die) const;
+  bool lyingFlat(const Die &die) const;
 
   cyclone::World world_;
   std::array<Die, 2> dice_;
@@ -107,9 +113,10 @@ private:
   std::optional<std::pair<int, int>> shown_;
   ImpactKnocks knocks_; // (the world's contacts heard as they're found)
   TrayObstacles obstacles_;
-  bool settled_ = false;
-  double still_ = 0; // seconds both dice have been barely moving
-  double time_ = 0;  // since the throw
+  bool settled_ = false, looksStill_ = false;
+  double still_ = 0;       // seconds both dice have been barely moving
+  double lookedStill_ = 0; // ...have looked still (looksStill)
+  double time_ = 0;        // since the throw
   double settleTime_ = 0;
   bool pulling_ = false;
   double pullSpeed_ = 0, offset_ = 0;

@@ -15,6 +15,12 @@ using cyclone::Vector3;
 constexpr real kGravity = -9.81 * 2; // (a die 1 unit across is about 2 cm: heavier feel)
 constexpr double kStillSpeed = 0.05; // barely moving: slower than this...
 constexpr double kStillFor = 0.5;    // ...for this long
+// Looking still: each die lying flat on a face on the floor (its up axis
+// within about 11 degrees of straight up), its middle and corners slower than this to
+// the eye (a die is 1.2 across)...
+constexpr double kLyingFlat = 0.98;
+constexpr double kLooksStillSpeed = 0.25;
+constexpr double kLooksStillFor = 0.3; // ...for this long
 // The contacts' sweeps stop once none changes by more than this (a die's
 // speed by three thousandths of a unit a second): the dice at rest
 // spent most of a DS's physics time on sweeps that changed nothing
@@ -74,10 +80,10 @@ DiceTray::DiceTray(std::span<const Obstacle> obstacles)
 
 void DiceTray::throwDice(std::uint64_t seed) {
   SeededRandom::Generator random(seed);
-  settled_ = pulling_ = false;
+  settled_ = pulling_ = looksStill_ = false;
   numbersTurned_ = {};
   shown_.reset();
-  still_ = time_ = settleTime_ = offset_ = pullSpeed_ = 0;
+  still_ = time_ = settleTime_ = offset_ = pullSpeed_ = lookedStill_ = 0;
   for (std::size_t i = 0; i < dice_.size(); ++i) {
     cyclone::RigidBody &body = dice_[i].rigid;
     // In from the left, one nearer the bottom of the screen and one nearer
@@ -134,9 +140,29 @@ void DiceTray::step(double seconds) {
   }
   still_ = still ? still_ + seconds : 0;
   if (still_ >= kStillFor) {
-    settled_ = true;
+    settled_ = looksStill_ = true;
     settleTime_ = time_;
   }
+  // (still to the eye: no die can turn over now, so what's on top stays)
+  bool looks = true;
+  for (const Die &die : dice_)
+    if (!lyingFlat(die) || die.rigid.getVelocity().magnitude() > kLooksStillSpeed ||
+        die.rigid.getRotation().magnitude() * (kDieSize / 2) > kLooksStillSpeed)
+      looks = false;
+  lookedStill_ = looks ? lookedStill_ + seconds : 0;
+  if (lookedStill_ >= kLooksStillFor)
+    looksStill_ = true;
+}
+
+bool DiceTray::lyingFlat(const Die &die) const {
+  // (on the floor: one lying on the other die can slide off it)
+  if (static_cast<double>(die.rigid.getPosition().y) > kDieSize / 2 + 0.05)
+    return false;
+  const cyclone::Matrix4 &transform = die.rigid.getTransform();
+  for (int axis = 0; axis < 3; ++axis)
+    if (std::abs(static_cast<double>(transform.getAxisVector(axis).y)) >= kLyingFlat)
+      return true;
+  return false;
 }
 
 int DiceTray::topFace(const Die &die) const {

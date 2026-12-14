@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <optional>
 #include <vector>
 
 using CosmicHex::Dice::DiceTray;
@@ -56,6 +57,40 @@ TEST(DiceTrayTest, ThePullTakesItOffScreen) {
   // The dice stayed in the container (its walls hold them as it goes)
   for (int d = 0; d < 2; ++d)
     EXPECT_LE(std::abs(static_cast<double>(tray.position(d).x)), DiceTray::kWidth / 2);
+}
+
+// The dice look still sooner than they settle (about 0.4 s after they stop
+// to the eye, where settled() waits out the last creep), and what's on top
+// then is the roll: it never changes after, through to a second past
+// settling (when the roll was read before), at the app's steps on a 3DS
+// and on a DS
+TEST(DiceTrayTest, TheDiceLookStillSoonerShowingTheRoll) {
+  for (const double step : {1.0 / 60, 1.0 / 30}) {
+    double sooner = 0;
+    for (std::uint64_t seed = 1; seed <= 400; ++seed) {
+      DiceTray tray;
+      tray.throwDice(seed);
+      std::optional<std::pair<int, int>> looked;
+      double looksAt = 0, settledAt = 0, t = 0;
+      for (int i = 0; i < 15 / step && (settledAt == 0 || t < settledAt + 1); ++i) {
+        tray.step(step);
+        t += step;
+        EXPECT_TRUE(!tray.settled() || tray.looksStill()) << "seed " << seed;
+        if (tray.looksStill() && !looked) {
+          looked = tray.faces();
+          looksAt = t;
+        }
+        if (looked) {
+          ASSERT_EQ(tray.faces(), *looked) << "seed " << seed << " at " << t;
+        }
+        if (tray.settled() && settledAt == 0)
+          settledAt = t;
+      }
+      ASSERT_TRUE(looked.has_value()) << "seed " << seed;
+      sooner += settledAt - looksAt;
+    }
+    EXPECT_GT(sooner / 400, 0.4) << step; // (on average)
+  }
 }
 
 // The dice's hits heard as they're found (ImpactKnocks): a throw knocks

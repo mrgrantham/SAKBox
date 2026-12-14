@@ -32,6 +32,39 @@ TEST(RollDiceTest, ThrownShownSentAndPulled) {
   EXPECT_LE(sent->second, 6);
 }
 
+// The roll shown once the dice look still (DiceTray::looksStill), sooner
+// than once they settled (as before), and the faces sent the same: what a
+// glass from the same seed shows a moment (kSecondsShowing) after settling,
+// when they were sent before
+TEST(RollDiceTest, TheRollShowsOnceTheDiceLookStillTheSameRoll) {
+  const double step = 1.0 / 60;
+  double sooner = 0;
+  for (std::uint64_t seed = 1; seed <= 40; ++seed) {
+    CosmicHex::Dice::DiceTray before;
+    before.throwDice(seed);
+    double settledAt = 0;
+    for (int i = 0; i < 60 * 15 && !before.settled(); ++i) {
+      before.step(step);
+      settledAt += step;
+    }
+    for (double shown = 0; shown < RollDice::kSecondsShowing; shown += step)
+      before.step(step);
+    RollDice dice(step, 4);
+    dice.throwFrom(seed, 0);
+    std::optional<std::pair<int, int>> sent;
+    double shownAt = 0;
+    for (double now = step; now < 30 && !sent; now += step) {
+      sent = dice.update(now);
+      if (dice.stage() == RollDice::Stage::Showing && shownAt == 0)
+        shownAt = now;
+    }
+    ASSERT_TRUE(sent.has_value()) << "seed " << seed;
+    EXPECT_EQ(*sent, before.faces()) << "seed " << seed;
+    sooner += settledAt - shownAt;
+  }
+  EXPECT_GT(sooner / 40, 0.4); // (on average)
+}
+
 TEST(RollDiceTest, SkippingGoesAStageAtATime) {
   RollDice dice(1.0 / 60, 4);
   dice.throwFrom(7, 0);

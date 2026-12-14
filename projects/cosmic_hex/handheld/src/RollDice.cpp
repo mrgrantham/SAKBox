@@ -48,11 +48,12 @@ void RollDice::throwTray(double now) {
   // (a host's roll comes only between devices, pieces in the glass only
   // on a desktop: a console without a network leaves the rehearsal out)
   if ((kThisPlatform.network || (kPiecesInTheGlass && !obstacles_.empty())) && landOn_) {
+    const std::pair<int, int> faces = *landOn_;
     const std::pair<int, int> rehearsed = rehearse(obstacles_);
     // (from the same start as the rehearsal's)
     tray_ = std::make_unique<Dice::DiceTray>(obstacles_);
     tray_->throwDice(seed_);
-    tray_->showFaces(*landOn_, rehearsed);
+    tray_->showFaces(faces, rehearsed);
   } else {
     if (kPiecesInTheGlass && tray_->hasObstacles())
       tray_ = std::make_unique<Dice::DiceTray>(); // (the last roll's pieces gone)
@@ -92,12 +93,15 @@ std::optional<std::pair<int, int>> RollDice::update(double now) {
   // A watchdog (White, Making Embedded Systems, "Watchdog"): dice still
   // moving after kMostSecondsRolling are thrown again (the next seed), so a
   // roll can't hold the game up (none of 60,000 test throws needed it)
-  if (stage_ == Stage::Rolling && !tray_->settled() && now - thrownAt_ > kMostSecondsRolling) {
+  if (stage_ == Stage::Rolling && !tray_->looksStill() && now - thrownAt_ > kMostSecondsRolling) {
     ++seed_;
     throwTray(now);
     return std::nullopt;
   }
-  if (stage_ == Stage::Rolling && tray_->settled()) {
+  // (shown once they look still, about 0.4 s after they stop: settled
+  // waited out their last creep, over a second, with the roll already on
+  // top; DiceTray::looksStill)
+  if (stage_ == Stage::Rolling && tray_->looksStill()) {
     stage_ = Stage::Showing;
     shownSeconds_ = 0;
     rolled_ = tray_->faces();
@@ -120,11 +124,11 @@ std::optional<std::pair<int, int>> RollDice::update(double now) {
 void RollDice::skip(double now) {
   if (stage_ == Stage::Rolling) {
     const auto most = static_cast<int>(kMostSecondsRolling / step_);
-    for (int i = 0; i < most && !tray_->settled(); ++i)
+    for (int i = 0; i < most && !tray_->looksStill(); ++i)
       tray_->step(step_);
     tray_->takeKnocks(knocks_); // (heard all at once: not played)
     knocks_.clear();
-    if (!tray_->settled())
+    if (!tray_->looksStill())
       return; // (the watchdog throws them again)
     stage_ = Stage::Showing;
     shownSeconds_ = 0;

@@ -1,8 +1,8 @@
 // RollDice.hpp - a roll's two physics dice (Dice::DiceTray) on the top
 // screen, from the throw to the glass pulled away: thrown from the table's
-// seed, stepped at a fixed rate on the game's clock until they settle,
-// shown a moment (the roll popping in over them), their faces handed back
-// once to send to the table, then the glass pulled off the screen.
+// seed, stepped at a fixed rate on the game's clock until they look still
+// (DiceTray::looksStill: about 0.4 s after they stop), shown a moment (the roll popping in over
+// them), their faces handed back once to send to the table, then the glass pulled off the screen.
 //
 //   RollDice dice(1.0 / 30, 2);        // the step, and the most steps a frame
 //   dice.throwFrom(seed, now);

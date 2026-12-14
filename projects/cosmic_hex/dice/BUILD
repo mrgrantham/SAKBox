@@ -1,5 +1,5 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
-load("//projects/cyclone:real.bzl", "real_binary")
+load("//projects/cyclone:real.bzl", "real_binary", "real_test")
 
 # Cosmic Hex's physics dice: two dice thrown in Cyclone into a
 # glass container the size of the top screen; the faces they settle on are
@@ -33,6 +33,22 @@ cc_test(
         ":dice",
         "@gtest//:gtest_main",
     ],
+)
+
+# (the dice looking still before they settle, in the consoles' arithmetic
+# too: the 3DS's float and the DS's 16.16 fixed point)
+real_test(
+    name = "DiceTray_test_float",
+    size = "small",
+    real = "float",
+    target = ":DiceTray_test",
+)
+
+real_test(
+    name = "DiceTray_test_flex_point16",
+    size = "small",
+    real = "flex_point16",
+    target = ":DiceTray_test",
 )
 
 cc_test(
