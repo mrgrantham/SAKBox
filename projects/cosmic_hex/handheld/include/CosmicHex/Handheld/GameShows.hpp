@@ -342,6 +342,9 @@ private:
   bool stageTaken() const;
   // ...or the dice are out: a banner waits for either
   bool bannerMustWait() const;
+  // The dice out, or their pay still to fly or flying (the cards dealt
+  // wait for them)
+  bool diceOrTheirPayOut() const;
   void takeTurn(ShowKind kind);
   // What comes in after a banner's words: nothing, the trade screen down
   // the touch panel (an offer to you: TradeArrival), or your turn's figure

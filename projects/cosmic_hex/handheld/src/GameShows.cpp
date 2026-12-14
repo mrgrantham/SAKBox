@@ -506,12 +506,15 @@ void GameShows::throwDice() {
 // land on its faces (the shows before it first, as for any roll), and its
 // pay waits for the dice to go (updateRollPay)
 void GameShows::throwHostsDice() {
-  if (rollAsked_ && yourRollWaits(*latest_)) {
+  if (!latest_)
+    return;
+  const TableSnapshot &latest = *latest_;
+  if (rollAsked_ && yourRollWaits(latest)) {
     rollAsked_ = false;
-    thrownSeed_ = latest_->diceSeed;
+    thrownSeed_ = latest.diceSeed;
     // (Roll's button goes once it's asked)
     if (bottomScreen_) {
-      bottomScreen_->update(latest_->state, latest_->moves, playing_ && latest_->yourMove, false);
+      bottomScreen_->update(latest.state, latest.moves, playing_ && latest.yourMove, false);
       touchChanged_ = true;
     }
     if (hooks_.play)
@@ -521,8 +524,8 @@ void GameShows::throwHostsDice() {
                      !cardPlay_.current() && !stageTaken();
   if (roll_.idle() && hostRoll_ && ready) {
     // (how they fly is this device's own: a seed from where the game is)
-    const auto seed = static_cast<std::uint64_t>(latest_->state.round) * 101u +
-                      static_cast<std::uint64_t>(latest_->state.turn) * 7u +
+    const auto seed = static_cast<std::uint64_t>(latest.state.round) * 101u +
+                      static_cast<std::uint64_t>(latest.state.turn) * 7u +
                       static_cast<std::uint64_t>(hostRoll_->first * 6 + hostRoll_->second);
     roll_.throwFrom(seed, gameNow(), hostRoll_, diceObstacles());
     hostRoll_.reset();
@@ -569,7 +572,8 @@ void GameShows::frame() {
   followIdleHint();
   updatePick();
   updateHand();
-  // (the cards dealt thrown once the stage is theirs)
+  // (the cards dealt thrown once the stage is theirs, the dice and their
+  // pay gone)
   if (dealt_.on() && overBoard() != OverBoard::Dealt)
     dealt_.waitFor(showsNow());
   if (bannerWaiting_ && !bannerMustWait()) {
@@ -827,6 +831,13 @@ bool GameShows::stageTaken() const {
 // hid the roll as it came up)
 bool GameShows::bannerMustWait() const { return stageTaken() || !roll_.idle(); }
 
+// The cards dealt wait for the dice and their pay too: bought as a roll
+// landed (the roll known to the table before its dice settle), they were
+// thrown over the rolling dice and the pay's cards flew across them
+bool GameShows::diceOrTheirPayOut() const {
+  return !roll_.idle() || rollPay_.waiting() || rollPay_.moving(showsNow());
+}
+
 // A show still to start waits while another has the stage or a banner
 // sweeps (they took turns before only by luck, each timed as it came: a
 // home's die spun unseen under a discovery and then appeared half done)
@@ -988,6 +999,9 @@ bool GameShows::skippable() const {
 void GameShows::skip(bool pressed) {
   if (log_)
     log_->skipped(pressed);
+  // (the cards dealt waiting for the stage are still to come: thrown
+  // afresh after, not part way)
+  const bool dealtWaits = dealt_.on() && overBoard() != OverBoard::Dealt;
   // The shows: their clock on past any of their ends. Those not yet seen
   // moving in a frame (a home's pay after the banner, a discovery after the
   // ship's flight, the next card played; one due this very moment too, B
@@ -1014,6 +1028,8 @@ void GameShows::skip(bool pressed) {
   roll_.skip(gameNow());
   // (only the ending's sound of what was cut short: the roll)
   soundDice(wasRolling);
+  if (dealtWaits)
+    dealt_.waitFor(showsNow());
   for (SoundTimeline *timeline : {&flightSounds_, &cardPlaySounds_, &dealtSounds_, &piecesSounds_,
                                   &discoverySounds_, &homePaySounds_})
     timeline->skipped();
@@ -1066,7 +1082,7 @@ GameShows::OverBoard GameShows::overBoard() const {
     return OverBoard::HomePay;
   if (cardPlay_.moving(t) && latest_)
     return OverBoard::CardPlay;
-  if (dealt_.on())
+  if (dealt_.on() && !diceOrTheirPayOut())
     return OverBoard::Dealt;
   return OverBoard::Hud;
 }
@@ -1308,8 +1324,9 @@ std::array<ShowSeen, kShowKinds> GameShows::seen() const {
   {
     ShowSeen &dealt = at(ShowKind::Dealt);
     dealt.on = dealt_.on();
-    dealt.moving = dealt_.on();
-    dealt.visible = top == OverBoard::Dealt;
+    // (held at its start while the stage isn't its own: DealtShow::waitFor)
+    dealt.moving = dealt_.on() && top == OverBoard::Dealt;
+    dealt.visible = dealt.moving;
     dealt.elapsed = dealt_.seconds(t);
     dealt.key = dealt_.thrownAt();
     dealt.rate = showsRate;

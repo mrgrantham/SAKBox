@@ -948,6 +948,32 @@ void throwTheDice(Stage &stage) {
 }
 } // namespace
 
+// The cards dealt after buying wait for the dice out (bought as a roll
+// landed, the table knowing it before its dice settled, they were thrown
+// over the rolling dice, the roll's number coming up between them): thrown
+// once the dice have gone, and the cards to keep open after
+TEST(GameShowsTest, TheCardsDealtWaitForTheDice) {
+  Stage stage(true);
+  BottomScreen screen(256, 192);
+  stage.shows.setBottomScreen(&screen);
+  throwTheDice(stage);
+  stage.arrive(yourChoiceAt(Phase::KeepContract));
+  ASSERT_TRUE(stage.shows.dealt().on());
+  bool diceSeen = false;
+  ASSERT_TRUE(stage.framesUntil([&] {
+    const bool out = !stage.shows.roll().idle();
+    diceSeen = diceSeen || out;
+    if (out) {
+      EXPECT_NE(stage.shows.overBoard(), GameShows::OverBoard::Dealt) << "at " << stage.now;
+      EXPECT_NE(screen.mode(), BottomScreen::Mode::Keep) << "at " << stage.now;
+    }
+    return stage.shows.overBoard() == GameShows::OverBoard::Dealt;
+  }));
+  EXPECT_TRUE(diceSeen);
+  EXPECT_LT(stage.shows.dealt().thrown(0, stage.shows.showsNow()), 0.2f);
+  ASSERT_TRUE(stage.framesUntil([&] { return screen.mode() == BottomScreen::Mode::Keep; }));
+}
+
 // The dice sound with their show: thrown as they're thrown, knocking as the
 // physics hears them hit, the roll as they settle, before it's sent
 TEST(GameShowsTest, TheDiceSoundWithTheirShow) {
