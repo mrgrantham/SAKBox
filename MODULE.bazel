@@ -110,31 +110,31 @@ http_archive(
     url = "https://gitlab.inria.fr/core-math/core-math/-/archive/040ee482a8caefe2afe71a3a59d43923d2f0c7e6/core-math-040ee482a8caefe2afe71a3a59d43923d2f0c7e6.tar.gz",
 )
 
-# Azahar 2126.2, the 3DS emulator `bazel run` opens 3DS apps in
+# Azahar 2127.1.1, the 3DS emulator `bazel run` opens 3DS apps in
 # (//tools/azahar). Only the build for the machine running it is downloaded,
 # the first time a 3DS app is built. GPL-2.0, run as a separate program.
 http_archive(
     name = "azahar_macos_arm64",
     build_file = "//third_party:azahar_macos.BUILD",
-    sha256 = "c24dec2bd5111b7d79513d686c5aece6612cdbf9737b2e6ea99cfc426f1d4aef",
-    strip_prefix = "azahar-macos-arm64-2126.2",
-    url = "https://github.com/azahar-emu/azahar/releases/download/2126.2/azahar-macos-arm64-2126.2.zip",
+    sha256 = "d5f8642611be4c6cdff71b77f865ed2bbfca0fff4334df710db90e613edeb67c",
+    strip_prefix = "azahar-macos-arm64-2127.1.1",
+    url = "https://github.com/azahar-emu/azahar/releases/download/2127.1.1/azahar-macos-arm64-2127.1.1.zip",
 )
 
 http_archive(
     name = "azahar_macos_x86_64",
     build_file = "//third_party:azahar_macos.BUILD",
-    sha256 = "b3f87eca11ffcccf929c80abeea976f00917be81444d49f48d3dc7ceb3627947",
-    strip_prefix = "azahar-macos-x86_64-2126.2",
-    url = "https://github.com/azahar-emu/azahar/releases/download/2126.2/azahar-macos-x86_64-2126.2.zip",
+    sha256 = "046ebb3c601f41c480b054c3810768e515f11c6dd3af9d2d968fc3a18a289017",
+    strip_prefix = "azahar-macos-x86_64-2127.1.1",
+    url = "https://github.com/azahar-emu/azahar/releases/download/2127.1.1/azahar-macos-x86_64-2127.1.1.zip",
 )
 
 http_file(
     name = "azahar_linux_x86_64",
     downloaded_file_path = "azahar.AppImage",
     executable = True,
-    sha256 = "af037f8b775198f636b14bcfe63fb401b02246ebfefe1025bb905ce042556960",
-    url = "https://github.com/azahar-emu/azahar/releases/download/2126.2/azahar.AppImage",
+    sha256 = "0338235f2391744ec4ce11b624e5d4b1ff59b344175f91d5e7d7c2c65fd59641",
+    url = "https://github.com/azahar-emu/azahar/releases/download/2127.1.1/azahar.AppImage",
 )
 
 # Blender 5.2.3 LTS, which exports the models scene_model builds
