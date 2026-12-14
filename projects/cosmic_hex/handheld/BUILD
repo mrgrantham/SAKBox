@@ -1117,6 +1117,36 @@ cc_binary(
     ],
 )
 
+# The sounds reviewed: each moment's sound heard as each platform plays
+# it and measured, the game's and candidate directions', how often each
+# repeats, and a turn heard in each (the candidates are the tool's own: the
+# game plays its sounds as they are)
+# (bazel run //projects/cosmic_hex/handheld:sound_review -- OUT_DIR [GAMES])
+cc_binary(
+    name = "sound_review",
+    srcs = [
+        "tools/sound_review/CandidateSounds.cpp",
+        "tools/sound_review/CandidateSounds.hpp",
+        "tools/sound_review/Directions.cpp",
+        "tools/sound_review/Directions.hpp",
+        "tools/sound_review/PlatformRenders.cpp",
+        "tools/sound_review/PlatformRenders.hpp",
+        "tools/sound_review/SearchedAdpcm.cpp",
+        "tools/sound_review/SearchedAdpcm.hpp",
+        "tools/sound_review/SoundAnalysis.cpp",
+        "tools/sound_review/SoundAnalysis.hpp",
+        "tools/sound_review/sound_review.cpp",
+    ],
+    deps = [
+        ":handheld",
+        "//projects/scratchpadd/audio:audio_core",
+        "//projects/scratchpadd/audio:audio_made_sounds",
+        "//projects/scratchpadd/audio:hardware_channels_audio_padd",
+        "//projects/scratchpadd/audio/made_sounds_pcm16:made_sounds_ima_adpcm",
+        "//projects/scratchpadd/audio/wav_reader",
+    ],
+)
+
 cc_test(
     name = "TurnLog_test",
     size = "small",
