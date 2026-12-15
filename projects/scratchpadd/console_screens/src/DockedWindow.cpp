@@ -158,7 +158,11 @@ void DockedWindow::panelPicture(int panel, int width, int height, const Scene::C
 void DockedWindow::drawDock(Scene::Renderer &renderer) {
   layOutAgain();
   const Size window{stage_.width(), stage_.height()};
-  const Scene::Camera camera{.eye = {0, 0, kDistance}, .fieldOfView = kFieldOfView};
+  // (its near plane just short of the panels' quads: a view drawn over
+  // another shares its depth, so a panel over the board would be hidden
+  // where the board's 3D is nearer its own camera; this near, it never is)
+  const Scene::Camera camera{
+      .eye = {0, 0, kDistance}, .fieldOfView = kFieldOfView, .nearPlane = 0.99f * kDistance};
   // The dock's ground, right of the board (none while folded away)
   const Rect dock{layout_.board.width, 0, window.width - layout_.board.width, window.height};
   if (!dock.empty()) {
