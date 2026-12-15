@@ -144,6 +144,29 @@ INSTANTIATE_TEST_SUITE_P(OnEachHandheld, DiscoveryLayoutTest, testing::Values(kD
 
 } // namespace
 
+// On a desktop's board the tile faces you at a 3DS's size in its show
+// area, drawn smaller as near as on a console (its radius shrunk by the
+// show area's height over the board's): the backdrop behind it stays in
+// front of the board. Placed by its size alone it went beyond the board's
+// nearest tiles, the backdrop cutting through the board
+TEST(DiscoveryLayoutTest, OnADesktopTheBackdropStaysInFrontOfTheBoard) {
+  const Scene::Camera camera = gameCamera(0);
+  for (const auto &[width, height] :
+       {std::pair{1104.0f, 900.0f}, std::pair{2224.0f, 1440.0f}, std::pair{952.0f, 720.0f}}) {
+    const DiscoveryLayout layout = discoveryLayout(width, height);
+    const float shrink = showArea(width, height).height / height;
+    const DiscoveryDepths depths =
+        discoveryDepths(layout.tileHeight / height, camera.fieldOfView, shrink);
+    const DiscoveryDepths onA3ds =
+        discoveryDepths(discoveryLayout(400, 240).tileHeight / 240, camera.fieldOfView);
+    EXPECT_NEAR(depths.tile, onA3ds.tile, 1e-3f) << width; // (as near as on a 3DS)
+    EXPECT_GT(depths.tile, camera.nearPlane) << width;
+    EXPECT_GT(depths.backdrop, depths.tile + shrink) << width;
+    constexpr float kBoardNearest = 9;
+    EXPECT_LT(depths.backdrop, kBoardNearest) << width;
+  }
+}
+
 // A wide view (a desktop's camera fitted to its board) would bring the tile
 // so near its corners cut the camera's near plane as it turns over: it's
 // kept clear of it, smaller instead

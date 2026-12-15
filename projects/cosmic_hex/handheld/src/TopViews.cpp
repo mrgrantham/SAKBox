@@ -80,6 +80,21 @@ ShowArea showArea(float width, float height) {
           high};
 }
 
+namespace {
+// How much smaller than its own size a show's 3D piece facing you (a
+// discovered tile, the home die) is drawn: its show area's height over the
+// screen's (1 on a console). It stays as near the camera as on a console,
+// in front of the board; placed by its size on the screen alone, a
+// desktop's small show area put it beyond the board's nearest tiles, the
+// backdrop behind it cutting through the board
+float facingShrink(const TopFrame &f) { return showArea(f.width, f.height).height / f.height; }
+// ...growing from its own size to that, `share` of its way (0 to 1)
+Scene::Transform shrunk(const TopFrame &f, float share) {
+  const float size = 1 + (facingShrink(f) - 1) * std::clamp(share, 0.0f, 1.0f);
+  return Scene::Transform::scaling({size, size, size});
+}
+} // namespace
+
 CardWordsFit cardWordsFit(Art::Card card, float width, float largest, TextMeasure measure) {
   const Art::CardArea &area = Art::kCardWords;
   const float u = width / Art::kCardWidth, smallest = std::min(1.0f, largest);
@@ -290,11 +305,11 @@ void drawDiscovery(const TopFrame &f, const DiscoveryShow &show,
   const Scene::Vector3 onBoard = BoardPieces::centre(found->hex);
   const float radius = (BoardPieces::at({found->hex, 0}) - onBoard).length();
   // Facing you: in front of the camera, as tall as its words leave room
-  // for (its corners `radius` from its middle), its face towards you, its
-  // top up the screen
+  // for (its corners `radius` from its middle, shrunk on a desktop:
+  // facingShrink), its face towards you, its top up the screen
   const Scene::Camera &camera = f.camera;
   const DiscoveryDepths depths =
-      discoveryDepths(layout.tileHeight / f.height, camera.fieldOfView, radius);
+      discoveryDepths(layout.tileHeight / f.height, camera.fieldOfView, radius * facingShrink(f));
   // A dim backdrop while it faces you, behind it: in as it turns over, gone
   // early on its way back (the tile passes through its plane on the way up
   // and down)
@@ -310,7 +325,8 @@ void drawDiscovery(const TopFrame &f, const DiscoveryShow &show,
   // bowing up the screen (not a straight line)
   const Scene::Vector3 place = Motion::arc(onBoard, facing, screenUp * (0.8f * radius), lifted);
   const Scene::Transform pose =
-      rigidBetween(Scene::Transform::translation(onBoard), facingYou, lifted, place);
+      rigidBetween(Scene::Transform::translation(onBoard), facingYou, lifted, place) *
+      shrunk(f, lifted);
   // Turning over about its x axis, as on the board: face down till halfway
   const float turn = moment->turn * kPi;
   const bool faceUp = turn > kPi / 2;
@@ -1384,16 +1400,24 @@ void homeDieAt(const TopFrame &f, const Scene::Transform &pose, float stretch, A
 // The die from its place to facing you, as the show has it now (pulled out
 // of its tile, flat at first and stretching: homeDieStretch; its place
 // empty space while it's out, rippling where it leaves and seats)
-void homeDie(const TopFrame &f, const HomePayShow::Die &die, Hex hex, Art::Face face) {
+// Where the die faces you: up the middle of the show area, kDieAcross
+// across (a DS's, scaled), as near the camera as a console has it (shrunk
+// on a desktop: facingShrink)
+Scene::Transform dieFacingYou(const TopFrame &f) {
   const ShowArea area = showArea(f.width, f.height);
-  const float dk = homePayScale(area);
+  return homeDieFacing(f.camera, f.width, f.height, f.width / 2, homeDieY(area),
+                       kDieAcross * homePayScale(area) / facingShrink(f));
+}
+
+void homeDie(const TopFrame &f, const HomePayShow::Die &die, Hex hex, Art::Face face) {
   if (die.out) {
     emptyPlace(f, hex);
-    // (bowing up the screen: it leaps up and over, an arc)
-    const Scene::Transform pose = homeDiePose(
-        homeDieInBoard(BoardPieces::centre(hex)),
-        homeDieFacing(f.camera, f.width, f.height, f.width / 2, homeDieY(area), kDieAcross * dk),
-        viewAxes(f.camera).up * 1.2f, die.lifted, die.sink, die.turn);
+    // (bowing up the screen: it leaps up and over, an arc; shrinking to
+    // its size facing you once it's risen out)
+    const Scene::Transform pose =
+        homeDiePose(homeDieInBoard(BoardPieces::centre(hex)), dieFacingYou(f),
+                    viewAxes(f.camera).up * 1.2f, die.lifted, die.sink, die.turn) *
+        shrunk(f, (die.lifted - kHomeDieRisen) / (1 - kHomeDieRisen));
     homeDieAt(f, pose, homeDieStretch(die.lifted), face);
   }
   if (die.ripple)
@@ -1454,9 +1478,7 @@ void drawHomePay(const TopFrame &f, const HomePayShow &show, const State &state,
   // plane on the way up and back, so only near the end)
   const float facing = std::clamp((die->lifted - 0.85f) / 0.15f, 0.0f, 1.0f);
   if (facing > 0) {
-    const Scene::Vector3 at =
-        homeDieFacing(f.camera, f.width, f.height, f.width / 2, homeDieY(area), kDieAcross * dk)
-            .position();
+    const Scene::Vector3 at = dieFacingYou(f).position();
     constexpr float kBehindIt = 1.6f; // (clear of its corners as it spins)
     backdrop(f, 0, Palette::kFadeUnder, 12 * facing, (at - f.camera.eye).length() + kBehindIt);
   }
