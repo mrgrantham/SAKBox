@@ -52,7 +52,7 @@ TEST(PaletteTest, WordsFadeSeeThroughNotDarker) {
   EXPECT_EQ(half.r, Palette::kWords.r);
   EXPECT_EQ(half.g, Palette::kWords.g);
   EXPECT_EQ(half.b, Palette::kWords.b);
-  EXPECT_NEAR(half.a, Palette::kWords.a / 2, 1);
+  EXPECT_NEAR(half.a, Palette::kWords.a / 2.0, 1);
   EXPECT_EQ(Palette::fadedIn(Palette::kWords, 0).a, 0);
   EXPECT_EQ(Palette::fadedIn(Palette::kWords, 1).a, Palette::kWords.a);
 }

@@ -190,6 +190,7 @@ TEST(TableEffects, WhatTheyWouldCostADs) {
     return Scene::costOf(mesh.data()).polygons;
   };
   std::vector<CosmicHex::Hex> tiles;
+  tiles.reserve(state.planets.size() + state.zone.size());
   for (const CosmicHex::Planet &planet : state.planets)
     tiles.push_back(planet.hex);
   for (const CosmicHex::ZoneSite &site : state.zone)

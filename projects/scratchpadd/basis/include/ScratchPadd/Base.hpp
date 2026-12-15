@@ -844,7 +844,7 @@ private:
     if constexpr (kHasThreads) {
       repeatingTimer_.startRepeatingEvent([this] { queueRepeat(); }, repeatInterval_.value());
     } else {
-      nextRepeat_ = WorkQueue::Clock::now() + repeatIntervalTicks();
+      nextRepeat_ = WorkQueue::Clock::now() + ticksOf(repeatInterval_.value());
     }
   }
 
@@ -862,22 +862,23 @@ private:
 
   // Without threads, the timer: queues a repeat() if it's due, on the same
   // fixed timeline as EventTimer's, skipping the ticks it missed
+  // (no interval: never due, as startRepeater left nextRepeat_ at its end)
   void queueRepeatIfDue() {
     const auto now = WorkQueue::Clock::now();
-    if (now < nextRepeat_) {
+    if (!repeatInterval_ || now < nextRepeat_) {
       return;
     }
+    const WorkQueue::Clock::duration step = ticksOf(*repeatInterval_);
     queueRepeat();
     while (nextRepeat_ <= now) {
-      nextRepeat_ += repeatIntervalTicks();
+      nextRepeat_ += step;
     }
   }
 
-  // The repeat interval in the clock's ticks (at least one)
-  WorkQueue::Clock::duration repeatIntervalTicks() const {
+  // A repeat interval in the clock's ticks (at least one)
+  static WorkQueue::Clock::duration ticksOf(std::chrono::duration<double> interval) {
     return std::max<WorkQueue::Clock::duration>(
-        std::chrono::ceil<WorkQueue::Clock::duration>(*repeatInterval_),
-        WorkQueue::Clock::duration{1});
+        std::chrono::ceil<WorkQueue::Clock::duration>(interval), WorkQueue::Clock::duration{1});
   }
 
   void stop() {

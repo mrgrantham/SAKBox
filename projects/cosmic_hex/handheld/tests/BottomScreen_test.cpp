@@ -1195,8 +1195,9 @@ TEST(BottomScreenTest, TheLogPanelShowsTheTurnsWithoutAFoot) {
   const auto pixels = canvas.pixels();
   const Canvas::Colour ground = pixels[0];
   const auto rowIsGround = [&](int y) {
+    const auto row = static_cast<std::size_t>(y) * static_cast<std::size_t>(canvas.width());
     for (int x = 0; x < canvas.width(); ++x)
-      if (!(pixels[static_cast<std::size_t>(y * canvas.width() + x)] == ground))
+      if (!(pixels[row + static_cast<std::size_t>(x)] == ground))
         return false;
     return true;
   };
