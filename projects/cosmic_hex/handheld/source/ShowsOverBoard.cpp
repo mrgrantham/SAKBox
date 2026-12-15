@@ -110,6 +110,9 @@ void ScreenPadd::drawShowsOverBoard(const TopFrame &frame) {
     drawText(frame);
     break;
   }
+  // (a desktop's results over the board's middle: the board dimmed)
+  if (resultsOverBoard())
+    drawDimmedBoard(frame);
 }
 
 // Over the board: the HUD; on your move, the list of moves when it's on;

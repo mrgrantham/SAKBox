@@ -315,6 +315,60 @@ TEST(TopViewsLayoutTest, TheCardsDealtKeepA3DSsProportionsOnADesktop) {
   }
 }
 
+// Every big show on a desktop's own layout keeps a 3DS's proportions, as
+// the cards dealt do: laid out on a 3DS's screen in the board's middle, at
+// a 3DS's sizes (a card played was most of the window high, a discovery's
+// words several times a 3DS's)
+TEST(TopViewsLayoutTest, EveryBigShowKeepsA3DSsProportionsOnADesktop) {
+  const float width = 1480, height = 1000;
+  const ShowArea area = showArea(width, height);
+  EXPECT_FLOAT_EQ(area.x, (width - 400) / 2);
+  EXPECT_FLOAT_EQ(area.y, (height - 240) / 2);
+  EXPECT_FLOAT_EQ(area.width, 400);
+  EXPECT_FLOAT_EQ(area.height, 240);
+  using BoxOn = CardBox (*)(float, float);
+  for (const BoxOn boxOn : {&playedCardBox, &pickCardBox, &homePayCardBox}) {
+    const CardBox onA3ds = boxOn(400, 240), onADesktop = boxOn(width, height);
+    EXPECT_FLOAT_EQ(onADesktop.x, onA3ds.x + area.x);
+    EXPECT_FLOAT_EQ(onADesktop.y, onA3ds.y + area.y);
+    EXPECT_FLOAT_EQ(onADesktop.width, onA3ds.width);
+    EXPECT_FLOAT_EQ(onADesktop.height, onA3ds.height);
+  }
+  // (salvage's cards over a discovery's tile, and the discovery's words)
+  EXPECT_FLOAT_EQ(salvageCardWidth(width, height), salvageCardWidth(400, 240));
+  const auto onA3ds = salvageCardMiddles(400, 240, 2),
+             onADesktop = salvageCardMiddles(width, height, 2);
+  for (std::size_t i = 0; i < 2; ++i) {
+    EXPECT_FLOAT_EQ(onADesktop[i].x, onA3ds[i].x + area.x);
+    EXPECT_FLOAT_EQ(onADesktop[i].y, onA3ds[i].y + area.y);
+  }
+  const DiscoveryLayout found = discoveryLayout(width, height),
+                        foundOnA3ds = discoveryLayout(400, 240);
+  EXPECT_FLOAT_EQ(found.titleScale, foundOnA3ds.titleScale);
+  EXPECT_FLOAT_EQ(found.heading.top, foundOnA3ds.heading.top + area.y);
+  EXPECT_FLOAT_EQ(found.gives.top, foundOnA3ds.gives.top + area.y);
+  EXPECT_FLOAT_EQ(found.tileHeight, foundOnA3ds.tileHeight);
+}
+
+// On a board narrower than a 3DS's (UI size 2 in a 1440 x 900 window: 392
+// units across) the shows fit the board, as on a console; on a console's
+// screen they fill it, as they always have
+TEST(TopViewsLayoutTest, OnANarrowerBoardTheShowsFitIt) {
+  for (const auto &[width, height] :
+       {std::pair{392.0f, 450.0f}, std::pair{256.0f, 192.0f}, std::pair{400.0f, 240.0f}}) {
+    const ShowArea area = showArea(width, height);
+    EXPECT_FLOAT_EQ(area.x, 0);
+    EXPECT_FLOAT_EQ(area.y, 0);
+    EXPECT_FLOAT_EQ(area.width, width);
+    EXPECT_FLOAT_EQ(area.height, height);
+  }
+  // (a board as wide as a 3DS's but shorter: a 3DS's width, the board's height)
+  const ShowArea low = showArea(900, 200);
+  EXPECT_FLOAT_EQ(low.width, 400);
+  EXPECT_FLOAT_EQ(low.height, 200);
+  EXPECT_FLOAT_EQ(low.y, 0);
+}
+
 // An action card's words read whole on its body at the cards' one shape
 // (CardFace::kHeightPerWidth), on both consoles' top screens in their
 // fonts (the DS's Silkscreen, the 3DS's Orbitron): at the size it's dealt

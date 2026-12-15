@@ -63,10 +63,21 @@ struct ScreenPoint {
   float x = 0, y = 0;
 };
 
+// Where the big shows go on a screen `width` x `height` (points): all of a
+// console's (the 3DS's is the widest); on a desktop's board wider than a
+// 3DS's, a 3DS's screen in its middle (no higher than the board), so they
+// keep a 3DS's proportions at the UI size, as the HUD does (TopFrame::k).
+// On a board narrower than a 3DS's (UI size 2 in a small window) they fit
+// the board, as on a console. Each show filled the window before
+struct ShowArea {
+  float x = 0, y = 0, width = 0, height = 0;
+};
+ShowArea showArea(float width, float height);
+
 // Where the views' big cards rest on a screen `width` x `height` (points,
-// sizes for a DS's scaled by width / 256): each a true card's shape
-// (CardFace, 2:3), as big as fits beside the words round it, whole on the
-// screen (the 3DS's is shorter for its width)
+// sizes for a DS's scaled by width / 256), in its show area (showArea):
+// each a true card's shape (CardFace, 2:3), as big as fits beside the words
+// round it, whole on the screen (the 3DS's is shorter for its width)
 struct CardBox {
   float x = 0, y = 0, width = 0, height = 0;
 };
@@ -120,7 +131,8 @@ struct CardWordsFit {
 CardWordsFit cardWordsFit(Art::Card card, float width, float largest, TextMeasure measure = {});
 
 // Where a discovery's words and its tile go on a screen `width` x `height`
-// (points), in the font `lineHeight` measures: who discovered it and the
+// (points; in its show area, showArea, the tile in its middle), in the font
+// `lineHeight` measures: who discovered it and the
 // tile's name stacked down from the top, the tile facing you in the middle
 // as tall as fits under them (55% of the screen at most), and what it
 // gives just under the tile
@@ -152,9 +164,10 @@ void drawDiscovery(const TopFrame &frame, const DiscoveryShow &show,
                    const ScratchPadd::PictureSlot &closeUpBack, float wordsDim = 0);
 
 // Salvage's cards' width on a screen `width` x `height` (a DS's
-// kSalvageCardWidth at most, scaled; 2:3 between the find's name and what
-// it gives: discoveryLayout), and where their middles go: `cards` side by
-// side over the find's tile, centred
+// kSalvageCardWidth at most, scaled by its show area's width: showArea;
+// 2:3 between the find's name and what it gives: discoveryLayout), and
+// where their middles go: `cards` side by side over the find's tile,
+// centred
 inline constexpr float kSalvageCardWidth = 64;
 float salvageCardWidth(
     float width, float height,
@@ -232,11 +245,16 @@ std::string chartersLine(const PlayerView &view);
 
 // What everyone can see of a player, on a panel sliding down from the top
 // (`across`: how far it's slid sideways, in screen widths: the carousel),
-// laid out by otherPlayerLayout
+// laid out by otherPlayerLayout in the screen's show area (showArea), the
+// backdrop behind it over the whole screen
 void drawOtherPlayer(const TopFrame &frame, const PlayerView &view, float down, float across = 0);
 // An action card played or a Charter revealed (CardPlayShow): rising from
 // its player, turning over, held big to be read, then away
 void drawCardPlay(const TopFrame &f, const CardPlayShow &show, const State &state, int you);
+
+// The board dimmed behind what's over it, as the shows dim it: a desktop's
+// results over its middle (ConsoleScreens::touchOverStage)
+void drawDimmedBoard(const TopFrame &f);
 
 // Choosing a resource (PickShow): the card in focus big, sliding in as the
 // picker's focus moves, `title` over it ("Your home pays 1"); under it what

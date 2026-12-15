@@ -280,6 +280,7 @@ void ScreenPadd::frame() {
   }
   memory_.update();
   prepareMap();
+  ConsoleScreens::touchOverStage(resultsOverBoard());
   drawStage();
   profile_.frameEnded();
   push([this] { frame(); });
