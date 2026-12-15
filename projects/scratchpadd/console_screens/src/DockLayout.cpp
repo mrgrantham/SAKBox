@@ -29,9 +29,23 @@ int dockWidth(const DockPlan &plan) {
   return widest + 2 * plan.margin;
 }
 
-} // namespace
+// The touch screen over the board's middle, where it fits there; else
+// where it was, or (folded away) over the window's middle
+Rect overTheBoard(const DockLayout &layout, Size window, const DockPlan &plan) {
+  const Size points{plan.panels.front().width * plan.uiSize,
+                    plan.panels.front().height * plan.uiSize};
+  const Rect &board = layout.board;
+  if (points.width <= board.width && points.height <= board.height)
+    return {board.x + (board.width - points.width) / 2,
+            board.y + (board.height - points.height) / 2, points.width, points.height};
+  if (const Rect &docked = layout.panels.front(); !docked.empty())
+    return docked;
+  return {std::max(0, (window.width - points.width) / 2),
+          std::max(0, (window.height - points.height) / 2), points.width, points.height};
+}
 
-DockLayout dockIn(Size window, const DockPlan &plan, bool open) {
+// The board and the panels as the dock has them
+DockLayout docked(Size window, const DockPlan &plan, bool open) {
   DockLayout layout;
   const int dock = dockWidth(plan);
   layout.folded = window.width < plan.foldBelow.width || window.height < plan.foldBelow.height;
@@ -54,6 +68,15 @@ DockLayout dockIn(Size window, const DockPlan &plan, bool open) {
   return layout;
 }
 
+} // namespace
+
+DockLayout dockIn(Size window, const DockPlan &plan, bool open) {
+  DockLayout layout = docked(window, plan, open);
+  if (plan.touchOverBoard && !plan.panels.empty())
+    layout.panels.front() = overTheBoard(layout, window, plan);
+  return layout;
+}
+
 std::optional<int> panelAt(const DockLayout &layout, int x, int y) {
   for (std::size_t i = 0; i < layout.panels.size(); ++i)
     if (layout.panels[i].contains(x, y))
@@ -68,5 +91,12 @@ std::optional<int> uiSizeNamed(std::string_view name) {
     return 2;
   return std::nullopt;
 }
+
+int uiSizeFor(Size screen) {
+  return screen.width >= kRoomForUiSizeTwo.width && screen.height >= kRoomForUiSizeTwo.height ? 2
+                                                                                              : 1;
+}
+
+Size newWindowSize(int uiSize) { return uiSize >= 2 ? Size{2304, 1240} : Size{1280, 800}; }
 
 } // namespace ScratchPadd::ConsoleScreens

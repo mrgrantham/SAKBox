@@ -75,6 +75,50 @@ TEST(DockLayoutTest, APressFindsItsPanel) {
   EXPECT_EQ(panelAt(layout, 500, 500), std::nullopt);  // (the board)
 }
 
+// While the app wants its touch screen read (Cosmic Hex's results), it goes
+// over the board's middle at the UI size, its place in the dock left empty
+// and the other panels where they were
+TEST(DockLayoutTest, TheTouchScreenOverTheBoard) {
+  const DockPlan plan{.panels = {{320, 240}, {320, 168}}, .uiSize = 2, .touchOverBoard = true};
+  const DockLayout layout = dockIn({2560, 1440}, plan);
+  const int board = 2560 - 656;
+  EXPECT_EQ(layout.board, (Rect{0, 0, board, 1440}));
+  EXPECT_EQ(layout.panels[0], (Rect{(board - 640) / 2, (1440 - 480) / 2, 640, 480}));
+  EXPECT_EQ(layout.panels[1],
+            dockIn({2560, 1440}, DockPlan{.panels = plan.panels, .uiSize = 2}).panels[1]);
+  EXPECT_EQ(panelAt(layout, board / 2, 720), 0); // (touched there)
+}
+
+// Where the board's too small for it, it stays in the dock; folded away, it
+// comes over the window's middle
+TEST(DockLayoutTest, TheTouchScreenOverASmallBoard) {
+  const DockPlan plan{.uiSize = 2, .touchOverBoard = true};
+  const DockLayout docked = dockIn({1200, 800}, plan); // (the board 544 points across)
+  EXPECT_EQ(docked.panels[0], (Rect{1200 - 8 - 640, 8, 640, 480}));
+  const DockLayout folded = dockIn({900, 600}, DockPlan{.touchOverBoard = true});
+  EXPECT_EQ(folded.panels[0], (Rect{(900 - 320) / 2, (600 - 240) / 2, 320, 240}));
+}
+
+// A window opens at UI size 2 on a screen of a 27-inch display's size or
+// more (its work area: less the menu bar and the Dock), at 1 on smaller
+// ones; a new window at 2 is big enough that the board is still twice a
+// 3DS's screen across at that size, and fits such a screen
+TEST(DockLayoutTest, TheUiSizeByTheScreen) {
+  EXPECT_EQ(uiSizeFor({2560, 1415}), 2); // (a 27-inch display, the Dock hidden)
+  EXPECT_EQ(uiSizeFor({2560, 1345}), 2); // (...the Dock along its foot)
+  EXPECT_EQ(uiSizeFor({3008, 1667}), 2); // (a 32-inch display)
+  EXPECT_EQ(uiSizeFor({1512, 949}), 1);  // (a 14-inch MacBook Pro)
+  EXPECT_EQ(uiSizeFor({2056, 1290}), 1); // (a 16-inch at its most)
+  EXPECT_EQ(uiSizeFor({1920, 1055}), 1); // (a 4K display at its default)
+  const Size two = newWindowSize(2);
+  EXPECT_LE(two.width, kRoomForUiSizeTwo.width);
+  EXPECT_LE(two.height, kRoomForUiSizeTwo.height);
+  const DockLayout layout = dockIn(two, DockPlan{.uiSize = 2});
+  EXPECT_FALSE(layout.folded);
+  EXPECT_GE(layout.board.width / 2, 2 * 400);
+  EXPECT_EQ(newWindowSize(1), (Size{1280, 800}));
+}
+
 TEST(DockLayoutTest, TheUiSizesNames) {
   EXPECT_EQ(uiSizeNamed("1"), 1);
   EXPECT_EQ(uiSizeNamed("2"), 2);

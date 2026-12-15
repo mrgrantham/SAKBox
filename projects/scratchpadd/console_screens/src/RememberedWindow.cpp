@@ -32,7 +32,8 @@ void take(std::string_view name, std::string_view value, RememberedWindow &windo
   if (name == "layout" && (value == "desktop" || value == "two-screens")) {
     window.layout = value == "desktop" ? WindowLayout::Desktop : WindowLayout::TwoScreens;
   } else if (name == "ui-size") {
-    window.uiSize = uiSizeNamed(value).value_or(window.uiSize);
+    if (const std::optional<int> size = uiSizeNamed(value))
+      window.uiSize = size;
   } else if (name == "big" && (value == "top" || value == "touch")) {
     screens.main = value == "top" ? Screen::Top : Screen::Touch;
   } else if (name == "arrangement" && (value == "big-and-small" || value == "side-by-side")) {
@@ -59,7 +60,8 @@ std::string toText(const RememberedWindow &window) {
   std::string text;
   text += std::string("layout ") +
           (window.layout == WindowLayout::Desktop ? "desktop" : "two-screens") + "\n";
-  text += "ui-size " + std::to_string(window.uiSize) + "\n";
+  if (window.uiSize)
+    text += "ui-size " + std::to_string(*window.uiSize) + "\n";
   text += std::string("big ") + (screens.main == Screen::Top ? "top" : "touch") + "\n";
   text += std::string("arrangement ") +
           (screens.arrangement == Arrangement::BigAndSmall ? "big-and-small" : "side-by-side") +

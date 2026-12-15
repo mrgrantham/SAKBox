@@ -9,7 +9,6 @@ using namespace ScratchPadd::ConsoleScreens;
 
 TEST(RememberedWindowTest, AsItWasFirst) {
   EXPECT_EQ(toText({}), "layout two-screens\n"
-                        "ui-size 1\n"
                         "big top\n"
                         "arrangement big-and-small\n"
                         "small shown\n"
@@ -35,6 +34,14 @@ TEST(RememberedWindowTest, KeptAndReadBackTheSame) {
                             "size 1300,760\n"
                             "at -200,45\n");
   EXPECT_EQ(fromText(toText(window)), window);
+}
+
+// A UI size never chosen isn't kept (the window picks it by its screen,
+// each run); one chosen is
+TEST(RememberedWindowTest, AUiSizeIsKeptOnceChosen) {
+  EXPECT_EQ(fromText(toText({})).uiSize, std::nullopt);
+  EXPECT_EQ(fromText("ui-size 1\n").uiSize, 1);
+  EXPECT_EQ(fromText(toText({.uiSize = 2})).uiSize, 2);
 }
 
 // Nothing kept: what it's told otherwise (the app's own first choices)

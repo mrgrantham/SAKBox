@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -104,6 +105,24 @@ inline bool onADesktopScreen(int left, int top) {
       return true;
   }
   return false;
+}
+
+// The work area (the screen less its menu bar and Dock, in points) of the
+// desktop's screen with (left, top) on it, else of its main screen (none:
+// no screen)
+inline std::optional<Size> workAreaAt(int left, int top) {
+  int count = 0;
+  GLFWmonitor **monitors = glfwGetMonitors(&count);
+  std::optional<Size> main;
+  for (int i = 0; i < count; ++i) {
+    int x = 0, y = 0, width = 0, height = 0;
+    glfwGetMonitorWorkarea(monitors[i], &x, &y, &width, &height);
+    if (left >= x && top >= y && left < x + width && top < y + height)
+      return Size{width, height};
+    if (i == 0) // (glfwGetMonitors lists the main screen first)
+      main = Size{width, height};
+  }
+  return main;
 }
 
 // A line `kEdge` points wide just outside `rect` (in points)

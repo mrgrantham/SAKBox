@@ -19,7 +19,8 @@ namespace ScratchPadd::ConsoleScreens {
 
 class DockedWindow {
 public:
-  // A new window's size, in points: as placed, or kNewSize
+  // A new window's size, in points: as placed, or newWindowSize(1) (one
+  // opening at UI size 2 by its screen is made that size's once it's open)
   static Size newSize(const Window &placed);
 
   DockedWindow(const Window &placed, Scene::Display &stage);
@@ -45,26 +46,28 @@ public:
   // A further panel's picture (panel 1 on: the touch screen is 0), between
   // the stage's frames
   void panelPicture(int panel, int width, int height, const Scene::Colour *pixels);
+  // The touch screen over the board's middle, or back in the dock
+  // (ConsoleScreens::touchOverStage)
+  void touchOverBoard(bool over) { overBoard_ = over; }
   // The dock drawn into the stage's frame, before it ends
   void drawDock(Scene::Renderer &renderer);
   // After each of the stage's frames: a recording's, when one's due
   void frameEnded();
 
 private:
-  // A new window's size when nothing says (points): a MacBook's screen's
-  // worth, the dock unfolded
-  static constexpr Size kNewSize{1280, 800};
   void layOutAgain();
   void remember() const;
   DockPlan plan() const;
 
   Window placed_;
+  int uiSize_ = 1; // (placed_'s, or chosen by the screen: Window::uiSize)
   Scene::Display &stage_;
   Scene::Renderer *renderer_ = nullptr;
   ScreenPicture touch_;
   std::vector<ScreenPicture> more_; // (panels 1 on)
   Scene::Mesh backdrop_;            // (behind the dock's panels)
   bool open_ = false;               // (a folded dock's panels shown)
+  bool overBoard_ = false;          // (the touch screen over the board: touchOverBoard)
   DockLayout layout_;
   enum class Held { Nothing, Touching, Board, Other };
   Held held_ = Held::Nothing;

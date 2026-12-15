@@ -81,6 +81,8 @@ template <typename Renderer> void endStageFrame(Renderer &renderer) { renderer.e
 inline bool docksPanels() { return false; }
 inline void presentPanel(int /*panel*/, int /*width*/, int /*height*/,
                          const ScratchPadd::Scene::Colour * /*pixels*/) {}
+// ...and is where it always is
+inline void touchOverStage(bool /*over*/) {}
 
 // A console has no keyboard to lay onto its pad
 inline std::optional<Input::Keyboard> keyboard() { return std::nullopt; }

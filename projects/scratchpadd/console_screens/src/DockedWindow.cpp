@@ -17,15 +17,24 @@ constexpr Size kLeast{640, 400};
 Size DockedWindow::newSize(const Window &placed) {
   if (placed.width > 0 && placed.height > 0)
     return {placed.width, placed.height};
-  return kNewSize;
+  return newWindowSize(1);
 }
 
 DockedWindow::DockedWindow(const Window &placed, Scene::Display &stage)
-    : placed_(placed), stage_(stage) {
+    : placed_(placed), uiSize_(placed.uiSize.value_or(1)), stage_(stage) {
   if (GLFWwindow *window = stage_.glfw()) {
     if (onADesktopScreen(placed.left, placed.top))
       glfwSetWindowPos(window, placed.left, placed.top);
     glfwSetWindowSizeLimits(window, kLeast.width, kLeast.height, GLFW_DONT_CARE, GLFW_DONT_CARE);
+    // No UI size chosen: by the screen it opens on (not a recording's, the
+    // same every time), a new window made that size's
+    if (!placed.uiSize && placed.record.empty())
+      if (const std::optional<Size> screen = workAreaAt(placed.left, placed.top))
+        uiSize_ = uiSizeFor(*screen);
+    if (uiSize_ != 1 && (placed.width <= 0 || placed.height <= 0)) {
+      const Size size = newWindowSize(uiSize_);
+      glfwSetWindowSize(window, size.width, size.height);
+    }
   }
   layOutAgain();
 }
@@ -41,11 +50,12 @@ DockPlan DockedWindow::plan() const {
   for (const ScreenPicture &panel : more_)
     panels.push_back(panel.size);
   return {.panels = panels,
-          .uiSize = std::max(1, placed_.uiSize),
+          .uiSize = uiSize_,
           .margin = static_cast<int>(kMargin),
           .tab = {static_cast<int>(Scene::Overlay::textWidth(kTabLabel) + 2 * kTabPadding),
                   static_cast<int>(Scene::Overlay::lineHeight() + kTabPadding)},
-          .cornerKept = placed_.cornerKept * std::max(1, placed_.uiSize)};
+          .cornerKept = placed_.cornerKept * uiSize_,
+          .touchOverBoard = overBoard_};
 }
 
 void DockedWindow::layOutAgain() {
@@ -84,10 +94,10 @@ void DockedWindow::follow() {
   touched_.reset();
   const Rect &touchRect = layout_.panels.empty() ? Rect{} : layout_.panels[0];
   if (held_ == Held::Touching)
-    touched_ = pixelOn(touchRect, std::max(1, placed_.uiSize), x, y);
+    touched_ = pixelOn(touchRect, uiSize_, x, y);
   // The board's pointer, in the UI size's units from its top left (none
   // while recording: the window's hidden, the mouse elsewhere)
-  const int ui = std::max(1, placed_.uiSize);
+  const int ui = uiSize_;
   pointer_ = {.onStage = layout_.board.contains(x, y) && !panel && stage_.visible(),
               .x = static_cast<float>(x - layout_.board.x) / static_cast<float>(ui),
               .y = static_cast<float>(y - layout_.board.y) / static_cast<float>(ui),
@@ -106,7 +116,7 @@ void DockedWindow::follow() {
 }
 
 StageArea DockedWindow::area() const {
-  const int ui = std::max(1, placed_.uiSize);
+  const int ui = uiSize_;
   return {.width = layout_.board.width / ui,
           .height = layout_.board.height / ui,
           .scale = ui,

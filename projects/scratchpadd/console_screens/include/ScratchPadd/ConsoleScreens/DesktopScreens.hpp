@@ -67,9 +67,11 @@ struct Window {
   // touch screen a panel docked on the right: DockLayout.hpp), at the UI
   // size (the panels' points a pixel, and the stage's for what it lays out
   // in its own units: stageArea), or the console's two screens as `screens`
-  // says
+  // says. No UI size chosen: by the screen the window opens on (uiSizeFor:
+  // 2 on a big one, a new window then newWindowSize(2) big; a recording's 1,
+  // the same every time), and not remembered, so it follows the screen
   WindowLayout layout = WindowLayout::TwoScreens;
-  int uiSize = 1;
+  std::optional<int> uiSize;
   // How far down the stage's top right corner the app draws its own, in
   // its UI size's units (Cosmic Hex's badges): in the app's own layout the
   // folded dock's tab goes under it
@@ -120,6 +122,13 @@ void endStageFrame(Scene::Renderer &renderer);
 // stage's frames), docked under the ones before it as DockLayout stacks them
 bool docksPanels();
 void presentPanel(int panel, int width, int height, const Scene::Colour *pixels);
+
+// The touch screen over the stage's middle while `over`, at the UI size, the
+// dock's place for it left empty (what the app wants read now: Cosmic Hex's
+// results, the board dimmed behind them by the app), in the app's own
+// layout only (DockPlan::touchOverBoard); the two screens show it where
+// they always do
+void touchOverStage(bool over);
 
 // The keys down in the window (none: it isn't open)
 std::optional<Input::Keyboard> keyboard();

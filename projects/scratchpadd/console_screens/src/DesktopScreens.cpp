@@ -444,6 +444,11 @@ void presentPanel(int panel, int width, int height, const Scene::Colour *pixels)
     gDocked->panelPicture(panel, width, height, pixels);
 }
 
+void touchOverStage(bool over) {
+  if (gDocked)
+    gDocked->touchOverBoard(over);
+}
+
 std::optional<Input::Keyboard> keyboard() {
   if (gDocked)
     return gDocked->keyboard();
