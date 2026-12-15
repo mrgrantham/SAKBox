@@ -40,7 +40,8 @@ void ScreenPadd::drawShowsOverBoard(const TopFrame &frame) {
     drawText(frame);
     return;
   }
-  const State &state = latest->state;
+  const TableSnapshot &snapshot = *latest;
+  const State &state = snapshot.state;
   const int you = shows_.you();
   // (a roll's pay, over the board, the HUD's words still showing: the
   // bots' cards fly to their rows of the points bars)
@@ -61,12 +62,13 @@ void ScreenPadd::drawShowsOverBoard(const TopFrame &frame) {
 #ifdef COSMIC_HEX_ON_A_DESKTOP
     // (on the table in the app's own layout, as a roll's dice are)
     if (diceOnTable() && diceTable_) {
+      const Scene::Transform &table = *diceTable_;
       drawFirstRollShadows();
-      drawFirstRoll(frame, latest->firstRoll, shows_.firstRoll(), &*diceTable_);
+      drawFirstRoll(frame, snapshot.firstRoll, shows_.firstRoll(), &table);
       break;
     }
 #endif
-    drawFirstRoll(frame, latest->firstRoll, shows_.firstRoll());
+    drawFirstRoll(frame, snapshot.firstRoll, shows_.firstRoll());
     break;
   case GameShows::OverBoard::OtherPlayers:
     for (const PanelShow::Drawn &drawn : shows_.others().drawn(t))
@@ -82,10 +84,13 @@ void ScreenPadd::drawShowsOverBoard(const TopFrame &frame) {
     drawSalvage(frame, shows_.salvage(), state, you);
     break;
   case GameShows::OverBoard::Pick:
-    drawPick(frame, shows_.pick(), bottomScreen_->resourceChoice()->title,
-             state.player[static_cast<std::size_t>(state.turn)].resources, state.settings,
-             BoardColours::ofPlayer(state.turn));
-    drawBanner(renderer_->overlay());
+    // (the picker's choice is open while its show is)
+    if (bottomScreen_)
+      if (const auto &choice = bottomScreen_->resourceChoice())
+        drawPick(frame, shows_.pick(), choice->title,
+                 state.player[static_cast<std::size_t>(state.turn)].resources, state.settings,
+                 BoardColours::ofPlayer(state.turn));
+    drawBanner(made(renderer_).overlay());
     break;
   case GameShows::OverBoard::HomePay:
     drawHomePay(frame, shows_.homePay(), state,
@@ -93,7 +98,7 @@ void ScreenPadd::drawShowsOverBoard(const TopFrame &frame) {
     // (its die waiting out for the game: the banner over it, the picker's
     // CHOOSE A RESOURCE as the star's choice opens)
     if (shows_.homePay().waitingForGame(t))
-      drawBanner(renderer_->overlay());
+      drawBanner(made(renderer_).overlay());
     break;
   case GameShows::OverBoard::CardPlay:
     drawCardPlay(frame, shows_.cardPlay(), state, you);
@@ -110,7 +115,7 @@ void ScreenPadd::drawShowsOverBoard(const TopFrame &frame) {
 // Over the board: the HUD; on your move, the list of moves when it's on;
 // the held tag and the banner
 void ScreenPadd::drawText(const TopFrame &frame) {
-  Scene::Overlay &overlay = renderer_->overlay();
+  Scene::Overlay &overlay = made(renderer_).overlay();
   if (!shows_.latest())
     return;
   drawHudLayer(frame);
@@ -152,21 +157,24 @@ void ScreenPadd::drawHover(Scene::Overlay &overlay) {
 // the last move in words (not under a view you opened, nor under your
 // hand's cards rising over it)
 void ScreenPadd::drawHudLayer(const TopFrame &frame) {
-  const State &state = shows_.latest()->state;
+  const auto &latest = shows_.latest();
+  if (!latest)
+    return;
+  const State &state = latest->state;
   const double t = showsNow();
   const bool lastMoveShows =
-      !shows_.latest()->lastMoves.empty() && shows_.shownInfo() == BottomScreen::Info::None &&
+      !latest->lastMoves.empty() && shows_.shownInfo() == BottomScreen::Info::None &&
       !shows_.cards().showing(t) && !shows_.others().showing(t) && !shows_.hand().showing(t);
-  drawHud(frame, state,
-          {.outlineRow = shows_.outlineRow(),
-           .badgesOf = shows_.you() >= 0 ? shows_.you() : state.turn,
-           .pops = &shows_.scorePops(),
-           .names = &shows_.names(),
-           .lastMove = lastMoveShows ? std::string_view(shows_.latest()->lastMoves.back())
-                                     : std::string_view(),
-           .winner = state.winner < 0 ? std::string() : winLine(state),
-           .turnLine = lastMoveShows ? turnLineLook() : std::nullopt,
-           .shown = shows_.hudShown()});
+  drawHud(
+      frame, state,
+      {.outlineRow = shows_.outlineRow(),
+       .badgesOf = shows_.you() >= 0 ? shows_.you() : state.turn,
+       .pops = &shows_.scorePops(),
+       .names = &shows_.names(),
+       .lastMove = lastMoveShows ? std::string_view(latest->lastMoves.back()) : std::string_view(),
+       .winner = state.winner < 0 ? std::string() : winLine(state),
+       .turnLine = lastMoveShows ? turnLineLook() : std::nullopt,
+       .shown = shows_.hudShown()});
 }
 
 // A bot's turn just ended, in a line over the last move (GameShows::turnLine)
@@ -293,6 +301,9 @@ void ScreenPadd::drawBand(Scene::Overlay &overlay, const ScratchPadd::Banner::Lo
 // Your moves, under the scores: a window of the list round the cursor,
 // the chosen one highlighted
 void ScreenPadd::drawMoves(Scene::Overlay &overlay) {
+  const auto &latest = shows_.latest();
+  if (!latest)
+    return;
   const std::vector<std::size_t> shown = movesShown();
   overlay.rectangle(0, 60, stage_.width, stage_.height - 76, {12, 18, 30, 210});
   const char *heading =
@@ -306,7 +317,7 @@ void ScreenPadd::drawMoves(Scene::Overlay &overlay) {
   const std::size_t first = cursor_ >= kLines ? cursor_ - kLines + 1 : 0;
   for (std::size_t line = 0; line < kLines && first + line < shown.size(); ++line) {
     const std::size_t i = first + line;
-    std::string text = (i == cursor_ ? "> " : "  ") + shows_.latest()->moveText[shown[i]];
+    std::string text = (i == cursor_ ? "> " : "  ") + latest->moveText[shown[i]];
     if (text.size() > kCharsPerLine)
       text = text.substr(0, kCharsPerLine - 2) + "..";
     overlay.text(6, 78 + kLineHeight * static_cast<float>(line), text,
@@ -385,7 +396,7 @@ void ScreenPadd::closeUpTileInto(ScratchPadd::PictureSlot &slot, CosmicHex::Art:
   if (!recipe)
     return;
   slot.show(
-      *renderer_, static_cast<int>(face),
+      made(renderer_), static_cast<int>(face),
       [&](int first, int rows) {
         return recipePixels(*recipe, size, size, kThisPlatform.recipeSmoothing, {first, rows});
       },
@@ -421,16 +432,17 @@ void ScreenPadd::updatePointer() {
 // else the ship you touched, else the corner you touched; not the pointer's
 // own resting place near the middle
 std::optional<CosmicHex::Corner> ScreenPadd::followedCorner() const {
-  if (!pointerCorner() || !bottomScreen_ || !shows_.latest())
+  const auto &latest = shows_.latest();
+  if (!pointerCorner() || !bottomScreen_ || !latest)
     return std::nullopt;
   if (bottomScreen_->placingBlockade())
     return bottomScreen_->chosenPlacement() ? pointerCorner() : std::nullopt;
   if (const auto chosen = bottomScreen_->chosenPlacement())
-    if (const MoveSpot spot = spotOf(shows_.latest()->state, *chosen); !spot.corners.empty())
+    if (const MoveSpot spot = spotOf(latest->state, *chosen); !spot.corners.empty())
       return spot.corners.back();
   if (const auto pointed = bottomScreen_->focusedPlace()) // (the D-pad's: a ship of yours)
     return pointed;
-  const auto &ships = shows_.latest()->state.ships;
+  const auto &ships = latest->state.ships;
   if (const auto ship = bottomScreen_->selectedShip();
       ship && *ship >= 0 && *ship < static_cast<int>(ships.size()))
     return ships[static_cast<std::size_t>(*ship)].corner;
