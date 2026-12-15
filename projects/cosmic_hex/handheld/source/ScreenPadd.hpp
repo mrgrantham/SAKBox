@@ -77,6 +77,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <optional>
 #include <span>
 #include <string>
@@ -88,6 +89,14 @@ namespace CosmicHex::Handheld::App {
 
 namespace Input = ScratchPadd::Input;
 namespace ConsoleScreens = ScratchPadd::ConsoleScreens;
+
+// The renderer, made as the app starts: always there while the stage is
+// drawn (none is a bug, stopped at once rather than drawn through)
+inline Scene::Renderer &made(std::optional<Scene::Renderer> &renderer) {
+  if (!renderer)
+    std::abort();
+  return *renderer;
+}
 
 class ScreenPadd : public ScratchPadd::Base {
 public:

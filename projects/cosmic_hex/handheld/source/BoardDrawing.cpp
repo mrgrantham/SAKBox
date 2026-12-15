@@ -13,20 +13,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <cstdlib>
 #include <utility>
 
 namespace CosmicHex::Handheld::App {
-
-namespace {
-// The renderer, made as the app starts: always there while the stage is
-// drawn (none is a bug, stopped at once rather than drawn through)
-Scene::Renderer &made(std::optional<Scene::Renderer> &renderer) {
-  if (!renderer)
-    std::abort();
-  return *renderer;
-}
-} // namespace
 
 // The stage, by the screen: the title scene (the title, the settings, How
 // to play, and
