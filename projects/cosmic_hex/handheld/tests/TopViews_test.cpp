@@ -26,6 +26,8 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <utility>
+#include <vector>
 
 using namespace CosmicHex;
 using namespace CosmicHex::Handheld;
@@ -350,23 +352,58 @@ TEST(TopViewsLayoutTest, EveryBigShowKeepsA3DSsProportionsOnADesktop) {
   EXPECT_FLOAT_EQ(found.tileHeight, foundOnA3ds.tileHeight);
 }
 
-// On a board narrower than a 3DS's (UI size 2 in a 1440 x 900 window: 392
-// units across) the shows fit the board, as on a console; on a console's
-// screen they fill it, as they always have
-TEST(TopViewsLayoutTest, OnANarrowerBoardTheShowsFitIt) {
-  for (const auto &[width, height] :
-       {std::pair{392.0f, 450.0f}, std::pair{256.0f, 192.0f}, std::pair{400.0f, 240.0f}}) {
+// A console's screen is all the shows', as it always has been: the whole of
+// it, under what the HUD shows there
+TEST(TopViewsLayoutTest, OnAConsoleTheShowsHaveTheWholeScreen) {
+  for (const auto &[width, height] : {std::pair{256.0f, 192.0f}, std::pair{400.0f, 240.0f}}) {
     const ShowArea area = showArea(width, height);
     EXPECT_FLOAT_EQ(area.x, 0);
     EXPECT_FLOAT_EQ(area.y, 0);
     EXPECT_FLOAT_EQ(area.width, width);
     EXPECT_FLOAT_EQ(area.height, height);
   }
-  // (a board as wide as a 3DS's but shorter: a 3DS's width, the board's height)
-  const ShowArea low = showArea(900, 200);
-  EXPECT_FLOAT_EQ(low.width, 400);
-  EXPECT_FLOAT_EQ(low.height, 200);
-  EXPECT_FLOAT_EQ(low.y, 0);
+}
+
+// On a board narrower than a 3DS's (UI size 2 in a 1440 x 900 window: 392
+// units across) the shows fit the board, under the HUD's top rows and over
+// the last move's band: filling it, their titles were over the points bars
+// and a card played ran under the band
+TEST(TopViewsLayoutTest, OnANarrowerBoardTheShowsFitBetweenTheHudsRows) {
+  const float width = 392, height = 450;
+  const ShowArea area = showArea(width, height);
+  EXPECT_FLOAT_EQ(area.x, 0);
+  EXPECT_FLOAT_EQ(area.width, width);
+  EXPECT_GE(area.y, topRowsBottom(width));
+  EXPECT_LE(area.y + area.height, lastMoveBandTop(height));
+  EXPECT_GE(area.height, 240); // (still a 3DS's height or more)
+  const auto within = [&](float top, float bottom) {
+    EXPECT_GE(top, area.y);
+    EXPECT_LE(bottom, area.y + area.height);
+  };
+  for (const CardBox &box :
+       {playedCardBox(width, height), pickCardBox(width, height), homePayCardBox(width, height),
+        dealtCardBox(width, height, 0, 2), dealtCardBox(width, height, 1, 2)})
+    within(box.y, box.y + box.height);
+  const DiscoveryLayout found = discoveryLayout(width, height);
+  within(found.heading.top, found.gives.bottom);
+}
+
+// Where a board is too low for the HUD's rows, a 3DS's height and the last
+// move's band, the shows keep the height; a wide one's are in its middle, or
+// under the rows where those reach it
+TEST(TopViewsLayoutTest, ALowBoardsShowsKeepA3DSsHeight) {
+  for (const float height : {200.0f, 250.0f, 300.0f, 330.0f, 450.0f})
+    for (const float width : {320.0f, 392.0f, 500.0f, 900.0f}) {
+      const ShowArea area = showArea(width, height);
+      EXPECT_GE(area.y, 0) << width << " x " << height;
+      EXPECT_LE(area.y + area.height, height) << width << " x " << height;
+      EXPECT_GE(area.height, std::min(height, 240.0f)) << width << " x " << height;
+      EXPECT_FLOAT_EQ(area.width, std::min(width, 400.0f));
+      if (height >= 240 + std::ceil(topRowsBottom(width))) {
+        EXPECT_GE(area.y, topRowsBottom(width)) << width << " x " << height;
+      }
+    }
+  EXPECT_FLOAT_EQ(showArea(900, 200).y, 0);
 }
 
 // An action card's words read whole on its body at the cards' one shape

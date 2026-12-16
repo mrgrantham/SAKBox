@@ -21,6 +21,8 @@ namespace {
 // The badges' word's middle, under them top right (a DS's pixels, scaled
 // with the screen)
 constexpr float kBadgesWordY = 30;
+// The ROUND hexagon's word's middle, below the hexagon's (the same pixels)
+constexpr float kRoundWordDown = 20;
 
 // How big a pop draws something (ScorePops' size): its overshoot made
 // plain (Settle's is a tenth: on a dash 2 pixels high, nothing to see)
@@ -99,7 +101,7 @@ void corners(const TopFrame &f, const State &state, const HudLook &look) {
                  faded(last ? Palette::kHighlight : Palette::kAccent, look.shown));
   overlay.textCentred(rx, ry, std::to_string(state.round), fadedIn(Palette::kWords, look.shown),
                       2.0f);
-  overlay.textCentred(rx, ry + 20 * k, last ? "FINAL" : "ROUND",
+  overlay.textCentred(rx, ry + kRoundWordDown * k, last ? "FINAL" : "ROUND",
                       fadedIn(last ? Palette::kHighlight : Palette::kDimWords, look.shown));
   const int whose = look.badgesOf;
   const int badges = whose >= 0 && whose < state.players
@@ -153,6 +155,13 @@ void turnLine(const TopFrame &f, const HudTurnLine &line, float shown) {
 float badgesBottom(float width) {
   const float k = std::min(width, 400.0f) / 256;
   return kBadgesWordY * k + Scene::Overlay::lineHeight() / 2;
+}
+
+float topRowsBottom(float width) {
+  constexpr int kMostPlayers = 4;
+  const float k = std::min(width, 400.0f) / 256;
+  const float word = (kRoundHexagonY + kRoundWordDown) * k + Scene::Overlay::lineHeight() / 2;
+  return std::max({word, badgesBottom(width), PointsBars::bottom(kMostPlayers)});
 }
 
 std::array<ScreenPoint, 10> badgeStar(float x, float y, float radius) {

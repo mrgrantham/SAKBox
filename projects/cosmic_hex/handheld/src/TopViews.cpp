@@ -71,13 +71,25 @@ void backdrop(const TopFrame &f, float top, Scene::Colour colour, float alpha,
 } // namespace
 
 ShowArea showArea(float width, float height) {
+#if defined(__NDS__) || defined(__3DS__)
+  return {.width = width, .height = height}; // (a desktop's alone has more)
+#else
   constexpr float kThreeDsWidth = 400, kThreeDsHeight = 240;
-  if (width <= kThreeDsWidth)
+  // (a console's screen, as a desktop's two screens have it: all of it)
+  if (width <= kThreeDsWidth && height <= kThreeDsHeight)
     return {.width = width, .height = height};
-  // (at whole pixels of the UI size, as the overlay draws sharpest)
-  const float high = std::min(height, kThreeDsHeight);
-  return {std::floor((width - kThreeDsWidth) / 2), std::floor((height - high) / 2), kThreeDsWidth,
-          high};
+  // Between the HUD's top rows and the last move's band, where a 3DS's
+  // height still fits (at whole pixels of the UI size, as the overlay draws
+  // sharpest)
+  const float spare = std::max(0.0f, height - kThreeDsHeight);
+  const float top = std::min(std::ceil(topRowsBottom(width)), spare);
+  if (width <= kThreeDsWidth) {
+    const float foot = std::max(std::floor(lastMoveBandTop(height)), top + kThreeDsHeight);
+    return {.y = top, .width = width, .height = foot - top};
+  }
+  return {std::floor((width - kThreeDsWidth) / 2), std::max(std::floor(spare / 2), top),
+          kThreeDsWidth, std::min(height, kThreeDsHeight)};
+#endif
 }
 
 namespace {
@@ -265,9 +277,8 @@ DiscoveryLayout discoveryLayout(float width, float height, Scene::LineHeight lin
       area.y + margin, std::array{layout.headingScale, layout.titleScale}, gap, lineHeight);
   layout.heading = top[0];
   layout.title = top[1];
-  // The tile is centred on the screen (it faces you along the camera's
-  // line of sight), so the room it has is twice the nearer of the words
-  // above and below the middle
+  // The tile is centred on the show area, so the room it has is twice the
+  // nearer of the words above and below its middle
   const float middle = area.y + area.height / 2;
   const float roomAbove = middle - layout.title.bottom - gap;
   const float roomBelow =

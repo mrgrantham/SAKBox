@@ -47,6 +47,10 @@ std::array<ScreenPoint, 10> badgeStar(float x, float y, float radius);
 // `width` wide (in its pixels; a desktop's in its UI size's units): what
 // stays clear of them there (a desktop's folded dock's tab) goes under it
 float badgesBottom(float width);
+// ...and all the HUD's top rows: ROUND's word (the lowest), the badges and
+// the points bars of as many as can play. A desktop's shows on a narrow
+// board start under it (showArea)
+float topRowsBottom(float width);
 
 // A turn just ended, told in a line over the last move's band
 // (GameShows::turnLine): who in their colour, what they did after it

@@ -63,12 +63,14 @@ struct ScreenPoint {
   float x = 0, y = 0;
 };
 
-// Where the big shows go on a screen `width` x `height` (points): all of a
-// console's (the 3DS's is the widest); on a desktop's board wider than a
-// 3DS's, a 3DS's screen in its middle (no higher than the board), so they
-// keep a 3DS's proportions at the UI size, as the HUD does (TopFrame::k).
-// On a board narrower than a 3DS's (UI size 2 in a small window) they fit
-// the board, as on a console. Each show filled the window before
+// Where the shows over the board go on a screen `width` x `height`
+// (points): all of a console's (the 3DS's is the widest); on a desktop's
+// board wider than a 3DS's, a 3DS's screen in its middle (no higher than the
+// board), so they keep a 3DS's proportions at the UI size, as the HUD does
+// (TopFrame::k). On a board narrower than a 3DS's (UI size 2 in a small
+// window) they fit the board, between the HUD's top rows (topRowsBottom) and
+// the last move's band, which their titles and cards were drawn over; a
+// board too low for that and a 3DS's height gives up the room at the top
 struct ShowArea {
   float x = 0, y = 0, width = 0, height = 0;
 };
