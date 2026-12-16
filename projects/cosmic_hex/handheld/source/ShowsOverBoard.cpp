@@ -248,11 +248,18 @@ void ScreenPadd::drawHeldTag(Scene::Overlay &overlay) {
   const float middle = static_cast<float>(stage_.width) / 2;
   static const std::string kTitle = "PAUSED";
   static const std::string kNote = "close to go on";
-  drawBand(overlay, {.bandAlpha = shown,
-                     .wordsX = held ? middle : middle + (1 - shown) * middle,
-                     .title = kTitle,
-                     .note = kNote,
-                     .colour = {140, 146, 158}});
+  std::optional<float> top;
+#ifdef COSMIC_HEX_ON_A_DESKTOP
+  // (above Show resources' cards, in the board's middle)
+  top = heldBandTop(static_cast<float>(stage_.width), static_cast<float>(stage_.height));
+#endif
+  drawBand(overlay,
+           {.bandAlpha = shown,
+            .wordsX = held ? middle : middle + (1 - shown) * middle,
+            .title = kTitle,
+            .note = kNote,
+            .colour = {140, 146, 158}},
+           top);
 }
 
 // Whose cards an info view shows: yours when playing, the turn's when
@@ -292,13 +299,15 @@ void ScreenPadd::drawBanner(Scene::Overlay &overlay) {
 
 // A banner's band and words, as `look` says (ScratchPadd::Banner::draw,
 // in the game's colours)
-void ScreenPadd::drawBand(Scene::Overlay &overlay, const ScratchPadd::Banner::Look &look) {
+void ScreenPadd::drawBand(Scene::Overlay &overlay, const ScratchPadd::Banner::Look &look,
+                          std::optional<float> top) {
   ScratchPadd::Banner::draw(overlay, look,
                             {.screenWidth = static_cast<float>(stage_.width),
                              .screenHeight = static_cast<float>(stage_.height),
                              .scale = std::min(static_cast<float>(stage_.width), 400.0f) / 256,
                              .accent = Palette::kAccent,
-                             .titleScale = 2.0f});
+                             .titleScale = 2.0f,
+                             .top = top});
 }
 
 // Your moves, under the scores: a window of the list round the cursor,

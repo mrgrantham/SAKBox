@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -75,6 +76,12 @@ struct ShowArea {
   float x = 0, y = 0, width = 0, height = 0;
 };
 ShowArea showArea(float width, float height);
+#if !defined(__NDS__) && !defined(__3DS__)
+// Where the band saying a view holds the game (PAUSED) goes on a desktop's
+// board: just above the show area, clear of the cards Show resources lays
+// out there; none where there's no room (it stays where banners are)
+std::optional<float> heldBandTop(float width, float height);
+#endif
 
 // Where the views' big cards rest on a screen `width` x `height` (points,
 // sizes for a DS's scaled by width / 256), in its show area (showArea):
@@ -187,9 +194,9 @@ void drawSalvage(const TopFrame &frame, const SalvageShow &show, const State &st
 // The two cards dealt, thrown in and turned, the one `chosen` below
 // outlined
 void drawDealtCards(const TopFrame &frame, const DealtShow &show, int chosen);
-// Show resources: `player`'s resources as piles along the bottom (a card
-// for each, five at most, a count past five), their action cards across
-// the top, each card coming in as `show` has it
+// Show resources: `player`'s resources as piles along the bottom of the
+// show area (showArea; a card for each, five at most, a count past five),
+// their action cards across its top, each card coming in as `show` has it
 void drawResources(const TopFrame &frame, const Player &player, const CardsShow &show);
 // Where another player's panel puts what it shows on a screen `width` x
 // `height` (points from the panel's top), worked out from the screen's
@@ -283,9 +290,15 @@ void drawRollWords(const TopFrame &f, const RollDice &dice, std::array<float, 2>
 // numbers by their names as they land, then the order by name; or, given
 // `table` (a desktop's own layout: the glass laid on the board, trayOnTable),
 // the dice rolled on the board itself, outlined as the pieces are, the
-// words over a band at the top rather than the board darkened
+// words over a band at the top of the show area (showArea) rather than the
+// board darkened
 void drawFirstRoll(const TopFrame &frame, const FirstRoll &roll, const FirstRollShow &show,
                    const ScratchPadd::Scene::Transform *table = nullptr);
+#if !defined(__NDS__) && !defined(__3DS__)
+// ...and how far down a desktop's board `width` x `height` that band
+// reaches: its dice are rolled under it (trayUnder)
+float firstRollBandBottom(float width, float height);
+#endif
 // What a roll pays: each card out of its planet and off along an arc to
 // its owner (`you`, playing: down to the bottom screen; a bot's, or
 // everyone's when watching: up to their row of the points bars)

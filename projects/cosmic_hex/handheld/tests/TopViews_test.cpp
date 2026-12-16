@@ -9,6 +9,7 @@
 
 #include <CosmicHex/Handheld/CardFace.hpp>
 #include <ExpectedCapabilities/ExpectedCapabilities.hpp>
+#include <ScratchPadd/Banner/Banner.hpp>
 #include <ScratchPadd/Canvas/Canvas.hpp>
 #include <ScratchPadd/Scene/Desktop/Display.hpp>
 #include <ScratchPadd/Scene/Font.hpp>
@@ -22,6 +23,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -404,6 +406,82 @@ TEST(TopViewsLayoutTest, ALowBoardsShowsKeepA3DSsHeight) {
       }
     }
   EXPECT_FLOAT_EQ(showArea(900, 200).y, 0);
+}
+
+// Show resources' piles and who goes first on a desktop's board are in the
+// show area too, as every big show is: the piles were along the window's
+// foot and the cards at its top, the band across the top of the window
+TEST_F(TopViewsTest, ThePilesAndWhoGoesFirstAreInTheShowArea) {
+  Player player = state.player[0];
+  player.resources = {3, 7, 1, 0, 5};
+  player.contracts = {kEnforcerCard, kSupplyDropCard, kShipyardCard};
+  CardsShow cards;
+  cards.open(0);
+  FirstRoll roll;
+  roll.first = 1;
+  roll.rounds = {{3, 6, 3, 2}};
+  FirstRollShow first;
+  first.start(roll, 4, 1.0 / 30, 0);
+  double now = 0;
+  while (!first.allLanded() && now < 60) {
+    now += 0.1;
+    first.update(now);
+    first.hurry(now);
+  }
+  ASSERT_TRUE(first.allLanded());
+  now += 2;                     // (sorted into their order)
+  const Scene::Transform table; // (the dice rolled on the board)
+  for (const auto &[width, height] :
+       {std::pair{1104.0f, 900.0f}, std::pair{952.0f, 720.0f}, std::pair{392.0f, 450.0f}}) {
+    const ShowArea area = showArea(width, height);
+    const auto inside = [&](const TopFrame &f) {
+      ASSERT_FALSE(f.overlay.texts().empty());
+      for (const Scene::Overlay::Text &t : f.overlay.texts()) {
+        EXPECT_GE(t.x, area.x) << width << " " << t.text;
+        EXPECT_LE(t.x + Scene::Overlay::textWidth(t.text, t.scale), area.x + area.width)
+            << width << " " << t.text;
+        EXPECT_GE(t.y, area.y) << width << " " << t.text;
+        EXPECT_LE(t.y + Scene::Overlay::lineHeight(t.scale), area.y + area.height + 1)
+            << width << " " << t.text;
+      }
+    };
+    const auto frame = [&](const std::function<void(const TopFrame &)> &draw, double at) {
+      renderer->beginFrame(camera, {});
+      const TopFrame f{*renderer, renderer->overlay(), camera, width, height, pictures, names, at};
+      draw(f);
+      inside(f);
+      renderer->endFrame();
+    };
+    frame([&](const TopFrame &f) { drawResources(f, player, cards); }, 10);
+    frame(
+        [&](const TopFrame &f) {
+          drawFirstRoll(f, roll, first, &table);
+          // (the players' names apart, whatever the board's size: a small
+          // board's lanes ran them together)
+          std::vector<const Scene::Overlay::Text *> named;
+          named.reserve(4);
+          for (int p = 0; p < 4; ++p)
+            named.push_back(textOf(f.overlay, names.shortOf(p)));
+          std::ranges::sort(named, {}, &Scene::Overlay::Text::x);
+          for (std::size_t i = 1; i < named.size(); ++i)
+            EXPECT_LT(named[i - 1]->x +
+                          Scene::Overlay::textWidth(named[i - 1]->text, named[i - 1]->scale),
+                      named[i]->x)
+                << width;
+        },
+        now);
+  }
+}
+
+// The band that says a view holds the game, on a desktop: clear of the
+// cards Show resources lays out in the board's middle, under the HUD's
+// rows; where a board has no room above them, where banners are
+TEST(TopViewsLayoutTest, TheHeldBandIsAboveTheShowArea) {
+  const auto top = heldBandTop(1104, 900);
+  ASSERT_TRUE(top.has_value());
+  EXPECT_GE(*top, topRowsBottom(1104));
+  EXPECT_LT(*top + ScratchPadd::Banner::heightAt(400.0f / 256), showArea(1104, 900).y);
+  EXPECT_EQ(heldBandTop(392, 450), std::nullopt);
 }
 
 // An action card's words read whole on its body at the cards' one shape

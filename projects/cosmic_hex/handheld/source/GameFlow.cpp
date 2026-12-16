@@ -37,7 +37,7 @@ void ScreenPadd::hookShows() {
 #ifdef COSMIC_HEX_ON_A_DESKTOP
       // (a desktop's dice rolled on the board: the table laid there, its
       // pieces in their way)
-      .diceObstacles = [this] { return diceObstacles(); },
+      .diceObstacles = [this](GameShows::Thrown thrown) { return diceObstacles(thrown); },
 #endif
   });
 }

@@ -97,8 +97,12 @@ public:
     Scene::Colour accent{80, 220, 200, 255}; // (its edges)
     Scene::Colour back{12, 20, 36, 255};     // (under the colour)
     float titleScale = 1.5f;
+    std::optional<float> top; // (how far down the band starts; none: just above the middle)
   };
-  // `look` drawn: a band across the screen just above the middle, `look`'s
+  // How tall a band is at a style's `scale`
+  static constexpr float heightAt(float scale) { return 32 * scale; }
+  // `look` drawn: a band across the screen just above the middle (or from the
+  // style's `top` down), `look`'s
   // colour over the style's back, edged in its accent; the title and the
   // note centred at look.wordsX
   static void draw(Scene::Overlay &overlay, const Look &look, const Style &style);

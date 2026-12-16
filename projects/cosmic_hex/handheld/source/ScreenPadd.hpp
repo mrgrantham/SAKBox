@@ -196,7 +196,7 @@ private:
   // ...the table laid for dice about to be thrown, and the pieces standing
   // where they'll roll (GameShows::Hooks::diceObstacles); who goes first's
   // dice's shadows
-  std::vector<Dice::Obstacle> diceObstacles();
+  std::vector<Dice::Obstacle> diceObstacles(GameShows::Thrown thrown);
   void drawFirstRollShadows();
   // ...and the tile faces drawn at the size the board shows them: the
   // consoles' drawings, only sharper (SharpFaces)
@@ -224,7 +224,8 @@ private:
   // Who won, in words (PlayerNames::winLine: you, or the bots; a shared win)
   std::string winLine(const State &state) const;
   void drawBanner(Scene::Overlay &overlay);
-  void drawBand(Scene::Overlay &overlay, const ScratchPadd::Banner::Look &look);
+  void drawBand(Scene::Overlay &overlay, const ScratchPadd::Banner::Look &look,
+                std::optional<float> top = std::nullopt);
   void drawMoves(Scene::Overlay &overlay);
   void showProfile();
   void closeUpTile(CosmicHex::Art::Face face);

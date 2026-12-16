@@ -132,7 +132,7 @@ std::optional<Banner::Look> Banner::at(double now) const {
 
 void Banner::draw(Scene::Overlay &overlay, const Look &look, const Style &style) {
   const float k = style.scale;
-  const float y = style.screenHeight * 0.42f, h = 32 * k;
+  const float y = style.top.value_or(style.screenHeight * 0.42f), h = heightAt(k);
   const auto alpha = [&](float most) { return static_cast<std::uint8_t>(most * look.bandAlpha); };
   const auto with = [](Scene::Colour c, std::uint8_t a) { return Scene::Colour{c.r, c.g, c.b, a}; };
   overlay.rectangle(0, y, style.screenWidth, h, with(style.back, alpha(225)));

@@ -13,6 +13,7 @@
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/ScreenPictures.hpp>
 
+#include <ScratchPadd/Banner/Banner.hpp>
 #include <ScratchPadd/Motion/Motion.hpp>
 #include <ScratchPadd/Scene/TextWrap.hpp>
 
@@ -91,6 +92,16 @@ ShowArea showArea(float width, float height) {
           kThreeDsWidth, std::min(height, kThreeDsHeight)};
 #endif
 }
+
+#if !defined(__NDS__) && !defined(__3DS__)
+std::optional<float> heldBandTop(float width, float height) {
+  const ShowArea area = showArea(width, height);
+  constexpr float kGap = 6;
+  const float k = area.width / 256;
+  const float top = std::floor(area.y - kGap * k - ScratchPadd::Banner::heightAt(k));
+  return top >= topRowsBottom(width) ? std::optional(top) : std::nullopt;
+}
+#endif
 
 namespace {
 // How much smaller than its own size a show's 3D piece facing you (a
@@ -631,10 +642,11 @@ int drawPiles(const TopFrame &f, const Resources &heldOf, const std::function<fl
   const TopPictures &p = f.pictures;
   const auto rw = static_cast<float>(p.resourceWidth), rh = CardFace::heightOf(rw);
   // Five piles across with a little room between, their bottoms just above
-  // the screen's edge
+  // the show area's edge (a console's screen's)
+  const ShowArea area = showArea(f.width, f.height);
   const float pileGap = 6 * k;
   const float pilesLeft = (f.width - (5 * rw + 4 * pileGap)) / 2;
-  const float pileY = f.height - rh - 6 * k;
+  const float pileY = area.y + area.height - rh - 6 * k;
   int order = 0;
   for (int r = 0; r < kResources; ++r) {
     const int held = heldOf[static_cast<std::size_t>(r)];
@@ -688,14 +700,26 @@ void drawResources(const TopFrame &f, const Player &player, const CardsShow &sho
     if (const auto card = cardOf(id))
       actions.push_back(*card);
   // (as big as fits between the HUD's top rows and the tallest piles, with
-  // their titles under them: the 3DS's screen is shorter for its width)
+  // their titles under them: the 3DS's screen is shorter for its width. On a
+  // desktop, from the top of the show area, under those rows already)
+  const ShowArea area = showArea(f.width, f.height);
   const auto rw = static_cast<float>(p.resourceWidth);
-  const float pilesTop = f.height - 6 * k - CardFace::heightOf(rw) - 4 * kPileStep * k;
-  const float y = 28 * k, titleRoom = Scene::Overlay::lineHeight(1) + 6 * k;
+  const float pilesTop = area.y + area.height - 6 * k - CardFace::heightOf(rw) - 4 * kPileStep * k;
+  const float y = std::max(28 * k, area.y + 4 * k),
+              titleRoom = Scene::Overlay::lineHeight(1) + 6 * k;
   const float w =
       CardFace::widthToFit(static_cast<float>(p.cardWidth), pilesTop - 2 * k - titleRoom - y);
   const float h = CardFace::heightOf(w);
   const float gap = 8 * k, total = static_cast<float>(actions.size()) * (w + gap) - gap;
+#if !defined(__NDS__) && !defined(__3DS__)
+  // (over a desktop's board, their titles on a band: bright tiles hid them)
+  if (area.y > 0 && !actions.empty()) {
+    const float high = Scene::Overlay::lineHeight(1) + 2 * k;
+    f.overlay.rectangle(
+        (f.width - total) / 2 - gap, y + h + (titleRoom - high) / 2, total + 2 * gap, high,
+        Palette::faded(Palette::withAlpha(Palette::kBand, kBandAlpha), show.arrived(order, f.now)));
+  }
+#endif
   for (std::size_t i = 0; i < actions.size(); ++i) {
     const float x = (f.width - total) / 2 + static_cast<float>(i) * (w + gap);
     const float in = show.arrived(order++, f.now);
@@ -1003,13 +1027,28 @@ void odometer(const TopFrame &f, float x, float y, int value, float seconds, Sce
   f.overlay.textCentred(x, y + below, std::to_string(value), colour, scale);
   f.overlay.clipText({});
 }
+
+// Who goes first's lines down from the top of its show area: the title, the
+// names, their numbers, the order (or the rounds before), and a tie's call
+std::array<Scene::LineBox, 5> firstRollLines(const ShowArea &area, float k) {
+  return Scene::stackDown(area.y + 3 * k, std::array{2 * k, k, std::round(1.5f * k), k, k}, k);
+}
 } // namespace
+
+#if !defined(__NDS__) && !defined(__3DS__)
+float firstRollBandBottom(float width, float height) {
+  const ShowArea area = showArea(width, height);
+  const float k = area.width / 256;
+  return firstRollLines(area, k).back().bottom + k;
+}
+#endif
 
 void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow &show,
                    const Scene::Transform *table) {
   if (roll.rounds.empty())
     return;
   const float k = f.k();
+  const ShowArea area = showArea(f.width, f.height);
   Scene::Overlay &overlay = f.overlay;
   // Fading in over the board: the backdrop darkening, the words coming in
   // and settling down into place (the user's: it popped up)
@@ -1079,22 +1118,26 @@ void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow
   // Its lines down from the top: the title, the names, their numbers, the
   // order (or the rounds before), and a tie's call
   const float numberScale = std::round(1.5f * k);
-  const auto [titleLine, namesLine, numbersLine, orderLine, tiedLine] =
-      Scene::stackDown(3 * k, std::array{2 * k, k, numberScale, k, k}, k);
+  const auto [titleLine, namesLine, numbersLine, orderLine, tiedLine] = firstRollLines(area, k);
   // (on the table: a band behind the words, the board under it still seen)
+  const auto band = [&](float top, float bottom, float shown) {
+    overlay.rectangle(area.x, top, area.width, bottom - top,
+                      Palette::faded(Palette::withAlpha(Palette::kBand, kBandAlpha), shown));
+  };
   if (table)
-    overlay.rectangle(0, 0, f.width, tiedLine.bottom + k,
-                      {10, 15, 26, static_cast<std::uint8_t>(std::lround(190 * in))});
+    band(area.y, tiedLine.bottom + k, in);
   // (between devices the roll orders everyone, and says so)
   overlay.textCentred(f.width / 2, titleLine.middle() + drop,
                       roll.ordersEveryone ? "THE ORDER OF PLAY" : "WHO GOES FIRST",
-                      fadedIn(Palette::kWords, in, {10, 15, 26}), 2 * k);
+                      fadedIn(Palette::kWords, in, Palette::kBand), 2 * k);
   // Each player's name over their lane, and under it their number rolling
   // into place as their die lands (an odometer, the user's); the numbers of
   // rounds before (the ties') small under it
-  // (a lane's place across the screen)
+  // (a lane's place across the screen; on the table, as far apart as names
+  // need, whatever the board's size: the lanes of a small one ran them
+  // together, a big one's were wider than the band)
   const auto laneX = [&](int lane) {
-    if (dice)
+    if (dice && !table)
       if (const auto top = onFloor(dice->laneMiddle(lane), -Dice::DiceTray::kDepth / 2))
         return (*top)[0];
     return f.width / 2 + (static_cast<float>(lane) - static_cast<float>(players - 1) / 2) * 58 * k;
@@ -1117,7 +1160,8 @@ void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow
         in > 0 && rankOf(p) < static_cast<int>(kOrdinals.size()))
       overlay.textCentred(
           x, orderLine.middle(), kOrdinals[static_cast<std::size_t>(rankOf(p))],
-          fadedIn(rankOf(p) == 0 ? Palette::kHighlight : Palette::kDimWords, in, {10, 15, 26}), k);
+          fadedIn(rankOf(p) == 0 ? Palette::kHighlight : Palette::kDimWords, in, Palette::kBand),
+          k);
     const auto round = static_cast<std::size_t>(show.round());
     const bool winner = show.allLanded() && p == roll.first;
     // (sorted: those who sat out the last round's ties show their last throw)
@@ -1143,7 +1187,7 @@ void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow
     if (!before.empty() && sorted <= 0)
       overlay.textCentred(x, orderLine.middle(), before, Palette::kDimWords, k);
     overlay.textCentred(x, namesLine.middle() + hop + drop, f.names.shortOf(p),
-                        fadedIn(Palette::player(p), in, {10, 15, 26}), k);
+                        fadedIn(Palette::player(p), in, Palette::kBand), k);
   }
   if (show.round() > 0 && !show.allLanded())
     overlay.textCentred(f.width / 2, tiedLine.middle(), "tied: they throw again",
@@ -1157,22 +1201,28 @@ void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow
   overlay.textCentred(f.width / 2, tiedLine.middle(),
                       roll.ordersEveryone ? "the roll orders everyone"
                                           : "the rest follow round the table",
-                      fadedIn(Palette::kSoftWords, sorted, {10, 15, 26}), k);
+                      fadedIn(Palette::kSoftWords, sorted, Palette::kBand), k);
   std::string homes = "Homes: ", ships = "Ships: ";
   for (int i = 0; i < players; ++i) {
     homes += (i ? ", " : "") + f.names[(roll.first + i) % players];
     ships += (i ? ", " : "") + f.names[(roll.first + players - 1 - i) % players];
   }
-  // (up from the screen's bottom edge)
+  // (up from the show area's bottom edge; on the table, over a band of
+  // their own, the two fading in as the dice there fade)
   const auto [firstLine, homesLine, shipsLine] =
-      Scene::stackUp(f.height - 3 * k, std::array{1.5f * k, k, k}, k);
+      Scene::stackUp(area.y + area.height - 3 * k, std::array{1.5f * k, k, k}, k);
+  const float told = table ? sorted : 1;
+  if (table)
+    band(firstLine.top - k, area.y + area.height, told);
   overlay.textCentred(f.width / 2, firstLine.middle(), f.names[roll.first] + " goes first",
-                      Palette::player(roll.first), 1.5f * k);
-  overlay.textCentred(f.width / 2, homesLine.middle(), homes, Palette::kWords, k);
+                      fadedIn(Palette::player(roll.first), told, Palette::kBand), 1.5f * k);
+  overlay.textCentred(f.width / 2, homesLine.middle(), homes,
+                      fadedIn(Palette::kWords, told, Palette::kBand), k);
   // (the longest line: a long name of yours could take it off the screen)
   const std::string shipsWords = ships + " (back again)";
-  overlay.textCentred(f.width / 2, shipsLine.middle(), shipsWords, Palette::kSoftWords,
-                      scaleToFit(shipsWords, f.width - 4 * k, k, 0.75f * k));
+  overlay.textCentred(f.width / 2, shipsLine.middle(), shipsWords,
+                      fadedIn(Palette::kSoftWords, told, Palette::kBand),
+                      scaleToFit(shipsWords, area.width - 4 * k, k, 0.75f * k));
 }
 
 // ---------------------------------------------------------------- Roll pay

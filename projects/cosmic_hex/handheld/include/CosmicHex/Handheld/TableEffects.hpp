@@ -49,6 +49,14 @@ inline constexpr float kTrayOnTable = 0.6f;
 // tray unit. Its walls are where the tray's are, unseen
 Scene::Transform trayOnTable(const Scene::Camera &camera, Scene::Vector3 centre,
                              float scale = kTrayOnTable);
+#if !defined(__NDS__) && !defined(__3DS__)
+// ...laid under what's written over the board (a desktop's who goes first:
+// its band), down to `top` on a screen `width` x `height`: where the camera
+// looks, or nearer the viewer, just so far that a die `dieSize` across
+// (tray units) at its far side shows under it
+Scene::Transform trayUnder(const Scene::Camera &camera, float width, float height, float top,
+                           float dieSize, float scale = kTrayOnTable);
+#endif
 
 // A die on the table, at `position` in the tray and turned by `turn` (w,
 // x, y, z), shrunk away to nothing as `gone` goes from 0 to 1 (the tray's

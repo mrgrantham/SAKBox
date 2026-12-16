@@ -628,13 +628,17 @@ void ScreenPadd::drawDust(const Scene::Camera &camera) {
 bool ScreenPadd::diceOnTable() const { return ConsoleScreens::docksPanels(); }
 
 // Dice about to be thrown (a roll's, who goes first's): on the table, it's
-// laid where the camera looks, and the pieces standing there are in their
-// way, each a box the dice bounce off (TrayObstacles: how the dice land,
-// never what they say). None in the two screens' layout
-std::vector<Dice::Obstacle> ScreenPadd::diceObstacles() {
+// laid where the camera looks (who goes first's under its band), and the
+// pieces standing there are in their way, each a box the dice bounce off (TrayObstacles: how the
+// dice land, never what they say). None in the two screens' layout
+std::vector<Dice::Obstacle> ScreenPadd::diceObstacles(GameShows::Thrown thrown) {
   if (!diceOnTable() || !boardCamera_)
     return {};
-  diceTable_ = trayOnTable(*boardCamera_, boardCamera_->target);
+  const auto width = static_cast<float>(stage_.width), height = static_cast<float>(stage_.height);
+  diceTable_ = thrown == GameShows::Thrown::WhoGoesFirst
+                   ? trayUnder(*boardCamera_, width, height, firstRollBandBottom(width, height),
+                               static_cast<float>(FirstRollShow::kDieSize))
+                   : trayOnTable(*boardCamera_, boardCamera_->target);
   diceTableLaid_ = true;
   if (!shows_.latest())
     return {};

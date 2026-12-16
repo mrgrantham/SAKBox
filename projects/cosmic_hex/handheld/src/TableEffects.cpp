@@ -6,6 +6,7 @@
 
 #include <CosmicHex/Handheld/TableEffects.hpp>
 
+#include <CosmicHex/Handheld/BoardPick.hpp>
 #include <CosmicHex/Handheld/DicePieces.hpp>
 
 #include <algorithm>
@@ -28,6 +29,27 @@ Scene::Transform trayOnTable(const Scene::Camera &camera, Scene::Vector3 centre,
   centre.y = 0;
   return Scene::Transform::fromAxes(right * scale, up * scale, -forward * scale, centre);
 }
+
+#if !defined(__NDS__) && !defined(__3DS__)
+Scene::Transform trayUnder(const Scene::Camera &camera, float width, float height, float top,
+                           float dieSize, float scale) {
+  const Scene::Transform looked = trayOnTable(camera, camera.target, scale);
+  // The far side's place: where a die's top there shows at `top` (the board
+  // seen from a die's height lower)
+  Scene::Camera lowered = camera;
+  lowered.eye.y -= dieSize * scale;
+  lowered.target.y -= dieSize * scale;
+  const auto far = BoardPick::onBoard(lowered, width, height, width / 2, top);
+  if (!far)
+    return looked;
+  const auto [x, z] = *far;
+  constexpr auto kHalfDepth = static_cast<float>(Dice::DiceTray::kDepth / 2);
+  const Scene::Vector3 under = trayOnTable(camera, {x, 0, z}, scale).apply({0, 0, kHalfDepth});
+  // (no farther from the viewer than where the camera looks)
+  const Scene::Vector3 nearer = looked.applyToDirection({0, 0, 1});
+  return (under - looked.position()).dot(nearer) > 0 ? trayOnTable(camera, under, scale) : looked;
+}
+#endif
 
 Scene::Transform dieOnTable(const Scene::Transform &table, const Scene::Vector3 &position,
                             const std::array<float, 4> &turn, float gone) {

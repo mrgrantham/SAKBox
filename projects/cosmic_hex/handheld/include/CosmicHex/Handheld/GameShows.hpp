@@ -52,6 +52,9 @@ class GameShows {
 public:
   using RealClock = ScratchPadd::GameClock::RealClock;
 
+  // What dice are thrown: a roll's, or who goes first's
+  enum class Thrown : std::uint8_t { Roll, WhoGoesFirst };
+
   // Why the game is held, if it is: one bit each. The table is told to hold
   // while any is set or you've paused, and to go on once none is
   enum class Hold : std::uint8_t {
@@ -81,7 +84,7 @@ public:
     // (dice about to be thrown, a roll's or who goes first's: what stands
     // in their glass, laid on the board where a desktop rolls them there
     // and its pieces in the way; none elsewhere, and a console has none)
-    std::function<std::vector<Dice::Obstacle>()> diceObstacles;
+    std::function<std::vector<Dice::Obstacle>(Thrown)> diceObstacles;
 #endif
   };
 
@@ -312,11 +315,11 @@ private:
   bool hudWanted() const;
   void endFirstRoll();
   // What stands in the glass of dice about to be thrown (Hooks::diceObstacles)
-  std::vector<Dice::Obstacle> diceObstacles() const {
+  std::vector<Dice::Obstacle> diceObstacles([[maybe_unused]] Thrown thrown) const {
 #if defined(__NDS__) || defined(__3DS__)
     return {}; // (a desktop's alone)
 #else
-    return hooks_.diceObstacles ? hooks_.diceObstacles() : std::vector<Dice::Obstacle>{};
+    return hooks_.diceObstacles ? hooks_.diceObstacles(thrown) : std::vector<Dice::Obstacle>{};
 #endif
   }
   bool yourRollWaits(const TableSnapshot &snapshot) const;

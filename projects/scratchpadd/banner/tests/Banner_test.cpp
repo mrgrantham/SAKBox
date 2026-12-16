@@ -5,6 +5,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <optional>
+#include <utility>
+
 using ScratchPadd::Banner;
 
 TEST(BannerTest, InHoldOut) {
@@ -93,4 +97,23 @@ TEST(BannerTest, ThenOnTheSameBandAndHurry) {
   EXPECT_FALSE(plain.waiting(5)); // (its words still coming in)
   EXPECT_TRUE(plain.waiting(6));
   EXPECT_NEAR(plain.remaining(5), Banner::kWordsInAfter + Banner::kWordsIn, 1e-9);
+}
+
+// The band just above the screen's middle, or from where its style says
+// (a desktop's, clear of what's laid out in the middle), as tall either way
+TEST(BannerTest, TheBandGoesWhereItsStyleSays) {
+  Banner banner(400);
+  banner.start(0, "PAUSED", "", {140, 146, 158});
+  const auto look = banner.at(1);
+  ASSERT_TRUE(look.has_value());
+  const auto bandOf = [&](std::optional<float> top) {
+    ScratchPadd::Scene::Overlay overlay;
+    Banner::draw(overlay, *look, {.screenWidth = 400, .screenHeight = 240, .scale = 2, .top = top});
+    const auto [low, high] =
+        std::ranges::minmax(overlay.triangles(), {}, [](const auto &v) { return v.y; });
+    return std::pair{low.y, high.y};
+  };
+  EXPECT_FLOAT_EQ(bandOf(std::nullopt).first, 240 * 0.42f);
+  EXPECT_FLOAT_EQ(bandOf(30.0f).first, 30);
+  EXPECT_FLOAT_EQ(bandOf(30.0f).second, 30 + Banner::heightAt(2));
 }

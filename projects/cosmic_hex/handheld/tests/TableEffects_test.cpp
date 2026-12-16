@@ -3,6 +3,7 @@
 #include "TestTables.hpp"
 
 #include <CosmicHex/Handheld/BoardPieces.hpp>
+#include <CosmicHex/Handheld/DicePieces.hpp>
 #include <ScratchPadd/Scene/Primitives.hpp>
 
 #include <gtest/gtest.h>
@@ -51,6 +52,24 @@ TEST(TableEffects, TheTrayTurnsWithTheCamerasLook) {
   const Scene::Camera down{.eye = {0, 10, 0}, .target = {0, 0, 0}, .up = {0, 0, -1}};
   const Scene::Vector3 across = trayOnTable(down, {}, 1).applyToDirection({1, 0, 0});
   EXPECT_NEAR(across.x, 1, 1e-5f);
+}
+
+// Who goes first's tray under its band: a die at its far side shows just
+// under the band, wherever on the screen that ends; and no farther away than
+// where the camera looks
+TEST(TableEffects, TheTrayLiesUnderWhatsWrittenOverTheBoard) {
+  constexpr float kAcross = 1104, kHigh = 900, kDie = 0.85f;
+  constexpr auto kFar = -static_cast<float>(CosmicHex::Dice::DiceTray::kDepth / 2);
+  const float looked = trayOnTable(kCamera, kCamera.target).position().z;
+  for (const float top : {460.0f, 600.0f}) {
+    const Scene::Transform table = trayUnder(kCamera, kAcross, kHigh, top, kDie);
+    const auto dieTop = onScreen(kCamera, kAcross, kHigh, table.apply({0, kDie, kFar}));
+    ASSERT_TRUE(dieTop.has_value());
+    EXPECT_NEAR((*dieTop)[1], top, 0.5f);
+    EXPECT_NEAR(table.position().y, 0, 1e-5f); // (on the board)
+    EXPECT_GT(table.position().z, looked);
+  }
+  EXPECT_FLOAT_EQ(trayUnder(kCamera, kAcross, kHigh, 10, kDie).position().z, looked);
 }
 
 TEST(TableEffects, ADieShrinksAwayAsTheTrayIsPulled) {
