@@ -88,11 +88,11 @@ TEST_P(DiscoveryLayoutTest, TheBackdropIsBehindTheTileAndInFrontOfTheBoard) {
   const Screen &screen = GetParam();
   const DiscoveryLayout layout = discoveryLayout(screen.width, screen.height, screen.lineHeight);
   const Scene::Camera camera = gameCamera(0);
-  const DiscoveryDepths depths =
+  const FacingDepths depths =
       discoveryDepths(layout.tileHeight / screen.height, camera.fieldOfView);
-  EXPECT_GT(depths.tile, camera.nearPlane);
+  EXPECT_GT(depths.piece, camera.nearPlane);
   // (the tile's corners swing a radius (1) back as it turns over)
-  EXPECT_GT(depths.backdrop, depths.tile + 1);
+  EXPECT_GT(depths.backdrop, depths.piece + 1);
   constexpr float kBoardNearest = 9; // (BoardView.hpp: the board is nearer nowhere)
   EXPECT_LT(depths.backdrop, kBoardNearest);
 }
@@ -155,15 +155,32 @@ TEST(DiscoveryLayoutTest, OnADesktopTheBackdropStaysInFrontOfTheBoard) {
        {std::pair{1104.0f, 900.0f}, std::pair{2224.0f, 1440.0f}, std::pair{952.0f, 720.0f}}) {
     const DiscoveryLayout layout = discoveryLayout(width, height);
     const float shrink = showArea(width, height).height / height;
-    const DiscoveryDepths depths =
+    const FacingDepths depths =
         discoveryDepths(layout.tileHeight / height, camera.fieldOfView, shrink);
-    const DiscoveryDepths onA3ds =
+    const FacingDepths onA3ds =
         discoveryDepths(discoveryLayout(400, 240).tileHeight / 240, camera.fieldOfView);
-    EXPECT_NEAR(depths.tile, onA3ds.tile, 1e-3f) << width; // (as near as on a 3DS)
-    EXPECT_GT(depths.tile, camera.nearPlane) << width;
-    EXPECT_GT(depths.backdrop, depths.tile + shrink) << width;
+    EXPECT_NEAR(depths.piece, onA3ds.piece, 1e-3f) << width; // (as near as on a 3DS)
+    EXPECT_GT(depths.piece, camera.nearPlane) << width;
+    EXPECT_GT(depths.backdrop, depths.piece + shrink) << width;
     constexpr float kBoardNearest = 9;
     EXPECT_LT(depths.backdrop, kBoardNearest) << width;
+  }
+}
+
+// A home's die facing you, on a console as on a desktop: its backdrop behind
+// it, even as it spins, and in front of the whole board. Behind the nearest
+// tiles, as it was, it left them bright under a line across them
+TEST(DiscoveryLayoutTest, AHomeDiesBackdropIsInFrontOfTheBoard) {
+  for (const auto &[width, height] :
+       {std::pair{256.0f, 192.0f}, std::pair{400.0f, 240.0f}, std::pair{1104.0f, 900.0f},
+        std::pair{2224.0f, 1440.0f}, std::pair{952.0f, 720.0f}, std::pair{392.0f, 450.0f}}) {
+    const Scene::Camera camera = fittedTo(gameCamera(0), width / height);
+    const FacingDepths depths = homeDieDepths(width, height, camera.fieldOfView);
+    const float reach = depths.backdrop - depths.piece; // (its corners', as it spins, and a little)
+    EXPECT_GT(reach, 0) << width;
+    EXPECT_GT(depths.piece - reach, camera.nearPlane) << width;
+    // (the near tiles' pieces stand nearer than the 9 of the board itself)
+    EXPECT_LT(depths.backdrop, 8.6f) << width;
   }
 }
 
@@ -171,7 +188,7 @@ TEST(DiscoveryLayoutTest, OnADesktopTheBackdropStaysInFrontOfTheBoard) {
 // so near its corners cut the camera's near plane as it turns over: it's
 // kept clear of it, smaller instead
 TEST(DiscoveryLayoutTest, TheTileStaysClearOfTheNearPlane) {
-  const DiscoveryDepths depths = discoveryDepths(0.6f, 64, 1);
-  EXPECT_GE(depths.tile, kBoardNearPlane + 1);
-  EXPECT_GT(depths.backdrop, depths.tile);
+  const FacingDepths depths = discoveryDepths(0.6f, 64, 1);
+  EXPECT_GE(depths.piece, kBoardNearPlane + 1);
+  EXPECT_GT(depths.backdrop, depths.piece);
 }

@@ -145,14 +145,16 @@ DiscoveryLayout discoveryLayout(
     float width, float height,
     ScratchPadd::Scene::LineHeight lineHeight = ScratchPadd::Scene::Overlay::lineHeight);
 
-// How far in front of the camera a discovered tile faces you (its corners
-// `tileRadius` from its middle, `tileShare` of the screen's height, seen
-// through a vertical `fieldOfView` in degrees), and its dim backdrop: always
-// behind the tile, so it dims the board and never the tile
-struct DiscoveryDepths {
-  float tile = 0, backdrop = 0;
+// How far in front of the camera a piece faces you, and its dim backdrop:
+// always behind the piece and in front of the board, so it dims all the
+// board and never the piece
+struct FacingDepths {
+  float piece = 0, backdrop = 0;
 };
-DiscoveryDepths discoveryDepths(float tileShare, float fieldOfView, float tileRadius = 1);
+// ...a discovered tile's (its corners `tileRadius` from its middle,
+// `tileShare` of the screen's height, seen through a vertical `fieldOfView`
+// in degrees)
+FacingDepths discoveryDepths(float tileShare, float fieldOfView, float tileRadius = 1);
 
 // A discovered tile flying up from the board, turned over and set back
 // (its face from `closeUp` when that holds it, and its back from
@@ -293,5 +295,8 @@ void drawRollPay(const TopFrame &frame, const RollPayShow &show, const State &st
 // their row of the points bars); then the die set back in its place, space
 // rippling where it seats
 void drawHomePay(const TopFrame &frame, const HomePayShow &show, const State &state, bool yours);
+// ...and how far in front of the camera the die faces you on a screen
+// `width` x `height`, and the backdrop behind it
+FacingDepths homeDieDepths(float width, float height, float fieldOfView);
 
 } // namespace CosmicHex::Handheld

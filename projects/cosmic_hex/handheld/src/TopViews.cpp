@@ -87,12 +87,15 @@ namespace {
 // in front of the board; placed by its size on the screen alone, a
 // desktop's small show area put it beyond the board's nearest tiles, the
 // backdrop behind it cutting through the board
-float facingShrink(const TopFrame &f) { return showArea(f.width, f.height).height / f.height; }
-// ...growing from its own size to that, `share` of its way (0 to 1)
-Scene::Transform shrunk(const TopFrame &f, float share) {
-  const float size = 1 + (facingShrink(f) - 1) * std::clamp(share, 0.0f, 1.0f);
+float facingShrink(float width, float height) { return showArea(width, height).height / height; }
+// ...going from its own size to `to` of it, `share` of its way (0 to 1)
+Scene::Transform shrunk(float to, float share) {
+  const float size = 1 + (to - 1) * std::clamp(share, 0.0f, 1.0f);
   return Scene::Transform::scaling({size, size, size});
 }
+// How strongly the board's dimmed behind one (of 31): a discovered tile and
+// a home's die the same
+constexpr float kDimBehindFacing = 24;
 } // namespace
 
 CardWordsFit cardWordsFit(Art::Card card, float width, float largest, TextMeasure measure) {
@@ -276,7 +279,7 @@ DiscoveryLayout discoveryLayout(float width, float height, Scene::LineHeight lin
   return layout;
 }
 
-DiscoveryDepths discoveryDepths(float tileShare, float fieldOfView, float tileRadius) {
+FacingDepths discoveryDepths(float tileShare, float fieldOfView, float tileRadius) {
   // (its corners 2 * tileRadius apart, `tileShare` of the view's height; no
   // nearer than its corners clear the camera's near plane as it turns over,
   // as a wide view, a desktop's fitted to its board, would put it: smaller
@@ -289,7 +292,7 @@ DiscoveryDepths discoveryDepths(float tileShare, float fieldOfView, float tileRa
   // distance it cut through the DS's tile as it turned, and was in front of
   // the 3DS's (smaller: its font's taller lines), dimming them
   constexpr float kClearOfItsTurn = 1.5f; // (radii)
-  return {.tile = tile, .backdrop = tile + kClearOfItsTurn * tileRadius};
+  return {.piece = tile, .backdrop = tile + kClearOfItsTurn * tileRadius};
 }
 
 void drawDiscovery(const TopFrame &f, const DiscoveryShow &show,
@@ -308,16 +311,21 @@ void drawDiscovery(const TopFrame &f, const DiscoveryShow &show,
   // for (its corners `radius` from its middle, shrunk on a desktop:
   // facingShrink), its face towards you, its top up the screen
   const Scene::Camera &camera = f.camera;
-  const DiscoveryDepths depths =
-      discoveryDepths(layout.tileHeight / f.height, camera.fieldOfView, radius * facingShrink(f));
+  const float shrink = facingShrink(f.width, f.height);
+  const FacingDepths depths =
+      discoveryDepths(layout.tileHeight / f.height, camera.fieldOfView, radius * shrink);
   // A dim backdrop while it faces you, behind it: in as it turns over, gone
   // early on its way back (the tile passes through its plane on the way up
   // and down)
   const float dim = moment->turn * std::max(0.0f, 1 - 4 * moment->down);
   if (dim > 0)
-    backdrop(f, 0, Palette::kFadeUnder, 24 * dim, depths.backdrop);
+    backdrop(f, 0, Palette::kFadeUnder, kDimBehindFacing * dim, depths.backdrop);
   const auto [forward, right, screenUp] = viewAxes(camera);
-  const Scene::Vector3 facing = camera.eye + forward * depths.tile;
+  // (in its show area's middle: a console's screen's)
+  const ShowArea area = showArea(f.width, f.height);
+  const Scene::Vector3 facing = solidOnScreen(camera, f.width, f.height, f.width / 2,
+                                              area.y + area.height / 2, 1, depths.piece)
+                                    .position();
   const Scene::Transform facingYou =
       Scene::Transform::fromAxes(forward.cross(screenUp), forward * -1, screenUp * -1, facing);
   // Between: its axes carried from one to the other (rigidBetween: flat
@@ -326,7 +334,7 @@ void drawDiscovery(const TopFrame &f, const DiscoveryShow &show,
   const Scene::Vector3 place = Motion::arc(onBoard, facing, screenUp * (0.8f * radius), lifted);
   const Scene::Transform pose =
       rigidBetween(Scene::Transform::translation(onBoard), facingYou, lifted, place) *
-      shrunk(f, lifted);
+      shrunk(shrink, lifted);
   // Turning over about its x axis, as on the board: face down till halfway
   const float turn = moment->turn * kPi;
   const bool faceUp = turn > kPi / 2;
@@ -1397,18 +1405,26 @@ void homeDieAt(const TopFrame &f, const Scene::Transform &pose, float stretch, A
                                 .colour = BoardColours::ofFace(face)});
 }
 
-// The die from its place to facing you, as the show has it now (pulled out
-// of its tile, flat at first and stretching: homeDieStretch; its place
-// empty space while it's out, rippling where it leaves and seats)
+// How much smaller than its own size the die facing you is drawn: a little
+// on every screen, so it's near enough for the backdrop behind it to be in
+// front of the whole board (at its own size the nearest tiles were in front
+// of it, left bright under a line across them), and on a desktop as every
+// piece facing you is (facingShrink)
+float homeDieShrink(float width, float height) {
+  constexpr float kNearer = 0.85f;
+  return kNearer * facingShrink(width, height);
+}
 // Where the die faces you: up the middle of the show area, kDieAcross
-// across (a DS's, scaled), as near the camera as a console has it (shrunk
-// on a desktop: facingShrink)
+// across (a DS's, scaled), as near as its size puts it (homeDieShrink)
 Scene::Transform dieFacingYou(const TopFrame &f) {
   const ShowArea area = showArea(f.width, f.height);
   return homeDieFacing(f.camera, f.width, f.height, f.width / 2, homeDieY(area),
-                       kDieAcross * homePayScale(area) / facingShrink(f));
+                       kDieAcross * homePayScale(area) / homeDieShrink(f.width, f.height));
 }
 
+// The die from its place to facing you, as the show has it now (pulled out
+// of its tile, flat at first and stretching: homeDieStretch; its place
+// empty space while it's out, rippling where it leaves and seats)
 void homeDie(const TopFrame &f, const HomePayShow::Die &die, Hex hex, Art::Face face) {
   if (die.out) {
     emptyPlace(f, hex);
@@ -1417,7 +1433,8 @@ void homeDie(const TopFrame &f, const HomePayShow::Die &die, Hex hex, Art::Face 
     const Scene::Transform pose =
         homeDiePose(homeDieInBoard(BoardPieces::centre(hex)), dieFacingYou(f),
                     viewAxes(f.camera).up * 1.2f, die.lifted, die.sink, die.turn) *
-        shrunk(f, (die.lifted - kHomeDieRisen) / (1 - kHomeDieRisen));
+        shrunk(homeDieShrink(f.width, f.height),
+               (die.lifted - kHomeDieRisen) / (1 - kHomeDieRisen));
     homeDieAt(f, pose, homeDieStretch(die.lifted), face);
   }
   if (die.ripple)
@@ -1467,6 +1484,15 @@ CardBox homePayCardBox(float width, float height) {
   return {area.x + area.width / 2 - w / 2, top, w, CardFace::heightOf(w)};
 }
 
+FacingDepths homeDieDepths(float width, float height, float fieldOfView) {
+  const float size = homeDieShrink(width, height);
+  const float across = kDieAcross * homePayScale(showArea(width, height));
+  const float die =
+      size * kHomeDieScale * height / (across * 2 * std::tan(fieldOfView * kPi / 360));
+  constexpr float kClearOfItsSpin = 1.4f; // (its corners reach 1.34 back as it spins)
+  return {.piece = die, .backdrop = die + kClearOfItsSpin * size};
+}
+
 void drawHomePay(const TopFrame &f, const HomePayShow &show, const State &state, bool yours) {
   const HomePayShow::Pay *pay = show.current();
   const auto die = show.die(f.now);
@@ -1477,11 +1503,9 @@ void drawHomePay(const TopFrame &f, const HomePayShow &show, const State &state,
   // A dim backdrop once it faces you, behind it (it rises through its
   // plane on the way up and back, so only near the end)
   const float facing = std::clamp((die->lifted - 0.85f) / 0.15f, 0.0f, 1.0f);
-  if (facing > 0) {
-    const Scene::Vector3 at = dieFacingYou(f).position();
-    constexpr float kBehindIt = 1.6f; // (clear of its corners as it spins)
-    backdrop(f, 0, Palette::kFadeUnder, 12 * facing, (at - f.camera.eye).length() + kBehindIt);
-  }
+  if (facing > 0)
+    backdrop(f, 0, Palette::kFadeUnder, kDimBehindFacing * facing,
+             homeDieDepths(f.width, f.height, f.camera.fieldOfView).backdrop);
   const std::optional<Hex> home = CardPlaces::homeOf(state, pay->player);
   const std::optional<Art::Face> face = home ? faceAt(state, *home) : std::nullopt;
   if (home && face)
