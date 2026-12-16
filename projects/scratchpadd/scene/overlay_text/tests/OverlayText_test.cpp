@@ -127,3 +127,41 @@ TEST(OverlayTextTest, AtlasPixelsAreWhite) {
   for (std::size_t i = 0; i < pixels.size(); i += 997)
     EXPECT_EQ(pixels[i].a, atlas.alpha[i]);
 }
+
+// A group of the overlay scaled as one (scaleSince): what was drawn after
+// the mark twice as far from the top left and twice as big, its text's clip
+// with it
+TEST(OverlayTextTest, AGroupScalesTogether) {
+  Overlay overlay;
+  overlay.rectangle(3, 3, 10, 10, {255, 255, 255});
+  const auto from = overlay.mark();
+  overlay.rectangle(3, 4, 10, 10, {255, 255, 255});
+  overlay.text(5, 6, "hi", {255, 255, 255}, 1.25f);
+  overlay.clipText({.left = 0, .top = 0, .right = 50, .bottom = 20});
+  overlay.text(1, 1, "clipped", {255, 255, 255});
+  overlay.scaleSince(from, 2);
+  EXPECT_FLOAT_EQ(overlay.triangles()[0].x, 3); // (before the mark: as it was)
+  EXPECT_FLOAT_EQ(overlay.triangles()[6].x, 6);
+  EXPECT_FLOAT_EQ(overlay.triangles()[6].y, 8);
+  EXPECT_FLOAT_EQ(overlay.texts()[0].x, 10);
+  EXPECT_FLOAT_EQ(overlay.texts()[0].y, 12);
+  EXPECT_FLOAT_EQ(overlay.texts()[0].scale, 2.5f);
+  EXPECT_FLOAT_EQ(overlay.texts()[1].clip.right, 100);
+  EXPECT_FLOAT_EQ(overlay.texts()[1].clip.bottom, 40);
+  EXPECT_FLOAT_EQ(overlay.texts()[0].clip.right, Overlay::Clip{}.right);
+}
+
+// ...and a centred text in it still centred on its place, however much wider
+// than twice (or narrower) the font has it at the bigger size
+TEST(OverlayTextTest, ACentredTextScaledIsStillCentred) {
+  Overlay overlay;
+  constexpr float kScale = 392.0f / 256, kBy = 2;
+  overlay.textCentred(196, 100, "Ships: Rigel, Sirius, Orion, James (back again)",
+                      Colour{255, 255, 255}, kScale);
+  overlay.scaleSince({}, kBy);
+  const Overlay::Text &text = overlay.texts().front();
+  const Overlay::Ink ink = Overlay::inkOf(text.text, text.scale);
+  EXPECT_FLOAT_EQ(text.scale, kScale * kBy);
+  EXPECT_NEAR(text.x + ink.left + ink.width / 2, 196 * kBy, 0.01f);
+  EXPECT_NEAR(text.y + ink.top + ink.height / 2, 100 * kBy, 0.01f);
+}

@@ -35,6 +35,7 @@ public:
     Colour colour;
     float scale;
     Clip clip = {};
+    bool centred = false; // (textCentred's: scaled, it stays centred)
   };
 
   // The text added from now on cut to `clip` (a number rolling up into a
@@ -62,6 +63,7 @@ public:
   void textCentred(float x, float y, std::string_view text, Colour colour, float scale = 1) {
     const Ink ink = inkOf(text, scale);
     this->text(x - ink.left - ink.width / 2, y - ink.top - ink.height / 2, text, colour, scale);
+    texts_.back().centred = true;
   }
   // `text` wrapped to `width` points (wrapText, in the backend's font), its
   // top-left at (x, y); says how tall it came out
@@ -114,7 +116,10 @@ public:
   }
   // ...or scaled together `by` times about the screen's top left: a layer
   // laid out in units of its own, drawn bigger by a whole step (a desktop's
-  // UI size), its text at `by` times its scale and its clips with it
+  // UI size), its text at `by` times its scale and its clips with it. A
+  // centred text's letters are centred where they were: a font's widths
+  // are whole pixels at each size, so twice the scale isn't twice as wide
+  // (a long line sat 20 points to the left)
   void scaleSince(Mark from, float by) {
     for (std::size_t i = from.triangles; i < triangles_.size(); ++i) {
       triangles_[i].x *= by;
@@ -122,9 +127,11 @@ public:
     }
     for (std::size_t i = from.texts; i < texts_.size(); ++i) {
       Text &text = texts_[i];
-      text.x *= by;
-      text.y *= by;
+      const Ink was = text.centred ? inkOf(text.text, text.scale) : Ink{};
       text.scale *= by;
+      const Ink is = text.centred ? inkOf(text.text, text.scale) : Ink{};
+      text.x = (text.x + was.left + was.width / 2) * by - is.left - is.width / 2;
+      text.y = (text.y + was.top + was.height / 2) * by - is.top - is.height / 2;
       if (text.clip != Clip{})
         text.clip = {text.clip.left * by, text.clip.top * by, text.clip.right * by,
                      text.clip.bottom * by};
