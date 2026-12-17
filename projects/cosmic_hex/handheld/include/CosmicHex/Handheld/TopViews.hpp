@@ -196,7 +196,8 @@ void drawSalvage(const TopFrame &frame, const SalvageShow &show, const State &st
 void drawDealtCards(const TopFrame &frame, const DealtShow &show, int chosen);
 // Show resources: `player`'s resources as piles along the bottom of the
 // show area (showArea; a card for each, five at most, a count past five),
-// their action cards across its top, each card coming in as `show` has it
+// their action cards across its top, each card coming in as `show` has it,
+// the board dimmed behind them
 void drawResources(const TopFrame &frame, const Player &player, const CardsShow &show);
 // Where another player's panel puts what it shows on a screen `width` x
 // `height` (points from the panel's top), worked out from the screen's

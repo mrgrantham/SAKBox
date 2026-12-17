@@ -73,8 +73,10 @@ void backdrop(const TopFrame &f, float top, Scene::Colour colour, float alpha,
 constexpr float kBoardDim = 24;
 // The board dimmed behind a show, `share` of the way (0 to 1) as the show
 // comes and goes: behind its cards, or behind a piece facing you (its
-// FacingDepths), and in front of the whole board.
-void dimBoard(const TopFrame &f, float share, float distance = kPictureDistance * 1.2f) {
+// FacingDepths), and in front of the whole board. (A little further than
+// another player's panel, which can come down while Show resources goes:
+// at one depth a DS draws only the first of them.)
+void dimBoard(const TopFrame &f, float share, float distance = kPictureDistance * 1.21f) {
   if (share > 0)
     backdrop(f, 0, Palette::kFadeUnder, kBoardDim * share, distance);
 }
@@ -732,6 +734,9 @@ void drawResources(const TopFrame &f, const Player &player, const CardsShow &sho
     f.overlay.textCentred(x + w / 2, y + h + titleRoom / 2, Art::wordsOf(actions[i]).shortTitle,
                           Palette::kWords);
   }
+  // The board dimmed behind them all: in with the first card, and out with
+  // the last
+  dimBoard(f, std::max(show.arrived(0, f.now), show.arrived(order - 1, f.now)));
 }
 
 void drawGained(const TopFrame &f, const Resources &held, const HandShow &show) {

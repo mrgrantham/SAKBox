@@ -846,6 +846,40 @@ TEST_F(BoardDimTest, EveryShowDimsTheWholeBoardTheSame) {
       dim, 1);
 }
 
+// Show resources dims it as much, coming in with the first card and going
+// out with the last; cards gained, flying in from the board's tiles, leave
+// it as it is
+TEST_F(BoardDimTest, ShowResourcesDimsTheBoardAsItsCardsComeAndGo) {
+  const int dim = dimmed();
+  CardsShow cards;
+  cards.open(0);
+  Player player = state.player[0];
+  player.resources = {3, 2, 1, 1, 5}; // (12 cards)
+  const auto behindCards = [&](double now) {
+    return boardUnder(now, [&](const TopFrame &f) { drawResources(f, player, cards); });
+  };
+  const auto partWay = [&](int bright) { return bright > dim + 20 && bright < kUndimmed - 20; };
+  constexpr double kCard = CardsShow::kSecondsCard;
+  EXPECT_EQ(behindCards(0), kUndimmed);
+  EXPECT_TRUE(partWay(behindCards(kCard / 2)));
+  EXPECT_NEAR(behindCards(kCard), dim, 1);
+  EXPECT_NEAR(behindCards(5), dim, 1);
+  EXPECT_GT(redAt(128, 180), 250); // (the middle pile, in front)
+  cards.close(10);
+  EXPECT_NEAR(behindCards(10 + kCard), dim, 1); // (the first card gone, the last still in)
+  const double lastGone = 10 + kCard + CardsShow::kStagger * 11;
+  EXPECT_TRUE(partWay(behindCards(lastGone - kCard / 2)));
+  EXPECT_EQ(behindCards(lastGone + 0.05), kUndimmed);
+
+  HandShow hand;
+  Resources added{};
+  added[0] = 1;
+  hand.gained(added);
+  hand.start(0);
+  EXPECT_EQ(boardUnder(1, [&](const TopFrame &f) { drawGained(f, {2, 0, 1, 4, 0}, hand); }),
+            kUndimmed);
+}
+
 TEST_F(TopViewsTest, CardsGainedFromStartToEnd) {
   HandShow hand;
   Resources added{};
