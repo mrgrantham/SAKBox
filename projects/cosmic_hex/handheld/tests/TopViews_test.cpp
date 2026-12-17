@@ -2,15 +2,18 @@
 // renderer (the Mac's): none may crash or draw outside what it's given, at
 // any moment from before it starts to after it ends
 #include <CosmicHex/Handheld/BoardPieces.hpp>
+#include <CosmicHex/Handheld/BoardView.hpp>
 #include <CosmicHex/Handheld/Hud.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/PointsBars.hpp>
+#include <CosmicHex/Handheld/ScreenPictures.hpp>
 #include <CosmicHex/Handheld/TopViews.hpp>
 
 #include <CosmicHex/Handheld/CardFace.hpp>
 #include <ExpectedCapabilities/ExpectedCapabilities.hpp>
 #include <ScratchPadd/Banner/Banner.hpp>
 #include <ScratchPadd/Canvas/Canvas.hpp>
+#include <ScratchPadd/Scene/Desktop/Desktop.hpp>
 #include <ScratchPadd/Scene/Desktop/Display.hpp>
 #include <ScratchPadd/Scene/Font.hpp>
 #include <ScratchPadd/Scene/Primitives.hpp>
@@ -743,6 +746,104 @@ TEST_F(TopViewsTest, APickFromStartToEnd) {
       pick.show(Resource::Crystals, f.now);
     drawPick(f, pick, "Your home pays 1", state.player[0].resources, state.settings, {255, 80, 80});
   });
+}
+
+// How a show dims the board behind it: drawn over a white one where the real
+// one's pieces come nearest the camera, its cards white squares
+class BoardDimTest : public TopViewsTest {
+protected:
+  void SetUp() override {
+    TopViewsTest::SetUp();
+    if (IsSkipped())
+      return;
+    camera = gameCamera(0);
+    pictures.homeDie = pictures.hexTile;
+    pictures.cardLayers.fill(pictures.pictureSquare);
+    pictures.resourceWidth = 32;
+  }
+  // How bright the board is under `draw` at `now` (255: undimmed), read at
+  // the screen's sides, clear of every show, and the same all down them
+  int boardUnder(double now, const std::function<void(const TopFrame &)> &draw) {
+    renderer->beginFrame(camera, {});
+    const TopFrame f{*renderer, renderer->overlay(), camera, 256, 192, pictures, names, now};
+    constexpr float kBoardNearest = 8.6f;
+    renderer->draw(pictures.pictureSquare,
+                   onScreenAt(camera, f.width, f.height, 0, 0, f.width, f.height, kBoardNearest),
+                   {.shading = Scene::Material::Shading::Unlit});
+    draw(f);
+    renderer->endFrame();
+    const int first = redAt(3, 60);
+    for (const auto &[x, y] : {std::pair{253.0f, 60.0f}, {3.0f, 100.0f}, {253.0f, 189.0f}})
+      EXPECT_NEAR(redAt(x, y), first, 1) << x << ", " << y;
+    return first;
+  }
+  // ...and how bright a card in `box` was, near its foot (clear of its words)
+  int cardIn(const CardBox &box) const {
+    return redAt(box.x + box.width / 2, box.y + box.height - 4);
+  }
+  int redAt(float x, float y) const { return Scene::Desktop::readPixel(*renderer, x, y).r; }
+  int dimmed() { return boardUnder(0, drawDimmedBoard); }
+
+  static constexpr int kUndimmed = 255;
+};
+
+// Every show that dims the board dims it as much, and all of it (a home's
+// pay once left the nearest tiles bright), its cards undimmed in front
+TEST_F(BoardDimTest, EveryShowDimsTheWholeBoardTheSame) {
+  const int dim = dimmed();
+  EXPECT_LT(dim, kUndimmed / 2);
+
+  CardPlayShow play;
+  play.saw({{1, Action{Action::Kind::PlaySupplyDrop, 0, 1}}}, 0);
+  double now = 0;
+  const auto until = [&now](const std::function<bool()> &held) {
+    for (now = 0; now < 10 && !held(); now += 0.05) {
+    }
+    ASSERT_LT(now, 10);
+  };
+  until([&] {
+    play.update(now);
+    const auto m = play.at(now);
+    return m && m->words >= 1;
+  });
+  EXPECT_NEAR(boardUnder(now, [&](const TopFrame &f) { drawCardPlay(f, play, state, 0); }), dim, 1);
+  EXPECT_GT(cardIn(playedCardBox(256, 192)), 250);
+
+  PickShow pick;
+  pick.show(Resource::Food, 0);
+  EXPECT_NEAR(boardUnder(2,
+                         [&](const TopFrame &f) {
+                           drawPick(f, pick, "Your home pays 1", {}, state.settings, {});
+                         }),
+              dim, 1);
+  EXPECT_GT(cardIn(pickCardBox(256, 192)), 250);
+
+  HomePayShow pay;
+  pay.saw({{1, Action{Action::Kind::RollHomeDie, 0}}}, state, 0, 0);
+  until([&] {
+    pay.update(now);
+    const auto card = pay.card(now);
+    return card && card->words >= 1;
+  });
+  EXPECT_NEAR(boardUnder(now, [&](const TopFrame &f) { drawHomePay(f, pay, state, false); }), dim,
+              1);
+
+  State after = state;
+  const auto found = std::ranges::find_if(
+      after.planets, [](const Planet &planet) { return !planet.flipped && planet.homeOf < 0; });
+  ASSERT_NE(found, after.planets.end());
+  found->flipped = true;
+  DiscoveryShow discovery;
+  discovery.arrived(state, after, 0);
+  until([&] {
+    discovery.update(now, nullptr);
+    const auto m = discovery.moment(now);
+    return m && m->named >= 1;
+  });
+  EXPECT_NEAR(
+      boardUnder(now,
+                 [&](const TopFrame &f) { drawDiscovery(f, discovery, noCloseUp, noCloseUp); }),
+      dim, 1);
 }
 
 TEST_F(TopViewsTest, CardsGainedFromStartToEnd) {

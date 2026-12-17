@@ -66,7 +66,17 @@ void backdrop(const TopFrame &f, float top, Scene::Colour colour, float alpha,
                   onScreenAt(f.camera, f.width, f.height, 0, top, f.width, f.height, distance),
                   {.shading = Scene::Material::Shading::Unlit,
                    .colour = colour,
-                   .alpha = static_cast<std::uint8_t>(alpha)});
+                   .alpha = static_cast<std::uint8_t>(std::lround(alpha))});
+}
+
+// How strongly every show over the board dims it (of 31)
+constexpr float kBoardDim = 24;
+// The board dimmed behind a show, `share` of the way (0 to 1) as the show
+// comes and goes: behind its cards, or behind a piece facing you (its
+// FacingDepths), and in front of the whole board.
+void dimBoard(const TopFrame &f, float share, float distance = kPictureDistance * 1.2f) {
+  if (share > 0)
+    backdrop(f, 0, Palette::kFadeUnder, kBoardDim * share, distance);
 }
 
 } // namespace
@@ -116,9 +126,6 @@ Scene::Transform shrunk(float to, float share) {
   const float size = 1 + (to - 1) * std::clamp(share, 0.0f, 1.0f);
   return Scene::Transform::scaling({size, size, size});
 }
-// How strongly the board's dimmed behind one (of 31): a discovered tile and
-// a home's die the same
-constexpr float kDimBehindFacing = 24;
 } // namespace
 
 CardWordsFit cardWordsFit(Art::Card card, float width, float largest, TextMeasure measure) {
@@ -339,9 +346,7 @@ void drawDiscovery(const TopFrame &f, const DiscoveryShow &show,
   // A dim backdrop while it faces you, behind it: in as it turns over, gone
   // early on its way back (the tile passes through its plane on the way up
   // and down)
-  const float dim = moment->turn * std::max(0.0f, 1 - 4 * moment->down);
-  if (dim > 0)
-    backdrop(f, 0, Palette::kFadeUnder, kDimBehindFacing * dim, depths.backdrop);
+  dimBoard(f, moment->turn * std::max(0.0f, 1 - 4 * moment->down), depths.backdrop);
   const auto [forward, right, screenUp] = viewAxes(camera);
   // (in its show area's middle: a console's screen's)
   const ShowArea area = showArea(f.width, f.height);
@@ -508,7 +513,7 @@ void drawCardPlay(const TopFrame &f, const CardPlayShow &show, const State &stat
   if (!m || !play)
     return;
   const float k = f.k();
-  backdrop(f, 0, Palette::kFadeUnder, 12 * std::min(1.0f, m->up * 2) * (1 - m->away));
+  dimBoard(f, std::min(1.0f, m->up * 2) * (1 - m->away));
   // From its player (your hand below, or their row of the points bars) up
   // to the middle, face down until it turns; then off up and away
   const CardBox held = playedCardBox(f.width, f.height);
@@ -1303,7 +1308,7 @@ void drawRollPay(const TopFrame &f, const RollPayShow &show, const State &state,
   }
 }
 
-void drawDimmedBoard(const TopFrame &f) { backdrop(f, 0, Palette::kFadeUnder, 16); }
+void drawDimmedBoard(const TopFrame &f) { dimBoard(f, 1); }
 
 // ---------------------------------------------------------------- Picking
 
@@ -1333,7 +1338,7 @@ void drawPick(const TopFrame &f, const PickShow &show, std::string_view title,
   if (!m)
     return;
   const float k = f.k();
-  backdrop(f, 0, Palette::kFadeUnder, 12);
+  dimBoard(f, 1);
   // The card big in the middle (pickCardBox), the next sliding in from the
   // side moved to and the last out of the other
   // (each card's slide starts as far past the screen's edge as past the
@@ -1564,9 +1569,7 @@ void drawHomePay(const TopFrame &f, const HomePayShow &show, const State &state,
   // A dim backdrop once it faces you, behind it (it rises through its
   // plane on the way up and back, so only near the end)
   const float facing = std::clamp((die->lifted - 0.85f) / 0.15f, 0.0f, 1.0f);
-  if (facing > 0)
-    backdrop(f, 0, Palette::kFadeUnder, kDimBehindFacing * facing,
-             homeDieDepths(f.width, f.height, f.camera.fieldOfView).backdrop);
+  dimBoard(f, facing, homeDieDepths(f.width, f.height, f.camera.fieldOfView).backdrop);
   const std::optional<Hex> home = CardPlaces::homeOf(state, pay->player);
   const std::optional<Art::Face> face = home ? faceAt(state, *home) : std::nullopt;
   if (home && face)
