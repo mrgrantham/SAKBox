@@ -52,18 +52,39 @@ float scaleToFit(std::string_view text, float width, float largest, float smalle
   return scale;
 }
 
+// How much nearer than usual the shows are drawn, and as much smaller, so
+// they look the same: in front of the board however near a desktop's player
+// looks at it (1 but for ViewControl's own near plane)
+float nearness([[maybe_unused]] const Scene::Camera &camera) {
+#if defined(__NDS__) || defined(__3DS__)
+  return 1;
+#else
+  return static_cast<float>(camera.nearPlane) / kBoardNearPlane;
+#endif
+}
+// Where a flat picture of a show goes: onScreenAt, its distance and its
+// layers' steps (CardFace::kLayerStep) as near as the shows are
+Scene::Transform showAt(const TopFrame &f, float x, float y, float w, float h, float distance) {
+#if defined(__NDS__) || defined(__3DS__)
+  return onScreenAt(f.camera, f.width, f.height, x, y, w, h, distance);
+#else
+  const float near = nearness(f.camera);
+  return onScreenAt(f.camera, f.width, f.height, x, y, w, h, distance * near) *
+         Scene::Transform::scaling({1, 1, near});
+#endif
+}
+
 // A flat picture covering screen pixels (x, y) to (x + w, y + h)
 void picture(const TopFrame &f, Scene::Mesh square, Scene::Texture texture, float x, float y,
              float w, float h, float distance = kPictureDistance) {
-  f.renderer.draw(square, onScreenAt(f.camera, f.width, f.height, x, y, w, h, distance),
+  f.renderer.draw(square, showAt(f, x, y, w, h, distance),
                   {.shading = Scene::Material::Shading::Unlit, .texture = texture});
 }
 // A dark, see-through backdrop over the whole screen (in 3D, behind the
 // pictures: the overlay's shapes would cover them), `top` down
 void backdrop(const TopFrame &f, float top, Scene::Colour colour, float alpha,
               float distance = kPictureDistance * 1.2f) {
-  f.renderer.draw(f.pictures.pictureSquare,
-                  onScreenAt(f.camera, f.width, f.height, 0, top, f.width, f.height, distance),
+  f.renderer.draw(f.pictures.pictureSquare, showAt(f, 0, top, f.width, f.height, distance),
                   {.shading = Scene::Material::Shading::Unlit,
                    .colour = colour,
                    .alpha = static_cast<std::uint8_t>(std::lround(alpha))});
@@ -175,15 +196,14 @@ void cardFace(const TopFrame &f, Art::Card card, float x, float y, float w,
               cu = cw / Art::kCardWidth;
   if (cw < 0.5f)
     return;
-  f.renderer.draw(f.pictures.cardLayers[index],
-                  onScreenAt(f.camera, f.width, f.height, cx, y, cw, h, look.distance),
+  f.renderer.draw(f.pictures.cardLayers[index], showAt(f, cx, y, cw, h, look.distance),
                   {.shading = Scene::Material::Shading::Unlit,
                    .texture = f.pictures.cardShapes,
                    .alpha = look.alpha});
   const Art::CardArea icon = CardFace::iconOf(card);
   f.renderer.draw(f.pictures.cardIconSquares[index],
-                  onScreenAt(f.camera, f.width, f.height, cx + icon.x * cu, y + icon.y * u,
-                             icon.width * cu, icon.height * u, look.distance - CardFace::kIconLift),
+                  showAt(f, cx + icon.x * cu, y + icon.y * u, icon.width * cu, icon.height * u,
+                         look.distance - CardFace::kIconLift),
                   {.shading = Scene::Material::Shading::Unlit,
                    .texture = f.pictures.cardIcons[index],
                    .alpha = look.alpha});
@@ -350,10 +370,11 @@ void drawDiscovery(const TopFrame &f, const DiscoveryShow &show,
   // and down)
   dimBoard(f, moment->turn * std::max(0.0f, 1 - 4 * moment->down), depths.backdrop);
   const auto [forward, right, screenUp] = viewAxes(camera);
+  const float near = nearness(camera);
   // (in its show area's middle: a console's screen's)
   const ShowArea area = showArea(f.width, f.height);
   const Scene::Vector3 facing = solidOnScreen(camera, f.width, f.height, f.width / 2,
-                                              area.y + area.height / 2, 1, depths.piece)
+                                              area.y + area.height / 2, 1, depths.piece * near)
                                     .position();
   const Scene::Transform facingYou =
       Scene::Transform::fromAxes(forward.cross(screenUp), forward * -1, screenUp * -1, facing);
@@ -363,7 +384,7 @@ void drawDiscovery(const TopFrame &f, const DiscoveryShow &show,
   const Scene::Vector3 place = Motion::arc(onBoard, facing, screenUp * (0.8f * radius), lifted);
   const Scene::Transform pose =
       rigidBetween(Scene::Transform::translation(onBoard), facingYou, lifted, place) *
-      shrunk(shrink, lifted);
+      shrunk(shrink * near, lifted);
   // Turning over about its x axis, as on the board: face down till halfway
   const float turn = moment->turn * kPi;
   const bool faceUp = turn > kPi / 2;
@@ -1490,7 +1511,8 @@ float homeDieShrink(float width, float height) {
 Scene::Transform dieFacingYou(const TopFrame &f) {
   const ShowArea area = showArea(f.width, f.height);
   return homeDieFacing(f.camera, f.width, f.height, f.width / 2, homeDieY(area),
-                       kDieAcross * homePayScale(area) / homeDieShrink(f.width, f.height));
+                       kDieAcross * homePayScale(area) /
+                           (homeDieShrink(f.width, f.height) * nearness(f.camera)));
 }
 
 // The die from its place to facing you, as the show has it now (pulled out
@@ -1504,7 +1526,7 @@ void homeDie(const TopFrame &f, const HomePayShow::Die &die, Hex hex, Art::Face 
     const Scene::Transform pose =
         homeDiePose(homeDieInBoard(BoardPieces::centre(hex)), dieFacingYou(f),
                     viewAxes(f.camera).up * 1.2f, die.lifted, die.sink, die.turn) *
-        shrunk(homeDieShrink(f.width, f.height),
+        shrunk(homeDieShrink(f.width, f.height) * nearness(f.camera),
                (die.lifted - kHomeDieRisen) / (1 - kHomeDieRisen));
     homeDieAt(f, pose, homeDieStretch(die.lifted), face);
   }

@@ -748,8 +748,8 @@ TEST_F(TopViewsTest, APickFromStartToEnd) {
   });
 }
 
-// How a show dims the board behind it: drawn over a white one where the real
-// one's pieces come nearest the camera, its cards white squares
+// How a show dims the board behind it: drawn over a white one, its cards'
+// icons white squares
 class BoardDimTest : public TopViewsTest {
 protected:
   void SetUp() override {
@@ -758,17 +758,20 @@ protected:
       return;
     camera = gameCamera(0);
     pictures.homeDie = pictures.hexTile;
-    pictures.cardLayers.fill(pictures.pictureSquare);
+    for (std::size_t c = 0; c < pictures.cardLayers.size(); ++c)
+      pictures.cardLayers[c] =
+          renderer->load(CardFace::layersMesh(static_cast<Art::Card>(c)).data());
+    pictures.cardIconSquares.fill(pictures.pictureSquare);
     pictures.resourceWidth = 32;
+    board = renderer->load(Scene::MeshBuilder().box({}, {40, 1, 40}).data());
   }
+  void everyShowDimsTheWholeBoardTheSame();
   // How bright the board is under `draw` at `now` (255: undimmed), read at
   // the screen's sides, clear of every show, and the same all down them
   int boardUnder(double now, const std::function<void(const TopFrame &)> &draw) {
     renderer->beginFrame(camera, {});
     const TopFrame f{*renderer, renderer->overlay(), camera, 256, 192, pictures, names, now};
-    constexpr float kBoardNearest = 8.6f;
-    renderer->draw(pictures.pictureSquare,
-                   onScreenAt(camera, f.width, f.height, 0, 0, f.width, f.height, kBoardNearest),
+    renderer->draw(board, Scene::Transform::scaling({1, piecesStand, 1}),
                    {.shading = Scene::Material::Shading::Unlit});
     draw(f);
     renderer->endFrame();
@@ -777,19 +780,23 @@ protected:
       EXPECT_NEAR(redAt(x, y), first, 1) << x << ", " << y;
     return first;
   }
-  // ...and how bright a card in `box` was, near its foot (clear of its words)
-  int cardIn(const CardBox &box) const {
-    return redAt(box.x + box.width / 2, box.y + box.height - 4);
+  // ...and how bright `card`'s icon was, in front of its layers, in `box`
+  int iconOn(Art::Card card, const CardBox &box) const {
+    const Art::CardArea icon = CardFace::iconOf(card);
+    const float u = box.width / Art::kCardWidth;
+    return redAt(box.x + (icon.x + icon.width / 2) * u, box.y + (icon.y + icon.height / 2) * u);
   }
   int redAt(float x, float y) const { return Scene::Desktop::readPixel(*renderer, x, y).r; }
   int dimmed() { return boardUnder(0, drawDimmedBoard); }
 
   static constexpr int kUndimmed = 255;
+  // A slab past the screen's edges, its top this high: in the game's look as
+  // near at the screen's foot as any piece comes (none stands that far down)
+  float piecesStand = 0.35f;
+  Scene::Mesh board;
 };
 
-// Every show that dims the board dims it as much, and all of it (a home's
-// pay once left the nearest tiles bright), its cards undimmed in front
-TEST_F(BoardDimTest, EveryShowDimsTheWholeBoardTheSame) {
+void BoardDimTest::everyShowDimsTheWholeBoardTheSame() {
   const int dim = dimmed();
   EXPECT_LT(dim, kUndimmed / 2);
 
@@ -807,7 +814,7 @@ TEST_F(BoardDimTest, EveryShowDimsTheWholeBoardTheSame) {
     return m && m->words >= 1;
   });
   EXPECT_NEAR(boardUnder(now, [&](const TopFrame &f) { drawCardPlay(f, play, state, 0); }), dim, 1);
-  EXPECT_GT(cardIn(playedCardBox(256, 192)), 250);
+  EXPECT_EQ(iconOn(Art::Card::SupplyDrop, playedCardBox(256, 192)), kUndimmed);
 
   PickShow pick;
   pick.show(Resource::Food, 0);
@@ -816,7 +823,7 @@ TEST_F(BoardDimTest, EveryShowDimsTheWholeBoardTheSame) {
                            drawPick(f, pick, "Your home pays 1", {}, state.settings, {});
                          }),
               dim, 1);
-  EXPECT_GT(cardIn(pickCardBox(256, 192)), 250);
+  EXPECT_EQ(iconOn(static_cast<Art::Card>(Resource::Food), pickCardBox(256, 192)), kUndimmed);
 
   HomePayShow pay;
   pay.saw({{1, Action{Action::Kind::RollHomeDie, 0}}}, state, 0, 0);
@@ -846,6 +853,24 @@ TEST_F(BoardDimTest, EveryShowDimsTheWholeBoardTheSame) {
       dim, 1);
 }
 
+// Every show that dims the board dims it as much, and all of it (a home's
+// pay once left the nearest tiles bright), its cards undimmed in front
+TEST_F(BoardDimTest, EveryShowDimsTheWholeBoardTheSame) { everyShowDimsTheWholeBoardTheSame(); }
+
+// ...however near a desktop's player looks at it: zoomed in, the nearest
+// tiles came in front of the dimming, and of a home's die
+TEST_F(BoardDimTest, EveryShowDimsTheWholeBoardHoweverNearTheLook) {
+  const Scene::Camera game = camera;
+  ViewControl view;
+  view.zoom(game, 40);
+  piecesStand = BoardPieces::kColonyTop;
+  for (const float tilt : {0.0f, -90.0f, 90.0f}) {
+    view.orbit(game, 0, tilt);
+    camera = fittedTo(view.apply(game), 392.0f / 450); // (a small window's)
+    everyShowDimsTheWholeBoardTheSame();
+  }
+}
+
 // Show resources dims it as much, coming in with the first card and going
 // out with the last; cards gained, flying in from the board's tiles, leave
 // it as it is
@@ -864,7 +889,8 @@ TEST_F(BoardDimTest, ShowResourcesDimsTheBoardAsItsCardsComeAndGo) {
   EXPECT_TRUE(partWay(behindCards(kCard / 2)));
   EXPECT_NEAR(behindCards(kCard), dim, 1);
   EXPECT_NEAR(behindCards(5), dim, 1);
-  EXPECT_GT(redAt(128, 180), 250); // (the middle pile, in front)
+  // (its middle pile in front)
+  EXPECT_EQ(iconOn(static_cast<Art::Card>(2), {112, 138, 32, 48}), kUndimmed);
   cards.close(10);
   EXPECT_NEAR(behindCards(10 + kCard), dim, 1); // (the first card gone, the last still in)
   const double lastGone = 10 + kCard + CardsShow::kStagger * 11;

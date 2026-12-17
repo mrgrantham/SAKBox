@@ -111,6 +111,10 @@ public:
   static constexpr float kMostTurn = 25, kLeastTilt = 35, kMostTilt = 70; // (degrees)
   static constexpr float kMostPan = 4.5f; // (the pivot from the board's middle)
   static constexpr float kNotch = 0.85f;  // (each notch in: the distance times this)
+  // The near plane of a look that's been moved: the closest look's nearest
+  // tiles and pieces are well past it, with room before them for the shows,
+  // drawn as many times nearer as it is (TopViews' nearness)
+  static constexpr float kNearPlane = 0.4f;
 
   bool moved() const { return distance_ > 0 || turn_ != 0 || tilt_ > 0 || panned_; }
   void home() { *this = ViewControl{}; }
@@ -149,6 +153,7 @@ public:
                                                     std::cos(yaw) * std::cos(tilt)} *
                             look.distance;
     camera.up = {0, 1, 0};
+    camera.nearPlane = kNearPlane;
     return camera;
   }
 
