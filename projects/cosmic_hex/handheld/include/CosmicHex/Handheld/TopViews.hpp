@@ -76,12 +76,14 @@ struct ShowArea {
   float x = 0, y = 0, width = 0, height = 0;
 };
 ShowArea showArea(float width, float height);
-#if !defined(__NDS__) && !defined(__3DS__)
-// Where the band saying a view holds the game (PAUSED) goes on a desktop's
-// board: just above the show area, clear of the cards Show resources lays
-// out there; none where there's no room (it stays where banners are)
+// Whether a screen `width` x `height` is a console's: a 3DS's or smaller
+// (a desktop's two screens show a console's at its own size), where the
+// shows have all of it
+bool consoleScreen(float width, float height);
+// Where the band saying a view holds the game (PAUSED) goes, clear of the
+// cards Show resources lays out: on a desktop's board, just above the show
+// area; none where there's no room (it stays where banners are)
 std::optional<float> heldBandTop(float width, float height);
-#endif
 
 // Where the views' big cards rest on a screen `width` x `height` (points,
 // sizes for a DS's scaled by width / 256), in its show area (showArea):
@@ -194,10 +196,27 @@ void drawSalvage(const TopFrame &frame, const SalvageShow &show, const State &st
 // The two cards dealt, thrown in and turned, the one `chosen` below
 // outlined
 void drawDealtCards(const TopFrame &frame, const DealtShow &show, int chosen);
+// Where Show resources puts a player's action cards (their `contracts`) on a
+// screen `width` x `height` (points), the cards at most `largestCard`
+// wide, over piles of resource cards `resourceWidth` wide, in the font
+// `measure` measures: across the top of the show area (showArea), each
+// card's short title under it, as big as fits above the tallest pile
+struct HeldCardsLayout {
+  struct Card {
+    Art::Card card;
+    float left = 0;    // (the card's left; its top is the layout's)
+    ScreenPoint title; // (the middle of its short title's line)
+  };
+  float top = 0, cardWidth = 0, cardHeight = 0;
+  float pilesTop = 0; // (the tallest pile's top)
+  std::vector<Card> cards;
+};
+HeldCardsLayout heldCardsLayout(const std::vector<int> &contracts, float width, float height,
+                                float largestCard, float resourceWidth, TextMeasure measure = {});
 // Show resources: `player`'s resources as piles along the bottom of the
 // show area (showArea; a card for each, five at most, a count past five),
-// their action cards across its top, each card coming in as `show` has it,
-// the board dimmed behind them
+// their action cards across its top (heldCardsLayout), each card coming in
+// as `show` has it, the board dimmed behind them
 void drawResources(const TopFrame &frame, const Player &player, const CardsShow &show);
 // Where another player's panel puts what it shows on a screen `width` x
 // `height` (points from the panel's top), worked out from the screen's

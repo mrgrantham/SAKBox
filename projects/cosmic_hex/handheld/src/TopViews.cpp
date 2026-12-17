@@ -104,13 +104,18 @@ void dimBoard(const TopFrame &f, float share, float distance = kPictureDistance 
 
 } // namespace
 
+bool consoleScreen(float width, float height) {
+  constexpr float kThreeDsWidth = 400, kThreeDsHeight = 240;
+  return width <= kThreeDsWidth && height <= kThreeDsHeight;
+}
+
 ShowArea showArea(float width, float height) {
 #if defined(__NDS__) || defined(__3DS__)
   return {.width = width, .height = height}; // (a desktop's alone has more)
 #else
   constexpr float kThreeDsWidth = 400, kThreeDsHeight = 240;
   // (a console's screen, as a desktop's two screens have it: all of it)
-  if (width <= kThreeDsWidth && height <= kThreeDsHeight)
+  if (consoleScreen(width, height))
     return {.width = width, .height = height};
   // Between the HUD's top rows and the last move's band, where a 3DS's
   // height still fits (at whole pixels of the UI size, as the overlay draws
@@ -126,7 +131,6 @@ ShowArea showArea(float width, float height) {
 #endif
 }
 
-#if !defined(__NDS__) && !defined(__3DS__)
 std::optional<float> heldBandTop(float width, float height) {
   const ShowArea area = showArea(width, height);
   constexpr float kGap = 6;
@@ -134,7 +138,6 @@ std::optional<float> heldBandTop(float width, float height) {
   const float top = std::floor(area.y - kGap * k - ScratchPadd::Banner::heightAt(k));
   return top >= topRowsBottom(width) ? std::optional(top) : std::nullopt;
 }
-#endif
 
 namespace {
 // How much smaller than its own size a show's 3D piece facing you (a
@@ -713,46 +716,60 @@ int drawPiles(const TopFrame &f, const Resources &heldOf, const std::function<fl
 }
 } // namespace
 
+HeldCardsLayout heldCardsLayout(const std::vector<int> &contracts, float width, float height,
+                                float largestCard, float resourceWidth, TextMeasure measure) {
+  HeldCardsLayout l;
+  const float k = std::min(width, 400.0f) / 256;
+  // (as big as fits between the HUD's top rows and the tallest piles, with
+  // their titles under them: the 3DS's screen is shorter for its width. On a
+  // desktop, from the top of the show area, under those rows already)
+  const ShowArea area = showArea(width, height);
+  l.pilesTop = area.y + area.height - 6 * k - CardFace::heightOf(resourceWidth) - 4 * kPileStep * k;
+  l.top = std::max(28 * k, area.y + 4 * k);
+  const float titleRoom = measure.lineHeight(1) + 6 * k;
+  l.cardWidth = CardFace::widthToFit(largestCard, l.pilesTop - 2 * k - titleRoom - l.top);
+  l.cardHeight = CardFace::heightOf(l.cardWidth);
+  // (side by side, in the order held, centred)
+  std::vector<Art::Card> held;
+  for (const int id : contracts)
+    if (const auto card = cardOf(id))
+      held.push_back(*card);
+  const float gap = 8 * k, step = l.cardWidth + gap;
+  const float left = (width - (static_cast<float>(held.size()) * step - gap)) / 2;
+  for (std::size_t i = 0; i < held.size(); ++i) {
+    const float x = left + static_cast<float>(i) * step;
+    l.cards.push_back({held[i], x, {x + l.cardWidth / 2, l.top + l.cardHeight + titleRoom / 2}});
+  }
+  return l;
+}
+
 void drawResources(const TopFrame &f, const Player &player, const CardsShow &show) {
   if (!show.showing(f.now))
     return;
-  const float k = f.k();
   const TopPictures &p = f.pictures;
   int order = drawPiles(
       f, player.resources, [&](int o) { return show.arrived(o, f.now); }, Resources{},
       [](Resource, int) { return NewCard{}; });
   // The action cards across the top, smaller, each easing down, their
   // short titles under them
-  std::vector<Art::Card> actions;
-  for (const int id : player.contracts)
-    if (const auto card = cardOf(id))
-      actions.push_back(*card);
-  // (as big as fits between the HUD's top rows and the tallest piles, with
-  // their titles under them: the 3DS's screen is shorter for its width. On a
-  // desktop, from the top of the show area, under those rows already)
-  const ShowArea area = showArea(f.width, f.height);
-  const auto rw = static_cast<float>(p.resourceWidth);
-  const float pilesTop = area.y + area.height - 6 * k - CardFace::heightOf(rw) - 4 * kPileStep * k;
-  const float y = std::max(28 * k, area.y + 4 * k),
-              titleRoom = Scene::Overlay::lineHeight(1) + 6 * k;
-  const float w =
-      CardFace::widthToFit(static_cast<float>(p.cardWidth), pilesTop - 2 * k - titleRoom - y);
-  const float h = CardFace::heightOf(w);
-  const float gap = 8 * k, total = static_cast<float>(actions.size()) * (w + gap) - gap;
+  const HeldCardsLayout l =
+      heldCardsLayout(player.contracts, f.width, f.height, static_cast<float>(p.cardWidth),
+                      static_cast<float>(p.resourceWidth));
+  const float w = l.cardWidth, h = l.cardHeight;
 #if !defined(__NDS__) && !defined(__3DS__)
   // (over a desktop's board, their titles on a band: bright tiles hid them)
-  if (area.y > 0 && !actions.empty()) {
-    const float high = Scene::Overlay::lineHeight(1) + 2 * k;
+  if (showArea(f.width, f.height).y > 0 && !l.cards.empty()) {
+    const float k = f.k(), gap = 8 * k, high = Scene::Overlay::lineHeight(1) + 2 * k;
+    const float first = l.cards.front().left, last = l.cards.back().left + w;
     f.overlay.rectangle(
-        (f.width - total) / 2 - gap, y + h + (titleRoom - high) / 2, total + 2 * gap, high,
+        first - gap, l.cards.front().title.y - high / 2, last - first + 2 * gap, high,
         Palette::faded(Palette::withAlpha(Palette::kBand, kBandAlpha), show.arrived(order, f.now)));
   }
 #endif
-  for (std::size_t i = 0; i < actions.size(); ++i) {
-    const float x = (f.width - total) / 2 + static_cast<float>(i) * (w + gap);
+  for (const HeldCardsLayout::Card &card : l.cards) {
     const float in = show.arrived(order++, f.now);
-    cardFace(f, actions[i], x, y - (1 - in) * (y + h + 4), w, {.title = 0});
-    f.overlay.textCentred(x + w / 2, y + h + titleRoom / 2, Art::wordsOf(actions[i]).shortTitle,
+    cardFace(f, card.card, card.left, l.top - (1 - in) * (l.top + h + 4), w, {.title = 0});
+    f.overlay.textCentred(card.title.x, card.title.y, Art::wordsOf(card.card).shortTitle,
                           Palette::kWords);
   }
   // The board dimmed behind them all: in with the first card, and out with
