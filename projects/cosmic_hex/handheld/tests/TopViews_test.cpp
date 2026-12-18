@@ -490,13 +490,16 @@ TEST(TopViewsLayoutTest, TheHeldBandIsAboveTheShowArea) {
 }
 
 // Show resources on both consoles' top screens, in their fonts (the DS's
-// Silkscreen, the 3DS's Orbitron), for every set of kinds of action card a
-// player can hold at once (one to all seven, in any order held; one of
-// each, and the first held twelve times over, the rest twice): one card for
-// each kind, every
-// short title whole on the screen, under its card and above the piles, none
-// touching its neighbour on its line; and the PAUSED band clear of the
-// cards. Four kinds' titles ran together, and the band was over the piles
+// Silkscreen, the 3DS's Orbitron), and on a desktop's board at the sizes a
+// window has it (1440 x 900 and 2560 x 1440 at UI sizes 1 and 2, and a
+// 1024 x 768 window's, the dock folded), for every set of kinds of action
+// card a player can hold at once (one to all seven, in any order held; one
+// of each, and the first held twelve times over, the rest twice): one card
+// for each kind, every short title whole in the show area, under its card
+// and above the piles, none touching its neighbour on its line; and the
+// PAUSED band clear of the cards. Four kinds' titles ran together on the
+// consoles, and the band was over the piles; a desktop drew every copy as
+// its own card, sixteen far wider than the show area
 TEST(TopViewsLayoutTest, ShowResourcesTitlesApartAndThePausedBandClear) {
   struct Screen {
     float width, height;
@@ -505,19 +508,27 @@ TEST(TopViewsLayoutTest, ShowResourcesTitlesApartAndThePausedBandClear) {
   };
   constexpr std::array kKinds{kEnforcerCard,  kCartelCard, kShipyardCard, kSupplyDropCard, 21, 19,
                               kDeepSpaceRelay};
-  for (const Screen &s : {Screen{256, 192, Scene::Font::silkscreen(), 32, 44},
-                          Screen{400, 240, Scene::Font::orbitron(), 44, 64}}) {
+  const Scene::Font &orbitron = Scene::Font::orbitron();
+  for (const Screen &s :
+       {Screen{256, 192, Scene::Font::silkscreen(), 32, 44}, Screen{400, 240, orbitron, 44, 64},
+        Screen{1104, 900, orbitron, 44, 64}, Screen{2224, 1440, orbitron, 44, 64},
+        Screen{392, 450, orbitron, 44, 64}, Screen{952, 720, orbitron, 44, 64},
+        Screen{1024, 768, orbitron, 44, 64}, Screen{512, 384, orbitron, 44, 64}}) {
     static const Scene::Font *font = nullptr;
     font = &s.font;
     const TextMeasure measure{
         [](float scale) { return font->lineHeight(scale); },
         [](std::string_view text, float scale) { return font->width(text, scale); }};
     const float line = measure.lineHeight(1);
+    const ShowArea area = showArea(s.width, s.height);
+    const bool console = consoleScreen(s.width, s.height);
     // (with none, it's where banners are: ScratchPadd::Banner's)
     const auto band = heldBandTop(s.width, s.height);
-    EXPECT_TRUE(band.has_value()) << s.width;
+    if (console)
+      EXPECT_TRUE(band.has_value()) << s.width;
+    const float bandTop = band.value_or(s.height * 0.42f);
     const float bandBottom =
-        band.value_or(s.height * 0.42f) + ScratchPadd::Banner::heightAt(s.width / 256);
+        bandTop + ScratchPadd::Banner::heightAt(std::min(s.width, 400.0f) / 256);
     for (unsigned held = 1; held < 1U << kKinds.size(); ++held)
       for (const bool many : {false, true}) {
         std::vector<int> contracts;
@@ -526,11 +537,23 @@ TEST(TopViewsLayoutTest, ShowResourcesTitlesApartAndThePausedBandClear) {
             contracts.insert(contracts.end(), !many ? 1 : contracts.empty() ? 12 : 2, kKinds[i]);
         const HeldCardsLayout l =
             heldCardsLayout(contracts, s.width, s.height, s.cardWidth, s.resourceWidth, measure);
-        const std::string what = std::to_string(s.width) + " kinds " + std::to_string(held) +
-                                 (many ? " (many of each)" : "");
+        const std::string what = std::to_string(static_cast<int>(s.width)) + "x" +
+                                 std::to_string(static_cast<int>(s.height)) + " kinds " +
+                                 std::to_string(held) + (many ? " (many of each)" : "");
         EXPECT_EQ(l.cards.size(), static_cast<std::size_t>(std::popcount(held))) << what;
-        EXPECT_GE(l.top, bandBottom) << what;
+        // (the band above the cards; or, where a board has no room above
+        // them, below their titles)
+        float titlesBottom = l.top + l.cardHeight;
+        for (const HeldCardsLayout::Card &card : l.cards)
+          titlesBottom = std::max(titlesBottom, card.title.y + line / 2);
+        EXPECT_TRUE(l.top >= bandBottom || (!band && bandTop >= titlesBottom))
+            << what << ": the band " << bandTop << " to " << bandBottom << ", the cards " << l.top
+            << " to " << titlesBottom;
+        EXPECT_GE(l.top, area.y) << what;
         EXPECT_GE(l.cardWidth, 23) << what; // (as big as the 3DS's were, at least)
+        // (a desktop's as big as its own were, a 3DS's largest, up to four kinds)
+        if (!console && std::popcount(held) <= 4)
+          EXPECT_GE(l.cardWidth, 40) << what;
         // Each title: whole on the screen, under its card, above the piles
         struct Extent {
           float left, right, top;
@@ -539,12 +562,12 @@ TEST(TopViewsLayoutTest, ShowResourcesTitlesApartAndThePausedBandClear) {
         for (const HeldCardsLayout::Card &card : l.cards) {
           const float wide = measure.width(Art::wordsOf(card.card).shortTitle, 1);
           const Extent e{card.title.x - wide / 2, card.title.x + wide / 2, card.title.y - line / 2};
-          EXPECT_GE(e.left, 0) << what;
-          EXPECT_LE(e.right, s.width) << what;
+          EXPECT_GE(e.left, area.x) << what;
+          EXPECT_LE(e.right, area.x + area.width) << what;
           EXPECT_GE(e.top, l.top + l.cardHeight) << what;
           EXPECT_LE(e.top + line, l.pilesTop) << what;
-          EXPECT_GE(card.left, 0) << what;
-          EXPECT_LE(card.left + l.cardWidth, s.width) << what;
+          EXPECT_GE(card.left, area.x) << what;
+          EXPECT_LE(card.left + l.cardWidth, area.x + area.width) << what;
           titles.push_back(e);
         }
         // ...a pixel at least between neighbours on one line, and between

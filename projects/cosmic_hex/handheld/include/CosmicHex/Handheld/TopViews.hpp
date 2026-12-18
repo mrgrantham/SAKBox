@@ -201,11 +201,12 @@ void drawDealtCards(const TopFrame &frame, const DealtShow &show, int chosen);
 // screen `width` x `height` (points), the cards at most `largestCard`
 // wide, over piles of resource cards `resourceWidth` wide, in the font
 // `measure` measures: across the top of the show area (showArea), each
-// card's short title under it, as big as fits above the tallest pile. On a
-// console's screen, under the PAUSED band at its top (heldBandTop), one card
-// for each kind held, how many on it past one; the titles on two lines,
-// taking turns, where one line won't hold them apart. A desktop's board has
-// every card side by side, under its HUD's top rows
+// card's short title under it, as big as fits above the tallest pile: one
+// card for each kind held, how many on it past one; the titles on two
+// lines, taking turns, where one line won't hold them apart. On a console's
+// screen, under the PAUSED band at its top (heldBandTop); on a desktop's
+// board, under its HUD's top rows and the band above the show area, with
+// more room round the titles for the band they're on
 struct HeldCardsLayout {
   struct Card {
     Art::Card card;
