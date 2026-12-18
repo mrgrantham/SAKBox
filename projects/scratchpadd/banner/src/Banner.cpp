@@ -139,8 +139,12 @@ void Banner::draw(Scene::Overlay &overlay, const Look &look, const Style &style)
   overlay.rectangle(0, y, style.screenWidth, h, with(look.colour, alpha(80)));
   overlay.rectangle(0, y, style.screenWidth, 1, with(style.accent, alpha(255)));
   overlay.rectangle(0, y + h - 1, style.screenWidth, 1, with(style.accent, alpha(255)));
+  // (the words cut at the screen's sides as they sweep in and off: on a
+  // desktop the screen is the board, and they crossed the panels beside it)
+  overlay.clipText({.left = 0, .right = style.screenWidth});
   overlay.textCentred(look.wordsX, y + 11 * k, look.title, {240, 244, 250}, style.titleScale);
   overlay.textCentred(look.wordsX, y + 24 * k, look.note, {170, 180, 198});
+  overlay.clipText({});
 }
 
 } // namespace ScratchPadd

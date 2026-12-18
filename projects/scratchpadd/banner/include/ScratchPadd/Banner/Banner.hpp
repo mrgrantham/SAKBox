@@ -104,7 +104,7 @@ public:
   // `look` drawn: a band across the screen just above the middle (or from the
   // style's `top` down), `look`'s
   // colour over the style's back, edged in its accent; the title and the
-  // note centred at look.wordsX
+  // note centred at look.wordsX, cut at the screen's sides
   static void draw(Scene::Overlay &overlay, const Look &look, const Style &style);
 
 private:

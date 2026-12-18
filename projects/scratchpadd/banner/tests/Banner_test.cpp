@@ -117,3 +117,25 @@ TEST(BannerTest, TheBandGoesWhereItsStyleSays) {
   EXPECT_FLOAT_EQ(bandOf(30.0f).first, 30);
   EXPECT_FLOAT_EQ(bandOf(30.0f).second, 30 + Banner::heightAt(2));
 }
+
+// The words sweeping in from past the right edge are cut at the screen's
+// sides, as the band is: on a desktop the screen is the board, and a turn's
+// name crossed the panel docked beside it
+TEST(BannerTest, TheWordsStayOnTheScreen) {
+  Banner banner(400);
+  banner.start(0, "ATLAS'S TURN", "thinking...", {200, 80, 80});
+  // (part way in: the words' middle still near the right edge)
+  const auto look = banner.at(Banner::kWordsInAfter + Banner::kWordsIn * 0.1);
+  ASSERT_TRUE(look.has_value());
+  ASSERT_GT(look->wordsX, 400 * 0.75f);
+  ScratchPadd::Scene::Overlay overlay;
+  Banner::draw(overlay, *look, {.screenWidth = 400, .screenHeight = 240, .scale = 2});
+  ASSERT_EQ(overlay.texts().size(), 2U);
+  for (const auto &text : overlay.texts()) {
+    EXPECT_GE(text.clip.left, 0) << text.text;
+    EXPECT_LE(text.clip.right, 400) << text.text;
+  }
+  // (and what's drawn after the band is not cut)
+  overlay.text(500, 0, "after", {});
+  EXPECT_EQ(overlay.texts().back().clip, ScratchPadd::Scene::Overlay::Clip{});
+}
