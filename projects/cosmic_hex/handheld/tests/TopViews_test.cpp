@@ -24,6 +24,8 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cmath>
 #include <cstdlib>
 #include <functional>
@@ -485,6 +487,79 @@ TEST(TopViewsLayoutTest, TheHeldBandIsAboveTheShowArea) {
   EXPECT_GE(*top, topRowsBottom(1104));
   EXPECT_LT(*top + ScratchPadd::Banner::heightAt(400.0f / 256), showArea(1104, 900).y);
   EXPECT_EQ(heldBandTop(392, 450), std::nullopt);
+}
+
+// Show resources on both consoles' top screens, in their fonts (the DS's
+// Silkscreen, the 3DS's Orbitron), for every set of kinds of action card a
+// player can hold at once (one to all seven, in any order held; one of
+// each, and the first held twelve times over, the rest twice): one card for
+// each kind, every
+// short title whole on the screen, under its card and above the piles, none
+// touching its neighbour on its line; and the PAUSED band clear of the
+// cards. Four kinds' titles ran together, and the band was over the piles
+TEST(TopViewsLayoutTest, ShowResourcesTitlesApartAndThePausedBandClear) {
+  struct Screen {
+    float width, height;
+    const Scene::Font &font;
+    float cardWidth, resourceWidth; // (GamePictures': loadCardPictures)
+  };
+  constexpr std::array kKinds{kEnforcerCard,  kCartelCard, kShipyardCard, kSupplyDropCard, 21, 19,
+                              kDeepSpaceRelay};
+  for (const Screen &s : {Screen{256, 192, Scene::Font::silkscreen(), 32, 44},
+                          Screen{400, 240, Scene::Font::orbitron(), 44, 64}}) {
+    static const Scene::Font *font = nullptr;
+    font = &s.font;
+    const TextMeasure measure{
+        [](float scale) { return font->lineHeight(scale); },
+        [](std::string_view text, float scale) { return font->width(text, scale); }};
+    const float line = measure.lineHeight(1);
+    // (with none, it's where banners are: ScratchPadd::Banner's)
+    const auto band = heldBandTop(s.width, s.height);
+    EXPECT_TRUE(band.has_value()) << s.width;
+    const float bandBottom =
+        band.value_or(s.height * 0.42f) + ScratchPadd::Banner::heightAt(s.width / 256);
+    for (unsigned held = 1; held < 1U << kKinds.size(); ++held)
+      for (const bool many : {false, true}) {
+        std::vector<int> contracts;
+        for (std::size_t i = 0; i < kKinds.size(); ++i)
+          if (held & (1U << i))
+            contracts.insert(contracts.end(), !many ? 1 : contracts.empty() ? 12 : 2, kKinds[i]);
+        const HeldCardsLayout l =
+            heldCardsLayout(contracts, s.width, s.height, s.cardWidth, s.resourceWidth, measure);
+        const std::string what = std::to_string(s.width) + " kinds " + std::to_string(held) +
+                                 (many ? " (many of each)" : "");
+        EXPECT_EQ(l.cards.size(), static_cast<std::size_t>(std::popcount(held))) << what;
+        EXPECT_GE(l.top, bandBottom) << what;
+        EXPECT_GE(l.cardWidth, 23) << what; // (as big as the 3DS's were, at least)
+        // Each title: whole on the screen, under its card, above the piles
+        struct Extent {
+          float left, right, top;
+        };
+        std::vector<Extent> titles;
+        for (const HeldCardsLayout::Card &card : l.cards) {
+          const float wide = measure.width(Art::wordsOf(card.card).shortTitle, 1);
+          const Extent e{card.title.x - wide / 2, card.title.x + wide / 2, card.title.y - line / 2};
+          EXPECT_GE(e.left, 0) << what;
+          EXPECT_LE(e.right, s.width) << what;
+          EXPECT_GE(e.top, l.top + l.cardHeight) << what;
+          EXPECT_LE(e.top + line, l.pilesTop) << what;
+          EXPECT_GE(card.left, 0) << what;
+          EXPECT_LE(card.left + l.cardWidth, s.width) << what;
+          titles.push_back(e);
+        }
+        // ...a pixel at least between neighbours on one line, and between
+        // neighbouring cards
+        for (std::size_t i = 0; i < titles.size(); ++i)
+          for (std::size_t j = i + 1; j < titles.size(); ++j)
+            if (std::abs(titles[i].top - titles[j].top) < line) {
+              EXPECT_TRUE(titles[i].right + 1 <= titles[j].left ||
+                          titles[j].right + 1 <= titles[i].left)
+                  << what << ": " << i << " and " << j;
+            }
+        for (std::size_t i = 1; i < l.cards.size(); ++i)
+          EXPECT_GE(l.cards[i].left, l.cards[i - 1].left + l.cardWidth + 1) << what;
+      }
+  }
 }
 
 // An action card's words read whole on its body at the cards' one shape

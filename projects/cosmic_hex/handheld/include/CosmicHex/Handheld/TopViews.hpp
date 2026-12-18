@@ -81,8 +81,9 @@ ShowArea showArea(float width, float height);
 // shows have all of it
 bool consoleScreen(float width, float height);
 // Where the band saying a view holds the game (PAUSED) goes, clear of the
-// cards Show resources lays out: on a desktop's board, just above the show
-// area; none where there's no room (it stays where banners are)
+// cards Show resources lays out: on a console's screen, at its top (the HUD
+// gives way to it); on a desktop's board, just above the show area; none
+// where there's no room (it stays where banners are)
 std::optional<float> heldBandTop(float width, float height);
 
 // Where the views' big cards rest on a screen `width` x `height` (points,
@@ -200,10 +201,15 @@ void drawDealtCards(const TopFrame &frame, const DealtShow &show, int chosen);
 // screen `width` x `height` (points), the cards at most `largestCard`
 // wide, over piles of resource cards `resourceWidth` wide, in the font
 // `measure` measures: across the top of the show area (showArea), each
-// card's short title under it, as big as fits above the tallest pile
+// card's short title under it, as big as fits above the tallest pile. On a
+// console's screen, under the PAUSED band at its top (heldBandTop), one card
+// for each kind held, how many on it past one; the titles on two lines,
+// taking turns, where one line won't hold them apart. A desktop's board has
+// every card side by side, under its HUD's top rows
 struct HeldCardsLayout {
   struct Card {
     Art::Card card;
+    int count = 1;     // (how many of it the card stands for)
     float left = 0;    // (the card's left; its top is the layout's)
     ScreenPoint title; // (the middle of its short title's line)
   };
@@ -216,8 +222,10 @@ HeldCardsLayout heldCardsLayout(const std::vector<int> &contracts, float width, 
 // Show resources: `player`'s resources as piles along the bottom of the
 // show area (showArea; a card for each, five at most, a count past five),
 // their action cards across its top (heldCardsLayout), each card coming in
-// as `show` has it, the board dimmed behind them
-void drawResources(const TopFrame &frame, const Player &player, const CardsShow &show);
+// as `show` has it, the board dimmed behind them. Says how far they're in
+// (0 to 1: in with the first card, out with the last), for the HUD to give
+// way on a console
+float drawResources(const TopFrame &frame, const Player &player, const CardsShow &show);
 // Where another player's panel puts what it shows on a screen `width` x
 // `height` (points from the panel's top), worked out from the screen's
 // size and the font's lines the same way on every screen: `name` and

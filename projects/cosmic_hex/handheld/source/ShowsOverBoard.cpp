@@ -50,9 +50,10 @@ void ScreenPadd::drawShowsOverBoard(const TopFrame &frame) {
   // (your cards gained, as Show resources shows them)
   if (you >= 0 && shows_.hand().showing(t) && !shows_.cards().showing(t))
     drawGained(frame, state.player[static_cast<std::size_t>(you)].resources, shows_.hand());
-  // (Show resources, over the board, under the views below)
-  if (shows_.cards().showing(t))
-    drawResources(frame, state.player[static_cast<std::size_t>(infoPlayer(state))], shows_.cards());
+  // (Show resources, over the board, under the views below; how far its
+  // cards are in, for the HUD drawn after them)
+  resourcesShown_ = drawResources(frame, state.player[static_cast<std::size_t>(infoPlayer(state))],
+                                  shows_.cards());
   // (the HUD fading out under a show taking the stage, and back in under
   // it as it gives the stage back)
   if (shows_.overBoard() != GameShows::OverBoard::Hud && shows_.hudShown() > 0)
@@ -158,7 +159,7 @@ void ScreenPadd::drawHover(Scene::Overlay &overlay) {
 // and score, the turn's outline easing from the last turn's row to this
 // one; badges, yours when playing, the turn's when watching; the round;
 // the last move in words (not under a view you opened, nor under your
-// hand's cards rising over it)
+// hand's cards rising over it); on a console, none under Show resources
 void ScreenPadd::drawHudLayer(const TopFrame &frame) {
   const auto &latest = shows_.latest();
   if (!latest)
@@ -168,6 +169,12 @@ void ScreenPadd::drawHudLayer(const TopFrame &frame) {
   const bool lastMoveShows =
       !latest->lastMoves.empty() && shows_.shownInfo() == BottomScreen::Info::None &&
       !shows_.cards().showing(t) && !shows_.others().showing(t) && !shows_.hand().showing(t);
+  // (on a console's screen, out as Show resources' cards come in, its PAUSED
+  // band and cards where the top rows were, and back as they go)
+  const float hudGivenWay =
+      consoleScreen(static_cast<float>(stage_.width), static_cast<float>(stage_.height))
+          ? resourcesShown_
+          : 0;
   drawHud(
       frame, state,
       {.outlineRow = shows_.outlineRow(),
@@ -177,7 +184,7 @@ void ScreenPadd::drawHudLayer(const TopFrame &frame) {
        .lastMove = lastMoveShows ? std::string_view(latest->lastMoves.back()) : std::string_view(),
        .winner = state.winner < 0 ? std::string() : winLine(state),
        .turnLine = lastMoveShows ? turnLineLook() : std::nullopt,
-       .shown = shows_.hudShown()});
+       .shown = shows_.hudShown() * (1 - hudGivenWay)});
 }
 
 // A bot's turn just ended, in a line over the last move (GameShows::turnLine)
@@ -248,11 +255,12 @@ void ScreenPadd::drawHeldTag(Scene::Overlay &overlay) {
   const float middle = static_cast<float>(stage_.width) / 2;
   static const std::string kTitle = "PAUSED";
   static const std::string kNote = "close to go on";
+  // (clear of Show resources' cards: on a console's screen, at its top
+  // while they show; on a desktop's board, above them)
+  const auto width = static_cast<float>(stage_.width), height = static_cast<float>(stage_.height);
   std::optional<float> top;
-#ifdef COSMIC_HEX_ON_A_DESKTOP
-  // (above Show resources' cards, in the board's middle)
-  top = heldBandTop(static_cast<float>(stage_.width), static_cast<float>(stage_.height));
-#endif
+  if (!consoleScreen(width, height) || shows_.cards().showing(showsNow()))
+    top = heldBandTop(width, height);
   drawBand(overlay,
            {.bandAlpha = shown,
             .wordsX = held ? middle : middle + (1 - shown) * middle,

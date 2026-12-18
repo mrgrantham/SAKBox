@@ -377,6 +377,9 @@ private:
   // since when it's been held, or let go
   double heldChangedAt_ = -1e9;
   bool heldShown_ = false;
+  // How far Show resources' cards are in this frame (drawResources), which
+  // a console's HUD gives way to
+  float resourcesShown_ = 0;
   std::size_t cursor_ = 0;
   // What the buttons cover on the map, as last drawn; and whether the
   // touch panel shows the map as last drawn (so only what changes needs
