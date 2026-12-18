@@ -30,12 +30,12 @@ namespace {
 struct RollSizes {
   float radius, total, pair, gap;
 };
-// (the user's: a little smaller, so the words sit well inside; the 3DS's
-// wider screen, bigger)
+// (small enough for the words to sit well inside; bigger on the 3DS's wider
+// screen)
 constexpr RollSizes kDsRoll{42, 3, 1, 6}, kThreeDsRoll{50, 4, 1.5f, 6};
 
 // The roll on its hexagon at the pixel `middle`, once the dice have settled,
-// as big as `sizes` says (always inlined: the consoles' drawRoll as it was)
+// as big as `sizes` says (always inlined into the consoles' drawRoll)
 [[gnu::always_inline]] inline void rollWords(const TopFrame &f, const RollDice &dice,
                                              std::array<float, 2> middle, RollSizes sizes) {
   const auto [first, second] = dice.rolled();
@@ -45,13 +45,13 @@ constexpr RollSizes kDsRoll{42, 3, 1, 6}, kThreeDsRoll{50, 4, 1.5f, 6};
   Scene::Overlay &overlay = f.overlay;
   const float big = sizes.total, small = sizes.pair, radius = sizes.radius;
   const float x = middle[0], y = middle[1];
-  // Popping in as the dice settle (the user's: as the home's card does):
+  // Popping in as the dice settle (as the home's card does):
   // the hexagon growing a little past its size and settling; then, once
   // it has, its words fading in (never on something still moving)
   const float popped = Motion::along(Motion::Curve::Settle,
                                      std::min(1.0f, dice.shownSeconds() / RollDice::kSecondsPop));
-  // Both solid: a see-through hexagon's six triangles were blended twice
-  // along the edges they share, which showed as dark lines
+  // Both solid: a see-through hexagon's triangles blend twice along the
+  // edges they share, showing dark lines
   constexpr Scene::Colour kInside{12, 18, 30, 255};
   overlay.hexagon(x, y, (radius + 3) * popped, Palette::kHighlight); // (an amber edge)
   overlay.hexagon(x, y, radius * popped, kInside);
@@ -74,8 +74,8 @@ constexpr RollSizes kDsRoll{42, 3, 1, 6}, kThreeDsRoll{50, 4, 1.5f, 6};
 } // namespace
 
 // The dice on the glass, in front of the board; once they've settled, the
-// roll in big words in the middle of the screen on a hexagon (the user's),
-// going with the glass as it's pulled away
+// roll in big words in the middle of the screen on a hexagon, going with
+// the glass as it's pulled away
 void drawRoll(const TopFrame &f, const RollDice &dice) {
   if (dice.idle() || !f.pictures.die)
     return;
@@ -93,9 +93,7 @@ void drawRoll(const TopFrame &f, const RollDice &dice) {
                                static_cast<float>(tray.offset())),
                     {.shading = Scene::Material::Shading::Lit});
   }
-  // Once they've settled, the roll in big words in the middle of the
-  // screen on a hexagon (the user's), going with the glass as
-  // it's pulled away (its middle, wherever the glass has got to)
+  // (once they've settled: its middle, wherever the glass has got to)
   if (dice.stage() == RollDice::Stage::Rolling)
     return;
   if (const auto middle = onScreen(f.camera, f.width, f.height,
@@ -106,9 +104,8 @@ void drawRoll(const TopFrame &f, const RollDice &dice) {
 #if !defined(__NDS__) && !defined(__3DS__)
 // (a desktop's alone: its dice on the table, TableEffects)
 RollBadge rollBadgeOnTable(float width, float height) {
-  // (half as big again as a 3DS's, in its show area, as a narrower board's
-  // shows are smaller: the board round it is the window's, and a 3DS's
-  // size sat small among the pieces)
+  // (half as big again as a 3DS's, the board round it being the window's;
+  // as much smaller on a narrower board, as its other shows are)
   const ShowArea area = showArea(StageLayout::Desktop, width, height);
   const float grown = 1.5f * area.width / 400;
   return {area.x + area.width / 2, area.y + area.height / 2, kThreeDsRoll.radius * grown, grown};

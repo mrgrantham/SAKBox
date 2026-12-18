@@ -26,8 +26,8 @@ using namespace TopViewsDrawing;
 
 namespace {
 // A number token's dots (one for each way two dice make it) over its chip,
-// sharp: the chip's own are too small to read close up (the user's).
-// make_number_chips.py's row: dots at 72 of the chip's 100, 14 apart
+// sharp: the chip's own are too small to read close up. make_number_chips.py's
+// row: dots at 72 of the chip's 100, 14 apart
 void tokenDots(const TopFrame &f, const Scene::Transform &pose, int number, float shown,
                float across) {
   const float dotsDown = kChipDown + 0.44f * kChipRadius; // (the row's middle)
@@ -101,9 +101,7 @@ FacingDepths discoveryDepths(float tileShare, float fieldOfView, float tileRadiu
                               kBoardNearPlane + tileRadius);
   // The backdrop behind it, clear of the tile as it turns over (its top and
   // bottom corners swing a radius towards and away from you) whatever size
-  // the words leave the tile, and well in front of the board. At a fixed
-  // distance it cut through the DS's tile as it turned, and was in front of
-  // the 3DS's (smaller: its font's taller lines), dimming them
+  // the words leave the tile, and well in front of the board
   constexpr float kClearOfItsTurn = 1.5f; // (radii)
   return {.piece = tile, .backdrop = tile + kClearOfItsTurn * tileRadius};
 }
@@ -183,12 +181,9 @@ void drawDiscovery(const TopFrame &f, const DiscoveryShow &show,
       f.overlay.textCentred(f.width / 2, layout.gives.middle(), found->gives,
                             fadedIn(Palette::kSoftWords, moment->named * shown), layout.givesScale);
     }
-    // The token's number written sharp over its picture once it's landed
-    // (the user's A: a small texture's digits blur; the words are crisp
-    // on every screen), on the chip's own cream, where its digits are (the
-    // upper part: 20 to 56 of its picture's 100)
-    // (once the token's down: its drop overshoots, so not as it first
-    // reaches its place)
+    // The token's number written sharp over its picture (a small texture's
+    // digits blur), on the chip's cream where its digits are (20 to 56 of
+    // its picture's 100), once it's down (its drop overshoots its place)
     if (found->number > 0 && moment->numbered > 0)
       tokenNumber(f, pose, found->number, moment->numbered);
   }

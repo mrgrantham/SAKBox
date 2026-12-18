@@ -1,11 +1,14 @@
 // TopViews.hpp - drawing what the top screen shows over the board for a
 // while (TopShows.hpp's shows): a discovered tile, the two cards dealt,
 // another player's panel, who goes first. Each draws into a TopFrame: the
-// renderer, its overlay and camera, the screen's size, the pictures loaded
-// once (TopPictures) and the players' names. Every card is drawn one way
-// (TopViews.cpp's cardFace: CardFace's layers, its icon, its words).
+// renderer, its overlay and camera, the screen's size and layout
+// (StageLayout), the pictures loaded once (TopPictures) and the players'
+// names. Every card is drawn one way (TopViewsDrawing.hpp's cardFace:
+// CardFace's layers, its icon, its words). The views are in TopViews*.cpp,
+// a file for each show or two.
 //
-//   TopFrame frame{renderer, overlay, camera, 256, 192, pictures, names, now};
+//   TopFrame frame{renderer, overlay, camera, 256, 192, StageLayout::Console,
+//                  pictures, names, now};
 //   drawDiscovery(frame, discovery, closeUpFace);
 //
 // The board itself and the HUD are the app's. Pictures over the board are

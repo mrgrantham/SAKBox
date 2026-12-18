@@ -87,9 +87,8 @@ void homeDieAt(const TopFrame &f, const Scene::Transform &pose, float stretch, A
 
 // How much smaller than its own size the die facing you is drawn: a little
 // on every screen, so it's near enough for the backdrop behind it to be in
-// front of the whole board (at its own size the nearest tiles were in front
-// of it, left bright under a line across them), and on a desktop as every
-// piece facing you is (facingShrink)
+// front of the whole board, and on a desktop as every piece facing you is
+// (facingShrink)
 float homeDieShrink(StageLayout stage, float width, float height) {
   constexpr float kNearer = 0.85f;
   return kNearer * facingShrink(stage, width, height);

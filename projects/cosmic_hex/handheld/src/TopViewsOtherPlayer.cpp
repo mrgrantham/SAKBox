@@ -227,9 +227,8 @@ void drawOtherPlayer(const TopFrame &f, const PlayerView &view, float down, floa
   };
   backs(l.resourcesX, view.resourceCards, l.resourcesLabel, Art::kResourceBack);
   backs(l.actionsX, view.actionCards, l.actionsLabel, Art::kActionBack);
-  // Badges, ships, stations and colonies as the board draws them (the
-  // user's): each a group of its pieces, up to four, or one and how many;
-  // its name small under it
+  // Badges, ships, stations and colonies as the board draws them: each a group of its pieces, up to
+  // four, or one and how many; its name small under it
   const float y = top + l.piecesMiddle, h = l.pieceHalf;
   const auto pieces = [&](std::size_t group, int count, std::string_view name, auto &&drawOne) {
     const float x = l.piecesX[group];

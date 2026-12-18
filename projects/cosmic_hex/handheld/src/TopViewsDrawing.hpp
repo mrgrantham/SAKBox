@@ -19,7 +19,7 @@
 
 namespace CosmicHex::Handheld::TopViewsDrawing {
 
-// Words fading in (the user's: never just appearing): Palette's
+// Words fading in, never just appearing (Palette's)
 using Palette::fadedIn;
 
 inline constexpr float kPi = 3.14159265f;
@@ -51,9 +51,9 @@ void backdrop(const TopFrame &f, float top, ScratchPadd::Scene::Colour colour, f
 
 // The board dimmed behind a show, `share` of the way (0 to 1) as the show
 // comes and goes: behind its cards, or behind a piece facing you (its
-// FacingDepths), and in front of the whole board. (A little further than
-// another player's panel, which can come down while Show resources goes:
-// at one depth a DS draws only the first of them.)
+// FacingDepths), and in front of the whole board; a little further than
+// another player's panel, which can come down as Show resources goes (at
+// one depth a DS draws only the first of them)
 void dimBoard(const TopFrame &f, float share, float distance = kPictureDistance * 1.21f);
 
 // Whether the shows have all of the screen: laid out as on a console's
@@ -62,10 +62,8 @@ bool showsHaveTheWholeScreen(StageLayout stage, float width, float height);
 
 // How much smaller than its own size a show's 3D piece facing you (a
 // discovered tile, the home die) is drawn: its show area's height over the
-// screen's (1 on a console). It stays as near the camera as on a console,
-// in front of the board; placed by its size on the screen alone, a
-// desktop's small show area put it beyond the board's nearest tiles, the
-// backdrop behind it cutting through the board
+// screen's (1 on a console), so it stays as near the camera as on a
+// console, it and its backdrop in front of the board
 float facingShrink(StageLayout stage, float width, float height);
 // ...going from its own size to `to` of it, `share` of its way (0 to 1)
 ScratchPadd::Scene::Transform shrunk(float to, float share);

@@ -67,9 +67,7 @@ std::optional<float> heldBandAboveShowArea(StageLayout stage, float width, float
 } // namespace
 
 float heldBandTop(StageLayout stage, float width, float height) {
-  // (else at the top, where the HUD's top rows give way to it, as on a
-  // console: on a desktop's board it went where banners are, over the
-  // tops of the piles)
+  // (else at the top, the HUD's top rows giving way to it, as on a console)
   return heldBandAboveShowArea(stage, width, height).value_or(0.0f);
 }
 

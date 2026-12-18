@@ -21,12 +21,6 @@ namespace Scene = ScratchPadd::Scene;
 using namespace TopViewsDrawing;
 
 namespace {
-// The five piles of resource cards along the bottom (Show resources' and
-// cards gained's): `heldOf` each; each card's height by `showSlid` (0 below
-// the screen, 1 in place: by its order across the piles), and a pile's
-// newest `fresh` cards, at its back, as `newCard` has each (dropping in
-// from above the screen, turning over as it comes). The order counted on
-// past the piles, for what's drawn next
 // A DS's pixels between a pile's cards (their bands show)
 constexpr float kPileStep = 5;
 // The badge saying how many a card stands for (a pile's past five, a kind's
@@ -37,6 +31,12 @@ struct NewCard {
   float turned = 1;  // (CardFace::turnOf)
 };
 
+// The five piles of resource cards along the bottom (Show resources' and
+// cards gained's): `heldOf` each; each card's height by `showSlid` (0 below
+// the screen, 1 in place: by its order across the piles), and a pile's
+// newest `fresh` cards, at its back, as `newCard` has each (dropping in
+// from above the screen, turning over as it comes). The order counted on
+// past the piles, for what's drawn next
 int drawPiles(const TopFrame &f, const Resources &heldOf, const std::function<float(int)> &showSlid,
               const Resources &fresh, const std::function<NewCard(Resource, int)> &newCard) {
   const float k = f.k();
@@ -210,9 +210,9 @@ float drawResources(const TopFrame &f, const Player &player, const CardsShow &sh
                       static_cast<float>(p.resourceWidth));
   const float w = l.cardWidth, h = l.cardHeight;
 #if !defined(__NDS__) && !defined(__3DS__)
-  // (over a desktop's board, their titles on a band, bright tiles hid them:
-  // round every title, on one line or two, and under the cards above them,
-  // in the show area)
+  // (over a desktop's board, the titles on a band so bright tiles don't hide
+  // them: round every title, on one line or two, under the cards, in the
+  // show area)
   if (const ShowArea area = showArea(f.stage, f.width, f.height); area.y > 0 && !l.cards.empty()) {
     const float k = f.k(), gap = 8 * k, high = Scene::Overlay::lineHeight(1) + 2 * k;
     float left = l.cards.front().left, right = l.cards.back().left + w;

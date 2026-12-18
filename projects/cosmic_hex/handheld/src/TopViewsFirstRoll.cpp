@@ -24,7 +24,7 @@ namespace Motion = ScratchPadd::Motion;
 using namespace TopViewsDrawing;
 
 namespace {
-// A number rolling up into place (the user's): the number rolled sliding
+// A number rolling up into place: the number rolled sliding
 // up into a window just its own height, past where it settles and back
 // (Settle's overshoot), over 0.4 s from `seconds` 0, cut to the window
 // (Overlay::clipText)
@@ -63,7 +63,7 @@ void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow
   const ShowArea area = showArea(f.stage, f.width, f.height);
   Scene::Overlay &overlay = f.overlay;
   // Fading in over the board: the backdrop darkening, the words coming in
-  // and settling down into place (the user's: it popped up)
+  // and settling down into place
   const float in = show.appeared(f.now);
   const float drop = -12 * k * (1 - Motion::along(Motion::Curve::Settle, in));
   // A dark backdrop behind the glass (in 3D: the overlay's shapes would
@@ -87,9 +87,8 @@ void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow
   };
   const int players = static_cast<int>(roll.rounds.front().size());
   const Dice::DiceInTurn *dice = show.dice();
-  // Once all have landed: the players moving into their order (the
-  // user's), the dice and the lanes fading as they go
-  // (the dice fade as the first to move goes; the lanes go with them)
+  // Once all have landed: the players moving into their order, the dice
+  // and the lanes fading as the first to move goes
   const float sorted = show.sorted(f.now);
   const auto rankOf = [&](int p) { return (p - roll.first + players) % players; };
   // The dice of this round, each in its player's colour, in its own lane
@@ -143,11 +142,10 @@ void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow
                       roll.ordersEveryone ? "THE ORDER OF PLAY" : "WHO GOES FIRST",
                       fadedIn(Palette::kWords, in, Palette::kBand), 2 * k);
   // Each player's name over their lane, and under it their number rolling
-  // into place as their die lands (an odometer, the user's); the numbers of
-  // rounds before (the ties') small under it
+  // into place as their die lands (an odometer); the numbers of rounds
+  // before (the ties') small under it
   // (a lane's place across the screen; on the table, as far apart as names
-  // need, whatever the board's size: the lanes of a small one ran them
-  // together, a big one's were wider than the band)
+  // need, whatever the board's size)
   const auto laneX = [&](int lane) {
     if (dice && !table)
       if (const auto top = onFloor(dice->laneMiddle(lane), -Dice::DiceTray::kDepth / 2))
@@ -158,9 +156,9 @@ void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow
   // (between devices every roll counts, placing everyone: none is dimmed)
   const Scene::Colour lower = roll.ordersEveryone ? Palette::kWords : Palette::kDimWords;
   for (int p = 0; p < players; ++p) {
-    // From its lane to its place in the order, whimsically (the user's): a
-    // little wind-up back the other way, a hop up over the others, past its
-    // place and back (Anticipate, then Settle); each after the one before
+    // From its lane to its place in the order, whimsically: a little wind-up back the other way, a
+    // hop up over the others, past its place and back (Anticipate, then Settle); each after the one
+    // before
     const float t = show.sorted(f.now, rankOf(p));
     const float swung = t < 0.5f ? 0.5f * Motion::along(Motion::Curve::Anticipate, 2 * t)
                                  : 0.5f + 0.5f * Motion::along(Motion::Curve::Settle, 2 * t - 1);
@@ -205,9 +203,8 @@ void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow
     overlay.textCentred(f.width / 2, tiedLine.middle(), "tied: they throw again",
                         Palette::kHighlight, k);
   // Once all have landed: only the highest roll counts, the rest taking
-  // their turns round the table from the first (the user saw two tie on a 3
-  // below the first, nobody throwing again, and took it for a bug), then
-  // the order, by name
+  // their turns round the table from the first (said, so a tie below the
+  // first isn't taken for a bug), then the order, by name
   if (!show.allLanded())
     return;
   overlay.textCentred(f.width / 2, tiedLine.middle(),
