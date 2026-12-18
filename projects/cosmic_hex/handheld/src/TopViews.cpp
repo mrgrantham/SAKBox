@@ -131,15 +131,30 @@ ShowArea showArea(float width, float height) {
 #endif
 }
 
-std::optional<float> heldBandTop(float width, float height) {
-  // (a console's screen: at its top, where the HUD's top rows give way to it)
+namespace {
+// Where the PAUSED band goes above a desktop's show area, a little apart
+// from it; none on a console's screen, or where it would be over the HUD's
+// top rows
+std::optional<float> heldBandAboveShowArea(float width, float height) {
   if (consoleScreen(width, height))
-    return 0.0f;
+    return std::nullopt;
   const ShowArea area = showArea(width, height);
   constexpr float kGap = 6;
   const float k = area.width / 256;
   const float top = std::floor(area.y - kGap * k - ScratchPadd::Banner::heightAt(k));
   return top >= topRowsBottom(width) ? std::optional(top) : std::nullopt;
+}
+} // namespace
+
+float heldBandTop(float width, float height) {
+  // (else at the top, where the HUD's top rows give way to it, as on a
+  // console: on a desktop's board it went where banners are, over the
+  // tops of the piles)
+  return heldBandAboveShowArea(width, height).value_or(0.0f);
+}
+
+bool hudGivesWayToHeldBand(float width, float height) {
+  return !heldBandAboveShowArea(width, height);
 }
 
 namespace {
@@ -803,7 +818,7 @@ HeldCardsLayout heldCardsLayout(const std::vector<int> &contracts, float width, 
     // top rows give way to it), a pixel or two apart (the 3DS's screen is
     // short for its width)
     constexpr float kUnderBand = 2;
-    l.top = heldBandTop(width, height).value_or(0) + ScratchPadd::Banner::heightAt(k) + kUnderBand;
+    l.top = heldBandTop(width, height) + ScratchPadd::Banner::heightAt(k) + kUnderBand;
     layOutKinds(l, contracts, area, largestCard,
                 {.margin = 2,
                  .gap = 6 * k,
@@ -815,9 +830,11 @@ HeldCardsLayout heldCardsLayout(const std::vector<int> &contracts, float width, 
     return l;
   }
   // A desktop's board: from the top of the show area, under the HUD's top
-  // rows and the PAUSED band already, with room round the titles for the
-  // band they're on (drawResources)
-  l.top = std::max(28 * k, area.y + 4 * k);
+  // rows and the PAUSED band already (or under the band, where it's at the
+  // top in the HUD's place), with room round the titles for the band
+  // they're on (drawResources)
+  l.top = std::max({28 * k, area.y + 4 * k,
+                    heldBandTop(width, height) + ScratchPadd::Banner::heightAt(k) + 2 * k});
   layOutKinds(l, contracts, area, largestCard,
               {.margin = 2 * k,
                .gap = 8 * k,

@@ -480,13 +480,19 @@ TEST_F(TopViewsTest, ThePilesAndWhoGoesFirstAreInTheShowArea) {
 
 // The band that says a view holds the game, on a desktop: clear of the
 // cards Show resources lays out in the board's middle, under the HUD's
-// rows; where a board has no room above them, where banners are
+// rows; where a board has no room above them (UI size 2 in a 1440 x 900 or
+// a 1024 x 768 window), at its top, the HUD giving way to it, as on a
+// console. It went where banners are, over the tops of the piles
 TEST(TopViewsLayoutTest, TheHeldBandIsAboveTheShowArea) {
-  const auto top = heldBandTop(1104, 900);
-  ASSERT_TRUE(top.has_value());
-  EXPECT_GE(*top, topRowsBottom(1104));
-  EXPECT_LT(*top + ScratchPadd::Banner::heightAt(400.0f / 256), showArea(1104, 900).y);
-  EXPECT_EQ(heldBandTop(392, 450), std::nullopt);
+  const float top = heldBandTop(1104, 900);
+  EXPECT_GE(top, topRowsBottom(1104));
+  EXPECT_LT(top + ScratchPadd::Banner::heightAt(400.0f / 256), showArea(1104, 900).y);
+  EXPECT_FALSE(hudGivesWayToHeldBand(1104, 900));
+  for (const auto &[width, height] : {std::pair{392.0f, 450.0f}, std::pair{512.0f, 384.0f},
+                                      std::pair{256.0f, 192.0f}, std::pair{400.0f, 240.0f}}) {
+    EXPECT_FLOAT_EQ(heldBandTop(width, height), 0) << width << " x " << height;
+    EXPECT_TRUE(hudGivesWayToHeldBand(width, height)) << width << " x " << height;
+  }
 }
 
 // Show resources on both consoles' top screens, in their fonts (the DS's
@@ -497,9 +503,10 @@ TEST(TopViewsLayoutTest, TheHeldBandIsAboveTheShowArea) {
 // of each, and the first held twelve times over, the rest twice): one card
 // for each kind, every short title whole in the show area, under its card
 // and above the piles, none touching its neighbour on its line; and the
-// PAUSED band clear of the cards. Four kinds' titles ran together on the
+// PAUSED band above the cards. Four kinds' titles ran together on the
 // consoles, and the band was over the piles; a desktop drew every copy as
-// its own card, sixteen far wider than the show area
+// its own card, sixteen far wider than the show area; and on a board with
+// no room above the cards the band was where banners are, over the piles
 TEST(TopViewsLayoutTest, ShowResourcesTitlesApartAndThePausedBandClear) {
   struct Screen {
     float width, height;
@@ -522,12 +529,7 @@ TEST(TopViewsLayoutTest, ShowResourcesTitlesApartAndThePausedBandClear) {
     const float line = measure.lineHeight(1);
     const ShowArea area = showArea(s.width, s.height);
     const bool console = consoleScreen(s.width, s.height);
-    // (with none, it's where banners are: ScratchPadd::Banner's)
-    const auto band = heldBandTop(s.width, s.height);
-    if (console) {
-      EXPECT_TRUE(band.has_value()) << s.width;
-    }
-    const float bandTop = band.value_or(s.height * 0.42f);
+    const float bandTop = heldBandTop(s.width, s.height);
     const float bandBottom =
         bandTop + ScratchPadd::Banner::heightAt(std::min(s.width, 400.0f) / 256);
     for (unsigned held = 1; held < 1U << kKinds.size(); ++held)
@@ -542,14 +544,9 @@ TEST(TopViewsLayoutTest, ShowResourcesTitlesApartAndThePausedBandClear) {
                                  std::to_string(static_cast<int>(s.height)) + " kinds " +
                                  std::to_string(held) + (many ? " (many of each)" : "");
         EXPECT_EQ(l.cards.size(), static_cast<std::size_t>(std::popcount(held))) << what;
-        // (the band above the cards; or, where a board has no room above
-        // them, below their titles)
-        float titlesBottom = l.top + l.cardHeight;
-        for (const HeldCardsLayout::Card &card : l.cards)
-          titlesBottom = std::max(titlesBottom, card.title.y + line / 2);
-        EXPECT_TRUE(l.top >= bandBottom || (!band && bandTop >= titlesBottom))
-            << what << ": the band " << bandTop << " to " << bandBottom << ", the cards " << l.top
-            << " to " << titlesBottom;
+        // (the band above the cards, and so clear of the piles under them)
+        EXPECT_GE(l.top, bandBottom) << what << ": the band " << bandTop << " to " << bandBottom
+                                     << ", the cards from " << l.top;
         EXPECT_GE(l.top, area.y) << what;
         EXPECT_GE(l.cardWidth, 23) << what; // (as big as the 3DS's were, at least)
         // (a desktop's as big as its own were, a 3DS's largest, up to four kinds)

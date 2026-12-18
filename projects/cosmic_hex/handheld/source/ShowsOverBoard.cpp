@@ -169,10 +169,11 @@ void ScreenPadd::drawHudLayer(const TopFrame &frame) {
   const bool lastMoveShows =
       !latest->lastMoves.empty() && shows_.shownInfo() == BottomScreen::Info::None &&
       !shows_.cards().showing(t) && !shows_.others().showing(t) && !shows_.hand().showing(t);
-  // (on a console's screen, out as Show resources' cards come in, its PAUSED
-  // band and cards where the top rows were, and back as they go)
+  // (on a console's screen, or a desktop's board too low for the band above
+  // the cards, out as Show resources' cards come in, its PAUSED band and
+  // cards where the top rows were, and back as they go)
   const float hudGivenWay =
-      consoleScreen(static_cast<float>(stage_.width), static_cast<float>(stage_.height))
+      hudGivesWayToHeldBand(static_cast<float>(stage_.width), static_cast<float>(stage_.height))
           ? resourcesShown_
           : 0;
   drawHud(
@@ -255,11 +256,12 @@ void ScreenPadd::drawHeldTag(Scene::Overlay &overlay) {
   const float middle = static_cast<float>(stage_.width) / 2;
   static const std::string kTitle = "PAUSED";
   static const std::string kNote = "close to go on";
-  // (clear of Show resources' cards: on a console's screen, at its top
-  // while they show; on a desktop's board, above them)
+  // (clear of Show resources' cards: on a desktop's board, above them; on
+  // a console's screen, or a board with no room above them, at its top
+  // while they show, the HUD giving way)
   const auto width = static_cast<float>(stage_.width), height = static_cast<float>(stage_.height);
   std::optional<float> top;
-  if (!consoleScreen(width, height) || shows_.cards().showing(showsNow()))
+  if (!hudGivesWayToHeldBand(width, height) || shows_.cards().showing(showsNow()))
     top = heldBandTop(width, height);
   drawBand(overlay,
            {.bandAlpha = shown,

@@ -81,10 +81,14 @@ ShowArea showArea(float width, float height);
 // shows have all of it
 bool consoleScreen(float width, float height);
 // Where the band saying a view holds the game (PAUSED) goes, clear of the
-// cards Show resources lays out: on a console's screen, at its top (the HUD
-// gives way to it); on a desktop's board, just above the show area; none
-// where there's no room (it stays where banners are)
-std::optional<float> heldBandTop(float width, float height);
+// cards Show resources lays out: on a desktop's board, just above the show
+// area; on a console's screen, and on a desktop's board with no room
+// above the show area (UI size 2 in a small window), at its top, the HUD
+// giving way to it (hudGivesWayToHeldBand)
+float heldBandTop(float width, float height);
+// Whether the HUD fades out under Show resources on a screen `width` x
+// `height`, for the PAUSED band at its top (heldBandTop)
+bool hudGivesWayToHeldBand(float width, float height);
 
 // Where the views' big cards rest on a screen `width` x `height` (points,
 // sizes for a DS's scaled by width / 256), in its show area (showArea):
