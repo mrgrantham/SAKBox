@@ -104,18 +104,23 @@ void dimBoard(const TopFrame &f, float share, float distance = kPictureDistance 
 
 } // namespace
 
-bool consoleScreen(float width, float height) {
-  constexpr float kThreeDsWidth = 400, kThreeDsHeight = 240;
-  return width <= kThreeDsWidth && height <= kThreeDsHeight;
-}
+bool showsAsOnAConsole(StageLayout stage) { return stage != StageLayout::Desktop; }
 
-ShowArea showArea(float width, float height) {
+namespace {
+constexpr float kThreeDsWidth = 400, kThreeDsHeight = 240;
+// Whether the shows have all of the screen: laid out as on a console's
+// (showsAsOnAConsole), or on a desktop's board no bigger than a 3DS's screen
+bool showsHaveTheWholeScreen(StageLayout stage, float width, float height) {
+  return showsAsOnAConsole(stage) || (width <= kThreeDsWidth && height <= kThreeDsHeight);
+}
+} // namespace
+
+ShowArea showArea(StageLayout stage, float width, float height) {
 #if defined(__NDS__) || defined(__3DS__)
+  (void)stage;
   return {.width = width, .height = height}; // (a desktop's alone has more)
 #else
-  constexpr float kThreeDsWidth = 400, kThreeDsHeight = 240;
-  // (a console's screen, as a desktop's two screens have it: all of it)
-  if (consoleScreen(width, height))
+  if (showsHaveTheWholeScreen(stage, width, height))
     return {.width = width, .height = height};
   // Between the HUD's top rows and the last move's band, where a 3DS's
   // height still fits (at whole pixels of the UI size, as the overlay draws
@@ -135,10 +140,10 @@ namespace {
 // Where the PAUSED band goes above a desktop's show area, a little apart
 // from it; none on a console's screen, or where it would be over the HUD's
 // top rows
-std::optional<float> heldBandAboveShowArea(float width, float height) {
-  if (consoleScreen(width, height))
+std::optional<float> heldBandAboveShowArea(StageLayout stage, float width, float height) {
+  if (showsHaveTheWholeScreen(stage, width, height))
     return std::nullopt;
-  const ShowArea area = showArea(width, height);
+  const ShowArea area = showArea(stage, width, height);
   constexpr float kGap = 6;
   const float k = area.width / 256;
   const float top = std::floor(area.y - kGap * k - ScratchPadd::Banner::heightAt(k));
@@ -146,15 +151,15 @@ std::optional<float> heldBandAboveShowArea(float width, float height) {
 }
 } // namespace
 
-float heldBandTop(float width, float height) {
+float heldBandTop(StageLayout stage, float width, float height) {
   // (else at the top, where the HUD's top rows give way to it, as on a
   // console: on a desktop's board it went where banners are, over the
   // tops of the piles)
-  return heldBandAboveShowArea(width, height).value_or(0.0f);
+  return heldBandAboveShowArea(stage, width, height).value_or(0.0f);
 }
 
-bool hudGivesWayToHeldBand(float width, float height) {
-  return !heldBandAboveShowArea(width, height);
+bool hudGivesWayToHeldBand(StageLayout stage, float width, float height) {
+  return !heldBandAboveShowArea(stage, width, height);
 }
 
 namespace {
@@ -164,7 +169,9 @@ namespace {
 // in front of the board; placed by its size on the screen alone, a
 // desktop's small show area put it beyond the board's nearest tiles, the
 // backdrop behind it cutting through the board
-float facingShrink(float width, float height) { return showArea(width, height).height / height; }
+float facingShrink(StageLayout stage, float width, float height) {
+  return showArea(stage, width, height).height / height;
+}
 // ...going from its own size to `to` of it, `share` of its way (0 to 1)
 Scene::Transform shrunk(float to, float share) {
   const float size = 1 + (to - 1) * std::clamp(share, 0.0f, 1.0f);
@@ -327,8 +334,9 @@ void tokenNumber(const TopFrame &f, const Scene::Transform &pose, int number, fl
 }
 } // namespace
 
-DiscoveryLayout discoveryLayout(float width, float height, Scene::LineHeight lineHeight) {
-  const ShowArea area = showArea(width, height);
+DiscoveryLayout discoveryLayout(StageLayout stage, float width, float height,
+                                Scene::LineHeight lineHeight) {
+  const ShowArea area = showArea(stage, width, height);
   const float k = area.width / 256;
   // (room at the screen's edges, and between the words and the tile)
   const float margin = 3 * k, gap = 2 * k;
@@ -374,7 +382,7 @@ void drawDiscovery(const TopFrame &f, const DiscoveryShow &show,
   const Discovery::Found *found = show.current();
   if (!moment || !found)
     return;
-  const DiscoveryLayout layout = discoveryLayout(f.width, f.height);
+  const DiscoveryLayout layout = discoveryLayout(f.stage, f.width, f.height);
   const float lifted = moment->lifted();
   // On the board: where it lies, flat (its axes the world's)
   const Scene::Vector3 onBoard = BoardPieces::centre(found->hex);
@@ -383,7 +391,7 @@ void drawDiscovery(const TopFrame &f, const DiscoveryShow &show,
   // for (its corners `radius` from its middle, shrunk on a desktop:
   // facingShrink), its face towards you, its top up the screen
   const Scene::Camera &camera = f.camera;
-  const float shrink = facingShrink(f.width, f.height);
+  const float shrink = facingShrink(f.stage, f.width, f.height);
   const FacingDepths depths =
       discoveryDepths(layout.tileHeight / f.height, camera.fieldOfView, radius * shrink);
   // A dim backdrop while it faces you, behind it: in as it turns over, gone
@@ -393,7 +401,7 @@ void drawDiscovery(const TopFrame &f, const DiscoveryShow &show,
   const auto [forward, right, screenUp] = viewAxes(camera);
   const float near = nearness(camera);
   // (in its show area's middle: a console's screen's)
-  const ShowArea area = showArea(f.width, f.height);
+  const ShowArea area = showArea(f.stage, f.width, f.height);
   const Scene::Vector3 facing = solidOnScreen(camera, f.width, f.height, f.width / 2,
                                               area.y + area.height / 2, 1, depths.piece * near)
                                     .position();
@@ -497,8 +505,9 @@ ScreenPoint flightBow(bool toYourHand, float k) {
 }
 } // namespace
 
-CardBox dealtCardBox(float width, float height, std::size_t i, std::size_t count) {
-  const ShowArea area = showArea(width, height);
+CardBox dealtCardBox(StageLayout stage, float width, float height, std::size_t i,
+                     std::size_t count) {
+  const ShowArea area = showArea(stage, width, height);
   const float k = area.width / 256, n = static_cast<float>(std::max<std::size_t>(count, 1));
   const float gap = kDealtGap * k, top = kDealtTop * k;
   const float bottom = dealtHintY(area.height, k) - Scene::Overlay::lineHeight(k) / 2 - 4 * k;
@@ -513,11 +522,11 @@ void drawDealtCards(const TopFrame &f, const DealtShow &show, int chosen) {
   if (!show.on() || cards.empty())
     return;
   const float k = f.k();
-  const ShowArea area = showArea(f.width, f.height);
+  const ShowArea area = showArea(f.stage, f.width, f.height);
   f.overlay.textCentred(f.width / 2, area.y + dealtHintY(area.height, k),
                         "Keep one: touch it below", Palette::kDimWords, k);
   for (std::size_t i = 0; i < cards.size(); ++i) {
-    const CardBox home = dealtCardBox(f.width, f.height, i, cards.size());
+    const CardBox home = dealtCardBox(f.stage, f.width, f.height, i, cards.size());
     const float w = home.width, cardH = home.height, homeX = home.x, top = home.y;
     // Thrown in from the bottom left along an arc (bowing up), landing
     // with a settle (DealtShow::thrown)
@@ -541,10 +550,10 @@ void drawDealtCards(const TopFrame &f, const DealtShow &show, int chosen) {
 
 // -------------------------------------------------------------- Card play
 
-CardBox playedCardBox(float width, float height) {
+CardBox playedCardBox(StageLayout stage, float width, float height) {
   // (as big as fits under its words at the show area's top, for its own
   // words to read whole on it: cardWordsFit)
-  const ShowArea area = showArea(width, height);
+  const ShowArea area = showArea(stage, width, height);
   const float k = area.width / 256;
   const float w = CardFace::widthToFit(area.width, area.height - 24 * k);
   const float h = CardFace::heightOf(w), midY = area.y + area.height / 2 + 6 * k;
@@ -560,7 +569,7 @@ void drawCardPlay(const TopFrame &f, const CardPlayShow &show, const State &stat
   dimBoard(f, std::min(1.0f, m->up * 2) * (1 - m->away));
   // From its player (your hand below, or their row of the points bars) up
   // to the middle, face down until it turns; then off up and away
-  const CardBox held = playedCardBox(f.width, f.height);
+  const CardBox held = playedCardBox(f.stage, f.width, f.height);
   const float w = held.width, cardH = held.height;
   const auto [fromX, fromY] = CardPlaces::at(f, state, play->player, you);
   const float midX = held.x + w / 2, midY = held.y + cardH / 2;
@@ -577,7 +586,7 @@ void drawCardPlay(const TopFrame &f, const CardPlayShow &show, const State &stat
   if (m->away <= 0) {
     const bool charter = play->card >= Art::Card::CharterThreeOfAKind;
     const std::string who = play->player == you ? "You" : f.names[play->player];
-    f.overlay.textCentred(f.width / 2, showArea(f.width, f.height).y + 8 * k,
+    f.overlay.textCentred(f.width / 2, showArea(f.stage, f.width, f.height).y + 8 * k,
                           who + (charter ? " reveal" : " play") + (play->player == you ? "" : "s") +
                               (charter ? " a Charter" : ""),
                           BoardColours::ofPlayer(play->player), k);
@@ -672,7 +681,7 @@ RollBadge rollBadgeOnTable(float width, float height) {
   // (half as big again as a 3DS's, in its show area, as a narrower board's
   // shows are smaller: the board round it is the window's, and a 3DS's
   // size sat small among the pieces)
-  const ShowArea area = showArea(width, height);
+  const ShowArea area = showArea(StageLayout::Desktop, width, height);
   const float grown = 1.5f * area.width / 400;
   return {area.x + area.width / 2, area.y + area.height / 2, kThreeDsRoll.radius * grown, grown};
 }
@@ -713,7 +722,7 @@ int drawPiles(const TopFrame &f, const Resources &heldOf, const std::function<fl
   const auto rw = static_cast<float>(p.resourceWidth), rh = CardFace::heightOf(rw);
   // Five piles across with a little room between, their bottoms just above
   // the show area's edge (a console's screen's)
-  const ShowArea area = showArea(f.width, f.height);
+  const ShowArea area = showArea(f.stage, f.width, f.height);
   const float pileGap = 6 * k;
   const float pilesLeft = (f.width - (5 * rw + 4 * pileGap)) / 2;
   const float pileY = area.y + area.height - rh - 6 * k;
@@ -825,18 +834,19 @@ void layOutKinds(HeldCardsLayout &l, const std::vector<int> &contracts, const Sh
 }
 } // namespace
 
-HeldCardsLayout heldCardsLayout(const std::vector<int> &contracts, float width, float height,
-                                float largestCard, float resourceWidth, TextMeasure measure) {
+HeldCardsLayout heldCardsLayout(const std::vector<int> &contracts, StageLayout stage, float width,
+                                float height, float largestCard, float resourceWidth,
+                                TextMeasure measure) {
   HeldCardsLayout l;
-  const ShowArea area = showArea(width, height);
+  const ShowArea area = showArea(stage, width, height);
   const float k = area.width / 256;
   l.pilesTop = area.y + area.height - 6 * k - CardFace::heightOf(resourceWidth) - 4 * kPileStep * k;
-  if (consoleScreen(width, height)) {
+  if (showsHaveTheWholeScreen(stage, width, height)) {
     // A console's screen: from under the PAUSED band at its top (the HUD's
     // top rows give way to it), a pixel or two apart (the 3DS's screen is
     // short for its width)
     constexpr float kUnderBand = 2;
-    l.top = heldBandTop(width, height) + ScratchPadd::Banner::heightAt(k) + kUnderBand;
+    l.top = heldBandTop(stage, width, height) + ScratchPadd::Banner::heightAt(k) + kUnderBand;
     layOutKinds(l, contracts, area, largestCard,
                 {.margin = 2,
                  .gap = 6 * k,
@@ -852,7 +862,7 @@ HeldCardsLayout heldCardsLayout(const std::vector<int> &contracts, float width, 
   // top in the HUD's place), with room round the titles for the band
   // they're on (drawResources)
   l.top = std::max({28 * k, area.y + 4 * k,
-                    heldBandTop(width, height) + ScratchPadd::Banner::heightAt(k) + 2 * k});
+                    heldBandTop(stage, width, height) + ScratchPadd::Banner::heightAt(k) + 2 * k});
   layOutKinds(l, contracts, area, largestCard,
               {.margin = 2 * k,
                .gap = 8 * k,
@@ -874,14 +884,14 @@ float drawResources(const TopFrame &f, const Player &player, const CardsShow &sh
   // The action cards across the top, smaller, each easing down, their
   // short titles under them
   const HeldCardsLayout l =
-      heldCardsLayout(player.contracts, f.width, f.height, static_cast<float>(p.cardWidth),
+      heldCardsLayout(player.contracts, f.stage, f.width, f.height, static_cast<float>(p.cardWidth),
                       static_cast<float>(p.resourceWidth));
   const float w = l.cardWidth, h = l.cardHeight;
 #if !defined(__NDS__) && !defined(__3DS__)
   // (over a desktop's board, their titles on a band, bright tiles hid them:
   // round every title, on one line or two, and under the cards above them,
   // in the show area)
-  if (const ShowArea area = showArea(f.width, f.height); area.y > 0 && !l.cards.empty()) {
+  if (const ShowArea area = showArea(f.stage, f.width, f.height); area.y > 0 && !l.cards.empty()) {
     const float k = f.k(), gap = 8 * k, high = Scene::Overlay::lineHeight(1) + 2 * k;
     float left = l.cards.front().left, right = l.cards.back().left + w;
     float top = l.cards.front().title.y, bottom = top;
@@ -1104,7 +1114,7 @@ void drawOtherPlayer(const TopFrame &f, const PlayerView &view, float down, floa
   const std::string name = f.names.shortOf(view.player);
   // (laid out on the show area, sliding down from above the screen with the
   // backdrop over the whole screen)
-  const ShowArea area = showArea(f.width, f.height);
+  const ShowArea area = showArea(f.stage, f.width, f.height);
   const OtherPlayerLayout l = otherPlayerLayout(view, name, area.width, area.height);
   const float k = l.textScale, u = l.unit;
   const float slid = -f.height * (1 - down), top = area.y + slid;
@@ -1232,7 +1242,7 @@ std::array<Scene::LineBox, 5> firstRollLines(const ShowArea &area, float k) {
 
 #if !defined(__NDS__) && !defined(__3DS__)
 float firstRollBandBottom(float width, float height) {
-  const ShowArea area = showArea(width, height);
+  const ShowArea area = showArea(StageLayout::Desktop, width, height);
   const float k = area.width / 256;
   return firstRollLines(area, k).back().bottom + k;
 }
@@ -1243,7 +1253,7 @@ void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow
   if (roll.rounds.empty())
     return;
   const float k = f.k();
-  const ShowArea area = showArea(f.width, f.height);
+  const ShowArea area = showArea(f.stage, f.width, f.height);
   Scene::Overlay &overlay = f.overlay;
   // Fading in over the board: the backdrop darkening, the words coming in
   // and settling down into place (the user's: it popped up)
@@ -1512,9 +1522,9 @@ float pickRowY(float height, float k) {
 }
 } // namespace
 
-CardBox pickCardBox(float width, float height) {
+CardBox pickCardBox(StageLayout stage, float width, float height) {
   // (as big as fits between the title and the row, in the show area)
-  const ShowArea area = showArea(width, height);
+  const ShowArea area = showArea(stage, width, height);
   const float k = area.width / 256;
   const float top = area.y + 22 * k, bottom = area.y + pickRowY(area.height, k) - 12 * k;
   const float w = std::min(84 * k, CardFace::widthToFit(area.width, bottom - top));
@@ -1533,8 +1543,8 @@ void drawPick(const TopFrame &f, const PickShow &show, std::string_view title,
   // side moved to and the last out of the other
   // (each card's slide starts as far past the screen's edge as past the
   // show area's: a console's whole screen)
-  const ShowArea area = showArea(f.width, f.height);
-  const CardBox box = pickCardBox(f.width, f.height);
+  const ShowArea area = showArea(f.stage, f.width, f.height);
+  const CardBox box = pickCardBox(f.stage, f.width, f.height);
   const float w = box.width, h = box.height;
   const float midX = f.width / 2, midY = box.y + h / 2;
   const float travel = area.width * 0.75f + (f.width - area.width) / 2;
@@ -1666,17 +1676,17 @@ void homeDieAt(const TopFrame &f, const Scene::Transform &pose, float stretch, A
 // front of the whole board (at its own size the nearest tiles were in front
 // of it, left bright under a line across them), and on a desktop as every
 // piece facing you is (facingShrink)
-float homeDieShrink(float width, float height) {
+float homeDieShrink(StageLayout stage, float width, float height) {
   constexpr float kNearer = 0.85f;
-  return kNearer * facingShrink(width, height);
+  return kNearer * facingShrink(stage, width, height);
 }
 // Where the die faces you: up the middle of the show area, kDieAcross
 // across (a DS's, scaled), as near as its size puts it (homeDieShrink)
 Scene::Transform dieFacingYou(const TopFrame &f) {
-  const ShowArea area = showArea(f.width, f.height);
+  const ShowArea area = showArea(f.stage, f.width, f.height);
   return homeDieFacing(f.camera, f.width, f.height, f.width / 2, homeDieY(area),
                        kDieAcross * homePayScale(area) /
-                           (homeDieShrink(f.width, f.height) * nearness(f.camera)));
+                           (homeDieShrink(f.stage, f.width, f.height) * nearness(f.camera)));
 }
 
 // The die from its place to facing you, as the show has it now (pulled out
@@ -1690,7 +1700,7 @@ void homeDie(const TopFrame &f, const HomePayShow::Die &die, Hex hex, Art::Face 
     const Scene::Transform pose =
         homeDiePose(homeDieInBoard(BoardPieces::centre(hex)), dieFacingYou(f),
                     viewAxes(f.camera).up * 1.2f, die.lifted, die.sink, die.turn) *
-        shrunk(homeDieShrink(f.width, f.height) * nearness(f.camera),
+        shrunk(homeDieShrink(f.stage, f.width, f.height) * nearness(f.camera),
                (die.lifted - kHomeDieRisen) / (1 - kHomeDieRisen));
     homeDieAt(f, pose, homeDieStretch(die.lifted), face);
   }
@@ -1706,10 +1716,10 @@ constexpr float kGivesScale = 1.5f;
 void homePayCard(const TopFrame &f, const HomePayShow::Card &card, const State &state, int player,
                  bool yours) {
   const float k = f.k();
-  const CardBox big = homePayCardBox(f.width, f.height);
+  const CardBox big = homePayCardBox(f.stage, f.width, f.height);
   const float givesScale = kGivesScale * k, heldX = f.width / 2;
   // (rising out of the die to under it as it grows)
-  const float dieY = homeDieY(showArea(f.width, f.height));
+  const float dieY = homeDieY(showArea(f.stage, f.width, f.height));
   flyingCard(f, {.resource = card.resource,
                  .width = big.width,
                  .from = {heldX, dieY},
@@ -1730,10 +1740,10 @@ void homePayCard(const TopFrame &f, const HomePayShow::Card &card, const State &
 }
 } // namespace
 
-CardBox homePayCardBox(float width, float height) {
+CardBox homePayCardBox(StageLayout stage, float width, float height) {
   // (as big as fits under the die, with what it gives under it, in the show
   // area)
-  const ShowArea area = showArea(width, height);
+  const ShowArea area = showArea(stage, width, height);
   const float k = area.width / 256, top = area.y + (kDieY + kCardBelowDie) * homePayScale(area);
   const float givesHeight = Scene::Overlay::lineHeight(kGivesScale * k);
   const float w = std::min(
@@ -1741,9 +1751,9 @@ CardBox homePayCardBox(float width, float height) {
   return {area.x + area.width / 2 - w / 2, top, w, CardFace::heightOf(w)};
 }
 
-FacingDepths homeDieDepths(float width, float height, float fieldOfView) {
-  const float size = homeDieShrink(width, height);
-  const float across = kDieAcross * homePayScale(showArea(width, height));
+FacingDepths homeDieDepths(StageLayout stage, float width, float height, float fieldOfView) {
+  const float size = homeDieShrink(stage, width, height);
+  const float across = kDieAcross * homePayScale(showArea(stage, width, height));
   const float die =
       size * kHomeDieScale * height / (across * 2 * std::tan(fieldOfView * kPi / 360));
   constexpr float kClearOfItsSpin = 1.4f; // (its corners reach 1.34 back as it spins)
@@ -1755,12 +1765,12 @@ void drawHomePay(const TopFrame &f, const HomePayShow &show, const State &state,
   const auto die = show.die(f.now);
   if (!pay || !die)
     return;
-  const ShowArea area = showArea(f.width, f.height);
+  const ShowArea area = showArea(f.stage, f.width, f.height);
   const float k = f.k(), dk = homePayScale(area);
   // A dim backdrop once it faces you, behind it (it rises through its
   // plane on the way up and back, so only near the end)
   const float facing = std::clamp((die->lifted - 0.85f) / 0.15f, 0.0f, 1.0f);
-  dimBoard(f, facing, homeDieDepths(f.width, f.height, f.camera.fieldOfView).backdrop);
+  dimBoard(f, facing, homeDieDepths(f.stage, f.width, f.height, f.camera.fieldOfView).backdrop);
   const std::optional<Hex> home = CardPlaces::homeOf(state, pay->player);
   const std::optional<Art::Face> face = home ? faceAt(state, *home) : std::nullopt;
   if (home && face)
@@ -1779,21 +1789,21 @@ void drawHomePay(const TopFrame &f, const HomePayShow &show, const State &state,
 
 // ----------------------------------------------------------------- Salvage
 
-float salvageCardWidth(float width, float height, Scene::LineHeight lineHeight) {
+float salvageCardWidth(StageLayout stage, float width, float height, Scene::LineHeight lineHeight) {
   // (a DS's 64 at most, and 2:3 between the find's name and what it gives,
   // clear of both)
-  const DiscoveryLayout layout = discoveryLayout(width, height, lineHeight);
-  const ShowArea area = showArea(width, height);
+  const DiscoveryLayout layout = discoveryLayout(stage, width, height, lineHeight);
+  const ShowArea area = showArea(stage, width, height);
   const float k = area.width / 256;
   return std::min(kSalvageCardWidth * k,
                   CardFace::widthToFit(area.width, layout.gives.top - layout.title.bottom - 4 * k));
 }
 
-std::vector<ScreenPoint> salvageCardMiddles(float width, float height, int cards,
+std::vector<ScreenPoint> salvageCardMiddles(StageLayout stage, float width, float height, int cards,
                                             Scene::LineHeight lineHeight) {
-  const DiscoveryLayout layout = discoveryLayout(width, height, lineHeight);
-  const float k = showArea(width, height).width / 256;
-  const float w = salvageCardWidth(width, height, lineHeight), gap = 12 * k;
+  const DiscoveryLayout layout = discoveryLayout(stage, width, height, lineHeight);
+  const float k = showArea(stage, width, height).width / 256;
+  const float w = salvageCardWidth(stage, width, height, lineHeight), gap = 12 * k;
   const float y = (layout.title.bottom + layout.gives.top) / 2;
   const float left =
       width / 2 -
@@ -1809,12 +1819,13 @@ void drawSalvage(const TopFrame &f, const SalvageShow &show, const State &state,
   if (!show.on())
     return;
   const float k = f.k();
-  const std::vector<ScreenPoint> middles = salvageCardMiddles(f.width, f.height, show.howMany());
+  const std::vector<ScreenPoint> middles =
+      salvageCardMiddles(f.stage, f.width, f.height, show.howMany());
   const bool yours = you >= 0 && show.player() == you;
   if (show.waitingForChoice(f.now))
     f.overlay.textCentred(f.width / 2, middles.front().y, choiceWords(yours), Palette::kHighlight,
                           1.5f * k);
-  const float w = salvageCardWidth(f.width, f.height), h = CardFace::heightOf(w);
+  const float w = salvageCardWidth(f.stage, f.width, f.height), h = CardFace::heightOf(w);
   const CardPlaces::Point to = CardPlaces::at(f, state, show.player(), you);
   for (const SalvageShow::Card &card : show.cards(f.now)) {
     const ScreenPoint held = middles[static_cast<std::size_t>(card.slot) % middles.size()];

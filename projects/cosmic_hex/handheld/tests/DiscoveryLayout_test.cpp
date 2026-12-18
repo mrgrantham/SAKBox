@@ -12,6 +12,7 @@
 
 #include <string>
 #include <string_view>
+#include <tuple>
 
 using namespace CosmicHex::Handheld;
 namespace Scene = ScratchPadd::Scene;
@@ -49,7 +50,8 @@ class DiscoveryLayoutTest : public testing::TestWithParam<Screen> {};
 
 TEST_P(DiscoveryLayoutTest, ItsWordsAndTileOverlapNothing) {
   const Screen &screen = GetParam();
-  const DiscoveryLayout layout = discoveryLayout(screen.width, screen.height, screen.lineHeight);
+  const DiscoveryLayout layout =
+      discoveryLayout(StageLayout::Console, screen.width, screen.height, screen.lineHeight);
   const Scene::LineBox heading = inkIn(screen, layout.heading, kHeading, layout.headingScale);
   const Scene::LineBox title = inkIn(screen, layout.title, kTitle, layout.titleScale);
   const Scene::LineBox gives = inkIn(screen, layout.gives, kGives, layout.givesScale);
@@ -64,7 +66,8 @@ TEST_P(DiscoveryLayoutTest, ItsWordsAndTileOverlapNothing) {
 
 TEST_P(DiscoveryLayoutTest, ItsLinesFitAcross) {
   const Screen &screen = GetParam();
-  const DiscoveryLayout layout = discoveryLayout(screen.width, screen.height, screen.lineHeight);
+  const DiscoveryLayout layout =
+      discoveryLayout(StageLayout::Console, screen.width, screen.height, screen.lineHeight);
   EXPECT_LE(screen.font.width(kHeading, layout.headingScale), screen.width);
   EXPECT_LE(screen.font.width(kTitle, layout.titleScale), screen.width);
   EXPECT_LE(screen.font.width(kGives, layout.givesScale), screen.width);
@@ -74,7 +77,8 @@ TEST_P(DiscoveryLayoutTest, ItsLinesFitAcross) {
 // screen's height, at most the 55% it was given
 TEST_P(DiscoveryLayoutTest, TheTileTakesMostOfWhatsLeft) {
   const Screen &screen = GetParam();
-  const DiscoveryLayout layout = discoveryLayout(screen.width, screen.height, screen.lineHeight);
+  const DiscoveryLayout layout =
+      discoveryLayout(StageLayout::Console, screen.width, screen.height, screen.lineHeight);
   EXPECT_GE(layout.tileHeight, 0.4f * screen.height);
   EXPECT_LE(layout.tileHeight, 0.55f * screen.height + 0.01f);
 }
@@ -86,7 +90,8 @@ TEST_P(DiscoveryLayoutTest, TheTileTakesMostOfWhatsLeft) {
 // front of the board, which it dims, past the camera's near plane
 TEST_P(DiscoveryLayoutTest, TheBackdropIsBehindTheTileAndInFrontOfTheBoard) {
   const Screen &screen = GetParam();
-  const DiscoveryLayout layout = discoveryLayout(screen.width, screen.height, screen.lineHeight);
+  const DiscoveryLayout layout =
+      discoveryLayout(StageLayout::Console, screen.width, screen.height, screen.lineHeight);
   const Scene::Camera camera = gameCamera(0);
   const FacingDepths depths =
       discoveryDepths(layout.tileHeight / screen.height, camera.fieldOfView);
@@ -118,10 +123,13 @@ TEST_P(DiscoveryLayoutTest, ResourceCardNamesAreAsLargeAsTheirCards) {
 // they must not cover)
 TEST_P(DiscoveryLayoutTest, SalvagesTwoCardsSitSideBySideOverTheTile) {
   const Screen &screen = GetParam();
-  const DiscoveryLayout layout = discoveryLayout(screen.width, screen.height, screen.lineHeight);
-  const auto middles = salvageCardMiddles(screen.width, screen.height, 2, screen.lineHeight);
+  const DiscoveryLayout layout =
+      discoveryLayout(StageLayout::Console, screen.width, screen.height, screen.lineHeight);
+  const auto middles =
+      salvageCardMiddles(StageLayout::Console, screen.width, screen.height, 2, screen.lineHeight);
   ASSERT_EQ(middles.size(), 2u);
-  const float w = salvageCardWidth(screen.width, screen.height, screen.lineHeight);
+  const float w =
+      salvageCardWidth(StageLayout::Console, screen.width, screen.height, screen.lineHeight);
   const float h = CardFace::heightOf(w);
   EXPECT_FLOAT_EQ(middles[0].y, middles[1].y);
   EXPECT_GT(middles[1].x - middles[0].x, w); // (apart)
@@ -133,8 +141,10 @@ TEST_P(DiscoveryLayoutTest, SalvagesTwoCardsSitSideBySideOverTheTile) {
   EXPECT_GT(middles[0].y - h / 2, title.bottom) << screen.name;
   EXPECT_LT(middles[0].y + h / 2, gives.top) << screen.name;
   // (one alone: in the middle)
-  EXPECT_FLOAT_EQ(salvageCardMiddles(screen.width, screen.height, 1, screen.lineHeight)[0].x,
-                  screen.width / 2);
+  EXPECT_FLOAT_EQ(
+      salvageCardMiddles(StageLayout::Console, screen.width, screen.height, 1, screen.lineHeight)[0]
+          .x,
+      screen.width / 2);
 }
 
 INSTANTIATE_TEST_SUITE_P(OnEachHandheld, DiscoveryLayoutTest, testing::Values(kDs, k3ds),
@@ -153,12 +163,12 @@ TEST(DiscoveryLayoutTest, OnADesktopTheBackdropStaysInFrontOfTheBoard) {
   const Scene::Camera camera = gameCamera(0);
   for (const auto &[width, height] :
        {std::pair{1104.0f, 900.0f}, std::pair{2224.0f, 1440.0f}, std::pair{952.0f, 720.0f}}) {
-    const DiscoveryLayout layout = discoveryLayout(width, height);
-    const float shrink = showArea(width, height).height / height;
+    const DiscoveryLayout layout = discoveryLayout(StageLayout::Desktop, width, height);
+    const float shrink = showArea(StageLayout::Desktop, width, height).height / height;
     const FacingDepths depths =
         discoveryDepths(layout.tileHeight / height, camera.fieldOfView, shrink);
-    const FacingDepths onA3ds =
-        discoveryDepths(discoveryLayout(400, 240).tileHeight / 240, camera.fieldOfView);
+    const FacingDepths onA3ds = discoveryDepths(
+        discoveryLayout(StageLayout::Console, 400, 240).tileHeight / 240, camera.fieldOfView);
     EXPECT_NEAR(depths.piece, onA3ds.piece, 1e-3f) << width; // (as near as on a 3DS)
     EXPECT_GT(depths.piece, camera.nearPlane) << width;
     EXPECT_GT(depths.backdrop, depths.piece + shrink) << width;
@@ -171,11 +181,14 @@ TEST(DiscoveryLayoutTest, OnADesktopTheBackdropStaysInFrontOfTheBoard) {
 // it, even as it spins, and in front of the whole board. Behind the nearest
 // tiles, as it was, it left them bright under a line across them
 TEST(DiscoveryLayoutTest, AHomeDiesBackdropIsInFrontOfTheBoard) {
-  for (const auto &[width, height] :
-       {std::pair{256.0f, 192.0f}, std::pair{400.0f, 240.0f}, std::pair{1104.0f, 900.0f},
-        std::pair{2224.0f, 1440.0f}, std::pair{952.0f, 720.0f}, std::pair{392.0f, 450.0f}}) {
+  for (const auto &[stage, width, height] : {std::tuple{StageLayout::Console, 256.0f, 192.0f},
+                                             std::tuple{StageLayout::Console, 400.0f, 240.0f},
+                                             std::tuple{StageLayout::Desktop, 1104.0f, 900.0f},
+                                             std::tuple{StageLayout::Desktop, 2224.0f, 1440.0f},
+                                             std::tuple{StageLayout::Desktop, 952.0f, 720.0f},
+                                             std::tuple{StageLayout::Desktop, 392.0f, 450.0f}}) {
     const Scene::Camera camera = fittedTo(gameCamera(0), width / height);
-    const FacingDepths depths = homeDieDepths(width, height, camera.fieldOfView);
+    const FacingDepths depths = homeDieDepths(stage, width, height, camera.fieldOfView);
     const float reach = depths.backdrop - depths.piece; // (its corners', as it spins, and a little)
     EXPECT_GT(reach, 0) << width;
     EXPECT_GT(depths.piece - reach, camera.nearPlane) << width;

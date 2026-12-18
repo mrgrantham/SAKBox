@@ -64,31 +64,40 @@ struct ScreenPoint {
   float x = 0, y = 0;
 };
 
+// Which layout the top screen is drawn in, chosen once where the screens
+// are set up (the app's ScreenPadd), and given to every layout below
+enum class StageLayout {
+  Console,    // a DS's or a 3DS's top screen
+  TwoScreens, // the Mac's two-screen layout: a console's top screen at its size
+  Desktop,    // the Mac's own layout: the board is the window, the panels docked
+};
+// Whether the shows over the board are laid out as on a console's screen,
+// all of it theirs. The Mac's two-screen layout is: its top screen is a
+// 3DS's, at the 3DS's size
+bool showsAsOnAConsole(StageLayout stage);
+
 // Where the shows over the board go on a screen `width` x `height`
-// (points): all of a console's (the 3DS's is the widest); on a desktop's
-// board wider than a 3DS's, a 3DS's screen in its middle (no higher than the
-// board), so they keep a 3DS's proportions at the UI size, as the HUD does
-// (TopFrame::k). On a board narrower than a 3DS's (UI size 2 in a small
-// window) they fit the board, between the HUD's top rows (topRowsBottom) and
-// the last move's band, which their titles and cards were drawn over; a
-// board too low for that and a 3DS's height gives up the room at the top
+// (points) in layout `stage`: all of a console's (showsAsOnAConsole); on a
+// desktop's board wider than a 3DS's, a 3DS's screen in its middle (no
+// higher than the board), so they keep a 3DS's proportions at the UI size,
+// as the HUD does (TopFrame::k). On a board narrower than a 3DS's (UI size 2
+// in a small window) they fit the board, between the HUD's top rows
+// (topRowsBottom) and the last move's band; a board too low for that and a
+// 3DS's height gives up the room at the top. A board no bigger than a 3DS's
+// screen is all theirs, as a console's
 struct ShowArea {
   float x = 0, y = 0, width = 0, height = 0;
 };
-ShowArea showArea(float width, float height);
-// Whether a screen `width` x `height` is a console's: a 3DS's or smaller
-// (a desktop's two screens show a console's at its own size), where the
-// shows have all of it
-bool consoleScreen(float width, float height);
+ShowArea showArea(StageLayout stage, float width, float height);
 // Where the band saying a view holds the game (PAUSED) goes, clear of the
 // cards Show resources lays out: on a desktop's board, just above the show
 // area; on a console's screen, and on a desktop's board with no room
 // above the show area (UI size 2 in a small window), at its top, the HUD
 // giving way to it (hudGivesWayToHeldBand)
-float heldBandTop(float width, float height);
+float heldBandTop(StageLayout stage, float width, float height);
 // Whether the HUD fades out under Show resources on a screen `width` x
 // `height`, for the PAUSED band at its top (heldBandTop)
-bool hudGivesWayToHeldBand(float width, float height);
+bool hudGivesWayToHeldBand(StageLayout stage, float width, float height);
 
 // Where the views' big cards rest on a screen `width` x `height` (points,
 // sizes for a DS's scaled by width / 256), in its show area (showArea):
@@ -98,14 +107,15 @@ struct CardBox {
   float x = 0, y = 0, width = 0, height = 0;
 };
 // The cards dealt, card `i` of `count` side by side, over the hint
-CardBox dealtCardBox(float width, float height, std::size_t i, std::size_t count);
+CardBox dealtCardBox(StageLayout stage, float width, float height, std::size_t i,
+                     std::size_t count);
 // An action card played, held in the middle under its words
-CardBox playedCardBox(float width, float height);
+CardBox playedCardBox(StageLayout stage, float width, float height);
 // The resource picker's card in focus, between its title and what you
 // could build
-CardBox pickCardBox(float width, float height);
+CardBox pickCardBox(StageLayout stage, float width, float height);
 // A home's card, held under its die, over what it gives
-CardBox homePayCardBox(float width, float height);
+CardBox homePayCardBox(StageLayout stage, float width, float height);
 
 // One frame's drawing
 struct TopFrame {
@@ -113,6 +123,7 @@ struct TopFrame {
   ScratchPadd::Scene::Overlay &overlay;
   const ScratchPadd::Scene::Camera &camera;
   float width, height; // (the screen, in pixels: a desktop's, in its UI's units)
+  StageLayout stage;   // (the layout it's drawn in: showArea)
   const TopPictures &pictures;
   const PlayerNames &names;
   double now; // (the shows' clock)
@@ -158,7 +169,7 @@ struct DiscoveryLayout {
   float tileHeight = 0; // (from its top corner to its bottom one, facing you)
 };
 DiscoveryLayout discoveryLayout(
-    float width, float height,
+    StageLayout stage, float width, float height,
     ScratchPadd::Scene::LineHeight lineHeight = ScratchPadd::Scene::Overlay::lineHeight);
 
 // How far in front of the camera a piece faces you, and its dim backdrop:
@@ -188,10 +199,10 @@ void drawDiscovery(const TopFrame &frame, const DiscoveryShow &show,
 // centred
 inline constexpr float kSalvageCardWidth = 64;
 float salvageCardWidth(
-    float width, float height,
+    StageLayout stage, float width, float height,
     ScratchPadd::Scene::LineHeight lineHeight = ScratchPadd::Scene::Overlay::lineHeight);
 std::vector<ScreenPoint> salvageCardMiddles(
-    float width, float height, int cards,
+    StageLayout stage, float width, float height, int cards,
     ScratchPadd::Scene::LineHeight lineHeight = ScratchPadd::Scene::Overlay::lineHeight);
 // Salvage (SalvageShow) over its find: "Choosing..." (yours: "Your choice:
 // below") until a card's picked; each card up from below into its place,
@@ -222,8 +233,9 @@ struct HeldCardsLayout {
   float pilesTop = 0; // (the tallest pile's top)
   std::vector<Card> cards;
 };
-HeldCardsLayout heldCardsLayout(const std::vector<int> &contracts, float width, float height,
-                                float largestCard, float resourceWidth, TextMeasure measure = {});
+HeldCardsLayout heldCardsLayout(const std::vector<int> &contracts, StageLayout stage, float width,
+                                float height, float largestCard, float resourceWidth,
+                                TextMeasure measure = {});
 // Show resources: `player`'s resources as piles along the bottom of the
 // show area (showArea; a card for each, five at most, a count past five),
 // their action cards across its top (heldCardsLayout), each card coming in
@@ -316,8 +328,8 @@ void drawGained(const TopFrame &f, const Resources &held, const HandShow &show);
 void drawRoll(const TopFrame &f, const RollDice &dice);
 #if !defined(__NDS__) && !defined(__3DS__)
 // Where a desktop's roll pops in once its dice on the table settle, on a
-// board `width` x `height`: the middle of the show area (showArea),
-// wherever the dice landed, on a hexagon `radius` points from its middle to
+// board `width` x `height` in the desktop's own layout (StageLayout::Desktop): the middle of the
+// show area (showArea), wherever the dice landed, on a hexagon `radius` points from its middle to
 // a corner, `grown` times a 3DS's size, words and all (a desktop's alone: a
 // console's drawRoll draws it over the glass's middle)
 struct RollBadge {
@@ -354,6 +366,6 @@ void drawRollPay(const TopFrame &frame, const RollPayShow &show, const State &st
 void drawHomePay(const TopFrame &frame, const HomePayShow &show, const State &state, bool yours);
 // ...and how far in front of the camera the die faces you on a screen
 // `width` x `height`, and the backdrop behind it
-FacingDepths homeDieDepths(float width, float height, float fieldOfView);
+FacingDepths homeDieDepths(StageLayout stage, float width, float height, float fieldOfView);
 
 } // namespace CosmicHex::Handheld

@@ -105,6 +105,10 @@ void ScreenPadd::prepare() {
 void ScreenPadd::starting() {
   const Clock::time_point startedAt = Clock::now();
   ConsoleScreens::openStage(display_, kStageWidth, kStageHeight); // the stage (the top screen)
+  // (on a desktop: its own layout, the panels docked beside the board, or
+  // the two screens')
+  if constexpr (kOnADesktop)
+    stageLayout_ = ConsoleScreens::docksPanels() ? StageLayout::Desktop : StageLayout::TwoScreens;
   if (!display_)
     return; // (no stage to draw on)
   // The touch panel (the bottom screen): the flat board (BoardPicture),

@@ -274,6 +274,8 @@ private:
   // ...where it draws this frame and its size there (a console's screen,
   // or a desktop window's board, resized), read each frame
   ConsoleScreens::StageArea stage_{.width = kStageWidth, .height = kStageHeight};
+  // ...and the layout it's in, chosen once as it opens (TopViews' StageLayout)
+  StageLayout stageLayout_ = StageLayout::Console;
   std::optional<Scene::Renderer> renderer_;
   Scene::Mesh station_, colony_, ship_, flame_, stars_, hexRing_, cornerRing_, chevron_;
   // The pictures the board and the views over it draw with (TopViews)

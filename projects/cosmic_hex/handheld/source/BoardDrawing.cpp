@@ -202,7 +202,7 @@ void ScreenPadd::drawBoard(const State *shown) {
 #endif
   drawShowsOverBoard(TopFrame{made(renderer_), made(renderer_).overlay(), camera,
                               static_cast<float>(stage_.width), static_cast<float>(stage_.height),
-                              pictures_, shows_.names(), showsNow(),
+                              stageLayout_, pictures_, shows_.names(), showsNow(),
                               static_cast<float>(stage_.scale)});
   // The blockade's chosen hex, ringed on the 3D board too (a touched
   // corner has the pointer over it instead of a ring: the user's)

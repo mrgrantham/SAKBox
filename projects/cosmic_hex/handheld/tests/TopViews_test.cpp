@@ -60,7 +60,9 @@ protected:
   void frames(const std::vector<double> &times, const std::function<void(const TopFrame &)> &draw) {
     for (const double now : times) {
       renderer->beginFrame(camera, {});
-      const TopFrame frame{*renderer, renderer->overlay(), camera, 256, 192, pictures, names, now};
+      const TopFrame frame{*renderer, renderer->overlay(),  camera,   256,
+                           192,       StageLayout::Console, pictures, names,
+                           now};
       draw(frame);
       renderer->endFrame();
     }
@@ -193,6 +195,7 @@ TEST_F(TopViewsTest, HudPictures) {
                        camera,
                        static_cast<float>(width),
                        static_cast<float>(height),
+                       StageLayout::Console,
                        pictures,
                        names,
                        0};
@@ -290,9 +293,11 @@ TEST_F(TopViewsTest, TheHudFades) {
 TEST(TopViewsLayoutTest, EveryBigCardIsTwoByThreeAndWholeOnTheScreen) {
   for (const auto &[width, height] : {std::pair{256.0f, 192.0f}, std::pair{400.0f, 240.0f}}) {
     const float k = width / 256;
-    const std::vector<CardBox> boxes{
-        playedCardBox(width, height), pickCardBox(width, height), homePayCardBox(width, height),
-        dealtCardBox(width, height, 0, 2), dealtCardBox(width, height, 1, 2)};
+    const std::vector<CardBox> boxes{playedCardBox(StageLayout::Console, width, height),
+                                     pickCardBox(StageLayout::Console, width, height),
+                                     homePayCardBox(StageLayout::Console, width, height),
+                                     dealtCardBox(StageLayout::Console, width, height, 0, 2),
+                                     dealtCardBox(StageLayout::Console, width, height, 1, 2)};
     for (const CardBox &box : boxes) {
       EXPECT_NEAR(box.height / box.width, 1.5f, 1e-4f) << width;
       EXPECT_GE(box.x, 0) << width;
@@ -304,7 +309,7 @@ TEST(TopViewsLayoutTest, EveryBigCardIsTwoByThreeAndWholeOnTheScreen) {
     // (the two dealt side by side, apart; a home's card leaving room for
     // what it gives under it)
     EXPECT_LT(boxes[3].x + boxes[3].width, boxes[4].x) << width;
-    const CardBox home = homePayCardBox(width, height);
+    const CardBox home = homePayCardBox(StageLayout::Console, width, height);
     EXPECT_LE(home.y + home.height + Scene::Overlay::lineHeight(1.5f * k), height) << width;
   }
 }
@@ -315,8 +320,8 @@ TEST(TopViewsLayoutTest, EveryBigCardIsTwoByThreeAndWholeOnTheScreen) {
 TEST(TopViewsLayoutTest, TheCardsDealtKeepA3DSsProportionsOnADesktop) {
   const float width = 1480, height = 1000;
   for (std::size_t i = 0; i < 2; ++i) {
-    const CardBox onA3ds = dealtCardBox(400, 240, i, 2),
-                  onADesktop = dealtCardBox(width, height, i, 2);
+    const CardBox onA3ds = dealtCardBox(StageLayout::Console, 400, 240, i, 2),
+                  onADesktop = dealtCardBox(StageLayout::Desktop, width, height, i, 2);
     EXPECT_FLOAT_EQ(onADesktop.width, onA3ds.width);
     EXPECT_FLOAT_EQ(onADesktop.height, onA3ds.height);
     EXPECT_FLOAT_EQ(onADesktop.x, onA3ds.x + (width - 400) / 2);
@@ -331,29 +336,31 @@ TEST(TopViewsLayoutTest, TheCardsDealtKeepA3DSsProportionsOnADesktop) {
 // words several times a 3DS's)
 TEST(TopViewsLayoutTest, EveryBigShowKeepsA3DSsProportionsOnADesktop) {
   const float width = 1480, height = 1000;
-  const ShowArea area = showArea(width, height);
+  const ShowArea area = showArea(StageLayout::Desktop, width, height);
   EXPECT_FLOAT_EQ(area.x, (width - 400) / 2);
   EXPECT_FLOAT_EQ(area.y, (height - 240) / 2);
   EXPECT_FLOAT_EQ(area.width, 400);
   EXPECT_FLOAT_EQ(area.height, 240);
-  using BoxOn = CardBox (*)(float, float);
+  using BoxOn = CardBox (*)(StageLayout, float, float);
   for (const BoxOn boxOn : {&playedCardBox, &pickCardBox, &homePayCardBox}) {
-    const CardBox onA3ds = boxOn(400, 240), onADesktop = boxOn(width, height);
+    const CardBox onA3ds = boxOn(StageLayout::Console, 400, 240),
+                  onADesktop = boxOn(StageLayout::Desktop, width, height);
     EXPECT_FLOAT_EQ(onADesktop.x, onA3ds.x + area.x);
     EXPECT_FLOAT_EQ(onADesktop.y, onA3ds.y + area.y);
     EXPECT_FLOAT_EQ(onADesktop.width, onA3ds.width);
     EXPECT_FLOAT_EQ(onADesktop.height, onA3ds.height);
   }
   // (salvage's cards over a discovery's tile, and the discovery's words)
-  EXPECT_FLOAT_EQ(salvageCardWidth(width, height), salvageCardWidth(400, 240));
-  const auto onA3ds = salvageCardMiddles(400, 240, 2),
-             onADesktop = salvageCardMiddles(width, height, 2);
+  EXPECT_FLOAT_EQ(salvageCardWidth(StageLayout::Desktop, width, height),
+                  salvageCardWidth(StageLayout::Console, 400, 240));
+  const auto onA3ds = salvageCardMiddles(StageLayout::Console, 400, 240, 2),
+             onADesktop = salvageCardMiddles(StageLayout::Desktop, width, height, 2);
   for (std::size_t i = 0; i < 2; ++i) {
     EXPECT_FLOAT_EQ(onADesktop[i].x, onA3ds[i].x + area.x);
     EXPECT_FLOAT_EQ(onADesktop[i].y, onA3ds[i].y + area.y);
   }
-  const DiscoveryLayout found = discoveryLayout(width, height),
-                        foundOnA3ds = discoveryLayout(400, 240);
+  const DiscoveryLayout found = discoveryLayout(StageLayout::Desktop, width, height),
+                        foundOnA3ds = discoveryLayout(StageLayout::Console, 400, 240);
   EXPECT_FLOAT_EQ(found.titleScale, foundOnA3ds.titleScale);
   EXPECT_FLOAT_EQ(found.heading.top, foundOnA3ds.heading.top + area.y);
   EXPECT_FLOAT_EQ(found.gives.top, foundOnA3ds.gives.top + area.y);
@@ -364,12 +371,32 @@ TEST(TopViewsLayoutTest, EveryBigShowKeepsA3DSsProportionsOnADesktop) {
 // it, under what the HUD shows there
 TEST(TopViewsLayoutTest, OnAConsoleTheShowsHaveTheWholeScreen) {
   for (const auto &[width, height] : {std::pair{256.0f, 192.0f}, std::pair{400.0f, 240.0f}}) {
-    const ShowArea area = showArea(width, height);
+    const ShowArea area = showArea(StageLayout::Console, width, height);
     EXPECT_FLOAT_EQ(area.x, 0);
     EXPECT_FLOAT_EQ(area.y, 0);
     EXPECT_FLOAT_EQ(area.width, width);
     EXPECT_FLOAT_EQ(area.height, height);
   }
+}
+
+// The Mac's two-screen layout shows a console's top screen at its size, so
+// its shows are laid out as a console's: the whole screen theirs, the PAUSED
+// band at its top. The desktop's own layout puts them in the board's middle
+TEST(TopViewsLayoutTest, TheMacsTwoScreensLayOutTheShowsAsAConsole) {
+  EXPECT_TRUE(showsAsOnAConsole(StageLayout::Console));
+  EXPECT_TRUE(showsAsOnAConsole(StageLayout::TwoScreens));
+  EXPECT_FALSE(showsAsOnAConsole(StageLayout::Desktop));
+  const ShowArea twoScreens = showArea(StageLayout::TwoScreens, 400, 240);
+  EXPECT_FLOAT_EQ(twoScreens.x, 0);
+  EXPECT_FLOAT_EQ(twoScreens.y, 0);
+  EXPECT_FLOAT_EQ(twoScreens.width, 400);
+  EXPECT_FLOAT_EQ(twoScreens.height, 240);
+  EXPECT_FLOAT_EQ(heldBandTop(StageLayout::TwoScreens, 400, 240), 0);
+  EXPECT_TRUE(hudGivesWayToHeldBand(StageLayout::TwoScreens, 400, 240));
+  // (the same size of board in the desktop's own layout is all the shows'
+  // too, as a board no bigger than a 3DS's screen is; a bigger one isn't)
+  EXPECT_FLOAT_EQ(showArea(StageLayout::Desktop, 400, 240).height, 240);
+  EXPECT_GT(showArea(StageLayout::Desktop, 1104, 900).y, 0);
 }
 
 // On a board narrower than a 3DS's (UI size 2 in a 1440 x 900 window: 392
@@ -378,7 +405,7 @@ TEST(TopViewsLayoutTest, OnAConsoleTheShowsHaveTheWholeScreen) {
 // and a card played ran under the band
 TEST(TopViewsLayoutTest, OnANarrowerBoardTheShowsFitBetweenTheHudsRows) {
   const float width = 392, height = 450;
-  const ShowArea area = showArea(width, height);
+  const ShowArea area = showArea(StageLayout::Desktop, width, height);
   EXPECT_FLOAT_EQ(area.x, 0);
   EXPECT_FLOAT_EQ(area.width, width);
   EXPECT_GE(area.y, topRowsBottom(width));
@@ -388,11 +415,13 @@ TEST(TopViewsLayoutTest, OnANarrowerBoardTheShowsFitBetweenTheHudsRows) {
     EXPECT_GE(top, area.y);
     EXPECT_LE(bottom, area.y + area.height);
   };
-  for (const CardBox &box :
-       {playedCardBox(width, height), pickCardBox(width, height), homePayCardBox(width, height),
-        dealtCardBox(width, height, 0, 2), dealtCardBox(width, height, 1, 2)})
+  for (const CardBox &box : {playedCardBox(StageLayout::Desktop, width, height),
+                             pickCardBox(StageLayout::Desktop, width, height),
+                             homePayCardBox(StageLayout::Desktop, width, height),
+                             dealtCardBox(StageLayout::Desktop, width, height, 0, 2),
+                             dealtCardBox(StageLayout::Desktop, width, height, 1, 2)})
     within(box.y, box.y + box.height);
-  const DiscoveryLayout found = discoveryLayout(width, height);
+  const DiscoveryLayout found = discoveryLayout(StageLayout::Desktop, width, height);
   within(found.heading.top, found.gives.bottom);
 }
 
@@ -402,7 +431,7 @@ TEST(TopViewsLayoutTest, OnANarrowerBoardTheShowsFitBetweenTheHudsRows) {
 TEST(TopViewsLayoutTest, ALowBoardsShowsKeepA3DSsHeight) {
   for (const float height : {200.0f, 250.0f, 300.0f, 330.0f, 450.0f})
     for (const float width : {320.0f, 392.0f, 500.0f, 900.0f}) {
-      const ShowArea area = showArea(width, height);
+      const ShowArea area = showArea(StageLayout::Desktop, width, height);
       EXPECT_GE(area.y, 0) << width << " x " << height;
       EXPECT_LE(area.y + area.height, height) << width << " x " << height;
       EXPECT_GE(area.height, std::min(height, 240.0f)) << width << " x " << height;
@@ -411,7 +440,7 @@ TEST(TopViewsLayoutTest, ALowBoardsShowsKeepA3DSsHeight) {
         EXPECT_GE(area.y, topRowsBottom(width)) << width << " x " << height;
       }
     }
-  EXPECT_FLOAT_EQ(showArea(900, 200).y, 0);
+  EXPECT_FLOAT_EQ(showArea(StageLayout::Desktop, 900, 200).y, 0);
 }
 
 // Show resources' piles and who goes first on a desktop's board are in the
@@ -439,7 +468,7 @@ TEST_F(TopViewsTest, ThePilesAndWhoGoesFirstAreInTheShowArea) {
   const Scene::Transform table; // (the dice rolled on the board)
   for (const auto &[width, height] :
        {std::pair{1104.0f, 900.0f}, std::pair{952.0f, 720.0f}, std::pair{392.0f, 450.0f}}) {
-    const ShowArea area = showArea(width, height);
+    const ShowArea area = showArea(StageLayout::Desktop, width, height);
     const auto inside = [&](const TopFrame &f) {
       ASSERT_FALSE(f.overlay.texts().empty());
       for (const Scene::Overlay::Text &t : f.overlay.texts()) {
@@ -453,7 +482,9 @@ TEST_F(TopViewsTest, ThePilesAndWhoGoesFirstAreInTheShowArea) {
     };
     const auto frame = [&](const std::function<void(const TopFrame &)> &draw, double at) {
       renderer->beginFrame(camera, {});
-      const TopFrame f{*renderer, renderer->overlay(), camera, width, height, pictures, names, at};
+      const TopFrame f{*renderer, renderer->overlay(),  camera,   width,
+                       height,    StageLayout::Desktop, pictures, names,
+                       at};
       draw(f);
       inside(f);
       renderer->endFrame();
@@ -500,7 +531,7 @@ TEST_F(TopViewsTest, ADesktopsRollIsInTheMiddleWhereverTheDiceLand) {
   for (const auto &[width, height] :
        {std::pair{1104.0f, 900.0f}, std::pair{2224.0f, 1440.0f}, std::pair{392.0f, 450.0f},
         std::pair{952.0f, 720.0f}, std::pair{1024.0f, 768.0f}, std::pair{512.0f, 384.0f}}) {
-    const ShowArea area = showArea(width, height);
+    const ShowArea area = showArea(StageLayout::Desktop, width, height);
     const RollBadge badge = rollBadgeOnTable(width, height);
     EXPECT_FLOAT_EQ(badge.x, area.x + area.width / 2) << width;
     EXPECT_FLOAT_EQ(badge.y, area.y + area.height / 2) << width;
@@ -513,7 +544,9 @@ TEST_F(TopViewsTest, ADesktopsRollIsInTheMiddleWhereverTheDiceLand) {
     std::vector<std::array<float, 4>> drawn;
     for (const RollDice &dice : throws) {
       renderer->beginFrame(camera, {});
-      const TopFrame f{*renderer, renderer->overlay(), camera, width, height, pictures, names, 0};
+      const TopFrame f{*renderer, renderer->overlay(),  camera,   width,
+                       height,    StageLayout::Desktop, pictures, names,
+                       0};
       drawRollWords(f, dice);
       const auto &shapes = f.overlay.triangles();
       ASSERT_FALSE(shapes.empty()) << width;
@@ -544,14 +577,17 @@ TEST_F(TopViewsTest, ADesktopsRollIsInTheMiddleWhereverTheDiceLand) {
 // a 1024 x 768 window), at its top, the HUD giving way to it, as on a
 // console. It went where banners are, over the tops of the piles
 TEST(TopViewsLayoutTest, TheHeldBandIsAboveTheShowArea) {
-  const float top = heldBandTop(1104, 900);
+  const float top = heldBandTop(StageLayout::Desktop, 1104, 900);
   EXPECT_GE(top, topRowsBottom(1104));
-  EXPECT_LT(top + ScratchPadd::Banner::heightAt(400.0f / 256), showArea(1104, 900).y);
-  EXPECT_FALSE(hudGivesWayToHeldBand(1104, 900));
-  for (const auto &[width, height] : {std::pair{392.0f, 450.0f}, std::pair{512.0f, 384.0f},
-                                      std::pair{256.0f, 192.0f}, std::pair{400.0f, 240.0f}}) {
-    EXPECT_FLOAT_EQ(heldBandTop(width, height), 0) << width << " x " << height;
-    EXPECT_TRUE(hudGivesWayToHeldBand(width, height)) << width << " x " << height;
+  EXPECT_LT(top + ScratchPadd::Banner::heightAt(400.0f / 256),
+            showArea(StageLayout::Desktop, 1104, 900).y);
+  EXPECT_FALSE(hudGivesWayToHeldBand(StageLayout::Desktop, 1104, 900));
+  for (const auto &[stage, width, height] : {std::tuple{StageLayout::Desktop, 392.0f, 450.0f},
+                                             std::tuple{StageLayout::Desktop, 512.0f, 384.0f},
+                                             std::tuple{StageLayout::Console, 256.0f, 192.0f},
+                                             std::tuple{StageLayout::Console, 400.0f, 240.0f}}) {
+    EXPECT_FLOAT_EQ(heldBandTop(stage, width, height), 0) << width << " x " << height;
+    EXPECT_TRUE(hudGivesWayToHeldBand(stage, width, height)) << width << " x " << height;
   }
 }
 
@@ -569,6 +605,7 @@ TEST(TopViewsLayoutTest, TheHeldBandIsAboveTheShowArea) {
 // no room above the cards the band was where banners are, over the piles
 TEST(TopViewsLayoutTest, ShowResourcesTitlesApartAndThePausedBandClear) {
   struct Screen {
+    StageLayout stage;
     float width, height;
     const Scene::Font &font;
     float cardWidth, resourceWidth; // (GamePictures': loadCardPictures)
@@ -576,20 +613,23 @@ TEST(TopViewsLayoutTest, ShowResourcesTitlesApartAndThePausedBandClear) {
   constexpr std::array kKinds{kEnforcerCard,  kCartelCard, kShipyardCard, kSupplyDropCard, 21, 19,
                               kDeepSpaceRelay};
   const Scene::Font &orbitron = Scene::Font::orbitron();
-  for (const Screen &s :
-       {Screen{256, 192, Scene::Font::silkscreen(), 32, 44}, Screen{400, 240, orbitron, 44, 64},
-        Screen{1104, 900, orbitron, 44, 64}, Screen{2224, 1440, orbitron, 44, 64},
-        Screen{392, 450, orbitron, 44, 64}, Screen{952, 720, orbitron, 44, 64},
-        Screen{1024, 768, orbitron, 44, 64}, Screen{512, 384, orbitron, 44, 64}}) {
+  for (const Screen &s : {Screen{StageLayout::Console, 256, 192, Scene::Font::silkscreen(), 32, 44},
+                          Screen{StageLayout::Console, 400, 240, orbitron, 44, 64},
+                          Screen{StageLayout::Desktop, 1104, 900, orbitron, 44, 64},
+                          Screen{StageLayout::Desktop, 2224, 1440, orbitron, 44, 64},
+                          Screen{StageLayout::Desktop, 392, 450, orbitron, 44, 64},
+                          Screen{StageLayout::Desktop, 952, 720, orbitron, 44, 64},
+                          Screen{StageLayout::Desktop, 1024, 768, orbitron, 44, 64},
+                          Screen{StageLayout::Desktop, 512, 384, orbitron, 44, 64}}) {
     static const Scene::Font *font = nullptr;
     font = &s.font;
     const TextMeasure measure{
         [](float scale) { return font->lineHeight(scale); },
         [](std::string_view text, float scale) { return font->width(text, scale); }};
     const float line = measure.lineHeight(1);
-    const ShowArea area = showArea(s.width, s.height);
-    const bool console = consoleScreen(s.width, s.height);
-    const float bandTop = heldBandTop(s.width, s.height);
+    const ShowArea area = showArea(s.stage, s.width, s.height);
+    const bool console = showsAsOnAConsole(s.stage);
+    const float bandTop = heldBandTop(s.stage, s.width, s.height);
     const float bandBottom =
         bandTop + ScratchPadd::Banner::heightAt(std::min(s.width, 400.0f) / 256);
     for (unsigned held = 1; held < 1U << kKinds.size(); ++held)
@@ -598,8 +638,8 @@ TEST(TopViewsLayoutTest, ShowResourcesTitlesApartAndThePausedBandClear) {
         for (std::size_t i = 0; i < kKinds.size(); ++i)
           if (held & (1U << i))
             contracts.insert(contracts.end(), !many ? 1 : contracts.empty() ? 12 : 2, kKinds[i]);
-        const HeldCardsLayout l =
-            heldCardsLayout(contracts, s.width, s.height, s.cardWidth, s.resourceWidth, measure);
+        const HeldCardsLayout l = heldCardsLayout(contracts, s.stage, s.width, s.height,
+                                                  s.cardWidth, s.resourceWidth, measure);
         const std::string what = std::to_string(static_cast<int>(s.width)) + "x" +
                                  std::to_string(static_cast<int>(s.height)) + " kinds " +
                                  std::to_string(held) + (many ? " (many of each)" : "");
@@ -666,8 +706,8 @@ TEST(TopViewsLayoutTest, ActionCardsWordsReadWholeAtTheCardsShape) {
                              }};
   for (const Screen &s : {Screen{256, 192, silkscreen}, Screen{400, 240, orbitron}}) {
     const float k = s.width / 256;
-    for (const CardBox &box :
-         {playedCardBox(s.width, s.height), dealtCardBox(s.width, s.height, 0, 2)})
+    for (const CardBox &box : {playedCardBox(StageLayout::Console, s.width, s.height),
+                               dealtCardBox(StageLayout::Console, s.width, s.height, 0, 2)})
       for (int c = kResources; c < Art::kCards; ++c) {
         const auto card = static_cast<Art::Card>(c);
         ASSERT_TRUE(CardFace::hasWords(card));
@@ -927,7 +967,9 @@ protected:
   // the screen's sides, clear of every show, and the same all down them
   int boardUnder(double now, const std::function<void(const TopFrame &)> &draw) {
     renderer->beginFrame(camera, {});
-    const TopFrame f{*renderer, renderer->overlay(), camera, 256, 192, pictures, names, now};
+    const TopFrame f{*renderer, renderer->overlay(),  camera,   256,
+                     192,       StageLayout::Console, pictures, names,
+                     now};
     renderer->draw(board, Scene::Transform::scaling({1, piecesStand, 1}),
                    {.shading = Scene::Material::Shading::Unlit});
     draw(f);
@@ -971,7 +1013,8 @@ void BoardDimTest::everyShowDimsTheWholeBoardTheSame() {
     return m && m->words >= 1;
   });
   EXPECT_NEAR(boardUnder(now, [&](const TopFrame &f) { drawCardPlay(f, play, state, 0); }), dim, 1);
-  EXPECT_EQ(iconOn(Art::Card::SupplyDrop, playedCardBox(256, 192)), kUndimmed);
+  EXPECT_EQ(iconOn(Art::Card::SupplyDrop, playedCardBox(StageLayout::Console, 256, 192)),
+            kUndimmed);
 
   PickShow pick;
   pick.show(Resource::Food, 0);
@@ -980,7 +1023,9 @@ void BoardDimTest::everyShowDimsTheWholeBoardTheSame() {
                            drawPick(f, pick, "Your home pays 1", {}, state.settings, {});
                          }),
               dim, 1);
-  EXPECT_EQ(iconOn(static_cast<Art::Card>(Resource::Food), pickCardBox(256, 192)), kUndimmed);
+  EXPECT_EQ(
+      iconOn(static_cast<Art::Card>(Resource::Food), pickCardBox(StageLayout::Console, 256, 192)),
+      kUndimmed);
 
   HomePayShow pay;
   pay.saw({{1, Action{Action::Kind::RollHomeDie, 0}}}, state, 0, 0);

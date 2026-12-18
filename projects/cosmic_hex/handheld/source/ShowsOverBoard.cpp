@@ -172,10 +172,10 @@ void ScreenPadd::drawHudLayer(const TopFrame &frame) {
   // (on a console's screen, or a desktop's board too low for the band above
   // the cards, out as Show resources' cards come in, its PAUSED band and
   // cards where the top rows were, and back as they go)
-  const float hudGivenWay =
-      hudGivesWayToHeldBand(static_cast<float>(stage_.width), static_cast<float>(stage_.height))
-          ? resourcesShown_
-          : 0;
+  const float hudGivenWay = hudGivesWayToHeldBand(stageLayout_, static_cast<float>(stage_.width),
+                                                  static_cast<float>(stage_.height))
+                                ? resourcesShown_
+                                : 0;
   drawHud(
       frame, state,
       {.outlineRow = shows_.outlineRow(),
@@ -261,8 +261,8 @@ void ScreenPadd::drawHeldTag(Scene::Overlay &overlay) {
   // while they show, the HUD giving way)
   const auto width = static_cast<float>(stage_.width), height = static_cast<float>(stage_.height);
   std::optional<float> top;
-  if (!hudGivesWayToHeldBand(width, height) || shows_.cards().showing(showsNow()))
-    top = heldBandTop(width, height);
+  if (!hudGivesWayToHeldBand(stageLayout_, width, height) || shows_.cards().showing(showsNow()))
+    top = heldBandTop(stageLayout_, width, height);
   drawBand(overlay,
            {.bandAlpha = shown,
             .wordsX = held ? middle : middle + (1 - shown) * middle,
