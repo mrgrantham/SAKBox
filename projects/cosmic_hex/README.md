@@ -512,7 +512,7 @@ The board in 3D (stereo with the 3D slider on a 3DS), with the HUD over it (`Hud
 - the last move in words, naming players as everything else does (star names, "You" for you, the verb agreeing: "You build a station", "Vega steals 1 water from you"; a steal's card named only to the two players; a bank trade with its count), on a dark band of its own across the screen's foot, cut with "..." to the screen's width; not shown while your hand's cards rise over it, nor under a view you opened;
 - a bot's turn told in a line as it ends ([below](#the-turns-told));
 - who won;
-- the whole HUD fades out (0.2 s, slow in and out) as a discovery, a home's pay or another show takes the stage, and back in as the tile or the home's die starts back to its place, or as the show ends (`GameShows::hudShown`, `Fading`).
+- the whole HUD fades out (0.2 s, slow in and out) as a discovery, a home's pay or another show takes the stage, and back in as the tile or the home's die starts back to its place, or as the show ends (`GameShows::hudShown`, `Fading`); on a console it fades out under Show resources too, with its cards ([Animation](#animation)).
 
 Each tile shows its face, and a turned-over planet its number on a round chip ([Art](#art)). Players have names (`PlayerNames`): yours is your console's owner name ("You" when it has none), the bots' are stars, a different few each game; banners, tabs and the trade room say names. The game's names for its things are in one table (`GameWords`).
 
@@ -569,6 +569,7 @@ Over the board:
 - **A roll's pay to a bot turns over too:** it pops out of its planet face down and turns over over the first half of its flight to the bot's row of the points bars (`RollPayShow::turnsOver`), landing face up; no time is added to the show.
 - **The starting hands dealt** (`RollPayShow`, the cards from the bank): each card pops out of the ROUND hexagon and swings down over the board to its player, one a little after another round the table: yours face up down to your hand (then shown there as cards gained), the others' face down up into their rows of the points bars. Twelve cards take about 2.1 s; the game holds meanwhile, and the placing's banner follows.
 - **A card's path** bows up as it's thrown, but down over the board when both its ends are along the top (the bank and the points bars), so it isn't lost under the HUD.
+- **Show resources on a console** (`heldCardsLayout`): the PAUSED band goes across the top of the screen (`heldBandTop`), the HUD's top rows fading out under it as the cards come in and back as they go; under it the action cards, one card for each kind held, with how many on it past one (in a badge, as a pile says past five), as big as fits (a DS's 32 wide at most, 28 with six or seven kinds; a 3DS's about 24); their short titles under them on one line, or on two lines, taking turns, where one line won't keep them apart (a DS with six or seven kinds), every title whole on the screen. The resource piles are as they were. A desktop's board keeps its own layout ([On a Mac](#on-a-mac)).
 - **Cards gained** show your hand as Show resources does, the new ones dropping into the backs of their piles once nothing that brings them is still showing (`HandShow`).
 
 Words over a card or tile (its name, a token's number, a card's words) wait for it to settle, then fade in (`kSecondsWordsIn`).
