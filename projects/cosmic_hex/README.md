@@ -727,7 +727,7 @@ Whole games played through the app's own code with no screens, player 0 by a scr
 
 ### The code
 
-What the app plays and draws is in `handheld/`, tested on the Mac. The code that calls a renderer, `TopViews`, `Hud`, `CardPlaces` and `GamePictures`, is a library of its own (`handheld:drawing`), so the rest of the game (`handheld`) and its tests link no renderer; a target using `drawing` links a backend too (on desktops `//projects/scratchpadd/scene/desktop`). On Linux a test linking a library that calls a renderer, with no backend, doesn't link. The consoles' Makefiles build every file in `src/`, as before.
+What the app plays and draws is in `handheld/`, tested on the Mac. The code that calls a renderer, `TopViews` (the views over the board, a file for each show or two, `src/TopViews*.cpp`, sharing what they draw with through `src/TopViewsDrawing.hpp`), `Hud`, `CardPlaces` and `GamePictures`, is a library of its own (`handheld:drawing`), so the rest of the game (`handheld`) and its tests link no renderer; a target using `drawing` links a backend too (on desktops `//projects/scratchpadd/scene/desktop`). On Linux a test linking a library that calls a renderer, with no backend, doesn't link. The consoles' Makefiles build every file in `src/`, as before.
 
 | Part | What it does |
 | --- | --- |
@@ -737,7 +737,7 @@ What the app plays and draws is in `handheld/`, tested on the Mac. The code that
 | `BoardView` | The top screen's cameras |
 | `BoardPicture` | The bottom map |
 | `BottomScreen`, `BoardButtons`, `BoardFocus`, `ChoiceScreens`, `BuildMenu`, `Pickers`, `CardChoices`, `TradeRoom` | The bottom screen and its choosing screens; `BoardFocus`, the D-pad's pointer on the board |
-| `Hud`, `RollDice`, `TopShows`, `TopViews` | What's over the board on the top screen |
+| `Hud`, `RollDice`, `TopShows`, `TopViews` | What's over the board on the top screen; each view is told the layout it's drawn in (`StageLayout`: a console's screen, the Mac's two screens or its own layout), chosen once as the stage opens |
 | `GameShows` | The shows a game brings, as its states arrive: started, moved on each frame, taking turns over the board, holding the table, skipped; and what's drawn over the board |
 | `TableSnapshot`, `ShowTimes` | The game as the screens get it; how long things take on the stage |
 | `HowToPlay`, `Tips` | [How to play](#how-to-play) from the title, and the [first-time tips](#first-time-tips) in a game |
