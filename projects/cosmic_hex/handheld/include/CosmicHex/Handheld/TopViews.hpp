@@ -314,10 +314,19 @@ void drawGained(const TopFrame &f, const Resources &held, const HandShow &show);
 // A roll's dice on the glass and, once they settle, the roll popping in
 // over them (RollDice)
 void drawRoll(const TopFrame &f, const RollDice &dice);
-// ...the roll itself, once they settle: popping in on a hexagon at the
-// pixel `middle` of the screen, over a desktop's dice on the table (a
-// desktop's alone: a console's drawRoll draws it over the glass's middle)
-void drawRollWords(const TopFrame &f, const RollDice &dice, std::array<float, 2> middle);
+#if !defined(__NDS__) && !defined(__3DS__)
+// Where a desktop's roll pops in once its dice on the table settle, on a
+// board `width` x `height`: the middle of the show area (showArea),
+// wherever the dice landed, on a hexagon `radius` points from its middle to
+// a corner, `grown` times a 3DS's size, words and all (a desktop's alone: a
+// console's drawRoll draws it over the glass's middle)
+struct RollBadge {
+  float x = 0, y = 0, radius = 0, grown = 1;
+};
+RollBadge rollBadgeOnTable(float width, float height);
+// ...the roll itself, drawn there once they settle (popping in)
+void drawRollWords(const TopFrame &f, const RollDice &dice);
+#endif
 
 // Who goes first: each player's die in the glass in their colour, their
 // numbers by their names as they land, then the order by name; or, given

@@ -720,7 +720,7 @@ void ScreenPadd::drawFirstRollShadows() {
 
 // The roll's dice on the table, outlined as the pieces are, their shadows
 // under them, shrinking away as the glass would be pulled; once they've
-// settled, the roll over them
+// settled, the roll in the middle of the board (rollBadgeOnTable)
 void ScreenPadd::drawDiceOnTable(const TopFrame &frame) {
   const RollDice &dice = shows_.roll();
   if (dice.idle() || !pictures_.die || !diceTable_)
@@ -730,7 +730,6 @@ void ScreenPadd::drawDiceOnTable(const TopFrame &frame) {
   const auto toFloat = [](cyclone::real r) { return static_cast<float>(static_cast<double>(r)); };
   const float gone = goneFromTable(tray.offset());
   constexpr auto kHalfDie = static_cast<float>(Dice::DiceTray::kDieSize / 2) * kTrayOnTable;
-  Scene::Vector3 between{};
   for (int d = 0; d < 2; ++d) {
     const cyclone::Vector3 at = tray.position(d);
     const cyclone::Quaternion turn = tray.orientation(d);
@@ -744,13 +743,10 @@ void ScreenPadd::drawDiceOnTable(const TopFrame &frame) {
       const Scene::Vector3 centre = where.position();
       drawShadow({centre.x, centre.y - kHalfDie * (1 - gone), centre.z}, kDieShadow * (1 - gone));
     }
-    between = between + position * 0.5f;
   }
-  // (the roll a little above them, between the two)
-  const auto over =
-      onScreen(frame.camera, frame.width, frame.height, table.apply({between.x, 2.5f, between.z}));
-  if (over)
-    drawRollWords(frame, dice, *over);
+  // (in the same place whatever the roll, not over where the dice landed:
+  // the user's)
+  drawRollWords(frame, dice);
 }
 #endif // COSMIC_HEX_ON_A_DESKTOP
 

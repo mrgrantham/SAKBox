@@ -27,6 +27,7 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <functional>
 #include <optional>
@@ -475,6 +476,65 @@ TEST_F(TopViewsTest, ThePilesAndWhoGoesFirstAreInTheShowArea) {
                 << width;
         },
         now);
+  }
+}
+
+// A desktop's roll, once its dice on the table settle, pops in in the
+// middle of the board's show area, in the same place whatever the throw,
+// half as big again as a 3DS's, whole in the show area (the user's: it sat
+// over wherever the dice landed, at a 3DS's size)
+TEST_F(TopViewsTest, ADesktopsRollIsInTheMiddleWhereverTheDiceLand) {
+  // (two throws, landing apart: each stepped until the roll has popped in)
+  std::vector<RollDice> throws;
+  throws.reserve(2);
+  for (const std::uint64_t seed : {3U, 11U}) {
+    RollDice &dice = throws.emplace_back(1.0 / 30, 1000);
+    dice.throwFrom(seed, 0);
+    double now = 0;
+    while ((dice.stage() == RollDice::Stage::Rolling || dice.shownSeconds() < 0.6f) && now < 30) {
+      now += 0.05;
+      dice.update(now);
+    }
+    ASSERT_EQ(dice.stage(), RollDice::Stage::Showing) << seed;
+  }
+  for (const auto &[width, height] :
+       {std::pair{1104.0f, 900.0f}, std::pair{2224.0f, 1440.0f}, std::pair{392.0f, 450.0f},
+        std::pair{952.0f, 720.0f}, std::pair{1024.0f, 768.0f}, std::pair{512.0f, 384.0f}}) {
+    const ShowArea area = showArea(width, height);
+    const RollBadge badge = rollBadgeOnTable(width, height);
+    EXPECT_FLOAT_EQ(badge.x, area.x + area.width / 2) << width;
+    EXPECT_FLOAT_EQ(badge.y, area.y + area.height / 2) << width;
+    // (a 3DS's is 50 on its 400 points across; a narrower board's shows are
+    // as much smaller)
+    EXPECT_GE(badge.radius, 1.5f * 50 * area.width / 400) << width;
+    // What's drawn: the hexagon round the badge's middle, as big as it says
+    // (its amber edge 3 points past it), whole in the show area, the same
+    // for both throws; the roll's words in it
+    std::vector<std::array<float, 4>> drawn;
+    for (const RollDice &dice : throws) {
+      renderer->beginFrame(camera, {});
+      const TopFrame f{*renderer, renderer->overlay(), camera, width, height, pictures, names, 0};
+      drawRollWords(f, dice);
+      const auto &shapes = f.overlay.triangles();
+      ASSERT_FALSE(shapes.empty()) << width;
+      const auto [left, right] = std::ranges::minmax(shapes, {}, &Scene::Overlay::Vertex::x);
+      const auto [top, bottom] = std::ranges::minmax(shapes, {}, &Scene::Overlay::Vertex::y);
+      drawn.push_back({left.x, right.x, top.y, bottom.y});
+      EXPECT_NEAR((left.x + right.x) / 2, badge.x, 0.5f) << width;
+      EXPECT_NEAR((top.y + bottom.y) / 2, badge.y, 0.5f) << width;
+      EXPECT_NEAR(right.x - left.x, 2 * (badge.radius + 3), 0.5f) << width;
+      EXPECT_GE(left.x, area.x) << width;
+      EXPECT_LE(right.x, area.x + area.width) << width;
+      EXPECT_GE(top.y, area.y) << width;
+      EXPECT_LE(bottom.y, area.y + area.height) << width;
+      for (const Scene::Overlay::Text &t : f.overlay.texts()) {
+        EXPECT_GT(t.x, left.x) << width << " " << t.text;
+        EXPECT_LT(t.x + Scene::Overlay::textWidth(t.text, t.scale), right.x)
+            << width << " " << t.text;
+      }
+      renderer->endFrame();
+    }
+    EXPECT_EQ(drawn.front(), drawn.back()) << width;
   }
 }
 

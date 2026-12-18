@@ -588,19 +588,25 @@ void drawCardPlay(const TopFrame &f, const CardPlayShow &show, const State &stat
 // -------------------------------------------------------------------- Roll
 
 namespace {
-// The roll on its hexagon at the pixel `middle`, once the dice have settled
-// (always inlined: the consoles' drawRoll as it was)
+// How big the roll's hexagon is (points from its middle to a corner), its
+// total's and its pair's scales, and the gap between them
+struct RollSizes {
+  float radius, total, pair, gap;
+};
+// (the user's: a little smaller, so the words sit well inside; the 3DS's
+// wider screen, bigger)
+constexpr RollSizes kDsRoll{42, 3, 1, 6}, kThreeDsRoll{50, 4, 1.5f, 6};
+
+// The roll on its hexagon at the pixel `middle`, once the dice have settled,
+// as big as `sizes` says (always inlined: the consoles' drawRoll as it was)
 [[gnu::always_inline]] inline void rollWords(const TopFrame &f, const RollDice &dice,
-                                             std::array<float, 2> middle) {
+                                             std::array<float, 2> middle, RollSizes sizes) {
   const auto [first, second] = dice.rolled();
   char total[8], pair[16];
   std::snprintf(total, sizeof total, "%d", first + second);
   std::snprintf(pair, sizeof pair, "%d + %d", first, second);
   Scene::Overlay &overlay = f.overlay;
-  // (the user's: a little smaller, so the words sit well inside)
-  const float big = f.width >= 400 ? 4 : 3; // (the 3DS's wider screen: bigger)
-  const float small = f.width >= 400 ? 1.5f : 1;
-  const float radius = f.width >= 400 ? 50.0f : 42.0f;
+  const float big = sizes.total, small = sizes.pair, radius = sizes.radius;
   const float x = middle[0], y = middle[1];
   // Popping in as the dice settle (the user's: as the home's card does):
   // the hexagon growing a little past its size and settling; then, once
@@ -623,8 +629,7 @@ namespace {
   // hexagon by their letters' own pixels (Overlay::textCentred)
   const auto totalInk = Scene::Overlay::inkOf(total, big),
              pairInk = Scene::Overlay::inkOf(pair, small);
-  constexpr float kGap = 6;
-  const float height = totalInk.height + kGap + pairInk.height;
+  const float height = totalInk.height + sizes.gap + pairInk.height;
   overlay.textCentred(x, y - height / 2 + totalInk.height / 2, total, faded(Palette::kHighlight),
                       big);
   overlay.textCentred(x, y + height / 2 - pairInk.height / 2, pair, faded(Palette::kWords), small);
@@ -658,14 +663,27 @@ void drawRoll(const TopFrame &f, const RollDice &dice) {
     return;
   if (const auto middle = onScreen(f.camera, f.width, f.height,
                                    glass.apply({-static_cast<float>(tray.offset()), 0, 0})))
-    rollWords(f, dice, *middle);
+    rollWords(f, dice, *middle, f.width >= 400 ? kThreeDsRoll : kDsRoll);
 }
 
 #if !defined(__NDS__) && !defined(__3DS__)
 // (a desktop's alone: its dice on the table, TableEffects)
-void drawRollWords(const TopFrame &f, const RollDice &dice, std::array<float, 2> middle) {
-  if (dice.stage() != RollDice::Stage::Rolling && !dice.idle())
-    rollWords(f, dice, middle);
+RollBadge rollBadgeOnTable(float width, float height) {
+  // (half as big again as a 3DS's, in its show area, as a narrower board's
+  // shows are smaller: the board round it is the window's, and a 3DS's
+  // size sat small among the pieces)
+  const ShowArea area = showArea(width, height);
+  const float grown = 1.5f * area.width / 400;
+  return {area.x + area.width / 2, area.y + area.height / 2, kThreeDsRoll.radius * grown, grown};
+}
+
+void drawRollWords(const TopFrame &f, const RollDice &dice) {
+  if (dice.stage() == RollDice::Stage::Rolling || dice.idle())
+    return;
+  const RollBadge badge = rollBadgeOnTable(f.width, f.height);
+  const float g = badge.grown;
+  rollWords(f, dice, {badge.x, badge.y},
+            {badge.radius, kThreeDsRoll.total * g, kThreeDsRoll.pair * g, kThreeDsRoll.gap * g});
 }
 #endif
 
