@@ -524,8 +524,9 @@ TEST(TopViewsLayoutTest, ShowResourcesTitlesApartAndThePausedBandClear) {
     const bool console = consoleScreen(s.width, s.height);
     // (with none, it's where banners are: ScratchPadd::Banner's)
     const auto band = heldBandTop(s.width, s.height);
-    if (console)
+    if (console) {
       EXPECT_TRUE(band.has_value()) << s.width;
+    }
     const float bandTop = band.value_or(s.height * 0.42f);
     const float bandBottom =
         bandTop + ScratchPadd::Banner::heightAt(std::min(s.width, 400.0f) / 256);
@@ -552,8 +553,9 @@ TEST(TopViewsLayoutTest, ShowResourcesTitlesApartAndThePausedBandClear) {
         EXPECT_GE(l.top, area.y) << what;
         EXPECT_GE(l.cardWidth, 23) << what; // (as big as the 3DS's were, at least)
         // (a desktop's as big as its own were, a 3DS's largest, up to four kinds)
-        if (!console && std::popcount(held) <= 4)
+        if (!console && std::popcount(held) <= 4) {
           EXPECT_GE(l.cardWidth, 40) << what;
+        }
         // Each title: whole on the screen, under its card, above the piles
         struct Extent {
           float left, right, top;
