@@ -180,10 +180,7 @@ bool MenuScreens::press(const Input::Edges &pressed, Input::Button confirm, Inpu
     using Key = ScratchPadd::OnScreenKeyboard::Key;
     const Screen showing = flow_.screen();
     for (const auto &[button, key] :
-         {std::pair{Button::Up, Key::Up}, std::pair{Button::Down, Key::Down},
-          std::pair{Button::Left, Key::Left}, std::pair{Button::Right, Key::Right},
-          std::pair{confirm, Key::Confirm}, std::pair{back, Key::Back},
-          std::pair{Button::Start, Key::Done}})
+         padKeys<Key>(confirm, back, std::pair{Button::Start, Key::Done}))
       if (pressed.pressed(button) && flow_.screen() == showing) {
         if (showing == Screen::Settings)
           settingsOutcome(settings_.press(key, now));
@@ -201,10 +198,7 @@ bool MenuScreens::press(const Input::Edges &pressed, Input::Button confirm, Inpu
   }
   case Screen::HowToPlay: {
     using Key = HowToPlay::Key;
-    for (const auto &[button, key] :
-         {std::pair{Button::Up, Key::Up}, std::pair{Button::Down, Key::Down},
-          std::pair{Button::Left, Key::Left}, std::pair{Button::Right, Key::Right},
-          std::pair{confirm, Key::Confirm}, std::pair{back, Key::Back}})
+    for (const auto &[button, key] : padKeys<Key>(confirm, back))
       if (pressed.pressed(button) && flow_.screen() == Screen::HowToPlay) {
         changed = true;
         if (howToPlay_.press(key) == HowToPlay::Outcome::Back)

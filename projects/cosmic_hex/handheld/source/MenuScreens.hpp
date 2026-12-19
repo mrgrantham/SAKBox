@@ -30,16 +30,34 @@
 #include <ScratchPadd/Canvas/Canvas.hpp>
 #include <ScratchPadd/Input/Gamepad.hpp>
 
+#include <array>
 #include <cstddef>
 #include <functional>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
 namespace CosmicHex::Handheld::App {
+
+// The buttons to a screen's keys, for its press to loop over: the D-pad,
+// Confirm and Back, which every screen whose Key has them takes alike, and
+// any of the screen's own after them (`more`: {button, key} pairs)
+template <typename Key, typename... More>
+constexpr auto padKeys(ScratchPadd::Input::Button confirm, ScratchPadd::Input::Button back,
+                       More... more) {
+  using ScratchPadd::Input::Button;
+  return std::array<std::pair<Button, Key>, 6 + sizeof...(More)>{{{Button::Up, Key::Up},
+                                                                  {Button::Down, Key::Down},
+                                                                  {Button::Left, Key::Left},
+                                                                  {Button::Right, Key::Right},
+                                                                  {confirm, Key::Confirm},
+                                                                  {back, Key::Back},
+                                                                  more...}};
+}
 
 // What the menus ask of a table between devices (TableMessages.hpp)
 using TableAsk =

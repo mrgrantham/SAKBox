@@ -72,12 +72,7 @@ void ScreenPadd::handleButtons(const Input::Edges &pressed, bool zooming) {
 // hidden Charter, up and down the D-pad's focus on its Title button
 void ScreenPadd::pressOnResults(const Input::Edges &pressed, Input::Button confirm,
                                 Input::Button back) {
-  using Input::Button;
-  using Key = ResultsScreen::Key;
-  for (const auto &[button, key] :
-       {std::pair{Button::Up, Key::Up}, std::pair{Button::Down, Key::Down},
-        std::pair{Button::Left, Key::Left}, std::pair{Button::Right, Key::Right},
-        std::pair{confirm, Key::Confirm}, std::pair{back, Key::Back}})
+  for (const auto &[button, key] : padKeys<ResultsScreen::Key>(confirm, back))
     if (pressed.pressed(button)) {
       touchDirty_ = true;
       shows_.answerTouch();
