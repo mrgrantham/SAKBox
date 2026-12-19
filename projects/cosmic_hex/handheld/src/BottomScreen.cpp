@@ -288,9 +288,9 @@ BottomScreen::Outcome BottomScreen::touch(int x, int y,
       }
       return {std::nullopt, true};
     }
-    if (mode_ == Mode::Placing && startPlacing_) {
-      // (a marked corner: shown there, for Confirm to place; it again:
-      // taken back; anywhere else: nothing)
+    // A marked corner touched while placing: chosen, for Confirm to place;
+    // it again: taken back. False if the touch wasn't on one
+    const auto chooseMarkedCorner = [&] {
       if (spot)
         for (const Action &a : placing_) {
           const MoveSpot where = spotOf(state_, a);
@@ -300,9 +300,16 @@ BottomScreen::Outcome BottomScreen::touch(int x, int y,
             else
               chosen_ = a;
             buttons_.say({});
-            return {std::nullopt, true};
+            return true;
           }
         }
+      return false;
+    };
+    if (mode_ == Mode::Placing && startPlacing_) {
+      // (a marked corner: shown there, for Confirm to place; anywhere else:
+      // nothing)
+      if (chooseMarkedCorner())
+        return {std::nullopt, true};
       chosen_.reset();
       return {std::nullopt, false}; // (elsewhere: the app's, its pointer goes there)
     }
@@ -324,18 +331,8 @@ BottomScreen::Outcome BottomScreen::touch(int x, int y,
     }
     if (mode_ == Mode::Placing) {
       // (a marked corner: chosen, for Confirm; it again: put down)
-      if (spot)
-        for (const Action &a : placing_) {
-          const MoveSpot where = spotOf(state_, a);
-          if (!where.corners.empty() && where.corners.back() == spot->corner) {
-            if (chosen_ == a)
-              chosen_.reset();
-            else
-              chosen_ = a;
-            buttons_.say({});
-            return {std::nullopt, true};
-          }
-        }
+      if (chooseMarkedCorner())
+        return {std::nullopt, true};
       // (anywhere else: the ship or build put down, and the touch goes on:
       // another of your ships, or the app's pointer)
       mode_ = Mode::Board;
