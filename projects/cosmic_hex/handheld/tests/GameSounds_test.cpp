@@ -32,7 +32,8 @@ constexpr std::array<SoundMoment, kSoundMoments - 1> kMoments{
     SoundMoment::Tap,      SoundMoment::No,         SoundMoment::DiceThrow, SoundMoment::DiceKnock,
     SoundMoment::CardFlip, SoundMoment::RollResult, SoundMoment::CardLand,  SoundMoment::Build,
     SoundMoment::Banner,   SoundMoment::Find,       SoundMoment::DieSpin,   SoundMoment::DieSettle,
-    SoundMoment::Seat,     SoundMoment::Flight,     SoundMoment::Steal,     SoundMoment::YourTurn};
+    SoundMoment::Seat,     SoundMoment::Flight,     SoundMoment::Steal,     SoundMoment::YourTurn,
+    SoundMoment::Point,    SoundMoment::Badge};
 
 // The sounds sent, kept
 struct Heard {
@@ -99,8 +100,9 @@ TEST(GameSoundsTest, TheSilentShowsSoundWithWhatsThere) {
       GameSoundSamples::find(cueOf(SoundMoment::YourTurn).sound);
   ASSERT_NE(note, nullptr);
   EXPECT_TRUE(note->instruments);
-  for (const SoundMoment moment : {SoundMoment::Find, SoundMoment::DieSpin, SoundMoment::DieSettle,
-                                   SoundMoment::Seat, SoundMoment::Flight, SoundMoment::Steal}) {
+  for (const SoundMoment moment :
+       {SoundMoment::Find, SoundMoment::DieSpin, SoundMoment::DieSettle, SoundMoment::Seat,
+        SoundMoment::Flight, SoundMoment::Steal, SoundMoment::Point, SoundMoment::Badge}) {
     const SoundCue &cue = cueOf(moment);
     EXPECT_EQ(cue.role, SoundRole::Show) << nameOf(moment);
     EXPECT_LT(cue.volume, cueOf(SoundMoment::RollResult).volume) << nameOf(moment); // (soft)
@@ -117,6 +119,25 @@ TEST(GameSoundsTest, TheSilentShowsSoundWithWhatsThere) {
   EXPECT_LT(heard.plays[0].settings.pitch, 1); // (a low "no")
 }
 
+// A point and a badge won sound on the instrument's note (no sample of
+// their own: the DS has no room for one), a point's a step higher for each
+// of the total, so the climb to the target is heard, the 8th the note
+// itself; a badge's pair above it, quicker than your turn's figure
+TEST(GameSoundsTest, PointsClimbAndBadgesRing) {
+  for (const SoundMoment moment : {SoundMoment::Point, SoundMoment::Badge}) {
+    EXPECT_EQ(cueOf(moment).sound, cueOf(SoundMoment::YourTurn).sound) << nameOf(moment);
+    EXPECT_GT(cueOf(moment).priority, cueOf(SoundMoment::Build).priority) << nameOf(moment);
+  }
+  EXPECT_EQ(pointSteps(1), -12);
+  EXPECT_EQ(pointSteps(8), 0);
+  for (int points = 2; points <= 12; ++points)
+    EXPECT_GT(pointSteps(points), pointSteps(points - 1)) << points;
+  EXPECT_EQ(pointSteps(20), kHighestPointStep);
+  EXPECT_GT(kBadgeSteps[0], 0);
+  EXPECT_LT(kBadgeSteps[0], kBadgeSteps[1]);
+  EXPECT_LT(kBadgeBeat, kYourTurnBeat);
+}
+
 // Every moment's sound soft as it plays: under an eighth of its energy
 // above 3 kHz (MadeSounds_test's edge for the made sounds) at the highest
 // pitch it plays at, its cue's, its spread up and a show's mark's (a
@@ -129,6 +150,10 @@ TEST(GameSoundsTest, EverySoundIsSoftAtItsPitch) {
       return kRarerFindPitch;
     case SoundMoment::YourTurn:
       return pitchOfSteps(*std::ranges::max_element(kYourTurnSteps));
+    case SoundMoment::Point:
+      return pitchOfSteps(kHighestPointStep);
+    case SoundMoment::Badge:
+      return pitchOfSteps(*std::ranges::max_element(kBadgeSteps));
     default:
       return 1.0f;
     }

@@ -1184,7 +1184,7 @@ void GameShows::sound(SoundMoment moment, SoundAsked asked) {
 // turned over, the cards dealt turned over, a tile turned over, a home's
 // die spinning and back in its place; and on the game's clock a banner
 // sweeping in (yours, your turn's figure as its words come), the board's
-// pieces flying and a building landing
+// pieces flying and a building landing; points and badges as they pop in
 void GameShows::soundShows() {
   if (!sounds_)
     return;
@@ -1204,6 +1204,10 @@ void GameShows::soundShows() {
          discovery_.soundMarks(), t);
   follow(homePaySounds_, homePay_.moving(t) ? std::optional(homePay_.outAt()) : std::nullopt,
          homePay_.soundMarks(), t);
+  // (a point's or a badge's: whose it is says how loud, not whose turn)
+  scoreSounds_.follow(scorePops_.soundKey(t),
+                      off ? std::vector<SoundMark>{} : scorePops_.soundMarks(you()), t, *sounds_,
+                      now);
   // (a banner as it shows: one replaced before it showed is never heard)
   const double g = gameNow();
   const std::optional<double> banner =

@@ -377,6 +377,9 @@ private:
       dealtSounds_{ShowKind::Dealt}, bannerSounds_{ShowKind::Banner},
       piecesSounds_{ShowKind::Pieces}, discoverySounds_{ShowKind::Discovery},
       homePaySounds_{ShowKind::HomePay};
+  // ...and the points and badges popping in on the HUD (ScorePops: not a
+  // show in the log)
+  SoundTimeline scoreSounds_{std::nullopt};
   // When your turn's banner's words come in (the game's clock), for its
   // figure on the instrument
   std::optional<double> yourTurnAt_;

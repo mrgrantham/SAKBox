@@ -974,6 +974,45 @@ TEST(GameShowsTest, TheCardsDealtWaitForTheDice) {
   ASSERT_TRUE(stage.framesUntil([&] { return screen.mode() == BottomScreen::Mode::Keep; }));
 }
 
+// Points and badges sound as they pop in on the HUD (ScorePops' clock):
+// your points each a step higher, full; another player's softer; your badge
+// a pair, higher than your points' notes. Nothing at the first look, and
+// every sound in line with the shows
+TEST(GameShowsTest, PointsAndBadgesSoundAsTheyPop) {
+  Stage stage(true);
+  State state = mainPart(1);
+  stage.arrive(TestTables::snapshotWith(state, {}));
+  stage.framesFor(1);
+  EXPECT_TRUE(stage.heard(SoundMoment::Point).empty());
+  state.stations.push_back({.at = HexGrid::corner(Hex{0, 0}, 0), .owner = 0});
+  state.stations.push_back({.at = HexGrid::corner(Hex{0, 0}, 2), .owner = 0});
+  state.stations.push_back({.at = HexGrid::corner(Hex{0, 0}, 4), .owner = 1});
+  ++state.player[0].badges;
+  const double won = stage.now;
+  stage.arrive(TestTables::snapshotWith(state, {}));
+  stage.framesFor(2);
+  const auto points = stage.heard(SoundMoment::Point);
+  ASSERT_EQ(points.size(), 3u);
+  std::vector<SoundLog::Entry> yours, theirs;
+  for (const SoundLog::Entry &entry : points)
+    (entry.volume >= points[0].volume && entry.volume >= points.back().volume ? yours : theirs)
+        .push_back(entry);
+  ASSERT_EQ(yours.size(), 2u);
+  ASSERT_EQ(theirs.size(), 1u);
+  EXPECT_NEAR(theirs[0].volume, yours[0].volume * kQuieterBots, 1e-4);
+  EXPECT_GT(yours[1].pitch, yours[0].pitch);
+  EXPECT_GT(yours[1].at, yours[0].at);
+  for (const SoundLog::Entry &entry : points) { // (as they pop: within the pops' time)
+    EXPECT_GE(entry.at, won);
+    EXPECT_LE(entry.at, won + ScorePops::kSeconds + ScorePops::kStagger + 2 * kFrame);
+  }
+  const auto badge = stage.heard(SoundMoment::Badge);
+  ASSERT_EQ(badge.size(), kBadgeSteps.size());
+  EXPECT_GT(badge[1].pitch, badge[0].pitch);
+  EXPECT_GT(badge[0].pitch, yours[1].pitch);
+  EXPECT_TRUE(soundsOutOfLine(stage.log, stage.soundLog, kFrame).empty());
+}
+
 // The dice sound with their show: thrown as they're thrown, knocking as the
 // physics hears them hit, the roll as they settle, before it's sent
 TEST(GameShowsTest, TheDiceSoundWithTheirShow) {

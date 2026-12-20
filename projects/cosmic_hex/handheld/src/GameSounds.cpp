@@ -140,6 +140,21 @@ constexpr std::array<SoundCue, kSoundMoments> kCues{{
      .priority = 195,
      .mostAtOnce = 2,
      .role = SoundRole::Show},
+    // A point and a badge won: the instrument's note again (no sample of
+    // their own), as soft as your turn's figure; several points won at
+    // once each heard
+    {.sound = "note",
+     .volume = 0.16f,
+     .pitchSpread = 0,
+     .priority = 185,
+     .mostAtOnce = 4,
+     .role = SoundRole::Show},
+    {.sound = "note",
+     .volume = 0.14f,
+     .pitchSpread = 0,
+     .priority = 185,
+     .mostAtOnce = 2,
+     .role = SoundRole::Show},
 }};
 
 // The music's notes: below every sound, so on the DS a note gives way to
@@ -147,9 +162,9 @@ constexpr std::array<SoundCue, kSoundMoments> kCues{{
 constexpr std::uint8_t kMusicPriority = 40;
 
 constexpr std::array<std::string_view, kSoundMoments> kMomentNames{
-    "tap",        "no",    "dice throw", "dice knock", "card flip", "roll result",
-    "card land",  "build", "banner",     "fanfare",    "find",      "die spin",
-    "die settle", "seat",  "flight",     "steal",      "your turn"};
+    "tap",    "no",     "dice throw", "dice knock", "card flip", "roll result", "card land",
+    "build",  "banner", "fanfare",    "find",       "die spin",  "die settle",  "seat",
+    "flight", "steal",  "your turn",  "point",      "badge"};
 constexpr std::array<std::string_view, SoundLevel::kLoudest + 1> kLevelWords{"Off", "1", "2",
                                                                              "3",   "4", "5"};
 
@@ -162,6 +177,13 @@ std::string_view nameOf(SoundMoment moment) {
 const SoundCue &cueOf(SoundMoment moment) { return kCues[static_cast<std::size_t>(moment)]; }
 
 float pitchOfSteps(int semitones) { return std::pow(2.0f, static_cast<float>(semitones) / 12); }
+
+int pointSteps(int points) {
+  constexpr std::array<int, 7> kMajorScale{0, 2, 4, 5, 7, 9, 11};
+  const int degree = std::max(0, points - 1);
+  const int steps = 12 * (degree / 7) + kMajorScale[static_cast<std::size_t>(degree % 7)] - 12;
+  return std::min(steps, kHighestPointStep);
+}
 
 std::string_view wordOf(SoundLevel level) {
   return kLevelWords[static_cast<std::size_t>(std::clamp(level.step, 0, SoundLevel::kLoudest))];

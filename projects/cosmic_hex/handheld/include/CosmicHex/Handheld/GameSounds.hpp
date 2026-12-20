@@ -64,8 +64,10 @@ enum class SoundMoment : std::uint8_t {
   Flight,     // a ship or the blockade flying across the board (BoardMotion)
   Steal,      // a card stolen from you (RollPayShow)
   YourTurn,   // your turn starting: a figure on the instrument's note, as its banner comes in
+  Point,      // a point won, its dash popping in: the note, a step higher for each of the total
+  Badge,      // a badge won, popping in: a quick pair on the note, higher (ScorePops)
 };
-inline constexpr std::size_t kSoundMoments = 17;
+inline constexpr std::size_t kSoundMoments = 19;
 std::string_view nameOf(SoundMoment moment);
 
 // What a moment is to the settings: a touch's answer (always, at once), a
@@ -120,6 +122,14 @@ inline constexpr float kRarerFindPitch = 1.12f, kBlockadePitch = 0.8f;
 inline constexpr std::array<int, 2> kYourTurnSteps{-5, 0};
 inline constexpr double kYourTurnBeat = 0.16;
 float pitchOfSteps(int semitones);
+// A point's note, so the climb to the target is heard: the first point an
+// octave under the instrument's note, each one after a step up the major
+// scale (the 8th the note itself), up to kHighestPointStep; and a badge's
+// pair, above the note, quicker than your turn's
+int pointSteps(int points);
+inline constexpr int kHighestPointStep = 7;
+inline constexpr std::array<int, 2> kBadgeSteps{4, 7};
+inline constexpr double kBadgeBeat = 0.07;
 
 // The sound settings: the sounds' level, the music's (quiet at first: the
 // user's), and the bots' shows as loud as yours or quieter (the user's: as
@@ -233,10 +243,11 @@ struct SoundMark {
 void addMark(std::vector<SoundMark> &marks, const SoundMark &mark);
 
 // A show's marks played as its clock passes them, once each: GameShows
-// keeps one for each show that marks moments, and tells it each frame
+// keeps one for each show that marks moments, and tells it each frame (none:
+// what marks them isn't a show in the log, the HUD's pops)
 class SoundTimeline {
 public:
-  explicit SoundTimeline(ShowKind show) : show_(show) {}
+  explicit SoundTimeline(std::optional<ShowKind> show) : show_(show) {}
   // Each frame: which show it is now (`key`; nothing: none showing), its
   // marks, and its clock's time: the marks passed since the last frame,
   // played at `now` (real seconds); after skipped(), only an ending's
@@ -247,7 +258,7 @@ public:
   void skipped() { skipped_ = true; }
 
 private:
-  ShowKind show_;
+  std::optional<ShowKind> show_;
   std::optional<double> key_;
   double playedTo_ = 0;
   bool skipped_ = false;
