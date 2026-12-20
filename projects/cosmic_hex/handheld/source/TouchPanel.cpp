@@ -540,14 +540,24 @@ bool ScreenPadd::onAMenuScreen() const {
 
 #ifdef COSMIC_HEX_ON_A_DESKTOP
 // The screens docked beside the touch panel (a desktop's own layout:
-// kDockPanels), each drawn again when what it shows has changed (its key)
+// kDockPanels), each drawn again when what it shows has changed (its key);
+// none on the menus before a game (the title, the setup: no other players or
+// turns yet), until the next game
 void ScreenPadd::drawDockedPanels() {
   if (!ConsoleScreens::docksPanels() || !bottomScreen_)
     return;
+  const bool inAGame = !onAMenuScreen();
   for (std::size_t i = 0; i < kDockPanels.size(); ++i) {
     if (dockedCanvases_.size() <= i) {
       dockedCanvases_.emplace_back(kTouchWidth, kDockPanels[i].height);
       dockedKeys_.emplace_back();
+    }
+    const int panel = static_cast<int>(i) + 1;
+    if (!inAGame) {
+      if (dockedKeys_[i])
+        ConsoleScreens::hidePanel(panel);
+      dockedKeys_[i].reset(); // (drawn again once there's a game)
+      continue;
     }
     std::vector<int> key = bottomScreen_->panelKey(kDockPanels[i].panel);
     if (dockedKeys_[i] == key)
@@ -555,8 +565,7 @@ void ScreenPadd::drawDockedPanels() {
     dockedKeys_[i] = std::move(key);
     Canvas &canvas = dockedCanvases_[i];
     bottomScreen_->drawPanel(kDockPanels[i].panel, canvas);
-    ConsoleScreens::presentPanel(static_cast<int>(i) + 1, canvas.width(), canvas.height(),
-                                 canvas.pixels().data());
+    ConsoleScreens::presentPanel(panel, canvas.width(), canvas.height(), canvas.pixels().data());
   }
 }
 #endif // COSMIC_HEX_ON_A_DESKTOP

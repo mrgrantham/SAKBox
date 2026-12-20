@@ -81,6 +81,7 @@ template <typename Renderer> void endStageFrame(Renderer &renderer) { renderer.e
 inline bool docksPanels() { return false; }
 inline void presentPanel(int /*panel*/, int /*width*/, int /*height*/,
                          const ScratchPadd::Scene::Colour * /*pixels*/) {}
+inline void hidePanel(int /*panel*/) {}
 // ...and is where it always is
 inline void touchOverStage(bool /*over*/) {}
 

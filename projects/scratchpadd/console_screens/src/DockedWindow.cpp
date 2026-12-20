@@ -48,7 +48,7 @@ DockedWindow::~DockedWindow() {
 DockPlan DockedWindow::plan() const {
   std::vector<Size> panels{touch_.size.width > 0 ? touch_.size : LayoutSizes{}.touch};
   for (const ScreenPicture &panel : more_)
-    panels.push_back(panel.size);
+    panels.push_back(panel.hidden ? Size{} : panel.size);
   return {.panels = panels,
           .uiSize = uiSize_,
           .margin = static_cast<int>(kMargin),
@@ -152,7 +152,13 @@ void DockedWindow::panelPicture(int panel, int width, int height, const Scene::C
   std::copy(pixels, pixels + static_cast<std::size_t>(width) * static_cast<std::size_t>(height),
             picture.pixels.begin());
   picture.changed = true;
+  picture.hidden = false;
   picture.sendIfChanged(*renderer_);
+}
+
+void DockedWindow::panelHidden(int panel) {
+  if (panel >= 1 && static_cast<std::size_t>(panel) <= more_.size())
+    more_[static_cast<std::size_t>(panel - 1)].hidden = true;
 }
 
 void DockedWindow::drawDock(Scene::Renderer &renderer) {

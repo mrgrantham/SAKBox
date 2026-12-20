@@ -117,6 +117,22 @@ TEST(DockLayoutTest, APanelPastTheFootIsCutShortOrLeftOut) {
   EXPECT_EQ(small.panels[0].height, 240); // (opened over a small window)
 }
 
+// A panel with no size (hidden by the app for now: Cosmic Hex's other
+// players and log on its title) is left out and takes no room, the ones
+// under it moving up
+TEST(DockLayoutTest, APanelWithNoSizeIsLeftOut) {
+  const DockLayout all =
+      dockIn({1440, 900}, DockPlan{.panels = {{320, 240}, {320, 152}, {320, 168}}});
+  const DockLayout hidden = dockIn({1440, 900}, DockPlan{.panels = {{320, 240}, {}, {320, 168}}});
+  EXPECT_EQ(hidden.board, all.board);
+  EXPECT_TRUE(hidden.panels[1].empty());
+  EXPECT_EQ(hidden.panels[2].y, all.panels[1].y);
+  EXPECT_EQ(panelAt(hidden, 1440 - 100, all.panels[1].y + 4), std::optional<int>(2));
+  const DockLayout none = dockIn({1440, 900}, DockPlan{.panels = {{320, 240}, {}, {}}});
+  EXPECT_EQ(none.panels[0], all.panels[0]);
+  EXPECT_TRUE(none.panels[1].empty() && none.panels[2].empty());
+}
+
 // Cosmic Hex's dock (the touch panel, the other players, the log) in the
 // desktop's usual windows: every panel in the window, none over another or
 // the board, the other players whole wherever it's shown; folded below

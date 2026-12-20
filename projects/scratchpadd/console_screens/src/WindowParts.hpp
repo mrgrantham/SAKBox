@@ -145,6 +145,7 @@ struct ScreenPicture {
   Scene::Mesh cut; // (its top rows alone: topRows)
   int cutRows = 0;
   bool changed = false;
+  bool hidden = false; // (a docked panel left out for now, until its next picture)
 
   // A black picture `size` big (in place of one another size)
   void make(Scene::Renderer &renderer, Size newSize) {

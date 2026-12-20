@@ -444,6 +444,11 @@ void presentPanel(int panel, int width, int height, const Scene::Colour *pixels)
     gDocked->panelPicture(panel, width, height, pixels);
 }
 
+void hidePanel(int panel) {
+  if (gDocked)
+    gDocked->panelHidden(panel);
+}
+
 void touchOverStage(bool over) {
   if (gDocked)
     gDocked->touchOverBoard(over);

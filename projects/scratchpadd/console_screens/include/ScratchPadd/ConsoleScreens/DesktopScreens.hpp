@@ -122,6 +122,9 @@ void endStageFrame(Scene::Renderer &renderer);
 // stage's frames), docked under the ones before it as DockLayout stacks them
 bool docksPanels();
 void presentPanel(int panel, int width, int height, const Scene::Colour *pixels);
+// ...and panel `panel` left out of the dock, the ones under it moving up,
+// until its next picture (what it shows has nothing to show now)
+void hidePanel(int panel);
 
 // The touch screen over the stage's middle while `over`, at the UI size, the
 // dock's place for it left empty (what the app wants read now: Cosmic Hex's

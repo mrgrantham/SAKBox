@@ -11,10 +11,15 @@ namespace {
 
 // The panels stacked down from `top`, right-aligned `margin` in from the
 // window's right edge, each at `uiSize` points a pixel; after the first,
-// each cut short at the window's foot (whole pixels), or left out
+// each cut short at the window's foot (whole pixels), or left out (and
+// one with no size, the app's hidden, left out taking no room)
 std::vector<Rect> stacked(const DockPlan &plan, Size window, int top) {
   std::vector<Rect> panels;
   for (const Size &panel : plan.panels) {
+    if (!panels.empty() && (panel.width <= 0 || panel.height <= 0)) {
+      panels.emplace_back(); // (nothing to show now: no room taken)
+      continue;
+    }
     Size points{panel.width * plan.uiSize, panel.height * plan.uiSize};
     if (!panels.empty()) {
       const int room = std::max(0, window.height - plan.margin - top) / plan.uiSize;

@@ -34,7 +34,8 @@ namespace ScratchPadd::ConsoleScreens {
 enum class WindowLayout { Desktop, TwoScreens };
 
 // What the dock holds and how: each panel's picture size (in its own
-// pixels), top to bottom; the UI size; the gap round and between them;
+// pixels), top to bottom (one with no size left out, taking no room: hidden
+// by the app for now); the UI size; the gap round and between them;
 // the window below which it folds; the size of the tab that opens it
 // folded; and how far down the board's top right corner the app draws its
 // own (its HUD's), which the tab goes under

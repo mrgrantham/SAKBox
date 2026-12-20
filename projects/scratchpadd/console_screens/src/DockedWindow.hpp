@@ -46,6 +46,8 @@ public:
   // A further panel's picture (panel 1 on: the touch screen is 0), between
   // the stage's frames
   void panelPicture(int panel, int width, int height, const Scene::Colour *pixels);
+  // ...left out of the dock until its next picture (ConsoleScreens::hidePanel)
+  void panelHidden(int panel);
   // The touch screen over the board's middle, or back in the dock
   // (ConsoleScreens::touchOverStage)
   void touchOverBoard(bool over) { overBoard_ = over; }
