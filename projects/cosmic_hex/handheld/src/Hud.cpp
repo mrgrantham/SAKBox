@@ -164,20 +164,6 @@ float topRowsBottom(float width) {
   return std::max({word, badgesBottom(width), PointsBars::bottom(kMostPlayers)});
 }
 
-std::array<ScreenPoint, 10> badgeStar(float x, float y, float radius) {
-  constexpr float kPi = 3.14159265f;
-  // (inside the hexagon's inner circle, clear of its 1-point outline; its
-  // inner corners half way out: fat, so it reads as a star when small)
-  const float outer = std::max(0.0f, radius * std::cos(kPi / 6) - 1.5f), inner = 0.5f * outer;
-  std::array<ScreenPoint, 10> points{};
-  for (std::size_t i = 0; i < points.size(); ++i) {
-    const float a = -kPi / 2 + static_cast<float>(i) * kPi / 5; // (from the top, clockwise)
-    const float r = i % 2 == 0 ? outer : inner;
-    points[i] = {x + r * std::cos(a), y + r * std::sin(a)};
-  }
-  return points;
-}
-
 void drawBadge(Scene::Overlay &overlay, float x, float y, float radius, bool earned, float shown) {
   if (!earned) {
     hexagonOutline(overlay, x, y, radius, faded(kEmptyBadge, shown));
@@ -185,15 +171,8 @@ void drawBadge(Scene::Overlay &overlay, float x, float y, float radius, bool ear
   }
   const Scene::Colour yellow = faded(Palette::kHighlight, shown);
   hexagonOutline(overlay, x, y, radius, yellow);
-  // (each point: two triangles from the middle, to it from the inner
-  // corners either side)
-  const std::array<ScreenPoint, 10> star = badgeStar(x, y, radius);
-  for (std::size_t i = 0; i < star.size(); i += 2) {
-    const ScreenPoint &before = star[(i + star.size() - 1) % star.size()], &tip = star[i],
-                      &after = star[i + 1];
-    overlay.triangle(x, y, before.x, before.y, tip.x, tip.y, yellow);
-    overlay.triangle(x, y, tip.x, tip.y, after.x, after.y, yellow);
-  }
+  for (const BadgeTriangle &t : badgeStarTriangles(x, y, radius))
+    overlay.triangle(t.ax, t.ay, t.bx, t.by, t.cx, t.cy, yellow);
 }
 
 float lastMoveBandTop(float height) {

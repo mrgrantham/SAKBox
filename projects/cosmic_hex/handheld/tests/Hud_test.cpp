@@ -23,7 +23,7 @@ TEST(HudTest, ABadgesStarIsInsideItsHexagon) {
     // (the hexagon's inner circle, less its 1-point outline)
     const float inside = radius * std::cos(3.14159265f / 6) - 1;
     float furthest = 0;
-    for (const ScreenPoint &corner : badgeStar(kX, kY, radius))
+    for (const BadgeCorner &corner : badgeStar(kX, kY, radius))
       furthest = std::max(furthest, fromMiddle(corner.x, corner.y));
     EXPECT_LT(furthest, inside) << "radius " << radius;
     // (and big enough to see: its points over half the hexagon's size)

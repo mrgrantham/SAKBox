@@ -14,6 +14,7 @@
 //                          .winner = "You win!"});
 #pragma once
 
+#include <CosmicHex/Handheld/BadgeShape.hpp>
 #include <CosmicHex/Handheld/PlayerNames.hpp>
 #include <CosmicHex/Handheld/ScorePops.hpp>
 #include <CosmicHex/Handheld/TopViews.hpp>
@@ -31,17 +32,12 @@ namespace CosmicHex::Handheld {
 // screen): the bank's place too, where what's paid to it goes
 inline constexpr float kRoundHexagonX = 22, kRoundHexagonY = 19;
 
-// An explorer badge (the mockup's): earned, a yellow star inside a yellow
-// hexagon's outline; not yet, the slot's dim outline. `radius` is the
-// hexagon's, middle to corner (pointy-topped)
+// An explorer badge (BadgeShape.hpp's), its hexagon `radius` from
+// middle to corner
 inline constexpr float kBadgeRadius = 6; // (the HUD's, a DS's pixels: room for the star)
-inline constexpr ScratchPadd::Scene::Colour kEmptyBadge{90, 100, 120};
 // (`shown`: fading, 0 gone to 1 all there)
 void drawBadge(ScratchPadd::Scene::Overlay &overlay, float x, float y, float radius, bool earned,
                float shown = 1);
-// The badge's star: its ten corners, the points and the inner corners in
-// turn, from its top point round
-std::array<ScreenPoint, 10> badgeStar(float x, float y, float radius);
 
 // How far down the badges and their word reach, top right, on a screen
 // `width` wide (in its pixels; a desktop's in its UI size's units): what

@@ -58,6 +58,7 @@ cc_library(
         "src/RecipePixels.cpp",
         "src/RollDice.cpp",
         "src/BoardPieces.cpp",
+        "src/BadgeShape.cpp",
         "src/BottomScreen.cpp",
         "src/BuildMenu.cpp",
         "src/CardChoices.cpp",
@@ -106,6 +107,7 @@ cc_library(
         "src/WinCelebration.cpp",
     ],
     hdrs = [
+        "include/CosmicHex/Handheld/BadgeShape.hpp",
         "include/CosmicHex/Handheld/BoardButtons.hpp",
         "include/CosmicHex/Handheld/BoardFocus.hpp",
         "include/CosmicHex/Handheld/BoardMotion.hpp",
