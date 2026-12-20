@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <span>
 #include <string>
 
 namespace CosmicHex::Handheld {
@@ -21,6 +22,21 @@ namespace {
 
 constexpr Colour kDim = Palette::kDimWords;
 constexpr Colour kNone = PointsBars::kStillToWin; // (a piece or card none of: its slot)
+// The backs' edges, brighter than the drawings' own: the resources' silver,
+// the action cards' gold; a hand of none, a back this faint
+constexpr Colour kResourceEdge = Palette::kSoftWords, kActionEdge = Palette::kHighlight;
+constexpr float kGreyedBack = 0.3f;
+
+// A piece's box from the side, in the board's units (BoardPieces): its
+// half width, and its top and foot above the board
+struct PieceBlock {
+  float half, top, bottom;
+};
+constexpr std::array<PieceBlock, 1> kStationBlocks{
+    {{BoardPieces::kStationHalf, BoardPieces::kStationTop, 0}}};
+constexpr std::array<PieceBlock, 2> kColonyBlocks{
+    {{BoardPieces::kColonyHalf, BoardPieces::kColonyBodyTop, 0},
+     {BoardPieces::kColonyRoofHalf, BoardPieces::kColonyTop, BoardPieces::kColonyBodyTop}}};
 
 // A pointy-topped hexagon filled, six triangles from its middle
 void fillHexagon(Canvas &canvas, float x, float y, float radius, Colour colour) {
@@ -43,6 +59,15 @@ void drawBadge(Canvas &canvas, float x, float y, float radius, bool earned, Colo
     return;
   for (const BadgeTriangle &t : badgeStarTriangles(x, y, radius))
     canvas.fillTriangle(t.ax, t.ay, t.bx, t.by, t.cx, t.cy, colour);
+}
+
+// A card's edge, a pixel wide, its corners left out (so it rounds as
+// the card does)
+void drawCardEdge(Canvas &canvas, float x, float y, float w, float h, Colour colour) {
+  canvas.fillRect(x + 1, y, w - 2, 1, colour);
+  canvas.fillRect(x + 1, y + h - 1, w - 2, 1, colour);
+  canvas.fillRect(x, y + 1, 1, h - 2, colour);
+  canvas.fillRect(x + w - 1, y + 1, 1, h - 2, colour);
 }
 
 // A count, in the words' colour (none: dim)
@@ -70,47 +95,63 @@ PlayersPanelLayout playersPanelLayout(int width, int height, TextMeasure measure
   for (int i = 0; i < PlayersPanelLayout::kRows; ++i)
     l.rows[static_cast<std::size_t>(i)] = {margin, top + static_cast<float>(i) * (rowHeight + gap),
                                            rowWidth, rowHeight};
-  // The first line: the name as wide as the longest short name, the count
-  // of points at the right, the dashes between
   l.strip = 2 * k;
   const float left = l.strip + 2 * pad, right = rowWidth - pad;
   const float countWide = measure.width("88", 1);
-  l.name = {left, pad, measure.width(std::string(PlayerNames::kShortLetters, 'M'), 1), line};
-  l.points = {right - countWide, pad, countWide, line};
+  const float nameWide = measure.width(std::string(PlayerNames::kShortLetters, 'M'), 1);
+  // The second line's pictures, as tall as the room under the first line
+  // (no taller than 16 of a DS's pixels: the room across is the hands');
+  // what the left part needs across: the badges, each piece and its count,
+  // a gap at least between groups; and the first line, some dashes
+  const float picturesTop = pad + line + gap;
+  const float high = std::min(rowHeight - picturesTop - pad, 16 * k);
+  const float badgesWide = 2 * high + gap; // (two hexagons, radius high / 2)
+  const float piecesWide = badgesWide + 3 * (high + gap + countWide);
+  const float leftNeeds = std::max(piecesWide + 3 * gap, nameWide + 4 * gap + 12 * k + countWide);
+  // The hands at the row's right, each a fan of backs and its count: the
+  // cards as tall as the row (less its pads), narrower where the left part
+  // wouldn't fit
+  const float handHigh = rowHeight - 2 * pad;
+  l.cardWidth = static_cast<int>(CardFace::widthToFit(static_cast<float>(width), handHigh));
+  while (l.cardWidth > 1 && static_cast<float>(CardFace::heightOf(l.cardWidth)) > handHigh)
+    --l.cardWidth;
+  float handWide = 0, handsWide = 0;
+  for (;; --l.cardWidth) {
+    l.fanStep = std::round(0.3f * static_cast<float>(l.cardWidth));
+    handWide = static_cast<float>(l.cardWidth) + l.fanStep * (PlayersPanelLayout::kBacksFanned - 1);
+    handsWide = 2 * (handWide + gap + countWide) + 2 * gap;
+    if (right - left - handsWide - 2 * gap >= leftNeeds || l.cardWidth <= 8)
+      break;
+  }
+  l.cardHeight = CardFace::heightOf(l.cardWidth);
+  float x = right - handsWide;
+  for (const auto group : {PlayersPanelLayout::Resources, PlayersPanelLayout::Actions}) {
+    l.pictures[group] = {x, pad, handWide, handHigh};
+    l.counts[group] = {x + handWide + gap, (rowHeight - line) / 2, countWide, line};
+    x += handWide + gap + countWide + 2 * gap;
+  }
+  // The left part, up to a gap before the hands. The first line: the name
+  // as wide as the longest short name, the count of points at the right,
+  // the dashes between
+  const float leftEnd = right - handsWide - 2 * gap;
+  l.name = {left, pad, nameWide, line};
+  l.points = {leftEnd - countWide, pad, countWide, line};
   const float dashesLeft = l.name.x + l.name.w + 2 * gap, dashesHigh = 2 * k;
   l.dashes = {dashesLeft, pad + (line - dashesHigh) / 2, l.points.x - 2 * gap - dashesLeft,
               dashesHigh};
-  // The second line: each group's picture as tall as the room left (less,
-  // where the groups wouldn't fit across), its count beside it, the groups
-  // spread evenly across
-  const float picturesTop = pad + line + gap;
-  float high = rowHeight - picturesTop - pad;
-  std::array<float, PlayersPanelLayout::kGroups> wide{};
-  float taken = 0;
-  for (;; --high) {
-    l.cardWidth = static_cast<int>(CardFace::widthToFit(static_cast<float>(width), high));
-    while (l.cardWidth > 1 && static_cast<float>(CardFace::heightOf(l.cardWidth)) > high)
-      --l.cardWidth;
-    l.cardHeight = CardFace::heightOf(l.cardWidth);
-    l.fanStep = std::round(0.4f * static_cast<float>(l.cardWidth));
-    const float cards =
-        static_cast<float>(l.cardWidth) + l.fanStep * (PlayersPanelLayout::kBacksFanned - 1);
-    const float badge = high / 2; // (a hexagon's radius)
-    wide = {cards, cards, 4 * badge + gap, high, high, high};
-    taken = 0;
-    for (std::size_t g = 0; g < wide.size(); ++g)
-      taken += wide[g] + (g == PlayersPanelLayout::Badges ? 0 : gap + countWide);
-    if (taken <= right - left || high <= 1)
-      break;
-  }
-  const float between =
-      (right - left - taken) / static_cast<float>(PlayersPanelLayout::kGroups - 1);
-  float x = left;
-  for (std::size_t g = 0; g < wide.size(); ++g) {
-    l.pictures[g] = {x, picturesTop, wide[g], high};
-    x += wide[g];
-    if (g != PlayersPanelLayout::Badges) {
-      l.counts[g] = {x + gap, picturesTop + (high - line) / 2, countWide, line};
+  // The second line: the badges, then each piece and its count, spread
+  // evenly across
+  const std::array<PlayersPanelLayout::Group, 4> pieces{
+      PlayersPanelLayout::Badges, PlayersPanelLayout::Ships, PlayersPanelLayout::Stations,
+      PlayersPanelLayout::Colonies};
+  const float between = (leftEnd - left - piecesWide) / static_cast<float>(pieces.size() - 1);
+  x = left;
+  for (const auto group : pieces) {
+    const float wide = group == PlayersPanelLayout::Badges ? badgesWide : high;
+    l.pictures[group] = {x, picturesTop, wide, high};
+    x += wide;
+    if (group != PlayersPanelLayout::Badges) {
+      l.counts[group] = {x + gap, picturesTop + (high - line) / 2, countWide, line};
       x += gap + countWide;
     }
     x += between;
@@ -147,22 +188,27 @@ void drawPlayersPanel(Canvas &canvas, const std::vector<PlayerView> &others,
     const std::string count = std::to_string(view.points);
     canvas.text(points.x + points.w - Scene::Overlay::textWidth(count), points.y, count,
                 Palette::kWords);
-    // Their cards face down, fanned (an empty card's place when none)
-    const auto cards = [&](PlayersPanelLayout::Group group, int held, Art::CardBack design) {
+    // Their cards face down, fanned, each edged bright in its back's own
+    // edge colour so the fan reads as cards on the dark row; none, one
+    // back greyed in their place
+    const auto cards = [&](PlayersPanelLayout::Group group, int held, Art::CardBack design,
+                           Colour edgeColour) {
       const Box box = at(l.pictures[group]);
-      const float y = box.y + (box.h - static_cast<float>(l.cardHeight)) / 2;
-      if (held == 0)
-        canvas.outline(box.x, y, static_cast<float>(l.cardWidth), static_cast<float>(l.cardHeight),
-                       kNone);
+      const float y = std::round(box.y + (box.h - static_cast<float>(l.cardHeight)) / 2);
       const auto &back = backs.back(design);
-      for (int c = 0; c < std::min(held, PlayersPanelLayout::kBacksFanned) && !back.empty(); ++c)
-        canvas.blend(back, backs.width(), backs.height(),
-                     static_cast<int>(box.x + static_cast<float>(c) * l.fanStep),
-                     static_cast<int>(y));
+      const int shown = std::max(1, std::min(held, PlayersPanelLayout::kBacksFanned));
+      for (int c = 0; c < shown; ++c) {
+        const float x = std::round(box.x + static_cast<float>(c) * l.fanStep);
+        if (!back.empty())
+          canvas.blend(back, backs.width(), backs.height(), static_cast<int>(x),
+                       static_cast<int>(y), held > 0 ? 1.0f : kGreyedBack);
+        drawCardEdge(canvas, x, y, static_cast<float>(l.cardWidth),
+                     static_cast<float>(l.cardHeight), held > 0 ? edgeColour : kNone);
+      }
       drawCount(canvas, at(l.counts[group]), held);
     };
-    cards(PlayersPanelLayout::Resources, view.resourceCards, Art::kResourceBack);
-    cards(PlayersPanelLayout::Actions, view.actionCards, Art::kActionBack);
+    cards(PlayersPanelLayout::Resources, view.resourceCards, Art::kResourceBack, kResourceEdge);
+    cards(PlayersPanelLayout::Actions, view.actionCards, Art::kActionBack, kActionEdge);
     // Badges held (two at most: a third makes a point), each slot as the
     // HUD's
     const Box badges = at(l.pictures[PlayersPanelLayout::Badges]);
@@ -170,33 +216,35 @@ void drawPlayersPanel(Canvas &canvas, const std::vector<PlayerView> &others,
     for (int b = 0; b < 2; ++b)
       drawBadge(canvas, badges.x + radius + static_cast<float>(b) * (2 * radius + 2),
                 badges.y + radius, radius, b < view.badges, Palette::kRow);
-    // Ships, stations and colonies as the map draws them: a dart, a square
-    // and a bigger square with a dark middle, outlined dark (grey: none)
-    const auto middleOf = [&](PlayersPanelLayout::Group group) {
-      const Box box = at(l.pictures[group]);
-      return std::array{box.x + box.w / 2, box.y + box.h / 2, box.h / 2};
-    };
+    // Ships, stations and colonies as the board shows them, outlined dark
+    // (grey: none): a dart; and the station's box and the colony's taller
+    // box with its roof (BoardPieces), from the side, at their sizes on the
+    // board, standing on the line's foot
     const Colour edge = BoardPicture::kPieceEdge;
     {
-      const auto [x, y, h] = middleOf(PlayersPanelLayout::Ships);
+      const Box box = at(l.pictures[PlayersPanelLayout::Ships]);
+      const float x = box.x + box.w / 2, y = box.y + box.h / 2, h = box.h / 2;
       const Colour fill = view.ships > 0 ? colour : kNone;
       canvas.fillTriangle(x, y - h, x - 0.8f * h, y + h, x + 0.8f * h, y + h, edge);
       canvas.fillTriangle(x, y - h + 2, x - 0.8f * h + 1.5f, y + h - 1, x + 0.8f * h - 1.5f,
                           y + h - 1, fill);
     }
-    {
-      const auto [x, y, h] = middleOf(PlayersPanelLayout::Stations);
-      const float half = 0.6f * h;
-      canvas.fillRect(x - half - 1, y - half - 1, 2 * half + 2, 2 * half + 2, edge);
-      canvas.fillRect(x - half, y - half, 2 * half, 2 * half, view.stations > 0 ? colour : kNone);
-    }
-    {
-      const auto [x, y, h] = middleOf(PlayersPanelLayout::Colonies);
-      const float half = 0.85f * h, middle = 0.3f * h;
-      canvas.fillRect(x - half - 1, y - half - 1, 2 * half + 2, 2 * half + 2, edge);
-      canvas.fillRect(x - half, y - half, 2 * half, 2 * half, view.colonies > 0 ? colour : kNone);
-      canvas.fillRect(x - middle, y - middle, 2 * middle, 2 * middle, edge);
-    }
+    // (a board unit: the colony's top the picture's height; each box
+    // outlined on its own, so the roof reads as a box on the body)
+    const auto standing = [&](PlayersPanelLayout::Group group, int count,
+                              std::span<const PieceBlock> blocks) {
+      const Box box = at(l.pictures[group]);
+      const float unit = std::floor((box.h - 2) / BoardPieces::kColonyTop);
+      const float x = std::round(box.x + box.w / 2), foot = std::round(box.y + box.h - 1);
+      for (const PieceBlock &b : blocks) {
+        const float half = std::round(b.half * unit), top = std::round(foot - b.top * unit),
+                    bottom = std::round(foot - b.bottom * unit);
+        canvas.fillRect(x - half - 1, top - 1, 2 * half + 2, bottom - top + 2, edge);
+        canvas.fillRect(x - half, top, 2 * half, bottom - top, count > 0 ? colour : kNone);
+      }
+    };
+    standing(PlayersPanelLayout::Stations, view.stations, kStationBlocks);
+    standing(PlayersPanelLayout::Colonies, view.colonies, kColonyBlocks);
     drawCount(canvas, at(l.counts[PlayersPanelLayout::Ships]), view.ships);
     drawCount(canvas, at(l.counts[PlayersPanelLayout::Stations]), view.stations);
     drawCount(canvas, at(l.counts[PlayersPanelLayout::Colonies]), view.colonies);

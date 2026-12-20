@@ -154,9 +154,12 @@ BoardPieces::BoardPieces() {
                           {}, {uv(centre), uv(b), uv(a)});
     }
   }
-  station.box({0, kStationTop / 2, 0}, {0.2f, kStationTop / 2, 0.2f});
-  colony.box({0, 0.3f, 0}, {0.24f, 0.3f, 0.24f});
-  colony.box({0, kColonyTop - 0.08f, 0}, {0.12f, 0.08f, 0.12f});
+  station.box({0, kStationTop / 2, 0}, {kStationHalf, kStationTop / 2, kStationHalf});
+  colony.box({0, kColonyBodyTop / 2, 0}, {kColonyHalf, kColonyBodyTop / 2, kColonyHalf});
+  {
+    const float roofHigh = (kColonyTop - kColonyBodyTop) / 2;
+    colony.box({0, kColonyTop - roofHigh, 0}, {kColonyRoofHalf, roofHigh, kColonyRoofHalf});
+  }
   // The chevron: a V of two broad bars meeting at its point, twice, in
   // the x-y and z-y planes, so it reads as it turns, even edge on
   // (counter-clockwise from +x and +z; drawn double-sided)

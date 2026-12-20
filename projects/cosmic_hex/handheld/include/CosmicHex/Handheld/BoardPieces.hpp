@@ -89,6 +89,10 @@ struct BoardPieces {
   // How tall the pieces stand (their meshes' tops, in board units): the
   // pointer's tap lands on top of what's at a corner
   static constexpr float kStationTop = 0.4f, kColonyTop = 0.76f, kShipTop = 0.36f;
+  // Their boxes' half widths, and the colony's body under its roof: the
+  // meshes', and a picture of them from the side (PlayersPanel)
+  static constexpr float kStationHalf = 0.2f, kColonyHalf = 0.24f;
+  static constexpr float kColonyBodyTop = 0.6f, kColonyRoofHalf = 0.12f;
   // The top of whatever stands on `corner` (a colony, a station, a ship),
   // or 0: the board itself
   static float topAt(const State &state, Corner corner);
