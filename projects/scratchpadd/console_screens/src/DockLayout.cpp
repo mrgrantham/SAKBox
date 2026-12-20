@@ -10,12 +10,21 @@ namespace ScratchPadd::ConsoleScreens {
 namespace {
 
 // The panels stacked down from `top`, right-aligned `margin` in from the
-// window's right edge `right`, each at `uiSize` points a pixel
-std::vector<Rect> stacked(const DockPlan &plan, int right, int top) {
+// window's right edge, each at `uiSize` points a pixel; after the first,
+// each cut short at the window's foot (whole pixels), or left out
+std::vector<Rect> stacked(const DockPlan &plan, Size window, int top) {
   std::vector<Rect> panels;
   for (const Size &panel : plan.panels) {
-    const Size points{panel.width * plan.uiSize, panel.height * plan.uiSize};
-    panels.push_back({right - plan.margin - points.width, top, points.width, points.height});
+    Size points{panel.width * plan.uiSize, panel.height * plan.uiSize};
+    if (!panels.empty()) {
+      const int room = std::max(0, window.height - plan.margin - top) / plan.uiSize;
+      if (room < std::min(panel.height, plan.leastShown)) {
+        panels.emplace_back();
+        continue;
+      }
+      points.height = std::min(panel.height, room) * plan.uiSize;
+    }
+    panels.push_back({window.width - plan.margin - points.width, top, points.width, points.height});
     top += points.height + plan.margin;
   }
   return panels;
@@ -51,7 +60,7 @@ DockLayout docked(Size window, const DockPlan &plan, bool open) {
   layout.folded = window.width < plan.foldBelow.width || window.height < plan.foldBelow.height;
   if (!layout.folded) {
     layout.board = {0, 0, std::max(0, window.width - dock), window.height};
-    layout.panels = stacked(plan, window.width, plan.margin);
+    layout.panels = stacked(plan, window, plan.margin);
     return layout;
   }
   // Folded: the tab at the top right, under the app's own corner; open, the
@@ -63,7 +72,7 @@ DockLayout docked(Size window, const DockPlan &plan, bool open) {
     layout.panels.assign(plan.panels.size(), Rect{});
     return layout;
   }
-  layout.panels = stacked(plan, window.width, layout.tab.y + layout.tab.height + plan.margin);
+  layout.panels = stacked(plan, window, layout.tab.y + layout.tab.height + plan.margin);
   layout.board = {0, 0, std::max(0, window.width - dock), window.height};
   return layout;
 }

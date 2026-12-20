@@ -174,11 +174,11 @@ void DockedWindow::drawDock(Scene::Renderer &renderer) {
   // Each panel's picture where the layout puts it, the touch screen's first
   for (std::size_t i = 0; i < layout_.panels.size(); ++i) {
     const Rect &panel = layout_.panels[i];
-    const ScreenPicture &picture = i == 0 ? touch_ : more_[i - 1];
+    ScreenPicture &picture = i == 0 ? touch_ : more_[i - 1];
     if (panel.empty() || !picture.texture)
       continue;
     renderer.beginView(camera, viewOf(panel, window));
-    renderer.draw(picture.quad, Scene::Transform::identity(),
+    renderer.draw(picture.topRows(renderer, panel.height / uiSize_), Scene::Transform::identity(),
                   {.shading = Scene::Material::Shading::Unlit, .texture = picture.texture});
     edgeRound(overlay, static_cast<float>(panel.x), static_cast<float>(panel.y),
               static_cast<float>(panel.width), static_cast<float>(panel.height), kScreenEdge);

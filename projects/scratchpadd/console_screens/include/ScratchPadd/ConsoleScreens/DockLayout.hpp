@@ -8,10 +8,13 @@
 //
 // Everything here is in the window's points; a panel's pixels are `uiSize`
 // points each (the UI size, 1 or 2), so on any screen they're a whole
-// number of its pixels. Below `foldBelow` the dock folds: the board takes
-// the whole window, and a tab at its top right (under what the app keeps
-// in that corner: cornerKept) opens the panels over the board's edge (the
-// board giving them room while they're open) and closes them again. While
+// number of its pixels. A panel after the first that would run past the
+// window's foot is cut short there, its top part shown, or left out where
+// less than `leastShown` of its pixels would show. Below `foldBelow` the
+// dock folds: the board takes the whole window, and a tab at its top
+// right (under what the app keeps in that corner: cornerKept) opens the
+// panels over the board's edge (the board giving them room while they're
+// open) and closes them again. While
 // the app wants its touch screen read (touchOverBoard: Cosmic Hex's
 // results) it goes over the board's middle instead, at the UI size.
 //
@@ -40,6 +43,7 @@ struct DockPlan {
   int uiSize = 1;
   int margin = 8;
   Size foldBelow{1100, 700};
+  int leastShown = 40; // (a panel's pixels: about three lines of words)
   Size tab{64, 24};
   int cornerKept = 0;
   // The touch screen (the first panel) over the board's middle rather than
@@ -49,7 +53,8 @@ struct DockPlan {
 };
 
 // Where everything is: the board (the stage's 3D and what the app lays out
-// over it, never under a panel), each panel (empty: folded away), the
+// over it, never under a panel), each panel (empty: folded away or left
+// out; shorter than its picture: cut short at the window's foot), the
 // folding tab (empty: not folded), whether it's folded
 struct DockLayout {
   Rect board;

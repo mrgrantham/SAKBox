@@ -54,15 +54,16 @@ inline constexpr float kDistance = 5, kFieldOfView = 60;
 
 // A quad filling the camera's view at kDistance (or `distance`: further,
 // behind what's nearer), its picture's top left at the view's, for a
-// picture `aspect` times as wide as it's high (its builder, which holds
-// what its MeshData points to)
-inline Scene::MeshBuilder quadFilling(float aspect, float distance = kDistance) {
+// picture `aspect` times as wide as it's high; showing the picture's top
+// `shown` of its height (its builder, which holds what its MeshData points
+// to)
+inline Scene::MeshBuilder quadFilling(float aspect, float distance = kDistance, float shown = 1) {
   const float tall = distance * std::tan(kFieldOfView / 2 * 3.14159265f / 180);
   const float wide = tall * aspect;
   Scene::MeshBuilder quad;
   quad.quad({-wide, -tall, kDistance - distance}, {wide, -tall, kDistance - distance},
             {wide, tall, kDistance - distance}, {-wide, tall, kDistance - distance},
-            {255, 255, 255, 255}, {{{0, 1}, {1, 1}, {1, 0}, {0, 0}}});
+            {255, 255, 255, 255}, {{{0, shown}, {1, shown}, {1, 0}, {0, 0}}});
   return quad;
 }
 
@@ -141,6 +142,8 @@ struct ScreenPicture {
   std::vector<Scene::Colour> pixels;
   Scene::Texture texture;
   Scene::Mesh quad;
+  Scene::Mesh cut; // (its top rows alone: topRows)
+  int cutRows = 0;
   bool changed = false;
 
   // A black picture `size` big (in place of one another size)
@@ -149,6 +152,9 @@ struct ScreenPicture {
       renderer.unload(texture);
     if (quad)
       renderer.unload(quad);
+    if (cut)
+      renderer.unload(cut);
+    cut = {}, cutRows = 0;
     size = newSize;
     pixels.assign(static_cast<std::size_t>(size.width) * static_cast<std::size_t>(size.height),
                   Scene::Colour{0, 0, 0});
@@ -158,6 +164,23 @@ struct ScreenPicture {
         quadFilling(static_cast<float>(size.width) / static_cast<float>(std::max(1, size.height)))
             .data());
     changed = false;
+  }
+
+  // The quad showing its top `rows` alone (a panel cut short at the
+  // window's foot), made again only when that changes; all of them: quad
+  const Scene::Mesh &topRows(Scene::Renderer &renderer, int rows) {
+    if (rows >= size.height || rows <= 0)
+      return quad;
+    if (rows != cutRows) {
+      if (cut)
+        renderer.unload(cut);
+      cut = renderer.load(quadFilling(static_cast<float>(size.width) / static_cast<float>(rows),
+                                      kDistance,
+                                      static_cast<float>(rows) / static_cast<float>(size.height))
+                              .data());
+      cutRows = rows;
+    }
+    return cut;
   }
 
   void sendIfChanged(Scene::Renderer &renderer) {
