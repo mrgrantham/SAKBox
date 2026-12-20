@@ -707,7 +707,8 @@ TEST(BottomScreenTest, TheLogOfTurnsOpensFromItsButton) {
   EXPECT_EQ(screen.mode(), Mode::Board);
   EXPECT_FALSE(screen.message().empty());
   screen.setTurns({{.player = 1, .who = "Vega", .what = "built a ship"},
-                   {.player = 2, .who = "Lyra", .what = "passed"}});
+                   {.player = 2, .who = "Lyra", .what = "passed"}},
+                  2);
   screen.update(state, legal, false);
   tapLog();
   EXPECT_EQ(screen.mode(), Mode::Log);
@@ -1189,7 +1190,7 @@ TEST(BottomScreenTest, ATipIsDrawnOverTheBoardAndTheChoosingScreens) {
 // bottom rows the ground's alone)
 TEST(BottomScreenTest, TheLogPanelShowsTheTurnsWithoutAFoot) {
   BottomScreen screen(320, 240);
-  screen.setTurns({{.player = 1, .round = 1, .who = "Lyra", .what = "built a station"}});
+  screen.setTurns({{.player = 1, .round = 1, .who = "Lyra", .what = "built a station"}}, 1);
   Canvas canvas(320, 168);
   screen.drawPanel(BottomScreen::Panel::Log, canvas);
   const auto pixels = canvas.pixels();
@@ -1208,6 +1209,25 @@ TEST(BottomScreenTest, TheLogPanelShowsTheTurnsWithoutAFoot) {
   for (int y = canvas.height() - 36; y < canvas.height(); ++y) {
     EXPECT_TRUE(rowIsGround(y)) << y;
   }
+}
+
+// The docked log is drawn again each time a turn ends, also once the log
+// keeps no more (TurnLog::kKept: after the 8th its turns' count stays the
+// same, while the turns in it change)
+TEST(BottomScreenTest, TheLogPanelsKeyChangesEveryTurn) {
+  BottomScreen screen(320, 240);
+  std::vector<TurnLog::Turn> kept;
+  std::vector<int> before = screen.panelKey(BottomScreen::Panel::Log);
+  for (int ended = 1; ended <= 20; ++ended) {
+    kept.push_back({.player = ended % 4, .round = 1 + (ended - 1) / 4, .what = "passed"});
+    if (kept.size() > TurnLog::kKept)
+      kept.erase(kept.begin());
+    screen.setTurns(kept, ended);
+    const std::vector<int> key = screen.panelKey(BottomScreen::Panel::Log);
+    EXPECT_NE(key, before) << "turn " << ended;
+    before = key;
+  }
+  EXPECT_EQ(kept.size(), TurnLog::kKept); // (the 9th and 20th among them)
 }
 
 // The other players' panel follows the game as the touch panel does, so a

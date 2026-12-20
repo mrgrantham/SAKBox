@@ -994,7 +994,7 @@ std::vector<int> BottomScreen::panelKey(Panel panel) const {
   case Panel::Players:
     return playersPanelKey(others_, state_.turn, state_.settings.winPoints);
   case Panel::Log:
-    return {static_cast<int>(turns_.size())};
+    return {turnsEnded_};
   }
   return {};
 }

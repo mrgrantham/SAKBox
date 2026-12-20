@@ -340,7 +340,7 @@ void GameShows::followOnTouchPanel(const TableSnapshot &snapshot) {
   // (a choice this brings waits for its show, from this snapshot on:
   // followChoiceWaits)
   bottomScreen_->setChoiceWaits(choiceWaits());
-  bottomScreen_->setTurns(snapshot.turns);
+  bottomScreen_->setTurns(snapshot.turns, snapshot.turnsEnded);
   bottomScreen_->update(snapshot.state, snapshot.moves, playing_ && snapshot.yourMove,
                         yourRollWaits(snapshot));
   // (a move the touch panel queued, once the rules allow it: a bank

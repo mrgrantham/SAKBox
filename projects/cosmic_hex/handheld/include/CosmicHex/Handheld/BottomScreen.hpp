@@ -55,7 +55,13 @@ public:
 
   // The last few turns, each in a line (TurnLog), for the log screen; its
   // button usable once one has ended. Before each update
-  void setTurns(std::vector<TurnLog::Turn> turns) { turns_ = std::move(turns); }
+  // The log's turns (TurnLog's last few) and how many have ended in all,
+  // which keys the docked log (it changes every turn, the kept ones' count
+  // stops at TurnLog::kKept)
+  void setTurns(std::vector<TurnLog::Turn> turns, int ended) {
+    turns_ = std::move(turns);
+    turnsEnded_ = ended;
+  }
   const std::vector<TurnLog::Turn> &turns() const { return turns_; }
   // The first-time tip to show over whatever it shows (GameShows says
   // which: Tips), or none
@@ -340,6 +346,7 @@ private:
   std::vector<Action> queued_;                     // (its moves still to make)
   std::vector<PlayerView> others_;                 // (the other players' tabs)
   std::vector<TurnLog::Turn> turns_;               // (the log's turns: setTurns)
+  int turnsEnded_ = 0;                             // (and how many have ended: setTurns)
   int logFirst_ = 0; // (the log: how many of the latest are scrolled past)
   int othersChosen_ = -1;
   Info info_ = Info::None;
