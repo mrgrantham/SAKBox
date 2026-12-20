@@ -79,6 +79,7 @@ cc_library(
         "src/MenuPicture.cpp",
         "src/MoveSpots.cpp",
         "src/OtherPlayers.cpp",
+        "src/PlayersPanel.cpp",
         "src/PassAndPlay.cpp",
         "src/PassScreen.cpp",
         "src/PeopleScreen.cpp",
@@ -143,6 +144,7 @@ cc_library(
         "include/CosmicHex/Handheld/PassScreen.hpp",
         "include/CosmicHex/Handheld/PeopleScreen.hpp",
         "include/CosmicHex/Handheld/PlayerNames.hpp",
+        "include/CosmicHex/Handheld/PlayersPanel.hpp",
         "include/CosmicHex/Handheld/Palette.hpp",
         "include/CosmicHex/Handheld/PointsBars.hpp",
         "include/CosmicHex/Handheld/ResultsScreen.hpp",
@@ -611,6 +613,20 @@ cc_test(
         ":handheld",
         ":test_pictures",
         ":test_tables",
+        "//projects/scratchpadd/scene/overlay_text",
+        "@gtest//:gtest_main",
+    ],
+)
+
+# The other players docked at a glance (PlayersPanel): the layout for one to
+# three other players, the counts drawn, and the key that redraws it
+cc_test(
+    name = "PlayersPanel_test",
+    size = "small",
+    srcs = ["tests/PlayersPanel_test.cpp"],
+    deps = [
+        ":handheld",
+        ":test_pictures",
         "//projects/scratchpadd/scene/overlay_text",
         "@gtest//:gtest_main",
     ],

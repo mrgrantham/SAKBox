@@ -1,6 +1,7 @@
 #include <CosmicHex/Handheld/BottomScreen.hpp>
 #include <CosmicHex/Handheld/MoveSpots.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
+#include <CosmicHex/Handheld/PlayersPanel.hpp>
 #include <CosmicHex/Handheld/RecipePixels.hpp>
 
 #include <algorithm>
@@ -976,12 +977,26 @@ void BottomScreen::drawChoosing(Canvas &canvas) {
   }
 }
 
-void BottomScreen::drawPanel(Panel panel, Canvas &canvas) const {
+void BottomScreen::drawPanel(Panel panel, Canvas &canvas) {
   switch (panel) {
+  case Panel::Players:
+    drawPlayersPanel(canvas, others_, trade_.names(), state_.turn, state_.settings.winPoints,
+                     panelBacks_);
+    return;
   case Panel::Log:
     ChoiceScreens::drawLog(canvas, turns_, 0, {}, false);
     return;
   }
+}
+
+std::vector<int> BottomScreen::panelKey(Panel panel) const {
+  switch (panel) {
+  case Panel::Players:
+    return playersPanelKey(others_, state_.turn, state_.settings.winPoints);
+  case Panel::Log:
+    return {static_cast<int>(turns_.size())};
+  }
+  return {};
 }
 
 void BottomScreen::drawOverBoard(Canvas &canvas) {

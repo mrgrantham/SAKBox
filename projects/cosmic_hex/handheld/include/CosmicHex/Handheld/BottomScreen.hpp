@@ -253,9 +253,13 @@ public:
   // ScreenLayout.hpp's kDockPanels); a console shows its main one alone.
   // Each is drawn from the same state as the main one, onto a canvas of
   // its own size
-  //   Log  the latest turns, open (no foot: nothing to press)
-  enum class Panel { Log };
-  void drawPanel(Panel panel, Canvas &canvas) const;
+  //   Players  every other player at a glance (PlayersPanel.hpp)
+  //   Log      the latest turns, open (no foot: nothing to press)
+  enum class Panel { Players, Log };
+  void drawPanel(Panel panel, Canvas &canvas);
+  // What a panel shows, as numbers: the same while it would be drawn the
+  // same (the dock draws one again only when it changes)
+  std::vector<int> panelKey(Panel panel) const;
 
 private:
   // press() without its refusal noted (refused_)
@@ -357,13 +361,14 @@ private:
   // (update's work: the screen following the game)
   void follow(const State &state, const std::vector<Action> &legal, bool yourMove,
               bool yourRollWaits);
-  void closeView();         // (the other players' or the log's Back: the board again)
-  Outcome confirmTrade();   // (the trade room's Trade, Offer, Accept or Counter)
-  void backFromTrade();     // (its Back: from countering, the offer again)
-  CardSprites cards_;       // (the resource picker's, and the player picker's backs)
-  CardSprites tradeCards_;  // (the trade room's: tradeLayout's)
-  CardSprites bigCards_;    // (the cards screen's and the keep screen's: cardsLayout's)
-  ResourceIcons costIcons_; // (the build screen's costs)
+  void closeView();           // (the other players' or the log's Back: the board again)
+  Outcome confirmTrade();     // (the trade room's Trade, Offer, Accept or Counter)
+  void backFromTrade();       // (its Back: from countering, the offer again)
+  CardSprites cards_;         // (the resource picker's, and the player picker's backs)
+  CardSprites tradeCards_;    // (the trade room's: tradeLayout's)
+  CardSprites bigCards_;      // (the cards screen's and the keep screen's: cardsLayout's)
+  CardSprites panelBacks_{0}; // (the docked other players' backs: PlayersPanel's)
+  ResourceIcons costIcons_;   // (the build screen's costs)
   std::array<std::vector<Canvas::Colour>, Art::kIcons> icons_;
   int iconSize_ = 0;
 };

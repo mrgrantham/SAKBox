@@ -33,12 +33,14 @@ constexpr float kTouchScale = static_cast<float>(kTouchWidth) / 256.0f;
 // The screens shown at once beside the touch panel, where the window has
 // room for them (a desktop's own layout docks them down its right edge, in
 // this order: ConsoleScreens::presentPanel); a console's touch panel is its
-// one. Each the touch panel's width, its height its own
+// one. Each the touch panel's width, its height its own: the other players
+// a row each for three, then the log
 struct DockedPanel {
   BottomScreen::Panel panel;
   int height;
 };
-inline constexpr std::array<DockedPanel, 1> kDockPanels{{{BottomScreen::Panel::Log, 168}}};
+inline constexpr std::array<DockedPanel, 2> kDockPanels{
+    {{BottomScreen::Panel::Players, 152}, {BottomScreen::Panel::Log, 168}}};
 
 // The overlay's text on the stage: letters to a line, and a line's height
 constexpr std::size_t kCharsPerLine = kThisPlatform.charsPerLine;

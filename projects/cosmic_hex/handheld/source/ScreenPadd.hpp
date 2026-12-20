@@ -362,9 +362,9 @@ private:
   std::optional<BottomScreen> bottomScreen_;
   std::optional<Canvas> touchCanvas_;
   // ...and the screens docked beside it on a desktop (kDockPanels), with
-  // the turns they last showed
+  // what each last showed (BottomScreen::panelKey; none before it's drawn)
   std::vector<Canvas> dockedCanvases_;
-  std::size_t dockedTurns_ = static_cast<std::size_t>(-1);
+  std::vector<std::optional<std::vector<int>>> dockedKeys_;
   std::optional<Clock::time_point> feedbackSince_;
   bool pressDrawn_ = false; // (a button's press glow drawn last frame)
   bool touchDirty_ = true, touchWasDown_ = false, dragged_ = false;

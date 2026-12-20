@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <utility>
 
 namespace CosmicHex::Handheld::App {
 
@@ -539,17 +540,19 @@ bool ScreenPadd::onAMenuScreen() const {
 
 #ifdef COSMIC_HEX_ON_A_DESKTOP
 // The screens docked beside the touch panel (a desktop's own layout:
-// kDockPanels), drawn again when what they show has changed
+// kDockPanels), each drawn again when what it shows has changed (its key)
 void ScreenPadd::drawDockedPanels() {
   if (!ConsoleScreens::docksPanels() || !bottomScreen_)
     return;
-  const std::size_t turns = bottomScreen_->turns().size();
-  if (turns == dockedTurns_ && !dockedCanvases_.empty())
-    return;
-  dockedTurns_ = turns;
   for (std::size_t i = 0; i < kDockPanels.size(); ++i) {
-    if (dockedCanvases_.size() <= i)
+    if (dockedCanvases_.size() <= i) {
       dockedCanvases_.emplace_back(kTouchWidth, kDockPanels[i].height);
+      dockedKeys_.emplace_back();
+    }
+    std::vector<int> key = bottomScreen_->panelKey(kDockPanels[i].panel);
+    if (dockedKeys_[i] == key)
+      continue;
+    dockedKeys_[i] = std::move(key);
     Canvas &canvas = dockedCanvases_[i];
     bottomScreen_->drawPanel(kDockPanels[i].panel, canvas);
     ConsoleScreens::presentPanel(static_cast<int>(i) + 1, canvas.width(), canvas.height(),

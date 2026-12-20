@@ -1209,3 +1209,23 @@ TEST(BottomScreenTest, TheLogPanelShowsTheTurnsWithoutAFoot) {
     EXPECT_TRUE(rowIsGround(y)) << y;
   }
 }
+
+// The other players' panel follows the game as the touch panel does, so a
+// trade mid-turn changes what it shows (its key) without a turn ending; the
+// log's key waits for a turn. Its ships are the ships on the board
+TEST(BottomScreenTest, TheOtherPlayersPanelChangesMidTurn) {
+  State state = TestTables::atFirstMain();
+  BottomScreen screen(320, 240);
+  screen.update(state, Game::legalActions(state), true);
+  const auto players = screen.panelKey(BottomScreen::Panel::Players);
+  const auto log = screen.panelKey(BottomScreen::Panel::Log);
+  const int other = (state.turn + 1) % state.players;
+  ++state.player[static_cast<std::size_t>(other)].resources[0];
+  screen.update(state, Game::legalActions(state), true);
+  EXPECT_NE(screen.panelKey(BottomScreen::Panel::Players), players);
+  EXPECT_EQ(screen.panelKey(BottomScreen::Panel::Log), log);
+  const auto ships = std::count_if(state.ships.begin(), state.ships.end(),
+                                   [&](const Ship &s) { return s.owner == other; });
+  EXPECT_GT(ships, 0);
+  EXPECT_EQ(viewOf(state, other).ships, ships);
+}
