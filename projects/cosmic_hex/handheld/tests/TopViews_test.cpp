@@ -264,6 +264,28 @@ TEST_F(TopViewsTest, TheFinalRoundMarksTheRoundHexagon) {
   });
 }
 
+// Who won, big at the board's middle once someone has; not while a
+// desktop's results are over the board (it was drawn over their Total row,
+// and their headline says it)
+TEST_F(TopViewsTest, TheWinWordsGiveWayToTheResultsOverTheBoard) {
+  State won = state;
+  won.winner = 1;
+  const std::string line = names.winLine({1});
+  EXPECT_TRUE(hudWinner(state, line, false).empty()); // (no one yet)
+  frames({0}, [&](const TopFrame &f) {
+    drawHud(f, won, {.winner = hudWinner(won, line, false)});
+    EXPECT_TRUE(hasText(f.overlay, line));
+  });
+  frames({0}, [&](const TopFrame &f) {
+    drawHud(f, won, {.winner = hudWinner(won, line, true)});
+    EXPECT_FALSE(hasText(f.overlay, line));
+    for (const Scene::Overlay::Text &t : f.overlay.texts()) // (nothing at the middle)
+      EXPECT_FALSE(std::abs(t.y - f.height / 2) < Scene::Overlay::lineHeight() &&
+                   std::abs(t.x - f.width / 2) < f.width / 4)
+          << t.text;
+  });
+}
+
 // The HUD fading (out as a show takes the stage, back as it gives it
 // back): nothing at 0; part way, its shapes and words see-through, the
 // words their own colour (blended toward the dark under them, they went

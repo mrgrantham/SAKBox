@@ -196,6 +196,12 @@ std::string fittedLine(std::string_view words, float width) {
   return std::string(kept) + std::string(kCut);
 }
 
+std::string hudWinner(const State &state, std::string_view winLine, bool resultsOverBoard) {
+  if (state.winner < 0 || resultsOverBoard)
+    return {};
+  return std::string(winLine);
+}
+
 void drawHud(const TopFrame &f, const State &state, const HudLook &look) {
   if (look.shown <= 0)
     return;

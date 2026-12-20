@@ -183,7 +183,8 @@ void ScreenPadd::drawHudLayer(const TopFrame &frame) {
        .pops = &shows_.scorePops(),
        .names = &shows_.names(),
        .lastMove = lastMoveShows ? std::string_view(latest->lastMoves.back()) : std::string_view(),
-       .winner = state.winner < 0 ? std::string() : winLine(state),
+       .winner =
+           hudWinner(state, state.winner < 0 ? std::string() : winLine(state), resultsOverBoard()),
        .turnLine = lastMoveShows ? turnLineLook() : std::nullopt,
        .shown = shows_.hudShown() * (1 - hudGivenWay)});
 }

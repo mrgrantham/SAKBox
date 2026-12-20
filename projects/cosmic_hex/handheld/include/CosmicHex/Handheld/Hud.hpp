@@ -69,6 +69,12 @@ struct HudLook {
   float shown = 1;                     // (0 gone, 1 all there: fading out and back in)
 };
 
+// Who won, as the HUD says it big at the board's middle (HudLook::winner):
+// `winLine` once someone has, but none while the results are over the board
+// (a desktop's own layout): their headline says it, and the words would sit
+// on their Total row
+std::string hudWinner(const State &state, std::string_view winLine, bool resultsOverBoard);
+
 // How opaque the last move's band is (dark: the board shows through a little)
 inline constexpr std::uint8_t kBandAlpha = 210;
 // The last move's band along the bottom: its top, for a screen `height`
