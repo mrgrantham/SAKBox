@@ -2,6 +2,7 @@
 
 #include "TopViewsDrawing.hpp"
 
+#include <CosmicHex/Handheld/BoardPicture.hpp>
 #include <CosmicHex/Handheld/BoardPieces.hpp>
 #include <CosmicHex/Handheld/CardFace.hpp>
 #include <CosmicHex/Handheld/Hud.hpp>
@@ -11,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <string>
 #include <string_view>
 
@@ -248,13 +250,17 @@ void drawOtherPlayer(const TopFrame &f, const PlayerView &view, float down, floa
     overlay.triangle(x, yy - 0.8f * h, x - 0.75f * h, yy + 0.7f * h, x + 0.75f * h, yy + 0.7f * h,
                      colour);
   });
-  pieces(2, view.stations, "stations", [&](float x, float yy) {
-    overlay.rectangle(x - 0.6f * h, yy - 0.6f * h, 1.2f * h, 1.2f * h, colour);
-  });
-  pieces(3, view.colonies, "colonies", [&](float x, float yy) {
-    overlay.rectangle(x - 0.75f * h, yy - 0.75f * h, 1.5f * h, 1.5f * h, colour);
-    overlay.rectangle(x - 0.25f * h, yy - 0.25f * h, 0.5f * h, 0.5f * h, {20, 22, 30});
-  });
+  // (a station and a colony as the map has them, from the side, standing
+  // where the ships' feet are)
+  const auto standing = [&](bool colony, float x, float yy) {
+    BoardPicture::drawStanding(
+        BoardPicture::standing(colony, std::floor(x) + 0.5f, std::round(yy + 0.7f * h), 2.2f * h),
+        colour, [&](float bx, float by, float bw, float bh, Scene::Colour c) {
+          overlay.rectangle(bx, by, bw, bh, c);
+        });
+  };
+  pieces(2, view.stations, "stations", [&](float x, float yy) { standing(false, x, yy); });
+  pieces(3, view.colonies, "colonies", [&](float x, float yy) { standing(true, x, yy); });
   // Their planets: a hexagon each in its kind's colour, its number on it;
   // past what fits, the last place says how many more
   overlay.text(l.left, top + l.planetsLabel.top, "PLANETS", Palette::kDimWords, k);

@@ -253,6 +253,59 @@ TEST(BoardPictureTest, DrawingWhatChangedMatchesDrawingItAll) {
   }
 }
 
+// A station and a colony on the map as the board's pieces from the side
+// (BoardPicture::standing, as the Mac's dock has them): a colony taller than
+// a station, its roof narrower than its body, a station as wide at its top as
+// at its foot; at a DS's whole board (zoom 1, its smallest) and closer.
+// They were a square and a bigger square, alike at a glance
+TEST(BoardPictureTest, AColonyStandsTallerThanAStation) {
+  for (int zoom = 1; zoom <= BoardPicture::kMostZoom; ++zoom) {
+    State state = aGame();
+    const Corner stationAt = HexGrid::corner(Hex{0, 0}, 0),
+                 colonyAt = HexGrid::corner(Hex{0, 0}, 3);
+    state.stations = {Station{.at = stationAt, .owner = 0, .colony = false},
+                      Station{.at = colonyAt, .owner = 0, .colony = true}};
+    state.ships.clear();
+    BoardPicture picture(256, 192);
+    picture.setZoom(zoom);
+    picture.draw(state);
+    const Scene::Colour colour = BoardColours::ofPlayer(0);
+    const BoardPicture::Pixel yours = ScratchPadd::pixelOf<BoardPicture::Pixel>(colour);
+    struct Extent {
+      int top = -1, foot = -1, topWide = 0, footWide = 0;
+    };
+    const auto extentAt = [&](Corner corner) {
+      const HexGrid::Point c = picture.where(corner);
+      const int reach = 6 + 4 * zoom;
+      Extent e;
+      for (int y = static_cast<int>(c.y) - 2 * reach; y < static_cast<int>(c.y) + reach; ++y) {
+        int wide = 0;
+        for (int x = static_cast<int>(c.x) - reach; x < static_cast<int>(c.x) + reach; ++x)
+          if (x >= 0 && y >= 0 && x < 256 && y < 192)
+            wide +=
+                picture.pixels()[static_cast<std::size_t>(y) * 256 + static_cast<std::size_t>(x)] ==
+                        yours
+                    ? 1
+                    : 0;
+        if (wide == 0)
+          continue;
+        if (e.top < 0)
+          e.top = y, e.topWide = wide;
+        e.foot = y, e.footWide = wide;
+      }
+      return e;
+    };
+    const Extent station = extentAt(stationAt), colony = extentAt(colonyAt);
+    ASSERT_GE(station.top, 0) << "zoom " << zoom;
+    ASSERT_GE(colony.top, 0) << "zoom " << zoom;
+    EXPECT_EQ(station.topWide, station.footWide) << "zoom " << zoom;
+    EXPECT_LT(colony.topWide, colony.footWide) << "zoom " << zoom;
+    EXPECT_GE(colony.foot - colony.top, station.foot - station.top + 2) << "zoom " << zoom;
+    if (zoom == 1)
+      writeOut(picture, "map_colony_station_ds.ppm");
+  }
+}
+
 // Every mark at every corner (a placement's preview, a colony's or a ship's,
 // the corner dots, the outlined hex), at every zoom and panned to each
 // edge: all drawn inside the picture (on a DS, a preview drawn zoomed in

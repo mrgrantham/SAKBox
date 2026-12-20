@@ -213,6 +213,34 @@ TEST_F(TopViewsTest, HudPictures) {
   }
 }
 
+// Pictures of another player's panel on both consoles' top screens, for a
+// person to look at: their stations and colonies as the map draws them
+TEST_F(TopViewsTest, OtherPlayerPictures) {
+  State s = state;
+  for (int i = 0; i < 3; ++i)
+    s.stations.push_back({.at = HexGrid::corner(Hex{0, 0}, i), .owner = 1});
+  for (int i = 3; i < 5; ++i)
+    s.stations.push_back({.at = HexGrid::corner(Hex{0, 0}, i), .owner = 1, .colony = true});
+  s.player[1].badges = 2;
+  for (const auto &[width, height, tag] :
+       {std::tuple{256, 192, "ds"}, std::tuple{400, 240, "3ds"}}) {
+    const TestPictures::AsConsole asConsole(width);
+    renderer->beginFrame(camera, {});
+    const TopFrame f{*renderer,
+                     renderer->overlay(),
+                     camera,
+                     static_cast<float>(width),
+                     static_cast<float>(height),
+                     StageLayout::Console,
+                     pictures,
+                     names,
+                     10};
+    drawOtherPlayer(f, viewOf(s, 1), 1);
+    overlayPicture(f.overlay, width, height, std::string("other_player_") + tag + ".ppm");
+    renderer->endFrame();
+  }
+}
+
 // A bot's turn just ended, told on a band of its own above the last move:
 // its name in the player's colour, what they did after it, cut to the screen
 TEST_F(TopViewsTest, ABotsTurnLineSitsAboveTheLastMove) {

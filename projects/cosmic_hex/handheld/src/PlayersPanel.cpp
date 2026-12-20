@@ -27,17 +27,6 @@ constexpr Colour kNone = PointsBars::kStillToWin; // (a piece or card none of: i
 constexpr Colour kResourceEdge = Palette::kSoftWords, kActionEdge = Palette::kHighlight;
 constexpr float kGreyedBack = 0.3f;
 
-// A piece's box from the side, in the board's units (BoardPieces): its
-// half width, and its top and foot above the board
-struct PieceBlock {
-  float half, top, bottom;
-};
-constexpr std::array<PieceBlock, 1> kStationBlocks{
-    {{BoardPieces::kStationHalf, BoardPieces::kStationTop, 0}}};
-constexpr std::array<PieceBlock, 2> kColonyBlocks{
-    {{BoardPieces::kColonyHalf, BoardPieces::kColonyBodyTop, 0},
-     {BoardPieces::kColonyRoofHalf, BoardPieces::kColonyTop, BoardPieces::kColonyBodyTop}}};
-
 // A pointy-topped hexagon filled, six triangles from its middle
 void fillHexagon(Canvas &canvas, float x, float y, float radius, Colour colour) {
   constexpr float kPi = 3.14159265f;
@@ -229,22 +218,20 @@ void drawPlayersPanel(Canvas &canvas, const std::vector<PlayerView> &others,
       canvas.fillTriangle(x, y - h + 2, x - 0.8f * h + 1.5f, y + h - 1, x + 0.8f * h - 1.5f,
                           y + h - 1, fill);
     }
-    // (a board unit: the colony's top the picture's height; each box
-    // outlined on its own, so the roof reads as a box on the body)
-    const auto standing = [&](PlayersPanelLayout::Group group, int count,
-                              std::span<const PieceBlock> blocks) {
+    // (the map's pieces from the side, a board unit the colony's top the
+    // picture's height, both standing on its foot)
+    const auto standing = [&](PlayersPanelLayout::Group group, int count, bool colony) {
       const Box box = at(l.pictures[group]);
       const float unit = std::floor((box.h - 2) / BoardPieces::kColonyTop);
-      const float x = std::round(box.x + box.w / 2), foot = std::round(box.y + box.h - 1);
-      for (const PieceBlock &b : blocks) {
-        const float half = std::round(b.half * unit), top = std::round(foot - b.top * unit),
-                    bottom = std::round(foot - b.bottom * unit);
-        canvas.fillRect(x - half - 1, top - 1, 2 * half + 2, bottom - top + 2, edge);
-        canvas.fillRect(x - half, top, 2 * half, bottom - top, count > 0 ? colour : kNone);
-      }
+      const float x = std::floor(box.x + box.w / 2) + 0.5f, foot = std::round(box.y + box.h - 1);
+      BoardPicture::drawStanding(BoardPicture::standing(colony, x, foot, unit),
+                                 count > 0 ? colour : kNone,
+                                 [&](float bx, float by, float bw, float bh, Colour c) {
+                                   canvas.fillRect(bx, by, bw, bh, c);
+                                 });
     };
-    standing(PlayersPanelLayout::Stations, view.stations, kStationBlocks);
-    standing(PlayersPanelLayout::Colonies, view.colonies, kColonyBlocks);
+    standing(PlayersPanelLayout::Stations, view.stations, false);
+    standing(PlayersPanelLayout::Colonies, view.colonies, true);
     drawCount(canvas, at(l.counts[PlayersPanelLayout::Ships]), view.ships);
     drawCount(canvas, at(l.counts[PlayersPanelLayout::Stations]), view.stations);
     drawCount(canvas, at(l.counts[PlayersPanelLayout::Colonies]), view.colonies);

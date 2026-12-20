@@ -433,6 +433,39 @@ BoardPicture::Dart BoardPicture::dart(HexGrid::Point centre, float r, int step) 
   return {at(1, 0), at(-1, -1), at(-1, 1)};
 }
 
+BoardPicture::Standing BoardPicture::standing(bool colony, float x, float foot, float unit) {
+  // (each box's half width, top and bottom above the foot, in board units)
+  struct Box {
+    float half, top, bottom;
+  };
+  constexpr std::array<Box, 1> kStation{{{BoardPieces::kStationHalf, BoardPieces::kStationTop, 0}}};
+  constexpr std::array<Box, 2> kColony{
+      {{BoardPieces::kColonyHalf, BoardPieces::kColonyBodyTop, 0},
+       {BoardPieces::kColonyRoofHalf, BoardPieces::kColonyTop, BoardPieces::kColonyBodyTop}}};
+  const std::span<const Box> boxes = colony ? std::span<const Box>(kColony) : kStation;
+  Standing piece;
+  for (const Box &box : boxes) {
+    const float half = wholeHalf(box.half * unit);
+    // (a pixel taller, as the odd widths are a pixel wider: a station's box
+    // as tall as it's wide, as the board's is)
+    const float top = std::round(foot - box.top * unit) - 1,
+                bottom =
+                    box.bottom > 0 ? std::round(foot - box.bottom * unit) - 1 : std::round(foot);
+    piece.blocks[static_cast<std::size_t>(piece.count++)] = {x - half, top, 2 * half, bottom - top};
+  }
+  return piece;
+}
+
+BoardPicture::Block BoardPicture::Standing::covers() const {
+  // (the body is the widest, the last box the top)
+  const Block &body = blocks[0], &top = blocks[static_cast<std::size_t>(count - 1)];
+  return {body.x - 1, top.y - 1, body.w + 2, body.y + body.h - top.y + 2};
+}
+
+float BoardPicture::footOnMap(float cornerY, float unit) {
+  return cornerY + wholeHalf(BoardPieces::kStationHalf * unit);
+}
+
 void BoardPicture::fillTriangle(HexGrid::Point a, HexGrid::Point b, HexGrid::Point c,
                                 Colour colour) {
   // Each pixel's middle tested against the three sides, in whole numbers
@@ -537,11 +570,11 @@ void BoardPicture::listPieces(const State &state, const Marks &marks,
              spriteArea(where(site.hex), facesSize()));
   for (const Station &station : state.stations) {
     const HexGrid::Point c = pixelMiddle(where(station.at));
-    const float half = wholeHalf((station.colony ? kColonyHalf : kStationHalf) * s);
+    const Block covers = standing(station.colony, c.x, footOnMap(c.y, s), s).covers();
     out.push_back({Piece::Kind::Station,
                    at(station.at),
                    {static_cast<std::int16_t>(station.owner), station.colony},
-                   rectArea(c.x - half - 1, c.y - half - 1, 2 * half + 2, 2 * half + 2)});
+                   rectArea(covers.x, covers.y, covers.w, covers.h)});
   }
   // (ships and the blockade facing as the 3D board has them: their darts'
   // areas with their outlines)
@@ -602,11 +635,11 @@ void BoardPicture::listPieces(const State &state, const Marks &marks,
                      {owner, 0},
                      dartArea(dart(c, kShipReach * s + 1, 0))});
     } else {
-      const float half = wholeHalf(kColonyHalf * s);
+      const Block covers = standing(true, c.x, footOnMap(c.y, s), s).covers();
       out.push_back({Piece::Kind::Station,
                      at(marks.preview->corner),
                      {owner, 1},
-                     rectArea(c.x - half - 1, c.y - half - 1, 2 * half + 2, 2 * half + 2)});
+                     rectArea(covers.x, covers.y, covers.w, covers.h)});
     }
   }
   if (marks.pointer) {
@@ -653,16 +686,12 @@ void BoardPicture::drawPiece(const Piece &piece) {
     break;
   }
   case Piece::Kind::Station: {
-    // a colony bigger, with a dark middle
+    // from the side: a box, or a colony's taller box and its roof
     const HexGrid::Point c = pixelMiddle(where(corner));
-    const bool colony = piece.look[1] != 0;
-    const float half = wholeHalf((colony ? kColonyHalf : kStationHalf) * s);
-    fillRect(c.x - half - 1, c.y - half - 1, 2 * half + 2, 2 * half + 2, kDark);
-    fillRect(c.x - half, c.y - half, 2 * half, 2 * half, BoardColours::ofPlayer(piece.look[0]));
-    if (colony) {
-      const float middle = wholeHalf(kColonyMiddle * s);
-      fillRect(c.x - middle, c.y - middle, 2 * middle, 2 * middle, kDark);
-    }
+    drawStanding(
+        standing(piece.look[1] != 0, c.x, footOnMap(c.y, s), s),
+        BoardColours::ofPlayer(piece.look[0]),
+        [&](float x, float y, float w, float h, Colour colour) { fillRect(x, y, w, h, colour); });
     break;
   }
   case Piece::Kind::Ship: {

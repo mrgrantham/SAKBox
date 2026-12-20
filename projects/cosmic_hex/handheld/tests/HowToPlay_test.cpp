@@ -202,19 +202,36 @@ TEST_P(HowToPlayLayoutTest, EveryPageFitsAboveTheFoot) {
 INSTANTIATE_TEST_SUITE_P(Screens, HowToPlayLayoutTest, testing::Values(kDs, k3ds),
                          [](const auto &info) { return std::string(info.param.name); });
 
-// The map's pieces drawn as the map draws them, in your colour: a
-// colony's dark middle in its square
+// The map's pieces drawn as the map draws them, in your colour: a station
+// its box, a colony taller, its roof narrower than its body (the board's
+// pieces from the side, BoardPicture::standing)
 TEST(HowToPlayTest, ThePiecesAreTheMapsOwn) {
   HowToPlay how(256, 192);
   how.open(agreed());
   ScratchPadd::Canvas canvas(256, 192);
   how.draw(canvas); // (the goal: a ship, a station, a colony)
   const HowToPlay::Layout l = HowToPlay::layOut(how.shown(), 256, 192);
-  const ChoiceScreens::Box colony = l.rows[2].picture;
-  const auto at = [&](float dx) {
-    return canvas.at(static_cast<int>(colony.x + colony.w / 2 + dx),
-                     static_cast<int>(colony.y + colony.h / 2));
+  struct Extent {
+    int top = -1, foot = -1, topWide = 0, footWide = 0;
   };
-  EXPECT_EQ(at(0), BoardPicture::kPieceEdge);
-  EXPECT_EQ(at(colony.w * 0.18f), BoardColours::ofPlayer(0));
+  const auto extentIn = [&](const ChoiceScreens::Box &box) {
+    Extent e;
+    for (int y = static_cast<int>(box.y) - 4; y < static_cast<int>(box.y + box.h) + 4; ++y) {
+      int wide = 0;
+      for (int x = static_cast<int>(box.x); x < static_cast<int>(box.x + box.w); ++x)
+        wide += canvas.at(x, y) == BoardColours::ofPlayer(0) ? 1 : 0;
+      if (wide == 0)
+        continue;
+      if (e.top < 0)
+        e.top = y, e.topWide = wide;
+      e.foot = y, e.footWide = wide;
+    }
+    return e;
+  };
+  const Extent station = extentIn(l.rows[1].picture), colony = extentIn(l.rows[2].picture);
+  ASSERT_GE(station.top, 0);
+  ASSERT_GE(colony.top, 0);
+  EXPECT_EQ(station.topWide, station.footWide);
+  EXPECT_LT(colony.topWide, colony.footWide);
+  EXPECT_GT(colony.foot - colony.top, station.foot - station.top);
 }

@@ -35,6 +35,7 @@
 #include <ScratchPadd/TextureRecipe/TextureRecipe.hpp>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -54,14 +55,48 @@ public:
   int width() const { return width_; }
   int height() const { return height_; }
 
-  // How the map's pieces look, every flat picture of them (the map, How to
-  // play) the same: in parts of a hex's size (centre to corner), a
-  // station's square, a colony's (bigger, with a dark middle), each edged
-  // dark; a ship's dart, edged dark, and the blockade's, with a red rim
-  static constexpr float kStationHalf = 0.18f, kColonyHalf = 0.26f, kColonyMiddle = 0.08f;
+  // How the map's pieces look, every flat picture of them the same (the
+  // map, the other players' panels, How to play, the Mac's dock): a station
+  // and a colony as the board's pieces from the side (standing), edged
+  // dark; in parts of a hex's size (centre to corner), a ship's dart, edged
+  // dark, and the blockade's, with a red rim
   static constexpr float kShipReach = 0.3f, kBlockadeReach = 0.4f;
   static constexpr ScratchPadd::Scene::Colour kPieceEdge{10, 14, 24, 255};
   static constexpr ScratchPadd::Scene::Colour kBlockadeRim{220, 70, 70, 255};
+  // A station or a colony from the side, as the board's 3D pieces stand
+  // (BoardPieces' boxes): a station its box; a colony a taller box with a
+  // narrower roof box on it. Its boxes, the body first, in whole pixels,
+  // `unit` pixels to the board's unit (a hex's size), standing on `foot`
+  // and centred across on `x` (a pixel's middle: each box an odd number of
+  // pixels wide round it). Drawn by drawStanding: each box edged a pixel
+  // round in kPieceEdge, then filled, in turn, so the roof reads as a box
+  // on the body
+  struct Block {
+    float x = 0, y = 0, w = 0, h = 0;
+  };
+  struct Standing {
+    std::array<Block, 2> blocks{};
+    int count = 0;
+    std::span<const Block> boxes() const {
+      return {blocks.data(), static_cast<std::size_t>(count)};
+    }
+    // ...and what it covers, its edge too
+    Block covers() const;
+  };
+  static Standing standing(bool colony, float x, float foot, float unit);
+  // Where one stands on the map, below the corner it's on at `cornerY`: a
+  // station's box centred on the corner, a colony rising above it
+  static float footOnMap(float cornerY, float unit);
+  // `piece` drawn in `colour` with `fillRect(x, y, w, h, colour)` (a
+  // canvas's, an overlay's rectangle, the map's own)
+  template <typename FillRect>
+  static void drawStanding(const Standing &piece, ScratchPadd::Scene::Colour colour,
+                           FillRect &&fillRect) {
+    for (const Block &b : piece.boxes()) {
+      fillRect(b.x - 1, b.y - 1, b.w + 2, b.h + 2, kPieceEdge);
+      fillRect(b.x, b.y, b.w, b.h, colour);
+    }
+  }
   // A ship's dart (or the blockade's) round `centre`: its nose `r` ahead
   // along heading step `step` (kHeadingSteps to a turn, 0 along the
   // picture's right, a quarter turn its up), its two back corners `r`

@@ -255,9 +255,6 @@ void HowToPlay::drawPicture(ScratchPadd::Canvas &canvas, const Picture &picture,
   // (BoardPicture's look), yours in your colour, a ship pointing up
   const float s = box.w, cx = box.x + box.w / 2, cy = box.y + box.h / 2;
   const Colour mine = BoardColours::ofPlayer(0);
-  const auto square = [&](float half, Colour colour) {
-    canvas.fillRect(cx - half, cy - half, 2 * half, 2 * half, colour);
-  };
   const auto dart = [&](float r, Colour colour) {
     const BoardPicture::Dart d = BoardPicture::dart({cx, cy}, r, BoardPicture::kHeadingSteps / 4);
     canvas.fillTriangle(d.nose.x, d.nose.y, d.left.x, d.left.y, d.right.x, d.right.y, colour);
@@ -265,13 +262,14 @@ void HowToPlay::drawPicture(ScratchPadd::Canvas &canvas, const Picture &picture,
   switch (*shown) {
   case Piece::Station:
   case Piece::Colony: {
+    // (from the side, as the map has it, its height in the picture's middle)
     const bool colony = *shown == Piece::Colony;
-    const float half =
-        std::round((colony ? BoardPicture::kColonyHalf : BoardPicture::kStationHalf) * s);
-    square(half + 1, BoardPicture::kPieceEdge);
-    square(half, mine);
-    if (colony)
-      square(std::round(BoardPicture::kColonyMiddle * s), BoardPicture::kPieceEdge);
+    const float high = (colony ? BoardPieces::kColonyTop : BoardPieces::kStationTop) * s;
+    BoardPicture::drawStanding(
+        BoardPicture::standing(colony, std::floor(cx) + 0.5f, std::round(cy + high / 2), s), mine,
+        [&](float x, float y, float w, float h, Colour colour) {
+          canvas.fillRect(x, y, w, h, colour);
+        });
     break;
   }
   case Piece::Ship:
