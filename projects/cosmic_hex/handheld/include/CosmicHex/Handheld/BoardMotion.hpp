@@ -33,11 +33,17 @@ namespace CosmicHex::Handheld {
 // angle about the up axis: 0 along +x, as the ship's mesh points), and its
 // engine's flame: how strong (0 out, to 1) and swivelled how far from
 // straight back (radians about the up axis, the ship's own)
+// As it lands, its weight: how squashed (its height times squash, its
+// length and width spread to keep its volume), its nose dipped (pitch:
+// radians, down below 0) and the dust ring under it (0 just down to 1 gone)
 struct ShipPose {
   ScratchPadd::Scene::Vector3 at;
   float heading = 0;
   float flame = 0;
   float gimbal = 0;
+  float squash = 1;
+  float pitch = 0;
+  std::optional<float> dust;
 };
 
 // A building at a moment of its landing: how high above its place, how
@@ -116,6 +122,15 @@ public:
   static constexpr float kDropHeight = 1.4f; // (hexes above the board)
   static constexpr float kLanded = 0.55f;    // (when it touches down)
   static constexpr float kLandingEnds = 1.6f;
+  // A ship's landing, `since` of the way from touching down (0) to still
+  // (1): it squashes into the board, springs a little past its height and
+  // settles (follow-through), its nose dipping on and rocking back, and its
+  // dust ring spreads; to kShipSettled on the move's clock (BoardMotion's t),
+  // within the board's kLandingEnds, so the table waits no longer
+  static ShipPose settling(ShipPose pose, float since);
+  static constexpr float kShipSettled = 1.45f;
+  static constexpr float kShipSquash = 0.16f; // (its most, times its height)
+  static constexpr float kShipDip = 0.12f;    // (radians, its most)
 
   // How far the arc bows out, as a share of the flight's length
   static constexpr float kBow = 0.12f;

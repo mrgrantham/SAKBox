@@ -68,6 +68,56 @@ TEST(BoardMotionTest, AMovedShipFliesThere) {
   EXPECT_FALSE(BoardMotion(before, before).shipsFly());
 }
 
+// A ship lands with its weight: squashed into the board soon after it
+// touches down, its length spread to keep its volume (drawn so), sprung a
+// little past its height, then still and whole by kShipSettled, within
+// the board's landing (so the table waits no longer); its nose dips then
+// rocks back, a beat after the hull; its dust ring spreading. A ship that
+// didn't move doesn't
+TEST(BoardMotionTest, AShipLandsWithItsWeight) {
+  const State before = twoShips();
+  State after = before;
+  after.ships[0].corner = Corner{{0, 1}, 0};
+  const BoardMotion motion(before, after);
+  const float settle = BoardMotion::kShipSettled - 1;
+  const auto at = [&](float since) { return motion.ship(0, 1 + since * settle); };
+  EXPECT_FLOAT_EQ(motion.ship(0, 0.99f).squash, 1);
+  EXPECT_FALSE(motion.ship(0, 0.99f).dust.has_value());
+  float least = 1, most = 1, lowest = 0, highest = 0, lowestAt = 0, leastAt = 0;
+  for (float u = 0; u < 1; u += 0.01f) {
+    const ShipPose pose = at(u);
+    EXPECT_NEAR(x(pose.at), x(BoardPieces::at(after.ships[0].corner)), 1e-5); // (in its place)
+    if (pose.squash < least) {
+      least = pose.squash;
+      leastAt = u;
+    }
+    most = std::max(most, pose.squash);
+    if (pose.pitch < lowest) {
+      lowest = pose.pitch;
+      lowestAt = u;
+    }
+    highest = std::max(highest, pose.pitch);
+    ASSERT_TRUE(pose.dust.has_value());
+    EXPECT_NEAR(*pose.dust, u, 1e-4);
+  }
+  EXPECT_LT(least, 0.92f); // (squashed, seen)
+  EXPECT_GT(least, 0.8f);  // (a rigid hull, a little)
+  EXPECT_LT(leastAt, 0.3f);
+  EXPECT_GT(most, 1.01f); // (sprung past)
+  EXPECT_LT(most, 1.08f);
+  EXPECT_LT(lowest, -0.06f); // (its nose dipped, then back up a little)
+  EXPECT_GT(highest, 0);
+  EXPECT_GT(lowestAt, leastAt - 0.01f); // (overlap: the nose a beat behind)
+  // Still and whole once settled, before the board's landing ends
+  const ShipPose still = motion.ship(0, BoardMotion::kShipSettled);
+  EXPECT_FLOAT_EQ(still.squash, 1);
+  EXPECT_FLOAT_EQ(still.pitch, 0);
+  EXPECT_FALSE(still.dust.has_value());
+  EXPECT_LT(BoardMotion::kShipSettled, BoardMotion::kLandingEnds);
+  EXPECT_FLOAT_EQ(motion.ship(1, 1.1f).squash, 1);
+  EXPECT_FALSE(motion.ship(1, 1.1f).dust.has_value());
+}
+
 // Its engine burns while it speeds up (the flame swivelled, steering it
 // round the arc) and is out as it coasts in; its nose follows the flight,
 // and it keeps facing that way after, through the next move's motion

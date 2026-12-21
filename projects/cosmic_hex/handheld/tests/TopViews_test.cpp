@@ -1109,6 +1109,45 @@ void BoardDimTest::everyShowDimsTheWholeBoardTheSame() {
 // pay once left the nearest tiles bright), its cards undimmed in front
 TEST_F(BoardDimTest, EveryShowDimsTheWholeBoardTheSame) { everyShowDimsTheWholeBoardTheSame(); }
 
+// Another's find dims the board less than yours (lighter: Discovery's
+// kBots), and its tile is drawn smaller
+TEST_F(BoardDimTest, AnothersFindDimsTheBoardLess) {
+  State after = state;
+  const auto found = std::ranges::find_if(
+      after.planets, [](const Planet &planet) { return !planet.flipped && planet.homeOf < 0; });
+  ASSERT_NE(found, after.planets.end());
+  found->flipped = true;
+  State before = state;
+  before.turn = 0;
+  const auto named = [&](std::optional<int> you) {
+    DiscoveryShow discovery;
+    discovery.arrived(before, after, 0, you);
+    double now = 0;
+    for (; now < 10; now += 0.05) {
+      discovery.update(now, nullptr);
+      const auto m = discovery.moment(now);
+      if (m && m->named >= 1)
+        break;
+    }
+    // (how bright the board, and how much of the screen's middle row the
+    // tile covers: unlike the board's colour)
+    const int board = boardUnder(
+        now, [&](const TopFrame &f) { drawDiscovery(f, discovery, noCloseUp, noCloseUp); });
+    int tile = 0;
+    for (float x = 0; x < 256; ++x)
+      if (std::abs(redAt(x, 96) - board) > 8)
+        ++tile;
+    return std::pair{board, tile};
+  };
+  const auto [yoursBoard, yoursTile] = named(0);
+  const auto [anothersBoard, anothersTile] = named(1);
+  EXPECT_NEAR(yoursBoard, dimmed(), 1);
+  EXPECT_GT(anothersBoard, yoursBoard + 20);
+  EXPECT_LT(anothersBoard, kUndimmed);
+  EXPECT_LT(anothersTile, yoursTile);
+  EXPECT_GT(anothersTile, yoursTile / 2);
+}
+
 // ...however near a desktop's player looks at it: zoomed in, the nearest
 // tiles came in front of the dimming, and of a home's die
 TEST_F(BoardDimTest, EveryShowDimsTheWholeBoardHoweverNearTheLook) {

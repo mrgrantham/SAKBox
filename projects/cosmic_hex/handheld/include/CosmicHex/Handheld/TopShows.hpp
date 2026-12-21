@@ -60,8 +60,11 @@ class DiscoveryShow {
 public:
   // A move arrived (`before` to `after`): the tiles it turned over queued,
   // the first shown from `startAt` (once the ship's slide is done). A new
-  // move also forgets which tiles were shown big last time
-  void arrived(const State &before, const State &after, double startAt);
+  // move also forgets which tiles were shown big last time. `you`: the
+  // player whose finds are shown in full, another's lighter (Discovery's
+  // kBots; -1 watching: every find); none, every find in full
+  void arrived(const State &before, const State &after, double startAt,
+               std::optional<int> you = std::nullopt);
 
   // Each frame. Before a tile starts, `closeUp` draws its face sharp (it
   // takes a moment on a DS, so the show starts after it, while nothing
@@ -75,6 +78,8 @@ public:
 
   // The tile showing and where its show is; nothing before it starts
   const Discovery::Found *current() const;
+  // How the tile showing is shown: in full (yours) or lighter (another's)
+  const Discovery::Beats &beats() const;
   std::optional<Discovery::Moment> moment(double now) const;
   bool moving(double now) const { return moment(now).has_value(); }
   // The tile showing on its way back down to its place
@@ -123,6 +128,7 @@ private:
   bool started(double now) const; // (the current tile's show has begun)
 
   std::vector<Discovery::Found> queue_;
+  std::optional<int> you_; // (whose finds are shown in full: none, every one)
   std::optional<double> startsAt_;
   bool closeUpDrawn_ = false, held_ = false;
   bool released_ = false; // (the current tile's choice made and shown)
@@ -428,8 +434,12 @@ private:
 // resource, or the star: the player's choice), a little past and back;
 // the resource's card grows out of it, big, with what it is, then flies to
 // its player (CardPlaces). A home paying more than one stays out and spins
-// again as the card leaves; after the last it flies back over its place,
-// turning face up, drops in and settles, space rippling where it seats.
+// again as soon as the card before has turned over, quicker (its
+// anticipation already seen), under that card's read, which flies off as
+// the next grows (overlap: two of a home's pays took 8 s with the board
+// dimmed, the longest wait of a turn); after the last it flies back over
+// its place, turning face up, drops in and settles, space rippling where it
+// seats.
 // Grounded in docs/research/animation-whimsy.md (Lasseter: anticipation,
 // arcs, slow in and out, follow-through, overlap, timing)
 
@@ -449,17 +459,29 @@ public:
     float drop;   // dropping in, faster and faster
     float seat;   // a sink a hair past its place, and back
     float ripple; // space rippling where it leaves, and seats
+    // A home paying again: its next spin, quicker (its wind-back the same),
+    // from as soon as the card before has turned over; and each of its
+    // cards read this long once more come (the card before leaving as the
+    // next grows)
+    float again;
+    float againHold;
     // The die out; a card, from growing out of the die until it leaves; a
-    // pay, from its spin until its card leaves (the next spin, or the
-    // die's way back, starts as it does: overlap); and the die back
+    // pay, from its spin until its card leaves (the die's way back starts
+    // as it does: overlap); a pay after another, from the card before
+    // turned over until its own card leaves; and the die back
     constexpr float out() const { return windUp + lift; }
     constexpr float cardShown() const { return card + turn + hold; }
     constexpr float pay() const { return spin + cardShown(); }
+    constexpr float payAgain() const { return again + card + turn + againHold; }
     constexpr float home() const { return back + drop + std::max(seat, ripple); }
-    // A home paying `pays` in a row, from the die's wind-up to its ripple
-    // gone
+    // A home paying `pays` in a row, its rolls all known, from the die's
+    // wind-up to its ripple gone
     constexpr float seconds(int pays) const {
-      return out() + pay() * static_cast<float>(pays) + std::max(away, home());
+      if (pays <= 1)
+        return out() + pay() + std::max(away, home());
+      return out() + spin + (card + turn) * static_cast<float>(pays - 1) +
+             again * static_cast<float>(pays - 1) + card + turn + againHold +
+             std::max(away, home());
     }
   };
   // Your home's: the whole show at its own pace
@@ -473,7 +495,9 @@ public:
                                 .back = 0.6f,
                                 .drop = 0.14f,
                                 .seat = 0.25f,
-                                .ripple = 0.45f};
+                                .ripple = 0.45f,
+                                .again = 0.7f,
+                                .againHold = 0.7f};
   // A bot's home's (every home's, watching): the same show, every beat in
   // it, about twice as fast (the user's: it came every turn, 8 s for a
   // routine income), its anticipation as long as yours (the wind-up's dip,
@@ -489,7 +513,9 @@ public:
                                .back = 0.35f,
                                .drop = 0.12f,
                                .seat = 0.2f,
-                               .ripple = 0.3f};
+                               .ripple = 0.3f,
+                               .again = 0.45f,
+                               .againHold = 0.25f};
   // The spin's wind-back (its anticipation, at every pace), and its
   // follow-through's share of it
   static constexpr float kSecondsWindBack = 0.18f, kSettleShare = 0.15f;
@@ -557,15 +583,17 @@ public:
     std::optional<float> ripple;
   };
   std::optional<Die> die(double now) const;
-  // The card showing (one at a time: a spin outlasts a card's way off):
-  // which pay of the home's (0 the first), its resource, how far grown (0
-  // to 1), turned over once grown (0 its back, 1 its face), held, off to
-  // its player (0 to 1) and its words faded in once it's over
+  // A card showing: which pay of the home's (0 the first), its resource,
+  // how far grown (0 to 1), turned over once grown (0 its back, 1 its face),
+  // held, off to its player (0 to 1) and its words faded in once it's over.
+  // Two at once as a home pays again: the one before flying off as the
+  // next grows; `card` the newest
   struct Card {
     int order = 0;
     Resource resource{};
     float grown = 0, turned = 0, away = 0, words = 0;
   };
+  std::vector<Card> cards(double now) const;
   std::optional<Card> card(double now) const;
   // The star landed and the player's choice not made yet
   bool waitingForChoice(double now) const;
@@ -595,6 +623,7 @@ private:
   // the die's way back once it's known no more come
   struct Spin {
     double at = 0;
+    float length = 0; // (the first's Beats::spin, a later one's Beats::again)
     std::optional<double> cardAt;
   };
   struct Timeline {
@@ -603,6 +632,9 @@ private:
     std::size_t pays = 0; // (the home's: the first of pays_)
     std::vector<Spin> spins;
     std::optional<double> backAt;
+    // Spin i's card leaving (once its card is known): its read done, or
+    // the next card growing (its read cut to the next's spin)
+    double cardLeaves(std::size_t i) const;
     std::optional<double> leavesAt() const; // (the last spin's card leaving)
     std::optional<double> endAt() const;
   };

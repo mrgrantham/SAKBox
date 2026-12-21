@@ -196,8 +196,9 @@ void drawHomePay(const TopFrame &f, const HomePayShow &show, const State &state,
   if (show.waitingForChoice(f.now))
     f.overlay.textCentred(f.width / 2, area.y + (kDieY + kCardBelowDie + 8) * dk,
                           choiceWords(yours), Palette::kHighlight, 1.5f * k);
-  if (const auto card = show.card(f.now))
-    homePayCard(f, *card, state, pay->player, yours);
+  // (two as it pays again: the one before flying off as the next grows)
+  for (const HomePayShow::Card &card : show.cards(f.now))
+    homePayCard(f, card, state, pay->player, yours);
 }
 
 } // namespace CosmicHex::Handheld

@@ -124,7 +124,29 @@ ShipPose BoardMotion::Flight::pose(float t, float restingHeading) const {
 ShipPose BoardMotion::ship(std::size_t ship, float t) const {
   if (ship >= shipTo_.size())
     return {};
-  return Flight{shipFrom_[ship], shipTo_[ship], 0, true}.pose(t, headingAtRest_[ship]);
+  const ShipPose pose =
+      Flight{shipFrom_[ship], shipTo_[ship], 0, true}.pose(t, headingAtRest_[ship]);
+  const bool flew = (shipTo_[ship] - shipFrom_[ship]).length() > 1e-4f;
+  if (!flew || t < 1 || t >= kShipSettled)
+    return pose;
+  return settling(pose, (t - 1) / (kShipSettled - 1));
+}
+
+// Its weight as it lands: squashed into the board then sprung a little past
+// its height, settling (squash and stretch, its volume kept, a rigid hull
+// only a little; follow-through, "carried past their termination point":
+// Lasseter, "Principles of Traditional Animation Applied to 3D Computer
+// Animation", 2.1 and 2.5, pp. 36 and 39), its nose dipping on with the
+// speed it had and rocking back, a beat after the hull (overlap), and its
+// dust ring spreading
+ShipPose BoardMotion::settling(ShipPose pose, float since) {
+  const float u = std::clamp(since, 0.0f, 1.0f);
+  const float fade = (1 - u) * (1 - u);
+  const float pi = std::numbers::pi_v<float>;
+  pose.squash = 1 - kShipSquash * std::sin(3 * pi * u) * fade;
+  pose.pitch = -kShipDip * std::sin(2 * pi * std::max(0.0f, u - 0.05f) / 0.95f) * fade;
+  pose.dust = u;
+  return pose;
 }
 
 float BoardMotion::restingHeading(std::size_t ship) const {

@@ -41,23 +41,62 @@ struct Found {
 // The tiles turned over from `before` to `after`, planets first
 std::vector<Found> between(const State &before, const State &after);
 
-// The show's parts, in seconds
-inline constexpr float kSecondsUp = 0.6f;       // lifting off the board, face down
-inline constexpr float kSecondsTurn = 0.5f;     // turning over, facing you
-inline constexpr float kSecondsChip = 0.4f;     // the number dropping on
-inline constexpr float kSecondsWordsIn = 0.25f; // words fading in, once settled
-inline constexpr float kSecondsHold = 1.4f;     // read it
-inline constexpr float kSecondsDown = 0.6f;     // back down flat in its place
-inline constexpr float kSecondsFade = 0.4f;     // the bottom screen's tile fading in
-// When it leaves the board: its lift's first fifth is a dip into it (the
-// wind-up)
-inline constexpr float kSecondsLiftsOff = 0.2f * kSecondsUp;
-inline constexpr float kSeconds =
-    kSecondsUp + kSecondsTurn + kSecondsChip + kSecondsHold + kSecondsDown + kSecondsFade;
-// When its name and what it gives are all in, and when its hold ends and
-// it starts back down
-inline constexpr float kSecondsToWords = kSecondsUp + kSecondsTurn + kSecondsWordsIn;
-inline constexpr float kSecondsToDown = kSecondsUp + kSecondsTurn + kSecondsChip + kSecondsHold;
+// The show's parts, in seconds, and how it looks: your finds in full; a
+// bot's lighter (every find, watching), the same show quicker, smaller and
+// dimming the board less, so another's find is a beat of the turn and
+// yours the moment (Schell, The Art of Game Design 2nd ed. ch. 16, Lens #68
+// Moments, p. 282, and Lens #69 The Interest Curve, p. 287: a bot's turn
+// with three finds took 11 s, each at full size)
+struct Beats {
+  float up;      // lifting off the board, face down
+  float turn;    // turning over, facing you
+  float chip;    // the number dropping on
+  float wordsIn; // words fading in, once settled
+  float hold;    // read it
+  float down;    // back down flat in its place
+  float fade;    // the bottom screen's tile fading in
+  float size;    // the tile facing you, of the room its words leave it
+  float dim;     // how far it dims the board, of a show's usual dimming
+  // When it leaves the board (its lift's first fifth is a dip into it, the
+  // wind-up); the whole show; when its name and what it gives are all in;
+  // and when its hold ends and it starts back down
+  constexpr float liftsOff() const { return 0.2f * up; }
+  constexpr float seconds() const { return up + turn + chip + hold + down + fade; }
+  constexpr float toWords() const { return up + turn + wordsIn; }
+  constexpr float toDown() const { return up + turn + chip + hold; }
+};
+inline constexpr Beats kYours{.up = 0.6f,
+                              .turn = 0.5f,
+                              .chip = 0.4f,
+                              .wordsIn = 0.25f,
+                              .hold = 1.4f,
+                              .down = 0.6f,
+                              .fade = 0.4f,
+                              .size = 1,
+                              .dim = 1};
+// (about half the time, the name still read a moment: 2.25 s, where yours
+// take 3.9)
+inline constexpr Beats kBots{.up = 0.35f,
+                             .turn = 0.3f,
+                             .chip = 0.3f,
+                             .wordsIn = 0.2f,
+                             .hold = 0.6f,
+                             .down = 0.4f,
+                             .fade = 0.3f,
+                             .size = 0.7f,
+                             .dim = 0.5f};
+// Your finds' parts (kYours), by name
+inline constexpr float kSecondsUp = kYours.up;
+inline constexpr float kSecondsTurn = kYours.turn;
+inline constexpr float kSecondsChip = kYours.chip;
+inline constexpr float kSecondsWordsIn = kYours.wordsIn;
+inline constexpr float kSecondsHold = kYours.hold;
+inline constexpr float kSecondsDown = kYours.down;
+inline constexpr float kSecondsFade = kYours.fade;
+inline constexpr float kSecondsLiftsOff = kYours.liftsOff();
+inline constexpr float kSeconds = kYours.seconds();
+inline constexpr float kSecondsToWords = kYours.toWords();
+inline constexpr float kSecondsToDown = kYours.toDown();
 
 // Where the show is, `seconds` in: each part 0 (not begun) to 1 (done),
 // eased (Motion)
@@ -80,6 +119,6 @@ struct Moment {
   // How far off the board it is: 0 on it, 1 facing you
   float lifted() const { return up * (1 - down); }
 };
-Moment at(float seconds);
+Moment at(float seconds, const Beats &beats = kYours);
 
 } // namespace CosmicHex::Handheld::Discovery

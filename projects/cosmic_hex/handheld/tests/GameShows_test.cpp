@@ -532,9 +532,12 @@ TEST(GameShowsTest, AShowWaitsForTheDiceOut) {
   EXPECT_EQ(stage.rolled.size(), 1u);
 }
 
-// A banner while another sweeps follows it on the same band, never cutting
-// it short; the table held through both as one hold
-TEST(GameShowsTest, ABannerWhileAnotherSweepsFollowsOnItsBand) {
+// A banner while another sweeps waits its turn: the first never cut short,
+// gone off the screen, a moment with none (kSecondsBetweenBanners), then
+// the second on its own band (it ran straight on from the first, "YOUR
+// SHIP'S FIRST MOVE" into "ALTAIR'S TURN"); the table held through both as
+// one hold
+TEST(GameShowsTest, ABannerWhileAnotherSweepsWaitsItsTurn) {
   Stage stage;
   const PlayerNames names = namesOf();
   stage.arrive(TestTables::snapshotWith(mainPart(1)));
@@ -544,8 +547,45 @@ TEST(GameShowsTest, ABannerWhileAnotherSweepsFollowsOnItsBand) {
   ASSERT_TRUE(bandStarted.has_value());
   stage.framesFor(1);
   stage.arrive(TestTables::snapshotWith(mainPart(3)));
-  EXPECT_EQ(stage.shows.banner().startedAt(), bandStarted); // (the same band, not a new one)
-  // The first's words held their full time, then the second's
+  EXPECT_EQ(stage.shows.banner().startedAt(), bandStarted); // (the first still sweeping)
+  // The first's words held their full time, none a moment, then the second's
+  std::vector<std::string> titles;
+  double lastSeen = 0, gap = 0;
+  ASSERT_TRUE(stage.framesUntil([&] {
+    const double g = stage.shows.gameNow();
+    if (const auto look = stage.shows.banner().at(g)) {
+      if (titles.empty() || titles.back() != look->title) {
+        if (!titles.empty())
+          gap = g - lastSeen;
+        titles.push_back(look->title);
+      }
+      lastSeen = g;
+    }
+    return !stage.shows.holding();
+  }));
+  EXPECT_EQ(titles,
+            (std::vector<std::string>{names.upperOf(2) + "'S TURN", names.upperOf(3) + "'S TURN"}));
+  EXPECT_GE(gap, GameShows::kSecondsBetweenBanners - kFrame);
+  EXPECT_LT(gap, GameShows::kSecondsBetweenBanners + 2 * kFrame);
+  EXPECT_GE(stage.now - *bandStarted, 2 * ScratchPadd::Banner::kHold);
+  EXPECT_EQ(stage.holds, (std::vector<bool>{true, false}));
+  const auto banners = stage.entries(ShowKind::Banner);
+  ASSERT_EQ(banners.size(), 2u);
+  EXPECT_NE(banners[0].startedAt, banners[1].startedAt); // (each its own band)
+  for (const ShowLog::Entry &entry : banners)
+    EXPECT_EQ(entry.cut(), ShowLog::Cut::None);
+}
+
+// Three banners at once come one after another, in order, each after the
+// one before has gone and its gap
+TEST(GameShowsTest, BannersQueuedComeInOrder) {
+  Stage stage;
+  const PlayerNames names = namesOf();
+  stage.arrive(TestTables::snapshotWith(mainPart(1)));
+  stage.frame();
+  stage.arrive(TestTables::snapshotWith(mainPart(2)));
+  stage.arrive(TestTables::snapshotWith(mainPart(3)));
+  stage.arrive(TestTables::snapshotWith(mainPart(0)));
   std::vector<std::string> titles;
   ASSERT_TRUE(stage.framesUntil([&] {
     if (const auto look = stage.shows.banner().at(stage.shows.gameNow()))
@@ -553,12 +593,15 @@ TEST(GameShowsTest, ABannerWhileAnotherSweepsFollowsOnItsBand) {
         titles.push_back(look->title);
     return !stage.shows.holding();
   }));
-  EXPECT_EQ(titles,
-            (std::vector<std::string>{names.upperOf(2) + "'S TURN", names.upperOf(3) + "'S TURN"}));
-  EXPECT_GE(stage.now - *bandStarted, 2 * ScratchPadd::Banner::kHold);
-  EXPECT_EQ(stage.holds, (std::vector<bool>{true, false}));
-  for (const ShowLog::Entry &entry : stage.entries(ShowKind::Banner))
-    EXPECT_EQ(entry.cut(), ShowLog::Cut::None);
+  ASSERT_GE(titles.size(), 3u);
+  EXPECT_EQ(titles[0], names.upperOf(2) + "'S TURN");
+  EXPECT_EQ(titles[1], names.upperOf(3) + "'S TURN");
+  EXPECT_EQ(titles[2], names.upperOf(0) + "'S TURN");
+  const auto banners = stage.entries(ShowKind::Banner);
+  ASSERT_GE(banners.size(), 3u);
+  for (std::size_t i = 1; i < 3; ++i)
+    EXPECT_GE(banners[i].startedAt,
+              banners[i - 1].endedAt + GameShows::kSecondsBetweenBanners - kFrame - 1e-6);
 }
 
 // A banner that comes while a show plays waits for it (drawn under it, it

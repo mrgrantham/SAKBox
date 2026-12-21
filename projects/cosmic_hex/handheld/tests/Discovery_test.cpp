@@ -29,6 +29,34 @@ TEST(DiscoveryTest, APlanetTurnedOverWithItsWords) {
   EXPECT_TRUE(Discovery::between(after, after).empty());
 }
 
+// Another's find (a bot's; every find, watching), lighter: the same show,
+// every part in its order at its own times, in about half the time (three
+// in a turn took 11.7 s), the name still read a while; smaller, the board
+// dimmed less
+TEST(DiscoveryTest, AnothersFindIsLighter) {
+  using Discovery::kBots;
+  using Discovery::kYours;
+  EXPECT_LT(kBots.seconds(), 0.6f * kYours.seconds());
+  EXPECT_GE(kBots.wordsIn + kBots.hold, 0.75f);
+  EXPECT_LT(kBots.size, 1);
+  EXPECT_GT(kBots.size, 0.5f);
+  EXPECT_LT(kBots.dim, 1);
+  EXPECT_GT(kBots.dim, 0);
+  const auto at = [](float seconds) { return Discovery::at(seconds, kBots); };
+  EXPECT_LT(at(kBots.liftsOff() / 2).up, 0); // (the wind-up's dip)
+  EXPECT_GT(at(kBots.up / 2).up, 0);
+  EXPECT_FLOAT_EQ(at(kBots.up / 2).turn, 0);
+  EXPECT_NEAR(at(kBots.up + kBots.turn).turn, 1, 1e-5);
+  EXPECT_NEAR(at(kBots.toWords()).named, 1, 1e-5);
+  EXPECT_FLOAT_EQ(at(kBots.toDown() - 0.01f).down, 0);
+  EXPECT_GT(at(kBots.toDown() + 0.05f).down, 0);
+  EXPECT_FALSE(at(kBots.seconds() - 0.01f).done);
+  EXPECT_TRUE(at(kBots.seconds()).done);
+  // (yours as they were)
+  EXPECT_FLOAT_EQ(kYours.seconds(), Discovery::kSeconds);
+  EXPECT_FLOAT_EQ(Discovery::at(1.0f).turn, Discovery::at(1.0f, kYours).turn);
+}
+
 TEST(DiscoveryTest, AFindTurnedOver) {
   const State before = newGame(4, agreedRules(boardR3()));
   ASSERT_FALSE(before.zone.empty());

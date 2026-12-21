@@ -318,13 +318,25 @@ void ScreenPadd::drawShip(const ShipPose &pose, const Scene::Transform &placemen
                           Scene::Colour colour, std::uint8_t alpha) {
   if (alpha == 0)
     return;
+  // (landing: squashed and spread to keep its volume, its nose dipped, and
+  // its dust ring under it: BoardMotion::settling)
+  const float spread = 1 / std::sqrt(pose.squash);
   const Scene::Transform at = placement * Scene::Transform::translation(pose.at) *
-                              Scene::Transform::rotation({0, 1, 0}, pose.heading);
+                              Scene::Transform::rotation({0, 1, 0}, pose.heading) *
+                              Scene::Transform::rotation({0, 0, 1}, pose.pitch) *
+                              Scene::Transform::scaling({spread, pose.squash, spread});
   made(renderer_).draw(ship_, at,
                        {.shading = Scene::Material::Shading::Toon,
                         .colour = colour,
                         .alpha = alpha,
                         .outline = kOutlinedPieces && alpha == 31});
+  if (pose.dust && alpha == 31) {
+    const DustRing dust = dustRing(*pose.dust, 2.5f);
+    made(renderer_).draw(cornerRing_,
+                         placement * Scene::Transform::translation(pose.at) *
+                             Scene::Transform::scaling({dust.spread, 1, dust.spread}),
+                         dust.material);
+  }
   if (pose.flame <= 0)
     return;
   const float flicker = 0.85f + 0.15f * std::sin(static_cast<float>(gameNow()) * 47);

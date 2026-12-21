@@ -114,6 +114,8 @@ void drawDiscovery(const TopFrame &f, const DiscoveryShow &show,
   if (!moment || !found)
     return;
   const DiscoveryLayout layout = discoveryLayout(f.stage, f.width, f.height);
+  // (another's find lighter: smaller, the board dimmed less)
+  const Discovery::Beats &beats = show.beats();
   const float lifted = moment->lifted();
   // On the board: where it lies, flat (its axes the world's)
   const Scene::Vector3 onBoard = BoardPieces::centre(found->hex);
@@ -123,12 +125,12 @@ void drawDiscovery(const TopFrame &f, const DiscoveryShow &show,
   // facingShrink), its face towards you, its top up the screen
   const Scene::Camera &camera = f.camera;
   const float shrink = facingShrink(f.stage, f.width, f.height);
-  const FacingDepths depths =
-      discoveryDepths(layout.tileHeight / f.height, camera.fieldOfView, radius * shrink);
+  const FacingDepths depths = discoveryDepths(beats.size * layout.tileHeight / f.height,
+                                              camera.fieldOfView, radius * shrink);
   // A dim backdrop while it faces you, behind it: in as it turns over, gone
   // early on its way back (the tile passes through its plane on the way up
   // and down)
-  dimBoard(f, moment->turn * std::max(0.0f, 1 - 4 * moment->down), depths.backdrop);
+  dimBoard(f, beats.dim * moment->turn * std::max(0.0f, 1 - 4 * moment->down), depths.backdrop);
   const auto [forward, right, screenUp] = viewAxes(camera);
   const float near = nearness(camera);
   // (in its show area's middle: a console's screen's)

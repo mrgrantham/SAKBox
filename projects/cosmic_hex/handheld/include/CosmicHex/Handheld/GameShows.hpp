@@ -145,6 +145,9 @@ public:
   // How long the camera stays close after a ship lands (seconds), for a
   // next move to pan to or a ship to be picked, before it eases back
   static constexpr double kSecondsHeldClose = 1;
+  // The gap between one banner gone and the next waiting coming in (the
+  // game's seconds): a beat to see the first has ended
+  static constexpr double kSecondsBetweenBanners = 0.3;
   // Whether the game's screen shows (not the pause menu, the title)
   void setInGame(bool inGame) { inGame_ = inGame; }
   // The first-time tips (Tips): on or off, and which have been shown (the
@@ -369,7 +372,8 @@ private:
   // on the instrument (its sound)
   enum class AfterWords : std::uint8_t { Nothing, Trade, YourTurn };
   void showBanner(const std::string &title, const std::string &note,
-                  ScratchPadd::Scene::Colour colour, AfterWords after = AfterWords::Nothing);
+                  ScratchPadd::Scene::Colour colour, AfterWords after = AfterWords::Nothing,
+                  bool forChoice = false);
   // The banner's words just placed on its band (started, or after the one
   // sweeping): what comes in after them timed from them
   void afterWords(AfterWords after);
@@ -444,14 +448,21 @@ private:
 
   // The turn banner, and the choice its banner was for
   ScratchPadd::Banner banner_;
-  // A banner waiting for the stage (a show over the board has it), and
-  // whether the trade screen comes down after it
+  // The banners waiting their turn, in order: for the stage (a show over the
+  // board has it, or the dice are out), or for the banner before to have
+  // gone and a moment after it (kSecondsBetweenBanners); whether the trade
+  // screen comes down after one, and whether it asks your choice of a
+  // resource (gone once it's made)
   struct WaitingBanner {
     std::string title, note;
     ScratchPadd::Scene::Colour colour;
     AfterWords after = AfterWords::Nothing;
+    bool forChoice = false;
   };
-  std::optional<WaitingBanner> bannerWaiting_;
+  std::vector<WaitingBanner> bannersWaiting_;
+  double bannerFreeAt_ = -1e9; // (the game's clock: the last banner gone, and the gap after)
+  void startWaitingBanner();
+  void bannerHurried(); // (B or a choice made it go: the next after the gap from now)
   std::optional<Pickers::ResourceChoice> bannerFor_;
   bool placingBannerAfterDeal_ = false; // (the start's placing: after the hands' deal)
   TradeArrival tradeArrival_;           // (an offer to you: its banner, then the trade screen)

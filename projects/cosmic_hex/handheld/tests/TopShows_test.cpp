@@ -7,8 +7,10 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <optional>
 
 using namespace CosmicHex;
 using namespace CosmicHex::Handheld;
@@ -64,6 +66,32 @@ TEST(TopShowsTest, ADiscoveryHoldsTheGameUntilItsDone) {
   EXPECT_TRUE(last.letGo);
   EXPECT_FALSE(show.waiting());
   EXPECT_TRUE(show.shownBig(hex));
+}
+
+// Another's find shown lighter (Discovery's kBots: quicker, smaller, the
+// board dimmed less): a bot's while you play, every one watching; yours in
+// full, and every one when no player is named (a test's); three of a bot's
+// finds in a turn about 5 s quicker than in full
+TEST(TopShowsTest, AnothersFindIsShownLighter) {
+  auto [before, after] = aTurnOver(3);
+  before.turn = 0; // (turned over by player 0)
+  const std::array<std::pair<std::optional<int>, bool>, 4> cases{
+      {{0, false}, {1, true}, {-1, true}, {std::nullopt, false}}};
+  for (const auto &[you, lighter] : cases) {
+    DiscoveryShow show;
+    show.arrived(before, after, 0, you);
+    show.update(0, nullptr);
+    EXPECT_EQ(&show.beats(), lighter ? &Discovery::kBots : &Discovery::kYours);
+    // (all three, one after the other, each at its pace)
+    double t = 0, end = 0;
+    for (; t < 30 && show.waiting(); t += 0.01) {
+      show.update(t, nullptr);
+      end = t;
+    }
+    const float each = (lighter ? Discovery::kBots : Discovery::kYours).seconds();
+    EXPECT_NEAR(end, 3 * each, 0.05) << you.value_or(-9);
+  }
+  EXPECT_GT(3 * (Discovery::kYours.seconds() - Discovery::kBots.seconds()), 4.9f);
 }
 
 // A tile goes back down to its place after its hold (what's hidden for it,
@@ -607,26 +635,73 @@ TEST(TopShowsTest, AHomePayingTwoStaysOutForBoth) {
            paid, 1, 0);
   EXPECT_TRUE(show.update(0).hold);
   // (out and facing you from the first spin to the second's card leaving)
-  const double second = S::kYours.out() + S::kYours.pay();
-  for (double t = S::kYours.out(); t < second + S::kYours.pay(); t += 0.05) {
+  const double firstCard = S::kYours.out() + S::kYours.spin;
+  const double second = firstCard + S::kYours.card + S::kYours.turn;
+  const double secondCard = second + S::kYours.again;
+  const double leaves = secondCard + S::kYours.card + S::kYours.turn + S::kYours.againHold;
+  for (double t = S::kYours.out(); t < leaves; t += 0.05) {
     EXPECT_NEAR(show.die(t)->lifted, 1, 1e-5) << t;
     EXPECT_FALSE(show.update(t).letGo) << t;
   }
   EXPECT_NEAR(std::remainder(show.die(second)->turn - homeDieTurn(0), 6.2831853f), 0, 1e-4);
-  EXPECT_EQ(show.card(second + 0.1)->order, 0); // (the first card leaving as it spins again)
-  EXPECT_EQ(show.card(second + S::kYours.spin + 0.1)->order, 1);
-  EXPECT_NEAR(std::remainder(show.die(second + S::kYours.spin)->turn - homeDieTurn(4), 6.2831853f),
-              0, 1e-4);
-  EXPECT_EQ(show.card(second + S::kYours.spin + 0.1)->resource, Resource::Crystals);
+  EXPECT_EQ(show.card(second + 0.1)->order, 0); // (the first card still read as it spins again)
+  EXPECT_EQ(show.card(secondCard + 0.1)->order, 1);
+  EXPECT_NEAR(std::remainder(show.die(secondCard)->turn - homeDieTurn(4), 6.2831853f), 0, 1e-4);
+  EXPECT_EQ(show.card(secondCard + 0.1)->resource, Resource::Crystals);
   // (then back, once)
-  EXPECT_LT(show.die(second + S::kYours.pay() + 0.1)->lifted, 1);
+  EXPECT_LT(show.die(leaves + 0.1)->lifted, 1);
   EXPECT_TRUE(show.update(HomePayShow::kYours.seconds(2) + kJustAfter).letGo);
   EXPECT_FALSE(show.moving(HomePayShow::kYours.seconds(2) + kJustAfter));
 }
 
-// The game saying the home pays again (the dealer rolls next): the die
-// waits out after the card, the game let go to roll; the next roll spins
-// it again where it is
+// A home paying again spins again as soon as the card before has turned
+// over, under its read, and that card flies off as the next grows (two in
+// the air a moment, overlapping: two pays took 8 s, the board dimmed); each
+// card still read face up for a while, at your pace and a bot's; two pays
+// take 1.8 s less than they did, three 3.3 s less
+TEST(TopShowsTest, AHomePayingAgainSpinsUnderTheCardBefore) {
+  using S = HomePayShow;
+  for (const int player : {1, 2}) {
+    HomePayShow show;
+    show.saw({{player, Action{Action::Kind::RollHomeDie, 0}},
+              {player, Action{Action::Kind::RollHomeDie, 4}}},
+             newGame(4, agreedRules(boardR3())), 1, 0);
+    show.update(0);
+    const S::Beats &b = show.beats();
+    EXPECT_EQ(&b, player == 1 ? &S::kYours : &S::kBots);
+    const double firstCard = b.out() + b.spin, turned = firstCard + b.card + b.turn;
+    const double secondCard = turned + b.again;
+    // (spinning again under the first card, still held)
+    EXPECT_GT(std::abs(show.die(turned + b.again / 2)->turn - show.die(turned)->turn), 0.1f);
+    ASSERT_EQ(show.cards(turned + b.again / 2).size(), 1u);
+    EXPECT_FLOAT_EQ(show.cards(turned + b.again / 2).front().away, 0);
+    // (the first read face up a while: no less than a later card's read)
+    const double firstLeaves = std::min(firstCard + b.cardShown(), secondCard);
+    EXPECT_GE(firstLeaves - turned, b.againHold - kJustAfter);
+    // (the next growing as the first flies off: both, in order)
+    const auto both = show.cards(secondCard + 0.05);
+    ASSERT_EQ(both.size(), 2u);
+    EXPECT_EQ(both[0].order, 0);
+    EXPECT_GT(both[0].away, 0);
+    EXPECT_EQ(both[1].order, 1);
+    EXPECT_GT(both[1].grown, 0);
+    EXPECT_FLOAT_EQ(both[1].away, 0);
+    // (the second read for its own while, then back)
+    const double secondLeaves = secondCard + b.card + b.turn + b.againHold;
+    EXPECT_FLOAT_EQ(show.card(secondLeaves - kJustAfter)->away, 0);
+    EXPECT_TRUE(show.goingBack(secondLeaves + kJustAfter));
+  }
+  // (each pay after the first costs its quicker spin and its read, not a
+  // whole pay: 1.5 s at your pace, where it was 3)
+  const S::Beats b = S::kYours;
+  EXPECT_NEAR(b.seconds(2) - b.seconds(1), b.payAgain() - b.hold, 1e-4);
+  EXPECT_NEAR(b.out() + 2 * b.pay() + b.home() - b.seconds(2), 1.8, 1e-4);
+  EXPECT_NEAR(b.out() + 3 * b.pay() + b.home() - b.seconds(3), 3.3, 1e-4);
+}
+
+// The game saying the home pays again (the dealer rolls next): the game let
+// go as the card is read, the die waiting out; the next roll spins it again
+// where it is, at once, the card before flying off as the next grows
 TEST(TopShowsTest, TheDieWaitsOutForTheNextRoll) {
   using S = HomePayShow;
   HomePayShow show;
@@ -635,9 +710,12 @@ TEST(TopShowsTest, TheDieWaitsOutForTheNextRoll) {
   more.phase = Phase::HomeDieDraw;
   show.saw({{0, Action{Action::Kind::RollHomeDie, 2}}}, more, 0, 0);
   EXPECT_TRUE(show.update(0).hold);
+  const double turned = S::kYours.out() + S::kYours.spin + S::kYours.card + S::kYours.turn;
+  EXPECT_FALSE(show.update(turned - 0.01).letGo);
+  EXPECT_TRUE(show.update(turned + kJustAfter).letGo); // (waiting for the roll, as it's read)
+  // (no roll yet: the card read in full and gone, the die still out)
   const double leaves = S::kYours.out() + S::kYours.pay();
-  EXPECT_FALSE(show.update(leaves - 0.01).letGo);
-  EXPECT_TRUE(show.update(leaves + kJustAfter).letGo); // (waiting for the roll)
+  EXPECT_FLOAT_EQ(show.card(leaves - 0.01)->away, 0);
   EXPECT_TRUE(show.moving(leaves + 3));
   EXPECT_FLOAT_EQ(show.die(leaves + 3)->lifted, 1);
   const float waitingTurn = show.die(leaves + 3)->turn;
@@ -646,10 +724,20 @@ TEST(TopShowsTest, TheDieWaitsOutForTheNextRoll) {
   show.saw({{0, Action{Action::Kind::RollHomeDie, 1}}}, paid, 0, leaves + 3);
   EXPECT_TRUE(show.update(leaves + 3).hold);
   EXPECT_FLOAT_EQ(show.die(leaves + 3)->turn, waitingTurn); // (spun from where it waited)
-  EXPECT_FLOAT_EQ(show.die(leaves + 3 + S::kYours.pay())->lifted, 1);
-  const double end = leaves + 3 + S::kYours.pay() + S::kYours.home() + kJustAfter;
+  EXPECT_FLOAT_EQ(show.die(leaves + 3 + S::kYours.payAgain())->lifted, 1);
+  const double end = leaves + 3 + S::kYours.payAgain() + S::kYours.home() + kJustAfter;
   EXPECT_TRUE(show.update(end).letGo);
   EXPECT_FALSE(show.moving(end));
+  // (the roll in as the card is read: spun at once, under the card)
+  HomePayShow quick;
+  quick.saw({{0, Action{Action::Kind::RollHomeDie, 2}}}, more, 0, 0);
+  quick.update(0);
+  quick.update(turned + 0.05);
+  quick.saw({{0, Action{Action::Kind::RollHomeDie, 1}}}, paid, 0, turned + 0.05);
+  EXPECT_TRUE(quick.update(turned + 0.05).hold);
+  const double secondCard = turned + 0.05 + S::kYours.again;
+  EXPECT_EQ(quick.card(secondCard - 0.01)->order, 0);
+  EXPECT_EQ(quick.card(secondCard + 0.01)->order, 1);
 }
 
 // The star: held at the landed die until the choice is made (the game let
@@ -735,14 +823,16 @@ TEST(TopShowsTest, ABotsHomePaysTheWholeShowQuicker) {
   EXPECT_NEAR(yours, S::kYours.seconds(2), 0.02);
   EXPECT_NEAR(bots, S::kBots.seconds(2), 0.02);
   EXPECT_NEAR(watched, bots, 1e-9);
-  EXPECT_LT(bots, yours / 2); // (most of the wait gone)
+  EXPECT_LT(bots, yours * 0.55); // (most of the wait gone: about half)
   // (every beat still there; the anticipation as long; the card seen)
   for (const float beat :
        {S::kBots.windUp, S::kBots.lift, S::kBots.spin, S::kBots.card, S::kBots.turn, S::kBots.hold,
-        S::kBots.away, S::kBots.back, S::kBots.drop, S::kBots.seat, S::kBots.ripple})
+        S::kBots.away, S::kBots.back, S::kBots.drop, S::kBots.seat, S::kBots.ripple, S::kBots.again,
+        S::kBots.againHold})
     EXPECT_GT(beat, 0.1f);
   EXPECT_FLOAT_EQ(S::kBots.windUp, S::kYours.windUp);
   EXPECT_GT(S::kBots.spin, 2 * S::kSecondsWindBack); // (the wind-back a share of it, not all)
+  EXPECT_GT(S::kBots.again, 2 * S::kSecondsWindBack);
   EXPECT_GE(S::kBots.card + S::kBots.turn + S::kBots.hold, 0.5f);
 }
 

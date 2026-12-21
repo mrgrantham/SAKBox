@@ -18,7 +18,9 @@ constexpr float kSettleTouches = 0.37f;
 
 // --------------------------------------------------------------- Discovery
 
-void DiscoveryShow::arrived(const State &before, const State &after, double startAt) {
+void DiscoveryShow::arrived(const State &before, const State &after, double startAt,
+                            std::optional<int> you) {
+  you_ = you;
   shownBig_.clear();
   for (Discovery::Found &found : Discovery::between(before, after))
     queue_.push_back(std::move(found));
@@ -42,7 +44,7 @@ DiscoveryShow::Step DiscoveryShow::update(double now,
     closeUpDrawn_ = true;
     startsAt_ = now; // (the show starts after the drawing)
   }
-  const Discovery::Moment m = Discovery::at(elapsed(now));
+  const Discovery::Moment m = Discovery::at(elapsed(now), beats());
   step.redrawMap = m.fade > 0;
   if (m.done) {
     shownBig_.push_back(queue_.front().hex);
@@ -75,19 +77,17 @@ std::vector<SoundMark> DiscoveryShow::soundMarks() const {
   if (queue_.empty() || !startsAt_ || !closeUpDrawn_)
     return marks;
   const Discovery::Found &found = queue_.front();
-  const double at = *startsAt_, faceUp = at + Discovery::kSecondsUp + Discovery::kSecondsTurn;
-  addMark(
-      marks,
-      {.at = at + Discovery::kSecondsLiftsOff, .moment = SoundMoment::CardFlip, .loudness = 0.8f});
+  const Discovery::Beats &b = beats();
+  const double at = *startsAt_, faceUp = at + b.up + b.turn;
+  addMark(marks, {.at = at + b.liftsOff(), .moment = SoundMoment::CardFlip, .loudness = 0.8f});
   addMark(marks,
           {.at = faceUp, .moment = SoundMoment::Find, .pitch = found.planet ? 1 : kRarerFindPitch});
   if (found.number > 0)
-    addMark(marks, {.at = faceUp + kSettleTouches * Discovery::kSecondsChip,
+    addMark(marks, {.at = faceUp + kSettleTouches * b.chip,
                     .moment = SoundMoment::CardLand,
                     .loudness = 0.7f});
   if (!found.choiceAfter || released_)
-    addMark(marks, {.at = at + waited_ + Discovery::kSecondsToDown +
-                          kSettleTouches * Discovery::kSecondsDown,
+    addMark(marks, {.at = at + waited_ + b.toDown() + kSettleTouches * b.down,
                     .moment = SoundMoment::Seat,
                     .ending = true});
   return marks;
@@ -102,37 +102,42 @@ float DiscoveryShow::elapsed(double now) const {
   if (!queue_.front().choiceAfter)
     return static_cast<float>(since);
   if (!released_)
-    return static_cast<float>(std::min(since, static_cast<double>(Discovery::kSecondsToDown)));
+    return static_cast<float>(std::min(since, static_cast<double>(beats().toDown())));
   return static_cast<float>(since - waited_);
 }
 
 bool DiscoveryShow::choiceStillToShow(double now) const {
   for (std::size_t i = 0; i < queue_.size(); ++i)
     if (queue_[i].choiceAfter)
-      return i > 0 || !started(now) || elapsed(now) < Discovery::kSecondsToWords;
+      return i > 0 || !started(now) || elapsed(now) < beats().toWords();
   return false;
 }
 
 bool DiscoveryShow::waitingForChoice(double now) const {
   return started(now) && queue_.front().choiceAfter && !released_ &&
-         elapsed(now) >= Discovery::kSecondsToWords;
+         elapsed(now) >= beats().toWords();
 }
 
 void DiscoveryShow::release(double now) {
   if (!started(now) || !queue_.front().choiceAfter || released_)
     return;
   released_ = true;
-  waited_ = std::max(0.0, now - startsAt_.value_or(now) - Discovery::kSecondsToDown);
+  waited_ = std::max(0.0, now - startsAt_.value_or(now) - beats().toDown());
 }
 
 const Discovery::Found *DiscoveryShow::current() const {
   return queue_.empty() ? nullptr : &queue_.front();
 }
 
+const Discovery::Beats &DiscoveryShow::beats() const {
+  const bool another = you_ && !queue_.empty() && queue_.front().by != *you_;
+  return another ? Discovery::kBots : Discovery::kYours;
+}
+
 std::optional<Discovery::Moment> DiscoveryShow::moment(double now) const {
   if (!started(now))
     return std::nullopt;
-  return Discovery::at(elapsed(now));
+  return Discovery::at(elapsed(now), beats());
 }
 
 bool DiscoveryShow::stillToShow(Hex hex, double now) const {
@@ -574,10 +579,21 @@ void HomePayShow::saw(const std::vector<TableGame::Played> &moves, const State &
   last.moreAfter = more;
 }
 
+double HomePayShow::Timeline::cardLeaves(std::size_t i) const {
+  // (read its whole hold, the first; a later one its shorter read)
+  // (only asked of a card that has come: cardAt known)
+  const double read = spins[i].cardAt.value_or(0.0) + beats->card + beats->turn +
+                      (i == 0 ? beats->hold : beats->againHold);
+  if (i + 1 < spins.size())
+    if (const std::optional<double> next = spins[i + 1].cardAt)
+      return std::min(read, *next);
+  return read;
+}
+
 std::optional<double> HomePayShow::Timeline::leavesAt() const {
   if (spins.size() < pays || spins.empty() || !spins.back().cardAt)
     return std::nullopt;
-  return *spins.back().cardAt + beats->cardShown();
+  return cardLeaves(spins.size() - 1);
 }
 
 std::optional<double> HomePayShow::Timeline::endAt() const {
@@ -598,18 +614,19 @@ HomePayShow::Timeline HomePayShow::timeline() const {
   const int player = pays_.front().player;
   while (t.pays < pays_.size() && pays_[t.pays].player == player)
     ++t.pays;
-  // Each spin once the one before's card leaves (the first once the die's
-  // out), and not before its roll came; its card once it's landed and its
-  // resource is known
+  // The first spin once the die's out; each after it, quicker, as soon as
+  // the card before has turned over (under its read: overlap), and none
+  // before its roll came; its card once it's landed and its resource is
+  // known
   std::optional<double> due = outAt_ + b.out();
   for (std::size_t i = 0; i < t.pays && due; ++i) {
     const Pay &pay = pays_[i];
-    Spin spin{.at = std::max(*due, pay.seenAt)};
-    const double landed = spin.at + b.spin;
+    Spin spin{.at = std::max(*due, pay.seenAt), .length = i == 0 ? b.spin : b.again};
+    const double landed = spin.at + spin.length;
     if (pay.resource)
       spin.cardAt = pay.chosenAt ? std::max(landed, *pay.chosenAt) : landed;
     t.spins.push_back(spin);
-    due = spin.cardAt ? std::optional(*spin.cardAt + b.cardShown()) : std::nullopt;
+    due = spin.cardAt ? std::optional(*spin.cardAt + b.card + b.turn) : std::nullopt;
   }
   // Back as the last card leaves, once it's known no more come: another
   // home's pay queued, or the game said so
@@ -628,10 +645,19 @@ bool HomePayShow::waitingForGame(const Timeline &t, double now) const {
   // (the star landed, its choice to make)
   for (const Spin &spin : t.spins)
     if (!spin.cardAt)
-      return now >= spin.at + t.beats->spin;
+      return now >= spin.at + spin.length;
+  if (t.backAt || t.spins.empty() || t.spins.size() < t.pays)
+    return false;
+  // (the last card turned over and the game saying its home pays again:
+  // the game let go for the next roll as the card is read, so its spin
+  // comes as soon as it may)
+  const Pay &last = pays_[t.pays - 1];
+  const double turned = t.spins.back().cardAt.value_or(now) + t.beats->card + t.beats->turn;
+  if (t.pays == pays_.size() && last.moreAfter && now >= turned)
+    return true;
   // (the last card gone, the next roll to come)
   const std::optional<double> leaves = t.leavesAt();
-  return !t.backAt && leaves && now >= *leaves;
+  return leaves && now >= *leaves;
 }
 
 HomePayShow::Step HomePayShow::update(double now) {
@@ -716,7 +742,7 @@ float HomePayShow::spinAt(float from, int face, float seconds, float length) {
 float HomePayShow::turnAt(const Timeline &t, double now) const {
   float turn = 0;
   for (std::size_t i = 0; i < t.spins.size() && now >= t.spins[i].at; ++i)
-    turn = spinAt(turn, pays_[i].face, static_cast<float>(now - t.spins[i].at), t.beats->spin);
+    turn = spinAt(turn, pays_[i].face, static_cast<float>(now - t.spins[i].at), t.spins[i].length);
   return turn;
 }
 
@@ -771,33 +797,39 @@ std::optional<HomePayShow::Die> HomePayShow::die(double now) const {
   return die;
 }
 
-std::optional<HomePayShow::Card> HomePayShow::card(double now) const {
+std::vector<HomePayShow::Card> HomePayShow::cards(double now) const {
   const Timeline t = timeline();
   const Beats &b = *t.beats;
+  std::vector<Card> shown;
   for (std::size_t i = 0; i < t.spins.size(); ++i) {
     const std::optional<double> at = t.spins[i].cardAt;
     const std::optional<Resource> resource = pays_[i].resource; // (known: it has a card)
     if (!at || !resource)
       continue;
-    const double leaves = *at + b.cardShown(), over = *at + b.card + b.turn;
+    const double leaves = t.cardLeaves(i), over = *at + b.card + b.turn;
     if (now < *at || now >= leaves + b.away)
       continue;
-    return Card{.order = static_cast<int>(i),
-                .resource = *resource,
-                .grown = partOf(now, *at, b.card),
-                .turned =
-                    Motion::along(Motion::Curve::EaseInOut, partOf(now, *at + b.card, b.turn)),
-                .away = partOf(now, leaves, b.away),
-                .words = partOf(now, over, kSecondsWordsIn)};
+    shown.push_back(
+        {.order = static_cast<int>(i),
+         .resource = *resource,
+         .grown = partOf(now, *at, b.card),
+         .turned = Motion::along(Motion::Curve::EaseInOut, partOf(now, *at + b.card, b.turn)),
+         .away = partOf(now, leaves, b.away),
+         .words = partOf(now, over, kSecondsWordsIn)});
   }
-  return std::nullopt;
+  return shown;
+}
+
+std::optional<HomePayShow::Card> HomePayShow::card(double now) const {
+  const std::vector<Card> shown = cards(now);
+  return shown.empty() ? std::nullopt : std::optional(shown.back());
 }
 
 bool HomePayShow::waitingForChoice(double now) const {
   const Timeline t = timeline();
   for (const Spin &spin : t.spins)
     if (!spin.cardAt)
-      return now >= spin.at + t.beats->spin;
+      return now >= spin.at + spin.length;
   return false;
 }
 
@@ -809,9 +841,10 @@ std::vector<SoundMark> HomePayShow::soundMarks() const {
   const Beats &b = *t.beats;
   for (const Spin &spin : t.spins) {
     // (off once wound back, and landing past its side: its follow-through)
-    addMark(marks, {.at = spin.at + std::min(kSecondsWindBack, b.spin / 2),
+    addMark(marks, {.at = spin.at + std::min(kSecondsWindBack, spin.length / 2),
                     .moment = SoundMoment::DieSpin});
-    addMark(marks, {.at = spin.at + b.spin * (1 - kSettleShare), .moment = SoundMoment::DieSettle});
+    addMark(marks,
+            {.at = spin.at + spin.length * (1 - kSettleShare), .moment = SoundMoment::DieSettle});
     if (spin.cardAt)
       addMark(marks, {.at = *spin.cardAt + b.card, .moment = SoundMoment::CardFlip});
   }

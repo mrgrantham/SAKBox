@@ -71,7 +71,8 @@ void GameShows::stopGame() {
   comingDown_ = false;
   lookingSince_.reset();
   banner_.stop();
-  bannerWaiting_.reset();
+  bannersWaiting_.clear();
+  bannerFreeAt_ = -1e9;
   bannerFor_.reset();
   tradeArrival_ = TradeArrival();
   moveWaiting_.reset();
@@ -197,7 +198,10 @@ bool GameShows::startMotion(const TableSnapshot &snapshot) {
   }
   // Tiles turned over: each shown big on the stage, one after
   // another, once the ship's slide is done (DiscoveryShow)
-  discovery_.arrived(latest_->state, snapshot.state, showsNow() + kSecondsAnimating);
+  // (a person's finds in full, as a home's pay; a bot's lighter)
+  const int mover = latest_->state.turn;
+  discovery_.arrived(latest_->state, snapshot.state, showsNow() + kSecondsAnimating,
+                     names_.isPerson(mover) ? mover : you());
   return moved;
 }
 
@@ -499,7 +503,7 @@ void GameShows::promptForYourRoll() {
   // (not before the shows the dice wait for: a find still to show waited
   // in turn for the banner, which holds until you roll, so neither came)
   const bool showsFirst = homePay_.current() || discovery_.waiting() || cardPlay_.current();
-  if (waits && !rollPrompted_ && !showsFirst && !bannerWaiting_ && !stageTaken()) {
+  if (waits && !rollPrompted_ && !showsFirst && bannersWaiting_.empty() && !stageTaken()) {
     banner_.then(gameNow(), {"ROLL THE DICE", "touch Roll, or press A", true},
                  BoardColours::ofPlayer(you()));
     rollPrompted_ = true;
@@ -622,12 +626,7 @@ void GameShows::frame() {
   // pay gone)
   if (dealt_.on() && overBoard() != OverBoard::Dealt)
     dealt_.waitFor(showsNow());
-  if (bannerWaiting_ && !bannerMustWait()) {
-    banner_.start(gameNow(), {{bannerWaiting_->title, bannerWaiting_->note}},
-                  bannerWaiting_->colour);
-    afterWords(bannerWaiting_->after);
-    bannerWaiting_.reset();
-  }
+  startWaitingBanner();
   updateHolds();
   if (outlineMovedAt_ && showsNow() - *outlineMovedAt_ >= kSecondsOutline)
     outlineMovedAt_.reset();
@@ -712,8 +711,11 @@ void GameShows::updatePick() {
   if (!choosing) {
     // (the choice made: its banner goes, its question answered, rather than
     // sweeping on under the card it brought)
-    if (bannerFor_ && banner_.moving(gameNow()))
+    if (bannerFor_ && banner_.moving(gameNow())) {
       banner_.hurry(gameNow());
+      bannerHurried();
+    }
+    std::erase_if(bannersWaiting_, [](const WaitingBanner &waiting) { return waiting.forChoice; });
     bannerFor_.reset();
     pick_.show(std::nullopt, showsNow());
     return;
@@ -722,7 +724,8 @@ void GameShows::updatePick() {
   if (!bannerFor_ || !bannerFor_->sameAs(choice)) {
     bannerFor_ = choice;
     pick_.show(std::nullopt, showsNow()); // (the last choice's card gone)
-    showBanner("CHOOSE A RESOURCE", std::string(choice.title), Palette::kHighlight);
+    showBanner("CHOOSE A RESOURCE", std::string(choice.title), Palette::kHighlight,
+               AfterWords::Nothing, true);
   }
   pick_.show(banner_.moving(gameNow()) ? std::nullopt : bottomScreen_->resourceInFocus(),
              showsNow());
@@ -832,7 +835,7 @@ void GameShows::updateHolds() {
   holdFor(Hold::RollPay, rollPay_.waiting() || rollPay_.moving(t));
   holdFor(Hold::CardPlay, toComeHolds && cardPlay_.current() != nullptr);
   holdFor(Hold::Stage, (latest_ && piecesMoving()) || banner_.moving(gameNow()) ||
-                           (toComeHolds && bannerWaiting_.has_value()));
+                           (toComeHolds && !bannersWaiting_.empty()));
 }
 
 // Whether a show over the board has the stage, from its start until it's
@@ -885,7 +888,7 @@ bool GameShows::diceOrTheirPayOut() const {
 }
 
 // A show still to start waits while another has the stage or a banner
-// sweeps (they took turns before only by luck, each timed as it came: a
+// sweeps or waits its turn (they took turns before only by luck, each timed as it came: a
 // home's die spun unseen under a discovery and then appeared half done)
 void GameShows::takeTurn(ShowKind kind) {
   static constexpr std::array kOverTheBoard{ShowKind::Discovery, ShowKind::HomePay,
@@ -900,7 +903,10 @@ void GameShows::takeTurn(ShowKind kind) {
   const bool findFirst =
       kind == ShowKind::HomePay && discovery_.waiting() && !discovery_.waitingForChoice(now);
   // (the dice too: thrown, they're seen till they've gone)
-  if (!another && !findFirst && !banner_.moving(gameNow()) && roll_.idle())
+  // (and banners waiting their turn, before it: they'd have run straight
+  // on, ahead of it, before they waited their gap)
+  const bool bannerFirst = banner_.moving(gameNow()) || !bannersWaiting_.empty();
+  if (!another && !findFirst && !bannerFirst && roll_.idle())
     return;
   const double soon = now + 1e-6; // (not this frame)
   switch (kind) {
@@ -918,27 +924,51 @@ void GameShows::takeTurn(ShowKind kind) {
   }
 }
 
-// A banner: after the one sweeping, on the same band (never cutting it
-// short); or, while a show has the stage or the dice are out, once they're
-// done (drawn under them, it swept by unseen). What comes in `after` its
-// words is timed from them, whenever they come in
+// A banner: queued behind the one sweeping, on its own band once that one
+// has gone and a moment after (kSecondsBetweenBanners: never cutting it
+// short, nor running straight on from it, the user's: "YOUR SHIP'S FIRST
+// MOVE" ran into "ALTAIR'S TURN"); or, while a show has the stage or the
+// dice are out, once they're done (drawn under them, it swept by unseen).
+// What comes in `after` its words is timed from them, whenever they come in
 void GameShows::showBanner(const std::string &title, const std::string &note,
-                           ScratchPadd::Scene::Colour colour, AfterWords after) {
-  if (banner_.moving(gameNow())) {
-    banner_.then(gameNow(), {title, note}, colour);
-    afterWords(after);
-  } else if (bannerMustWait()) {
+                           ScratchPadd::Scene::Colour colour, AfterWords after, bool forChoice) {
+  const double g = gameNow();
+  if (banner_.moving(g) || bannerMustWait() || g < bannerFreeAt_ || !bannersWaiting_.empty()) {
     // (a waiting offer's banner replaced: its screen in place, not waiting
     // for words that won't come)
-    if (bannerWaiting_ && bannerWaiting_->after == AfterWords::Trade)
-      tradeArrival_.skip();
-    bannerWaiting_ = WaitingBanner{title, note, colour, after};
+    std::erase_if(bannersWaiting_, [&](const WaitingBanner &waiting) {
+      const bool offer = waiting.after == AfterWords::Trade;
+      if (offer)
+        tradeArrival_.skip();
+      return offer;
+    });
+    bannersWaiting_.push_back({title, note, colour, after, forChoice});
     if (after == AfterWords::Trade)
       tradeArrival_.waitForBanner();
   } else {
-    banner_.start(gameNow(), title, note, colour);
+    banner_.start(g, title, note, colour);
     afterWords(after);
   }
+}
+
+// The next banner waiting, once the stage is free, the banner before has
+// gone and a moment has passed: one idea at a time, each given its beat
+// (Lasseter, "Principles of Traditional Animation Applied to 3D Computer
+// Animation", 2.4 Staging, p. 38)
+void GameShows::startWaitingBanner() {
+  const double g = gameNow();
+  if (banner_.moving(g))
+    bannerFreeAt_ = g + banner_.remaining(g) + kSecondsBetweenBanners;
+  if (bannersWaiting_.empty() || banner_.moving(g) || bannerMustWait() || g < bannerFreeAt_)
+    return;
+  const WaitingBanner next = bannersWaiting_.front();
+  bannersWaiting_.erase(bannersWaiting_.begin());
+  banner_.start(g, {{next.title, next.note}}, next.colour);
+  afterWords(next.after);
+}
+
+void GameShows::bannerHurried() {
+  bannerFreeAt_ = std::min(bannerFreeAt_, gameNow() + kSecondsBetweenBanners);
 }
 
 void GameShows::afterWords(AfterWords after) {
@@ -1071,6 +1101,7 @@ void GameShows::skip(bool pressed) {
   motionStarted_ = std::min(motionStarted_, gameNow() - 2 * closeUp_.boardMoving());
   heldUntil_ = -1;
   banner_.hurry(gameNow()); // (a prompt waiting for you stays)
+  bannerHurried();          // (those waiting still to come, each after its gap)
   tradeArrival_.skip();     // (the trade screen in place)
   const bool wasRolling = roll_.stage() == RollDice::Stage::Rolling;
   roll_.skip(gameNow());

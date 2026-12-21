@@ -74,28 +74,29 @@ std::vector<Found> between(const State &before, const State &after) {
   return found;
 }
 
-Moment at(float seconds) {
+Moment at(float seconds, const Beats &b) {
   using ScratchPadd::Motion::along;
   using ScratchPadd::Motion::Curve;
-  constexpr float kTurnFrom = kSecondsUp;
-  constexpr float kChipFrom = kTurnFrom + kSecondsTurn;
-  constexpr float kDownFrom = kSecondsToDown;
-  constexpr float kFadeFrom = kDownFrom + kSecondsDown;
+  const float turnFrom = b.up;
+  const float chipFrom = turnFrom + b.turn;
+  const float downFrom = b.toDown();
+  const float fadeFrom = downFrom + b.down;
   // The lift: a dip into the board over its first fifth (the wind-up),
   // then up, gently
-  const float lift = part(seconds, 0, kSecondsUp);
-  constexpr float kWindUp = kSecondsLiftsOff / kSecondsUp, kDip = 0.06f;
-  const float up = lift < kWindUp ? -kDip * std::sin(3.14159265f * lift / kWindUp)
-                                  : along(Curve::Gentle, (lift - kWindUp) / (1 - kWindUp));
+  const float lift = part(seconds, 0, b.up);
+  constexpr float kDip = 0.06f;
+  const float windUp = b.liftsOff() / b.up;
+  const float up = lift < windUp ? -kDip * std::sin(3.14159265f * lift / windUp)
+                                 : along(Curve::Gentle, (lift - windUp) / (1 - windUp));
   return {.up = up,
-          .turn = along(Curve::Gentle, part(seconds, kTurnFrom, kSecondsTurn)),
-          .chip = along(Curve::Settle, part(seconds, kChipFrom, kSecondsChip)),
-          .down = along(Curve::Settle, part(seconds, kDownFrom, kSecondsDown)),
-          .fade = part(seconds, kFadeFrom, kSecondsFade),
-          .named = part(seconds, kChipFrom, kSecondsWordsIn),
-          .numbered = part(seconds, kChipFrom + kSecondsChip, kSecondsWordsIn),
-          .back = seconds >= kFadeFrom,
-          .done = seconds >= kSeconds};
+          .turn = along(Curve::Gentle, part(seconds, turnFrom, b.turn)),
+          .chip = along(Curve::Settle, part(seconds, chipFrom, b.chip)),
+          .down = along(Curve::Settle, part(seconds, downFrom, b.down)),
+          .fade = part(seconds, fadeFrom, b.fade),
+          .named = part(seconds, chipFrom, b.wordsIn),
+          .numbered = part(seconds, chipFrom + b.chip, b.wordsIn),
+          .back = seconds >= fadeFrom,
+          .done = seconds >= b.seconds()};
 }
 
 } // namespace CosmicHex::Handheld::Discovery
