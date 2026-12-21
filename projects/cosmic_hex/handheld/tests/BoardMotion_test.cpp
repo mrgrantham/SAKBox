@@ -24,6 +24,24 @@ float x(const ScratchPadd::Scene::Vector3 &v) { return static_cast<float>(v.x); 
 float z(const ScratchPadd::Scene::Vector3 &v) { return static_cast<float>(v.z); }
 } // namespace
 
+// A ship flies with a heavy rocket's weight (kLiftOff): slow off the
+// ground, its fastest after the middle, landing softly (the user's: "a
+// little slower to convey the weight of accelerating a large rocket")
+TEST(BoardMotionTest, AHeavyShipLiftsOffSlowly) {
+  const State before = twoShips();
+  State after = before;
+  after.ships[0].corner = Corner{{0, 1}, 0};
+  const BoardMotion motion(before, after);
+  const auto from = motion.shipAt(0, 0);
+  const float length = (motion.shipAt(0, 1) - from).length();
+  const auto gone = [&](float t) { return (motion.shipAt(0, t) - from).length() / length; };
+  EXPECT_LT(gone(0.2f), 0.03f); // (a fifth of the way in, hardly off)
+  EXPECT_LT(gone(0.5f), 0.4f);  // (half way through, not half way there)
+  const auto speed = [&](float t) { return (gone(t + 0.01f) - gone(t)) / 0.01f; };
+  EXPECT_GT(speed(0.62f), speed(0.5f));
+  EXPECT_LT(speed(0.98f), 0.1f);
+}
+
 TEST(BoardMotionTest, AMovedShipFliesThere) {
   const State before = twoShips();
   State after = before;
@@ -31,8 +49,12 @@ TEST(BoardMotionTest, AMovedShipFliesThere) {
   const BoardMotion motion(before, after);
   const auto from = BoardPieces::at(before.ships[0].corner);
   const auto to = BoardPieces::at(after.ships[0].corner);
-  // Halfway along, bowed a little off the straight line
-  const auto half = motion.shipAt(0, 0.5f);
+  // Halfway along, bowed a little off the straight line (a heavy ship's
+  // there a little after half its time: kLiftOff's clock, k t^2 + (1-k) t,
+  // reaches a half there)
+  const float k = BoardMotion::kLiftOff;
+  const float halfway = (-(1 - k) + std::sqrt((1 - k) * (1 - k) + 2 * k)) / (2 * k);
+  const auto half = motion.shipAt(0, halfway);
   const float off = std::hypot(x(half) - (x(from) + x(to)) / 2, z(half) - (z(from) + z(to)) / 2);
   EXPECT_NEAR(off, BoardMotion::kBow * (to - from).length(), 1e-3);
   EXPECT_NEAR(x(motion.shipAt(0, 0)), x(from), 1e-5);

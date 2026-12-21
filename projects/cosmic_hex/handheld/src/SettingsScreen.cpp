@@ -15,6 +15,9 @@ namespace {
 const ScratchPadd::Buttons::Style &kButtons = FootButtons::kMenuButtons;
 constexpr std::array<std::string_view, 3> kAnimationWords{"Full", "Quick", "Off"};
 constexpr std::array<std::string_view, 2> kBotsWords{"Normal", "Quick"};
+constexpr std::array<std::string_view, 3> kCloseUpsWords{"Everyone", "Yours", "Off"};
+// (the Zoom button: whose moves it comes close for, in a DS's 54 pixels)
+constexpr std::array<std::string_view, 3> kCloseUpsLabels{"Zoom all", "Zoom mine", "Zoom off"};
 // The settings' rows, a DS's pixels down: the first's top, and from one
 // to the next; and across, where their buttons start (each row's words
 // end before it: SettingsScreen_test)
@@ -72,12 +75,22 @@ std::optional<Bots> botsFrom(std::string_view word) { return settingFrom<Bots>(k
 
 double rateOf(Bots bots) { return bots == Bots::Quick ? kQuickBotsRate : 1; }
 
+std::string_view wordOf(CloseUps closeUps) {
+  return kCloseUpsWords[static_cast<std::size_t>(closeUps)];
+}
+
+std::optional<CloseUps> closeUpsFrom(std::string_view word) {
+  if (word == "On")
+    return CloseUps::Everyone;
+  return settingFrom<CloseUps>(kCloseUpsWords, word);
+}
+
 SettingsScreen::SettingsScreen(int width, int height) : width_(width), height_(height) {
   setButtons();
 }
 
 void SettingsScreen::open(std::string name, bool fromConsole, Animations animations, Bots bots,
-                          bool tips, SoundSettings sound, bool closeUps) {
+                          bool tips, SoundSettings sound, CloseUps closeUps) {
   name_ = std::move(name);
   fromConsole_ = fromConsole;
   animations_ = animations;
@@ -106,7 +119,9 @@ void SettingsScreen::setButtons() {
   buttons_.set(
       {{.id = IdChange, .area = {140 * k, 40 * k, 62 * k, 24 * k}, .label = "Change"},
        {.id = IdAnimations, .area = row(0), .label = std::string(wordOf(animations_))},
-       {.id = IdCloseUps, .area = row(0, 1), .label = closeUps_ ? "Zoom on" : "Zoom off"},
+       {.id = IdCloseUps,
+        .area = row(0, 1),
+        .label = std::string(kCloseUpsLabels[static_cast<std::size_t>(closeUps_)])},
        {.id = IdBots, .area = row(1), .label = std::string(wordOf(bots_))},
        {.id = IdBotSounds, .area = row(1, 1), .label = sound_.quieterBots ? "Softer" : "Same"},
        {.id = IdTips, .area = row(2), .label = tips_ ? "On" : "Off"},
@@ -153,14 +168,14 @@ SettingsScreen::Outcome SettingsScreen::press(Key key, double now) {
       if (*focused == IdBack)
         return Outcome::Back;
       if (*focused != IdChange) {
-        // (Full, Quick, Off; On, Off; Normal, Quick; Same, Softer; On, Off;
+        // (Full, Quick, Off; all, mine, off; Normal, Quick; Same, Softer; On, Off;
         // a step louder, the loudest to Off; and round again)
         Outcome changed = Outcome::SoundsChanged;
         if (*focused == IdAnimations) {
           animations_ = static_cast<Animations>((static_cast<int>(animations_) + 1) % 3);
           changed = Outcome::AnimationsChanged;
         } else if (*focused == IdCloseUps) {
-          closeUps_ = !closeUps_;
+          closeUps_ = static_cast<CloseUps>((static_cast<int>(closeUps_) + 1) % 3);
           changed = Outcome::CloseUpsChanged;
         } else if (*focused == IdBots) {
           bots_ = bots_ == Bots::Normal ? Bots::Quick : Bots::Normal;

@@ -2,12 +2,11 @@
 // your name (your console's owner name at first, the user's), Change to
 // type another on a keyboard (ScratchPadd::OnScreenKeyboard); how much the
 // game animates (Animations: Full, Quick or Off, the user's: for playing
-// through quickly) and whether a ship's move is shown close up ("Zoom on"
-// or "Zoom off": ShipCloseUp), side by side; the bots' pace (Bots: Normal or Quick, their turns
-// faster and yours as they are) and their sounds (Same as yours, or
-// Softer), side by side, the row saying which is which ("Bots: pace,
-// sound"); the first-time tips (Tips: On or Off, on again bringing every
-// one back); the game's sounds and its music (each Off or a step from 1 to
+// through quickly) and whose ship moves the camera comes close for ("Zoom
+// all", "Zoom mine" or "Zoom off": CloseUps), side by side; the bots' pace (Bots: Normal or Quick,
+// their turns faster and yours as they are) and their sounds (Same as yours, or Softer), side by
+// side, the row saying which is which ("Bots: pace, sound"); the first-time tips (Tips: On or Off,
+// on again bringing every one back); the game's sounds and its music (each Off or a step from 1 to
 // 5, a press one louder and the loudest round to Off), side by side, each
 // button saying which it is ("Sounds 4", "Music 2"); and Back.
 //
@@ -58,16 +57,26 @@ std::optional<Bots> botsFrom(std::string_view word);
 // How many times as fast a bot's turn goes
 double rateOf(Bots bots);
 
+// Whose ship moves the camera comes close for (CameraRig, ShipCloseUp: the
+// Zoom button): everyone's (a bot's and another person's too, the
+// first), only yours (the person holding the console's), or no one's. One
+// setting with three choices, not a second one beside it: the DS's four
+// rows are full, and Animations Off already leaves every show out
+enum class CloseUps { Everyone, Yours, Off };
+std::string_view wordOf(CloseUps closeUps);
+// (the first settings' "On" was everyone's)
+std::optional<CloseUps> closeUpsFrom(std::string_view word);
+
 class SettingsScreen {
 public:
   SettingsScreen(int width, int height);
 
   // Shown, with `name`, which is the console's own when `fromConsole`
   void open(std::string name, bool fromConsole, Animations animations, Bots bots, bool tips = true,
-            SoundSettings sound = {}, bool closeUps = true);
+            SoundSettings sound = {}, CloseUps closeUps = CloseUps::Everyone);
   const std::string &name() const { return name_; }
   Animations animations() const { return animations_; }
-  bool closeUps() const { return closeUps_; }
+  CloseUps closeUps() const { return closeUps_; }
   Bots bots() const { return bots_; }
   bool tips() const { return tips_; }
   SoundLevel sounds() const { return sound_.sounds; }
@@ -122,7 +131,7 @@ private:
   std::string name_;
   bool fromConsole_ = false;
   Animations animations_ = Animations::Full;
-  bool closeUps_ = true;
+  CloseUps closeUps_ = CloseUps::Everyone;
   Bots bots_ = Bots::Normal;
   bool tips_ = true;
   SoundSettings sound_;

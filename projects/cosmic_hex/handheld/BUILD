@@ -59,6 +59,7 @@ cc_library(
         "src/RollDice.cpp",
         "src/BoardPieces.cpp",
         "src/BadgeShape.cpp",
+        "src/CameraRig.cpp",
         "src/BottomScreen.cpp",
         "src/BuildMenu.cpp",
         "src/CardChoices.cpp",
@@ -118,6 +119,7 @@ cc_library(
         "include/CosmicHex/Handheld/BottomScreen.hpp",
         "include/CosmicHex/Handheld/BoardView.hpp",
         "include/CosmicHex/Handheld/BuildMenu.hpp",
+        "include/CosmicHex/Handheld/CameraRig.hpp",
         "include/CosmicHex/Handheld/CardChoices.hpp",
         "include/CosmicHex/Handheld/CardFace.hpp",
         "include/CosmicHex/Handheld/CardPlaces.hpp",
@@ -416,6 +418,16 @@ cc_test(
     name = "BoardMotion_test",
     size = "small",
     srcs = ["tests/BoardMotion_test.cpp"],
+    deps = [
+        ":handheld",
+        "@gtest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "CameraRig_test",
+    size = "small",
+    srcs = ["tests/CameraRig_test.cpp"],
     deps = [
         ":handheld",
         "@gtest//:gtest_main",

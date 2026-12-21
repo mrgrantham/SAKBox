@@ -80,8 +80,10 @@ std::optional<float> BoardMotion::Flight::arrivingHeading() const {
 }
 
 ScratchPadd::Scene::Vector3 BoardMotion::Flight::at(float t) const {
-  const float s =
-      ScratchPadd::Motion::along(ScratchPadd::Motion::Curve::Gentle, std::clamp(t, 0.0f, 1.0f));
+  float through = std::clamp(t, 0.0f, 1.0f);
+  if (heavy) // (its clock slow at first and quick at the end: kLiftOff)
+    through *= kLiftOff * through + 1 - kLiftOff;
+  const float s = ScratchPadd::Motion::along(ScratchPadd::Motion::Curve::Gentle, through);
   // (bowing out to the flight's left, square to it on the table, and
   // hopping up off the table and down again)
   const ScratchPadd::Scene::Vector3 way = to - from;
@@ -110,7 +112,8 @@ ShipPose BoardMotion::Flight::pose(float t, float restingHeading) const {
   const float forward = push.x * c - push.z * s;
   const float sideways = push.x * s + push.z * c;
   // Burning while it speeds up, as hard as it pushes (the Gentle curve's
-  // hardest push is near 6 lengths a t squared); swivelled against the
+  // hardest push is near 6 lengths a t squared, a heavy ship's 5.3, later
+  // and for longer); swivelled against the
   // sideways part (the flame goes the other way from the push)
   pose.flame = std::clamp(forward / (5 * length), 0.0f, 1.0f);
   if (pose.flame > 0)
@@ -121,7 +124,7 @@ ShipPose BoardMotion::Flight::pose(float t, float restingHeading) const {
 ShipPose BoardMotion::ship(std::size_t ship, float t) const {
   if (ship >= shipTo_.size())
     return {};
-  return Flight{shipFrom_[ship], shipTo_[ship], 0}.pose(t, headingAtRest_[ship]);
+  return Flight{shipFrom_[ship], shipTo_[ship], 0, true}.pose(t, headingAtRest_[ship]);
 }
 
 float BoardMotion::restingHeading(std::size_t ship) const {

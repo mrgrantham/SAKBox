@@ -121,8 +121,8 @@ public:
   const std::string &yourName() const { return yourName_; }
   // How much the game animates (the user's: Full, Quick or Off)
   Animations animations() const { return animations_; }
-  // Whether a ship's move is shown close up (ShipCloseUp; on at first)
-  bool closeUps() const { return closeUps_; }
+  // Whose ship moves are shown close up (CloseUps; everyone's at first)
+  CloseUps closeUps() const { return closeUps_; }
   // The bots' pace (Normal, or Quick: their turns faster)
   Bots bots() const { return bots_; }
   // The sounds and the music (each Off, Quiet or On), and the bots' sounds
@@ -171,7 +171,7 @@ private:
   static std::optional<std::string> savedName();
   static std::optional<std::string> savedWord(const char *file); // (a setting's, on the card)
   static Animations savedAnimations();
-  static bool savedCloseUps();
+  static CloseUps savedCloseUps();
   static Bots savedBots();
   static SoundSettings savedSound();
   static Tips savedTips();
@@ -193,7 +193,7 @@ private:
   std::string consoleName_;
   std::string yourName_;
   Animations animations_;
-  bool closeUps_;
+  CloseUps closeUps_;
   Bots bots_;
   Tips tips_;
   SoundSettings sound_;

@@ -15,7 +15,7 @@
 namespace CosmicHex::Handheld {
 
 GameShows::GameShows(float stageWidth, RealClock::time_point start)
-    : now_(start), lastFrame_(start), gameClock_(start), showClock_(start),
+    : now_(start), lastFrame_(start), gameClock_(start), showClock_(start), cameraStepped_(start),
       roll_(kThisPlatform.diceStep, kThisPlatform.mostDiceSteps), banner_(stageWidth) {}
 
 void GameShows::setAnimations(Animations animations) {
@@ -61,6 +61,9 @@ void GameShows::stopGame() {
   latest_.reset();
   motion_ = BoardMotion();
   motionStarted_ = -1e9;
+  camera_.rest();
+  picked_.reset();
+  heldUntil_ = -1;
   yourTurnAt_.reset();
   roll_.stop();
   rollAsked_ = rollPrompted_ = false;
@@ -198,25 +201,68 @@ bool GameShows::startMotion(const TableSnapshot &snapshot) {
   return moved;
 }
 
-// A player's ship flying: close up, slowly if it's yours (the person
-// holding the console's), quickly if it's a bot's or another person's;
-// with the Zoom setting off, or nothing flying, the board's usual move
+// A player's ship flying: close up, if the Zoom setting has it (everyone's,
+// or only yours: the person holding the console's), the ship taking off
+// once the camera's nearly there; otherwise, or nothing flying, or
+// Animations Off, the board's usual move
 ShipCloseUp GameShows::closeUpFor(const TableSnapshot &snapshot, const BoardMotion &motion) const {
-  if (!closeUps_ || !motion.flyingShip())
+  const auto ship = motion.flyingShip();
+  if (closeUps_ == CloseUps::Off || animations_ == Animations::Off || !ship)
     return ShipCloseUp::none();
-  for (const TableGame::Played &move : snapshot.played)
-    if (move.action.kind == Action::Kind::Move)
-      return playing_ && move.player == you_ ? ShipCloseUp::yours() : ShipCloseUp::others();
+  for (const TableGame::Played &move : snapshot.played) {
+    if (move.action.kind != Action::Kind::Move)
+      continue;
+    const bool yours = playing_ && move.player == you_;
+    if (!yours && closeUps_ == CloseUps::Yours)
+      return ShipCloseUp::none();
+    // (a bot's turn on Quick: no lead-in, so watching adds no waiting; the
+    // camera catches the ship up as it flies)
+    const bool leadIn = !(botsTurn_ && bots_ == Bots::Quick);
+    return ShipCloseUp::closeUp(camera_.secondsToFrame(motion.shipAt(*ship, 0), kCloseUpTilt),
+                                leadIn);
+  }
   return ShipCloseUp::none();
 }
 
-ScratchPadd::Scene::Camera GameShows::closeUpOf(const ScratchPadd::Scene::Camera &game) const {
+void GameShows::pickShip(std::optional<ScratchPadd::Scene::Vector3> at) {
+  const bool yoursWatched = playing_ && closeUps_ != CloseUps::Off;
+  picked_ = yoursWatched ? at : std::nullopt;
+}
+
+// Where the show camera is aimed now: the ship flying, if it's watched
+// close, low over the board, and there for kSecondsHeldClose after it
+// lands; else the ship you've picked, not as low (low is for watching a
+// move, not for choosing one); else nothing, the game's own camera
+std::optional<CameraRig::Close> GameShows::cameraAim() {
   const auto ship = motion_.flyingShip();
-  if (!ship || !piecesMoving())
+  if (latest_ && closeUp_.watched && ship && piecesMoving()) {
+    const double elapsed = gameNow() - motionStarted_;
+    heldAt_ = motion_.shipAt(*ship, std::min(1.0f, closeUp_.flightAt(elapsed)));
+    heldAt_.y = 0; // (the board's plane under it)
+    if (closeUp_.sinceLanded(elapsed) < 0)
+      heldUntil_ = cameraClock_ + kSecondsHeldClose; // (counted from its landing)
+    return CameraRig::Close{.at = heldAt_, .tilt = kCloseUpTilt};
+  }
+  if (picked_)
+    return CameraRig::Close{.at = *picked_, .tilt = 0};
+  if (cameraClock_ < heldUntil_)
+    return CameraRig::Close{.at = heldAt_, .tilt = kCloseUpTilt};
+  return std::nullopt;
+}
+
+ScratchPadd::Scene::Camera GameShows::boardCamera(const ScratchPadd::Scene::Camera &game) {
+  const double seconds = std::min(std::chrono::duration<double>(now_ - cameraStepped_).count(),
+                                  CameraRig::kLongestStep) *
+                         rateOf(animations_);
+  cameraStepped_ = now_;
+  if (animations_ == Animations::Off) {
+    camera_.rest(); // (no shows: the camera stays the game's)
     return game;
-  const double elapsed = gameNow() - motionStarted_;
-  return closeUp_.camera(game, motion_.shipAt(*ship, std::min(1.0f, closeUp_.flightAt(elapsed))),
-                         elapsed);
+  }
+  cameraClock_ += seconds;
+  camera_.aim(cameraAim());
+  camera_.step(seconds, game);
+  return camera_.over(game);
 }
 
 namespace {
@@ -1020,8 +1066,10 @@ void GameShows::skip(bool pressed) {
     firstRoll_.hurry(showsNow());
   if (firstRoll_.done(showsNow()))
     endFirstRoll();
-  // The board's pieces where they were going, the turn's banner gone
+  // The board's pieces where they were going, the camera easing back, the
+  // turn's banner gone
   motionStarted_ = std::min(motionStarted_, gameNow() - 2 * closeUp_.boardMoving());
+  heldUntil_ = -1;
   banner_.hurry(gameNow()); // (a prompt waiting for you stays)
   tradeArrival_.skip();     // (the trade screen in place)
   const bool wasRolling = roll_.stage() == RollDice::Stage::Rolling;
@@ -1035,9 +1083,10 @@ void GameShows::skip(bool pressed) {
     timeline->skipped();
 }
 
-bool GameShows::closeUpPlaying() const { return latest_ && closeUp_.nearest > 0 && piecesMoving(); }
+bool GameShows::closeUpPlaying() const { return latest_ && closeUp_.watched && piecesMoving(); }
 
 bool GameShows::endCloseUp() {
+  heldUntil_ = -1; // (the camera back now, unless you've picked a ship)
   if (!closeUpPlaying())
     return false;
   if (log_)
@@ -1103,7 +1152,8 @@ bool GameShows::moving() const {
   const double t = showsNow();
   return showsPlaying() || banner_.moving(gameNow()) || cards_.moving(t) || others_.moving(t) ||
          outlineMovedAt_ || scorePops_.popping(t) || celebration_ || pick_.moving(t) ||
-         hand_.moving(t) || hud_.moving(t) || (turnLine() && turnLine()->shown < 1);
+         hand_.moving(t) || hud_.moving(t) || (turnLine() && turnLine()->shown < 1) ||
+         camera_.away();
 }
 
 // A turn just ended (the table's count of them up since the last

@@ -394,7 +394,7 @@ void MenuScreens::settingsOutcome(SettingsScreen::Outcome outcome) {
   } else if (outcome == SettingsScreen::Outcome::CloseUpsChanged) {
     closeUps_ = settings_.closeUps();
     hooks_.settingsChanged();
-    hooks_.save(kCloseUpsFile, closeUps_ ? "On" : "Off");
+    hooks_.save(kCloseUpsFile, wordOf(closeUps_));
   } else if (outcome == SettingsScreen::Outcome::BotsChanged) {
     bots_ = settings_.bots();
     hooks_.settingsChanged();
@@ -474,7 +474,10 @@ Animations MenuScreens::savedAnimations() {
   return word ? animationsFrom(*word).value_or(Animations::Full) : Animations::Full;
 }
 
-bool MenuScreens::savedCloseUps() { return savedWord(kCloseUpsFile) != "Off"; }
+CloseUps MenuScreens::savedCloseUps() {
+  const auto word = savedWord(kCloseUpsFile);
+  return word ? closeUpsFrom(*word).value_or(CloseUps::Everyone) : CloseUps::Everyone;
+}
 
 void MenuScreens::keepTips(const Tips &tips) {
   if (tips == tips_)

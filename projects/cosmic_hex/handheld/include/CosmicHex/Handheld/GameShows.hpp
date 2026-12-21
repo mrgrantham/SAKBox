@@ -19,6 +19,7 @@
 
 #include <CosmicHex/Handheld/BoardMotion.hpp>
 #include <CosmicHex/Handheld/BottomScreen.hpp>
+#include <CosmicHex/Handheld/CameraRig.hpp>
 #include <CosmicHex/Handheld/GameSounds.hpp>
 #include <CosmicHex/Handheld/Pickers.hpp>
 #include <CosmicHex/Handheld/PlayerNames.hpp>
@@ -132,9 +133,18 @@ public:
   // The Bots setting: Quick, the clocks rateOf(Bots) times as fast through
   // a bot's turn (watching, every turn), yours at the Animations' pace
   void setBots(Bots bots);
-  // The Zoom setting: a ship's move shown close up (ShipCloseUp: yours
-  // slowly, another's quickly), or as every piece moves
-  void setCloseUps(bool on) { closeUps_ = on; }
+  // The Zoom setting: whose ship moves are shown close up (ShipCloseUp,
+  // the camera coming close: CameraRig), the rest as every piece moves
+  void setCloseUps(CloseUps closeUps) { closeUps_ = closeUps; }
+  // A ship of yours picked to move, where it is or where it's to go (the
+  // app's: the corner the camera follows), or nothing picked: the camera
+  // comes close to it, not as low as for a flight, as you choose, and
+  // eases back once nothing is picked. Only as you play, with the Zoom
+  // setting on for your moves
+  void pickShip(std::optional<ScratchPadd::Scene::Vector3> at);
+  // How long the camera stays close after a ship lands (seconds), for a
+  // next move to pan to or a ship to be picked, before it eases back
+  static constexpr double kSecondsHeldClose = 1;
   // Whether the game's screen shows (not the pause menu, the title)
   void setInGame(bool inGame) { inGame_ = inGame; }
   // The first-time tips (Tips): on or off, and which have been shown (the
@@ -187,8 +197,9 @@ public:
   void skip(bool pressed);
   // A ship's close-up playing (ShipCloseUp: the camera near a ship that
   // moves), and ending it at once, as a touch, a click or any key does:
-  // the pieces where they were going, the camera back where it was, what
-  // the move turned over shown next (true if one was playing)
+  // the pieces where they were going, the table let go, what the move
+  // turned over shown next, and the camera easing back without waiting
+  // (true if one was playing)
   bool closeUpPlaying() const;
   bool endCloseUp();
 
@@ -260,9 +271,12 @@ public:
   // it landed (negative: still to land)
   float motionThrough() const { return closeUp_.flightAt(gameNow() - motionStarted_); }
   double sinceLanded() const { return closeUp_.sinceLanded(gameNow() - motionStarted_); }
-  // `game`, the game's camera, as the latest move's close-up has it now
-  // (as it is when there's none)
-  ScratchPadd::Scene::Camera closeUpOf(const ScratchPadd::Scene::Camera &game) const;
+  // Each drawn frame: the show camera (CameraRig) moved on to now, at
+  // the Animations setting's pace, toward the ship flying (watched close),
+  // the ship you've picked, or `game`, the game's own camera; and `game`
+  // as it has it (exactly `game` when it's back)
+  ScratchPadd::Scene::Camera boardCamera(const ScratchPadd::Scene::Camera &game);
+  const CameraRig &camera() const { return camera_; }
   const RollDice &roll() const { return roll_; }
   const ScratchPadd::Banner &banner() const { return banner_; }
   // An offer to you (or a counter to yours) arriving: the trade screen
@@ -301,6 +315,7 @@ public:
 private:
   bool startMotion(const TableSnapshot &snapshot);
   ShipCloseUp closeUpFor(const TableSnapshot &snapshot, const BoardMotion &motion) const;
+  std::optional<CameraRig::Close> cameraAim();
   void startBanners(const TableSnapshot &snapshot);
   void startShows(const TableSnapshot &snapshot);
   void showGains(const TableSnapshot &snapshot);
@@ -404,7 +419,16 @@ private:
   ScratchPadd::GameClock gameClock_, showClock_;
   double motionStarted_ = -1e9;
   ShipCloseUp closeUp_; // (how the latest move is shown)
-  bool closeUps_ = true;
+  CloseUps closeUps_ = CloseUps::Everyone;
+  // The show camera: its own clock (real seconds at the Animations
+  // setting's pace, as it's stepped), when it was last stepped, a ship you
+  // picked, and the ship it stays close to after it lands until when
+  CameraRig camera_;
+  double cameraClock_ = 0;
+  RealClock::time_point cameraStepped_;
+  std::optional<ScratchPadd::Scene::Vector3> picked_;
+  ScratchPadd::Scene::Vector3 heldAt_{};
+  double heldUntil_ = -1;
   // The roll's physics dice, and the table's seed last thrown
   RollDice roll_;
   std::uint64_t thrownSeed_ = 0;

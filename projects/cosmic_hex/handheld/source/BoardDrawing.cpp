@@ -168,9 +168,10 @@ void ScreenPadd::drawBoard(const State *shown) {
       shows_.boardDown();
   }
   // (the game's camera, following the corner you've chosen: CameraFollow;
-  // as a desktop's player has moved it: ViewControl; and near a ship
-  // that moves, back to that after: ShipCloseUp)
-  const Scene::Camera game = shows_.closeUpOf(view_.apply(follow_.camera(turn_, showsNow())));
+  // as a desktop's player has moved it: ViewControl; and close to a ship
+  // that moves or one you've picked, easing back to that after: the show
+  // camera, CameraRig)
+  const Scene::Camera game = shows_.boardCamera(view_.apply(follow_.camera(turn_, showsNow())));
   const Scene::Camera camera = fittedTo(cameraBetween(topDownCamera(), game, down), stageAspect());
   beginStage(camera, boardEnvironment(1 - down));
   boardCamera_ = camera; // (the mouse's board: BoardPick)

@@ -3,8 +3,9 @@
 // zone's anomalies flip over when explored.
 //
 // A ship flies like a rocket (the user's: a tiny flame that swivels to
-// steer, like a Falcon 9): along a shallow arc, nose first, speeding up
-// then slowing (the Gentle curve's ease in and out); while it speeds up
+// steer, like a Falcon 9): along a shallow arc, nose first, lifting off
+// slowly with a heavy rocket's weight, building speed, then slowing to a
+// soft landing (kLiftOff over the Gentle curve's ease in and out); while it speeds up
 // its engine burns, the flame as long as the push, swivelled (gimballed)
 // against the push's sideways part, which turns the ship along the arc.
 // It then coasts in, its flame out, and keeps facing the way it flew.
@@ -118,6 +119,13 @@ public:
 
   // How far the arc bows out, as a share of the flight's length
   static constexpr float kBow = 0.12f;
+  // A ship's weight: its flight's clock starts this much slower than its
+  // pace and ends as much faster, under the same ease in and out, so it
+  // lifts off slowly, burns building speed for two thirds of the flight
+  // (its fastest at 63%, not half way) and still lands softly (Lasseter
+  // 2.2 Timing: "A heavy body is slower to accelerate"). A fifth of a
+  // flight in, it has gone 2% of the way, where the plain curve had gone 6%
+  static constexpr float kLiftOff = 0.4f;
   // The most a flame swivels from straight back
   static constexpr float kMostGimbal = 0.5f;
 
@@ -128,10 +136,12 @@ public:
 
 private:
   // A flight from one place to another (BoardMotion's ships and blockade):
-  // along an arc bowing to the left, hopping `hop` up off the table
+  // along an arc bowing to the left, hopping `hop` up off the table; a
+  // ship's lifting off slowly (`heavy`: kLiftOff)
   struct Flight {
     ScratchPadd::Scene::Vector3 from, to;
     float hop = 0;
+    bool heavy = false;
     ScratchPadd::Scene::Vector3 at(float t) const;
     ShipPose pose(float t, float restingHeading) const;
     std::optional<float> arrivingHeading() const; // (none if it doesn't go anywhere)

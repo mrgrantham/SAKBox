@@ -104,25 +104,34 @@ TEST(SettingsScreenTest, AnimationsGoRound) {
   EXPECT_DOUBLE_EQ(rateOf(Animations::Quick), 2);
 }
 
-// A ship's close-up (Zoom) beside the animations: on at first, off and on
-// again by touch or A, the button saying which; Animations left as it was
+// Whose moves are shown close up (Zoom) beside the animations: everyone's
+// at first, then only yours, then no one's and round again, by touch or A,
+// the button saying which; Animations left as it was; each choice's word
+// on the card read back, and the first settings' "On" read as everyone's
 TEST(SettingsScreenTest, ZoomBesideTheAnimations) {
   SettingsScreen settings(256, 192);
   settings.open("James", true, Animations::Quick, Bots::Normal);
-  EXPECT_TRUE(settings.closeUps());
-  EXPECT_EQ(settings.touch(210, 82, 0), Outcome::CloseUpsChanged);
-  EXPECT_FALSE(settings.closeUps());
-  EXPECT_EQ(settings.animations(), Animations::Quick);
+  EXPECT_EQ(settings.closeUps(), CloseUps::Everyone);
   const auto labelled = [&](std::string_view label) {
     return std::ranges::any_of(settings.buttons(),
                                [&](const auto &button) { return button.label == label; });
   };
-  EXPECT_TRUE(labelled("Zoom off"));
+  EXPECT_TRUE(labelled("Zoom all"));
+  EXPECT_EQ(settings.touch(210, 82, 0), Outcome::CloseUpsChanged);
+  EXPECT_EQ(settings.closeUps(), CloseUps::Yours);
+  EXPECT_TRUE(labelled("Zoom mine"));
+  EXPECT_EQ(settings.animations(), Animations::Quick);
   EXPECT_EQ(settings.press(Key::Confirm, 0), Outcome::CloseUpsChanged); // (still focused)
-  EXPECT_TRUE(settings.closeUps());
-  EXPECT_TRUE(labelled("Zoom on"));
-  settings.open("James", true, Animations::Full, Bots::Normal, true, {}, false);
-  EXPECT_FALSE(settings.closeUps());
+  EXPECT_EQ(settings.closeUps(), CloseUps::Off);
+  EXPECT_TRUE(labelled("Zoom off"));
+  settings.press(Key::Confirm, 0);
+  EXPECT_EQ(settings.closeUps(), CloseUps::Everyone);
+  settings.open("James", true, Animations::Full, Bots::Normal, true, {}, CloseUps::Yours);
+  EXPECT_EQ(settings.closeUps(), CloseUps::Yours);
+  for (const CloseUps c : {CloseUps::Everyone, CloseUps::Yours, CloseUps::Off})
+    EXPECT_EQ(closeUpsFrom(wordOf(c)), c);
+  EXPECT_EQ(closeUpsFrom("On"), CloseUps::Everyone);
+  EXPECT_FALSE(closeUpsFrom("Sometimes").has_value());
 }
 
 // Tips: On and Off and round again, by touch or A, from the D-pad's way

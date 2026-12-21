@@ -449,6 +449,10 @@ void ScreenPadd::updatePointer() {
   // (not once the player's moved the view: until Home)
   if (!view_.moved())
     follow_.aim(followed ? std::optional(pointAt(*followed)) : std::nullopt, showsNow());
+  // (a ship of yours picked to move, or where it's to go: the show camera
+  // comes close to it, over a player's own look too)
+  const bool shipPicked = followed && bottomScreen_ && bottomScreen_->selectedShip();
+  shows_.pickShip(shipPicked ? std::optional(pointAt(*followed)) : std::nullopt);
 }
 
 // What the camera follows: the corner you chose (a move, a placement),

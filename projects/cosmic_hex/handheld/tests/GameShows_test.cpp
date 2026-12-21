@@ -211,35 +211,49 @@ TEST(GameShowsTest, YourMoveWaitsForThePiecesToLand) {
 }
 
 namespace {
-// A ship of `player`'s moving (you're seat 0), with close-ups on or off:
-// how long the board moves (the table held), how much nearer the camera
-// came at most (0: not at all, ShipCloseUp::kCloser: the whole way), and
-// the stage at its end
+// A ship of `player`'s moving from `from` to `to` (you're seat 0), the
+// stage drawn each frame with the game's own camera
+State shipAt(int turn, int player, Corner corner) {
+  State state = mainPart(turn);
+  state.ships = {Ship{player, Hex{}, false, corner}};
+  return state;
+}
+void moveShip(Stage &stage, int player, Corner from, Corner to, bool first = true) {
+  if (first) {
+    stage.arrive(TestTables::snapshotWith(shipAt(player, player, from)));
+    stage.frame();
+  }
+  stage.arrive(
+      TestTables::snapshotWith(shipAt(player, player, to), {{player, {Kind::Move, 0, 1}}}));
+}
+
+// How near the show camera is (1: the game's own; CameraRig::kZoom: twice
+// as close), drawn now over the game's camera
+float nearnessDrawn(Stage &stage) {
+  const ScratchPadd::Scene::Camera game = gameCamera(0);
+  const ScratchPadd::Scene::Camera camera = stage.shows.boardCamera(game);
+  return (game.eye - game.target).length() / (camera.eye - camera.target).length();
+}
+
+// Frames for `seconds`, the stage drawn each
+void drawFor(Stage &stage, double seconds) {
+  for (const double end = stage.now + seconds; stage.now < end; stage.frame())
+    nearnessDrawn(stage);
+}
+
+// A ship's move watched: how long the board moves (the table held), and
+// the nearest the camera came while it did
 struct ShipMoveSeen {
   double seconds = 0;
-  float closer = 0;
+  float nearest = 1;
 };
-ShipMoveSeen shipMoveSeen(Stage &stage, int player, bool closeUps, bool ended = false) {
+ShipMoveSeen watchMove(Stage &stage, int player, CloseUps closeUps) {
   stage.shows.setCloseUps(closeUps);
-  State before = mainPart(player);
-  before.ships = {Ship{player, Hex{}, false, Corner{{0, 0}, 0}}};
-  State after = before;
-  after.ships[0].corner = Corner{{1, 0}, 1};
-  stage.arrive(TestTables::snapshotWith(before));
-  stage.frame();
-  stage.arrive(TestTables::snapshotWith(after, {{player, {Kind::Move, 0, 1}}}));
-  const ScratchPadd::Scene::Camera game = gameCamera(0);
-  const float away = (game.eye - game.target).length();
+  moveShip(stage, player, Corner{{0, 0}, 0}, Corner{{1, 0}, 1});
   ShipMoveSeen seen;
   const double from = stage.now;
   while (stage.shows.piecesMoving() && stage.now - from < 5) {
-    const ScratchPadd::Scene::Camera camera = stage.shows.closeUpOf(game);
-    seen.closer = std::max(seen.closer, 1 - (camera.eye - camera.target).length() / away);
-    if (ended && seen.closer > 0) {
-      EXPECT_TRUE(stage.shows.closeUpPlaying());
-      EXPECT_TRUE(stage.shows.endCloseUp());
-      break;
-    }
+    seen.nearest = std::max(seen.nearest, nearnessDrawn(stage));
     stage.frame();
   }
   seen.seconds = stage.now - from;
@@ -247,37 +261,165 @@ ShipMoveSeen shipMoveSeen(Stage &stage, int player, bool closeUps, bool ended = 
 }
 } // namespace
 
-// A ship's move made a moment (ShipCloseUp): your own close up, about a
-// second and three quarters, the table held till the camera's back; a bot's
-// quickly, the camera leaning only a little; the setting off, as every
-// piece moves, the camera still
+// A ship's move made a moment (ShipCloseUp): with Zoom on everyone's, yours
+// and a bot's alike come twice as close, the table held through the
+// camera's way in, the flight and its beat; with Zoom on yours only, a
+// bot's is the board's usual move; with Zoom off, every move is
 TEST(GameShowsTest, AShipsMoveIsShownCloseUp) {
-  Stage yourStage(true), botsStage(true), offStage(true);
-  const ShipMoveSeen yours = shipMoveSeen(yourStage, 0, true);
-  EXPECT_NEAR(yours.seconds, ShipCloseUp::yours().boardMoving(), 2 * kFrame);
-  EXPECT_NEAR(yours.closer, ShipCloseUp::kCloser, 0.01f);
-  const ShipMoveSeen bots = shipMoveSeen(botsStage, 1, true);
-  EXPECT_NEAR(bots.seconds, ShipCloseUp::others().boardMoving(), 2 * kFrame);
-  EXPECT_GT(bots.closer, 0);
-  EXPECT_LT(bots.closer, ShipCloseUp::kCloser / 2);
-  const ShipMoveSeen off = shipMoveSeen(offStage, 0, false);
-  EXPECT_NEAR(off.seconds, ShipCloseUp::none().boardMoving(), 2 * kFrame);
-  EXPECT_FLOAT_EQ(off.closer, 0);
+  for (const int player : {0, 1}) {
+    Stage stage(true);
+    const ShipMoveSeen seen = watchMove(stage, player, CloseUps::Everyone);
+    EXPECT_NEAR(seen.nearest, CameraRig::kZoom, 0.1f) << player;
+    EXPECT_GT(seen.seconds, ShipCloseUp::kLeastLead + ShipCloseUp::kFlight) << player;
+    EXPECT_LT(seen.seconds, ShipCloseUp::closeUp(ShipCloseUp::kMostLead).boardMoving() + kFrame);
+  }
+  Stage yoursOnly(true), botsLeftOut(true), off(true);
+  EXPECT_NEAR(watchMove(yoursOnly, 0, CloseUps::Yours).nearest, CameraRig::kZoom, 0.1f);
+  const ShipMoveSeen bot = watchMove(botsLeftOut, 1, CloseUps::Yours);
+  EXPECT_FLOAT_EQ(bot.nearest, 1);
+  EXPECT_NEAR(bot.seconds, ShipCloseUp::none().boardMoving(), 2 * kFrame);
+  const ShipMoveSeen yours = watchMove(off, 0, CloseUps::Off);
+  EXPECT_FLOAT_EQ(yours.nearest, 1);
+  EXPECT_NEAR(yours.seconds, ShipCloseUp::none().boardMoving(), 2 * kFrame);
+}
+
+// After the ship lands the camera stays close for about a second (for the
+// next move, or a ship to pick), then eases back to the game's own camera
+// within its limits, the table going on meanwhile
+TEST(GameShowsTest, TheCameraStaysCloseThenEasesBack) {
+  Stage stage(true);
+  stage.shows.setCloseUps(CloseUps::Everyone);
+  moveShip(stage, 0, Corner{{0, 0}, 0}, Corner{{1, 0}, 1});
+  ASSERT_TRUE(stage.framesUntil([&] {
+    nearnessDrawn(stage);
+    return stage.shows.sinceLanded() >= 0;
+  }));
+  const double landed = stage.now;
+  while (stage.now - landed < GameShows::kSecondsHeldClose - 0.1) {
+    EXPECT_GT(nearnessDrawn(stage), CameraRig::kZoom * 0.95f);
+    stage.frame();
+  }
+  EXPECT_FALSE(stage.shows.piecesMoving()); // (the table's gone on)
+  float last = nearnessDrawn(stage), mostZoom = 0;
+  ASSERT_TRUE(stage.framesUntil([&] {
+    const float now = nearnessDrawn(stage);
+    mostZoom = std::max(mostZoom, static_cast<float>(std::log(last / now) / kFrame));
+    last = now;
+    return !stage.shows.camera().away();
+  }));
+  EXPECT_LT(stage.now - landed, GameShows::kSecondsHeldClose + 3);
+  EXPECT_LE(mostZoom, CameraRig::kMostZoom * 1.02f);
+  EXPECT_FLOAT_EQ(nearnessDrawn(stage), 1);
+}
+
+// Two moves in a turn: the second, while the camera's still close, slides
+// there still close (no zooming out and in between), and its way in is
+// shorter, the camera already near
+TEST(GameShowsTest, ASecondMoveSlidesThereStillClose) {
+  Stage stage(true);
+  stage.shows.setCloseUps(CloseUps::Everyone);
+  moveShip(stage, 0, Corner{{0, 0}, 0}, Corner{{1, 0}, 1});
+  const double first = stage.now;
+  ASSERT_TRUE(stage.framesUntil([&] {
+    nearnessDrawn(stage);
+    return !stage.shows.piecesMoving();
+  }));
+  const double firstSeconds = stage.now - first;
+  moveShip(stage, 0, Corner{{1, 0}, 1}, Corner{{1, -1}, 3}, false);
+  float least = CameraRig::kZoom;
+  const double from = stage.now;
+  ASSERT_TRUE(stage.framesUntil([&] {
+    least = std::min(least, nearnessDrawn(stage));
+    return !stage.shows.piecesMoving();
+  }));
+  EXPECT_GT(least, CameraRig::kZoom * 0.9f);
+  EXPECT_LT(stage.now - from, firstSeconds - 0.2);
 }
 
 // A touch, a click or a key during a close-up: the pieces where they were
-// going, the camera back, the table let go
+// going and the table let go at once, and the camera eases back from where
+// it is (no snap, no hold), within its limits
 TEST(GameShowsTest, AnInputEndsAShipsCloseUp) {
   Stage stage(true);
-  const ShipMoveSeen seen = shipMoveSeen(stage, 0, true, true);
-  EXPECT_LT(seen.seconds, 0.5);
+  stage.shows.setCloseUps(CloseUps::Everyone);
+  moveShip(stage, 0, Corner{{0, 0}, 0}, Corner{{1, 0}, 1});
+  stage.framesUntil([&] { return nearnessDrawn(stage) > 1.5f; });
+  const float before = nearnessDrawn(stage);
+  EXPECT_TRUE(stage.shows.closeUpPlaying());
+  EXPECT_TRUE(stage.shows.endCloseUp());
   EXPECT_FALSE(stage.shows.piecesMoving());
   EXPECT_FALSE(stage.shows.closeUpPlaying());
   EXPECT_FALSE(stage.shows.endCloseUp()); // (nothing to end)
-  const ScratchPadd::Scene::Camera game = gameCamera(0);
-  EXPECT_NEAR((stage.shows.closeUpOf(game).eye - game.eye).length(), 0, 1e-5f);
   stage.frame();
   EXPECT_FALSE(stage.shows.holding());
+  EXPECT_NEAR(nearnessDrawn(stage), before, 0.05f); // (from where it was)
+  ASSERT_TRUE(stage.framesUntil([&] {
+    nearnessDrawn(stage);
+    return !stage.shows.camera().away();
+  }));
+  EXPECT_LT(stage.now, 4); // (straight back: not held a second first)
+}
+
+// A ship of yours picked to move: the camera comes close to it, not as low
+// as for a flight; put down, it eases back. Not while watching, nor with
+// Zoom off
+TEST(GameShowsTest, PickingAShipComesCloseToIt) {
+  Stage stage(true);
+  stage.arrive(TestTables::snapshotWith(shipAt(0, 0, Corner{{0, 0}, 0})));
+  const ScratchPadd::Scene::Vector3 ship{1.5f, 0, -1};
+  stage.shows.pickShip(ship);
+  drawFor(stage, 3);
+  EXPECT_NEAR(nearnessDrawn(stage), CameraRig::kZoom, 0.02f);
+  EXPECT_NEAR((stage.shows.camera().lookingAt() - ship).length(), 0, 0.02f);
+  EXPECT_NEAR(stage.shows.camera().tilt(), 0, 1e-3f);
+  stage.shows.pickShip(std::nullopt);
+  ASSERT_TRUE(stage.framesUntil([&] {
+    nearnessDrawn(stage);
+    return !stage.shows.camera().away();
+  }));
+  stage.shows.setCloseUps(CloseUps::Off);
+  stage.shows.pickShip(ship);
+  drawFor(stage, 1);
+  EXPECT_FLOAT_EQ(nearnessDrawn(stage), 1);
+  Stage watching(false);
+  watching.shows.pickShip(ship);
+  drawFor(watching, 1);
+  EXPECT_FLOAT_EQ(nearnessDrawn(watching), 1);
+}
+
+// Bots on Quick: their ships take off at once (no way in: watching them
+// close adds no waiting), the camera catching up as they fly; Normal waits
+// for the camera
+TEST(GameShowsTest, QuickBotsHaveNoWayIn) {
+  for (const Bots bots : {Bots::Normal, Bots::Quick}) {
+    Stage stage(true);
+    stage.shows.setBots(bots);
+    stage.shows.setCloseUps(CloseUps::Everyone);
+    moveShip(stage, 1, Corner{{0, 0}, 0}, Corner{{1, 0}, 1});
+    stage.frame();
+    if (bots == Bots::Quick) {
+      EXPECT_GT(stage.shows.motionThrough(), 0);
+    } else {
+      EXPECT_FLOAT_EQ(stage.shows.motionThrough(), 0);
+    }
+    ASSERT_TRUE(stage.framesUntil([&] {
+      nearnessDrawn(stage);
+      return stage.shows.camera().nearness() > 1.2f;
+    }));
+  }
+}
+
+// Animations Off: no close-up, the camera never leaves the game's own
+TEST(GameShowsTest, NoCloseUpWithAnimationsOff) {
+  Stage stage(true);
+  stage.shows.setAnimations(Animations::Off);
+  stage.shows.setCloseUps(CloseUps::Everyone);
+  moveShip(stage, 0, Corner{{0, 0}, 0}, Corner{{1, 0}, 1});
+  for (int i = 0; i < 60; ++i) {
+    EXPECT_FLOAT_EQ(nearnessDrawn(stage), 1);
+    stage.frame();
+  }
+  EXPECT_FALSE(stage.shows.camera().away());
 }
 
 // A turn's banner and the card played with it: the card waits for the
