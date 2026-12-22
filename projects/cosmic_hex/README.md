@@ -509,6 +509,8 @@ Once the win's celebration is over (or skipped), the touch panel shows the resul
 
 The board in 3D (stereo with the 3D slider on a 3DS), with the HUD over it (`Hud.hpp`):
 
+- **The board as big on a DS's top screen as on a 3DS's:** a console's cameras are fitted to the screen shape they were made for, 5:3 (`fittedAspect`), so the DS's 4:3 screen shows the board as high as a 3DS and a little less of it at the sides, the homes just inside them. Fitted to its own shape, its view was a quarter wider and the whole board was drawn at 0.8 of its size (each tile with about a third fewer pixels) from 2026-12-09 to 2026-12-22. A desktop window still fits its own shape (`BoardView_test`).
+
 - each player's points as a row of dashes (`PointsBars`: a dash a point in their colour, grey to the target); the turn's row outlined in turquoise, the outline easing from row to row as turns change;
 - beside each row its player's initials in their colour on the left (the fewest letters that tell the players apart: `PlayerNames::initialsOf`) and their points as a number on the right; your row marked by a small white arrow before your initials and a brighter number;
 - a point or badge just won pops in, growing past its size in white and settling, several one after another (`ScorePops`), each with its note ([Sound](#sound));
@@ -555,8 +557,7 @@ On the board (`BoardMotion`: what moved between two moves, part way):
   - **How close:** twice as close on every screen, the DS's top screen too, the ship in the middle.
   - **How low:** while a ship flies and just after, the camera looks lower than the game's (the user's: "I love the low angle"). Each screen goes as low as keeps a colony's top at the screen's foot past its near plane (`CameraRig_test`):
     - a desktop: 22 degrees (its camera draws as near as a player's own look while it's close, `ViewControl::kNearPlane`);
-    - a 3DS: 20 degrees (21 would cut a colony's top at the foot of its 5:3 screen; the near plane is 3 units, `kBoardNearPlane`);
-    - a DS: 13 degrees (its 4:3 screen sees more above and below, so its foot meets the board sooner).
+    - a 3DS and a DS: 20 degrees (`kConsoleCloseUpTiltDegrees`; 21 would cut a colony's top at the screen's foot; the near plane is 3 units, `kBoardNearPlane`). Both see the board as high, so their feet meet it at the same place (the DS was 13 while its view was widened).
   - **Timing** (on the game's clock, so Animations Quick halves it):
     - the camera's way in: as long as it needs from where it is (`CameraRig::secondsToFrame`), at least 0.35 s and at most 0.9 s;
     - the flight: 0.95 s, a heavy rocket's (the user's: "to convey the weight of accelerating a large rocket"): slow off the ground, its fastest 63% of the way through, a soft landing (`BoardMotion::kLiftOff`);
