@@ -34,18 +34,16 @@ namespace CosmicHex::Handheld {
 // as the DS's coarse depth buffer needs): anything nearer is cut away. So
 // each console looks as low as keeps the tallest piece (a colony's top)
 // at the screen's foot past it (CameraRig_test).
-//   A DS's 4:3 screen sees more above and below than the 3DS's 5:3 the
-// cameras are made for, so its foot meets the board sooner: 13 degrees
-// (14 would cut a colony's top). The 3DS: 20 (21 would). A desktop's rig
-// draws as near as a player's own look does (ViewControl's near plane:
-// its depth buffer is fine), so it goes as low as looked best on the Mac.
-inline constexpr float kDsCloseUpTiltDegrees = 13;
-inline constexpr float kThreeDsCloseUpTiltDegrees = 20;
+//   Both consoles see the board as high as the cameras were made for
+// (fittedAspect: the DS's 4:3 only less at the sides), so their feet meet
+// the board at the same place: 20 degrees on both (21 would cut a colony's
+// top). A desktop's rig draws as near as a player's own look does
+// (ViewControl's near plane: its depth buffer is fine), so it goes as low
+// as looked best on the Mac.
+inline constexpr float kConsoleCloseUpTiltDegrees = 20;
 inline constexpr float kDesktopCloseUpTiltDegrees = 22;
-#if defined(__NDS__)
-inline constexpr float kCloseUpTiltDegrees = kDsCloseUpTiltDegrees;
-#elif defined(__3DS__)
-inline constexpr float kCloseUpTiltDegrees = kThreeDsCloseUpTiltDegrees;
+#if defined(__NDS__) || defined(__3DS__)
+inline constexpr float kCloseUpTiltDegrees = kConsoleCloseUpTiltDegrees;
 #else
 inline constexpr float kCloseUpTiltDegrees = kDesktopCloseUpTiltDegrees;
 #endif

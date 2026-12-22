@@ -218,14 +218,17 @@ TEST(CameraRigTest, HowLongItNeedsToComeClose) {
 
 // Each console's low angle keeps a colony's top at the foot of its
 // screen past the board's near plane (anything nearer is cut away), and
-// one degree lower wouldn't: each is as low as its screen allows
+// one degree lower wouldn't: each is as low as its screen allows, the DS's
+// as low as the 3DS's now its screen is fitted as the cameras were made for
 TEST(CameraRigTest, EachConsolesLowAngleKeepsThePiecesPastTheNearPlane) {
   // (how far past the near plane a colony's top is at the screen's foot,
-  // twice as close and `degrees` lower, on a screen `aspect` wide)
-  const auto clearance = [](float degrees, float aspect) {
+  // twice as close and `degrees` lower, on a console's screen `wide` by
+  // `high`, fitted as the app fits it)
+  const auto clearance = [](float degrees, float wide, float high) {
     const Camera game = gameCamera(0);
     const Camera close =
-        fittedTo(settledAt(game.target, degrees * kRadiansADegree, game).over(game), aspect);
+        fittedTo(settledAt(game.target, degrees * kRadiansADegree, game).over(game),
+                 fittedAspect(wide, high, false));
     const float elevation = elevationOf(close);
     const float halfView = static_cast<float>(close.fieldOfView) / 2 * kRadiansADegree;
     const float height = close.eye.y;
@@ -235,9 +238,8 @@ TEST(CameraRigTest, EachConsolesLowAngleKeepsThePiecesPastTheNearPlane) {
     const float depth = height / std::sin(elevation + halfView) * std::cos(halfView);
     return depth - BoardPieces::kColonyTop * std::sin(elevation) - kBoardNearPlane;
   };
-  constexpr float kDs = 256.0f / 192, kThreeDs = 400.0f / 240;
-  EXPECT_GT(clearance(kDsCloseUpTiltDegrees, kDs), 0);
-  EXPECT_LT(clearance(kDsCloseUpTiltDegrees + 1, kDs), 0);
-  EXPECT_GT(clearance(kThreeDsCloseUpTiltDegrees, kThreeDs), 0);
-  EXPECT_LT(clearance(kThreeDsCloseUpTiltDegrees + 1, kThreeDs), 0);
+  EXPECT_GT(clearance(kConsoleCloseUpTiltDegrees, 256, 192), 0); // (a DS)
+  EXPECT_LT(clearance(kConsoleCloseUpTiltDegrees + 1, 256, 192), 0);
+  EXPECT_GT(clearance(kConsoleCloseUpTiltDegrees, 400, 240), 0); // (a 3DS)
+  EXPECT_LT(clearance(kConsoleCloseUpTiltDegrees + 1, 400, 240), 0);
 }

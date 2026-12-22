@@ -107,9 +107,12 @@ void ScreenPadd::endStage() {
   ConsoleScreens::endStageFrame(made(renderer_));
 }
 
-// The stage's width over its height, for the cameras to fit (fittedTo)
+// The stage's shape, for the cameras to fit (fittedTo): a desktop window's
+// board its own, a console's screen as the cameras were made for
+// (fittedAspect: the DS's board at its full size)
 float ScreenPadd::stageAspect() const {
-  return static_cast<float>(stage_.width) / static_cast<float>(std::max(1, stage_.height));
+  return fittedAspect(static_cast<float>(stage_.width), static_cast<float>(stage_.height),
+                      kOnADesktop);
 }
 
 // How far the title has faded in from black, 0 to 1, over

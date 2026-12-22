@@ -189,7 +189,7 @@ private:
 };
 
 // The shape the cameras are made for: a 3DS's top screen, 5:3 (the DS's
-// 4:3 shows a little more above and below)
+// 4:3 sees the board as high and a little less of it at the sides)
 inline constexpr float kDesignAspect = 400.0f / 240;
 
 // `camera` fitted to a view `aspect` times as wide as it's high: in one
@@ -204,6 +204,18 @@ inline ScratchPadd::Scene::Camera fittedTo(ScratchPadd::Scene::Camera camera, fl
   const float half = static_cast<float>(camera.fieldOfView) / 2 / kDegrees;
   camera.fieldOfView = 2 * std::atan(std::tan(half) * designAspect / aspect) * kDegrees;
   return camera;
+}
+
+// The shape a stage `width` by `height` fits its cameras as (fittedTo): a
+// desktop window's board its own (beside the dock it's often narrower than a
+// 3DS's, and widening the view keeps the board's sides in), but a console's
+// screen always the shape the cameras were made for. A DS's 4:3 is narrower
+// than that too, and fitted as its own its view was widened by a quarter, so
+// the whole board was drawn at 0.8 of its size, every tile with a third
+// fewer pixels on a screen with none to spare; as made for, its board is as
+// big on the screen as on a 3DS, the homes just inside its sides
+inline float fittedAspect(float width, float height, bool desktop) {
+  return desktop ? width / std::max(1.0f, height) : kDesignAspect;
 }
 
 // `t` of the way from one camera to another (0 to 1)

@@ -170,6 +170,31 @@ TEST(BoardViewTest, ANarrowViewWidensTheFieldOfView) {
   EXPECT_NEAR(std::tan(wider * kRadians) * aspect, std::tan(50 * kRadians) * kDesignAspect, 1e-4);
 }
 
+// A console's screen is fitted as the cameras were made for: the DS's 4:3
+// sees the board through the same field of view as a 3DS, its board as big
+// on the screen as before the desktop's fitting came (the whole board's
+// height in it the same), where fitting it as its own 4:3 drew the board at
+// 0.8 of that. A desktop window's board is still fitted as its own
+TEST(BoardViewTest, AConsolesScreenSeesTheBoardAsTheCamerasWereMadeFor) {
+  const ScratchPadd::Scene::Camera camera = gameCamera(0);
+  const auto fov = [&](float width, float height, bool desktop) {
+    return static_cast<float>(fittedTo(camera, fittedAspect(width, height, desktop)).fieldOfView);
+  };
+  EXPECT_FLOAT_EQ(fov(256, 192, false), 50); // (a DS: the camera as made)
+  EXPECT_FLOAT_EQ(fov(400, 240, false), 50); // (a 3DS)
+  // (how big the board is on the screen, against the camera as made: a
+  // point's height on it goes as one over the half view's tangent)
+  constexpr float kRadians = 3.14159265f / 360;
+  const auto size = [&](float degrees) {
+    return std::tan(50 * kRadians) / std::tan(degrees * kRadians);
+  };
+  EXPECT_FLOAT_EQ(size(fov(256, 192, false)), 1);
+  // (the DS's screen fitted as its own, as a desktop window that shape is:
+  // the board at 0.8 of its size)
+  EXPECT_NEAR(size(fov(256, 192, true)), 0.8f, 1e-3f);
+  EXPECT_GT(fov(1104, 900, true), 50); // (a 1440 x 900 window's board, beside the dock)
+}
+
 // The player's own look (ViewControl): as the game's until moved; the wheel
 // in and out between its limits, toward the point under the mouse; orbit
 // within its turn and tilt; Home back to the game's
