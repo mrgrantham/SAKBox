@@ -26,8 +26,11 @@ struct TexturedVertex {
 };
 
 // The overlay's shapes, then its text over them, as triangles into `out`
-// (cleared first; kept by the backend, so no allocation once it's grown)
-void overlayVertices(const Overlay &overlay, std::vector<TexturedVertex> &out);
+// (cleared first; kept by the backend, so no allocation once it's grown),
+// on a screen of `pixelsPerPoint` (a Retina screen's 2): its letters'
+// pictures baked nearest the pixels they're drawn at (Font::layOut)
+void overlayVertices(const Overlay &overlay, std::vector<TexturedVertex> &out,
+                     float pixelsPerPoint = 1);
 
 // The platform font's atlas, which overlayVertices' texture coordinates
 // are in, as white pixels with its alpha (for a backend whose textures are

@@ -5,15 +5,26 @@ src/OrbitronFont.cpp), from the fonts in third_party/fonts:
   runs along its rows, which the DS fills into its text layer and a Canvas
   (no texture);
 - Orbitron, a smooth font, baked at the sizes the 3DS's screens use into one
-  alpha atlas, drawn as textured quads (the 3DS, desktops) or blended into a
-  Canvas.
+  alpha atlas, drawn as textured quads (the 3DS) or blended into a Canvas;
+- Orbitron again for desktops (src/OrbitronDesktopFont.cpp): the same sizes
+  and bigger ones, for a desktop's big words and its Retina screen's
+  pixels, in an atlas of its own that the consoles never build.
 
 The build needs neither Python nor PIL: the output is committed. Run it
-again after changing a size here (it needs Pillow):
+again after changing a size here (it needs Pillow), naming the fonts to
+write (all three when none is named):
 
-    python3 projects/scratchpadd/scene/overlay_text/make_fonts.py
+    python3 projects/scratchpadd/scene/overlay_text/make_fonts.py desktop
+
+A desktop's Orbitron is the consoles' as committed (its advances and its
+letters' pictures, read back from src/OrbitronFont.cpp) with the bigger
+sizes added, so a desktop's words are measured and drawn as before up to
+3.125, whichever FreeType bakes the bigger ones (another one rounds the
+advances and the pictures a little differently).
 """
 import os
+import re
+import sys
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -43,6 +54,14 @@ ORBITRON_WEIGHT = 600
 # nearest, scaled.
 ORBITRON_SCALES = [1.0, 1.25, 1.5625, 2.0, 2.5, 3.125]
 ATLAS_WIDTH = 512
+# A desktop's: the same, and bigger in the same steps (a quarter each) up to
+# 10, for the words a desktop draws big (its headings and titles at 3.9 and
+# 6.25 on a 1440 x 900 board) and for a Retina screen, which draws each
+# point two pixels across (Font::layOut's pixelsPerPoint): with 3.125 the
+# largest, those were magnified up to four times. Wider, for the bigger
+# letters
+DESKTOP_SCALES = ORBITRON_SCALES + [4.0, 5.0, 6.25, 8.0, 10.0]
+DESKTOP_ATLAS_WIDTH = 1024
 SOLID = 2  # (the atlas's top-left 2 x 2: solid, for the overlay's shapes)
 
 
@@ -106,32 +125,60 @@ def orbitron_picture(font, ch, baseline):
     return rows, x0 - pad, y0 - origin_y + baseline
 
 
-def orbitron():
-    """The advances (points at scale 1), and each scale's letters packed into one atlas."""
+def committed_orbitron():
+    """The consoles' Orbitron as committed (src/OrbitronFont.cpp): its advances, and its letters'
+    pictures as orbitron() makes them: (scale index, character index, rows, left, top)."""
+    with open(os.path.join(HERE, "src", "OrbitronFont.cpp")) as f:
+        text = f.read()
+    numbers = lambda block: [float(v) for v in re.findall(r"-?\d+(?:\.\d+)?", block)]
+    advances = numbers(re.search(r"kAdvances\[\] = \{(.*?)\};", text, re.S).group(1))
+    sizes = re.findall(r"constexpr AtlasGlyph kSize\d+\[\] = \{(.*?)\n\};", text, re.S)
+    width, height = (int(v) for v in re.search(r"// The atlas, (\d+) x (\d+)", text).groups())
+    atlas = [int(v) for v in numbers(re.search(r"kAtlas\[\] = \{(.*?)\};", text, re.S).group(1))]
+    pictures = []
+    for s, size in enumerate(sizes):
+        glyphs = re.findall(r"\{(-?\d+), (-?\d+), (-?\d+), (-?\d+), (-?\d+), (-?\d+)\}", size)
+        for c, glyph in enumerate(glyphs):
+            x, y, w, h, left, top = (int(v) for v in glyph)
+            if w > 0:
+                rows = [atlas[(y + r) * width + x:(y + r) * width + x + w] for r in range(h)]
+                pictures.append((s, c, rows, left, top))
+    assert len(advances) == len(CHARACTERS) and len(atlas) == width * height
+    return advances, pictures
+
+
+def orbitron(scales, atlas_width, keep_committed=False):
+    """The advances (points at scale 1), and each scale's letters packed into one atlas (with
+    keep_committed, the committed font's advances and letters for its own scales)."""
     precise = orbitron_font(ORBITRON_EM * 64)
     advances = [precise.getlength(ch) / 64 for ch in CHARACTERS]
     pictures = []  # (scale index, character index, rows, left, top)
-    for s, scale in enumerate(ORBITRON_SCALES):
+    if keep_committed:
+        assert scales[:len(ORBITRON_SCALES)] == ORBITRON_SCALES
+        advances, pictures = committed_orbitron()
+    for s, scale in enumerate(scales):
+        if keep_committed and s < len(ORBITRON_SCALES):
+            continue
         font = orbitron_font(ORBITRON_EM * scale)
         baseline = int(round(ORBITRON_BASELINE * scale))
         for c, ch in enumerate(CHARACTERS):
             made = orbitron_picture(font, ch, baseline)
             if made:
                 pictures.append((s, c) + made)
-    placed, height = pack(pictures)
-    atlas = [[0] * ATLAS_WIDTH for _ in range(height)]
+    placed, height = pack(pictures, atlas_width)
+    atlas = [[0] * atlas_width for _ in range(height)]
     for y in range(SOLID):
         for x in range(SOLID):
             atlas[y][x] = 255
-    sizes = [[(0, 0, 0, 0, 0, 0)] * len(CHARACTERS) for _ in ORBITRON_SCALES]
+    sizes = [[(0, 0, 0, 0, 0, 0)] * len(CHARACTERS) for _ in scales]
     for (s, c, rows, left, top), (ax, ay) in zip(pictures, placed):
         for y, row in enumerate(rows):
             atlas[ay + y][ax:ax + len(row)] = row
         sizes[s][c] = (ax, ay, len(rows[0]), len(rows), left, top)
-    return {"advances": advances, "sizes": sizes, "atlas": atlas}
+    return {"advances": advances, "scales": scales, "sizes": sizes, "atlas": atlas}
 
 
-def pack(pictures):
+def pack(pictures, atlas_width):
     """Places the pictures in rows (tallest first), a clear pixel round each; returns where, and the atlas's height (a power of two)."""
     order = sorted(range(len(pictures)), key=lambda i: -len(pictures[i][2]))
     where = [None] * len(pictures)
@@ -139,7 +186,7 @@ def pack(pictures):
     for i in order:
         rows = pictures[i][2]
         w, h = len(rows[0]), len(rows)
-        if x + w + 1 > ATLAS_WIDTH:
+        if x + w + 1 > atlas_width:
             x, y, row_height = 0, y + row_height + 1, 0
         where[i] = (x, y)
         x += w + 1
@@ -197,8 +244,8 @@ def write_silkscreen(font):
     return len(glyphs) * 4 + len(runs) * 3
 
 
-def write_orbitron(font):
-    atlas = font["atlas"]
+def write_orbitron(font, name, filename):
+    atlas, width = font["atlas"], len(font["atlas"][0])
     text = HEADER.format(source="third_party/fonts/orbitron/Orbitron[wght].ttf")
     text += f"// Each letter's advance, points at scale 1 (' ' to '~')\n"
     text += "constexpr float kAdvances[] = {\n" + lines_of(
@@ -207,29 +254,37 @@ def write_orbitron(font):
     text += "// and top from the line's top, in its pixels\n"
     names = []
     for s, glyphs in enumerate(font["sizes"]):
-        name = f"kSize{s}"
-        names.append(f"{{{ORBITRON_SCALES[s]}f, {name}}}")
-        text += f"constexpr AtlasGlyph {name}[] = {{\n" + lines_of(
+        size_name = f"kSize{s}"
+        names.append(f"{{{font['scales'][s]}f, {size_name}}}")
+        text += f"constexpr AtlasGlyph {size_name}[] = {{\n" + lines_of(
             ["{" + ", ".join(str(v) for v in g) + "}" for g in glyphs], 4) + "\n};\n"
     text += "constexpr BakedSize kSizes[] = {" + ", ".join(names) + "};\n"
-    text += f"// The atlas, {ATLAS_WIDTH} x {len(atlas)}: alpha, rows from the top\n"
+    text += f"// The atlas, {width} x {len(atlas)}: alpha, rows from the top\n"
     flat = [str(v) for row in atlas for v in row]
     text += "constexpr std::uint8_t kAtlas[] = {\n" + lines_of(flat, 24) + "\n};\n"
     text += (f"constexpr SmoothFontData kData{{{ORBITRON_LINE_HEIGHT}f, kAdvances, kSizes, "
-             f"{ATLAS_WIDTH}, {len(atlas)}, kAtlas}};\n")
-    text += FOOTER.format(name="orbitron", data="kData")
-    with open(os.path.join(HERE, "src", "OrbitronFont.cpp"), "w") as f:
+             f"{width}, {len(atlas)}, kAtlas}};\n")
+    text += FOOTER.format(name=name, data="kData")
+    with open(os.path.join(HERE, "src", filename), "w") as f:
         f.write(text)
     used = sum(g[2] * g[3] for size in font["sizes"] for g in size)
-    return ATLAS_WIDTH * len(atlas), used
+    return width, len(atlas), used
 
 
-def main():
-    silkscreen_bytes = write_silkscreen(silkscreen())
-    atlas_bytes, used = write_orbitron(orbitron())
-    print(f"Silkscreen: {silkscreen_bytes} bytes of letters")
-    print(f"Orbitron: a {atlas_bytes}-byte atlas ({used} bytes of letters)")
+def main(asked):
+    asked = asked or ["silkscreen", "orbitron", "desktop"]
+    if "silkscreen" in asked:
+        print(f"Silkscreen: {write_silkscreen(silkscreen())} bytes of letters")
+    # (the consoles' first: a desktop's is made from it as committed)
+    for which, scales, width, name, filename in [
+            ("orbitron", ORBITRON_SCALES, ATLAS_WIDTH, "orbitron", "OrbitronFont.cpp"),
+            ("desktop", DESKTOP_SCALES, DESKTOP_ATLAS_WIDTH, "orbitronDesktop",
+             "OrbitronDesktopFont.cpp")]:
+        if which in asked:
+            font = orbitron(scales, width, keep_committed=which == "desktop")
+            w, h, used = write_orbitron(font, name, filename)
+            print(f"{name}: a {w} x {h} atlas, {w * h} bytes ({used} bytes of letters)")
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])

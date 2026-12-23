@@ -6,6 +6,7 @@
 #include <cmath>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace ScratchPadd::Scene;
@@ -13,6 +14,7 @@ using namespace ScratchPadd::Scene;
 namespace {
 const Font &kSilkscreen = Font::silkscreen();
 const Font &kOrbitron = Font::orbitron();
+const Font &kOrbitronDesktop = Font::orbitronDesktop();
 
 std::string everyCharacter() {
   std::string all;
@@ -40,9 +42,11 @@ TEST(FontTest, SilkscreenHasEveryCharacter) {
 }
 
 // Orbitron has every printable character at every baked size, each picture
-// inside the atlas, the smallest size first
-TEST(FontTest, OrbitronHasEveryCharacter) {
-  const SmoothFontData &data = *kOrbitron.smooth();
+// inside the atlas, the smallest size first: the consoles' and a desktop's
+class SmoothFontTest : public testing::TestWithParam<const Font *> {};
+INSTANTIATE_TEST_SUITE_P(Orbitron, SmoothFontTest, testing::Values(&kOrbitron, &kOrbitronDesktop));
+TEST_P(SmoothFontTest, HasEveryCharacter) {
+  const SmoothFontData &data = *GetParam()->smooth();
   ASSERT_EQ(data.advances.size(), kCharacterCount);
   ASSERT_FALSE(data.sizes.empty());
   EXPECT_EQ(data.atlas.size(), static_cast<std::size_t>(data.atlasWidth * data.atlasHeight));
@@ -63,7 +67,7 @@ TEST(FontTest, OrbitronHasEveryCharacter) {
 
 // The atlas's top-left 2 x 2 is solid: the overlay's shapes are drawn from it
 TEST(FontTest, TheAtlasHasASolidCorner) {
-  for (const Font *font : {&kSilkscreen, &kOrbitron}) {
+  for (const Font *font : {&kSilkscreen, &kOrbitron, &kOrbitronDesktop}) {
     const FontAtlas atlas = font->atlas();
     for (int y = 0; y < 2; ++y)
       for (int x = 0; x < 2; ++x)
@@ -236,4 +240,76 @@ TEST(FontTest, ThePlatformsFontCanBeTakenAsAnother) {
     EXPECT_EQ(&Font::platform(), &kSilkscreen);
   }
   EXPECT_EQ(&Font::platform(), &own);
+}
+
+// A desktop's Orbitron is the consoles' at their sizes (the same advances,
+// and each letter's picture the same, pixel for pixel), and bigger sizes
+// past them up to 10, so its big words are drawn from letters baked near
+// their size; its atlas 1 MiB, the consoles' 128 KiB as it was
+TEST(FontTest, ADesktopsOrbitronIsTheConsolesWithBiggerSizes) {
+  const SmoothFontData &console = *kOrbitron.smooth(), &desktop = *kOrbitronDesktop.smooth();
+  ASSERT_EQ(desktop.advances.size(), console.advances.size());
+  for (std::size_t i = 0; i < console.advances.size(); ++i)
+    EXPECT_FLOAT_EQ(desktop.advances[i], console.advances[i]);
+  EXPECT_FLOAT_EQ(desktop.lineHeight, console.lineHeight);
+  ASSERT_GT(desktop.sizes.size(), console.sizes.size());
+  for (std::size_t s = 0; s < console.sizes.size(); ++s) {
+    ASSERT_FLOAT_EQ(desktop.sizes[s].scale, console.sizes[s].scale);
+    for (std::size_t c = 0; c < kCharacterCount; ++c) {
+      const AtlasGlyph &a = console.sizes[s].glyphs[c], &b = desktop.sizes[s].glyphs[c];
+      ASSERT_EQ(a.width, b.width);
+      ASSERT_EQ(a.height, b.height);
+      EXPECT_EQ(a.left, b.left);
+      EXPECT_EQ(a.top, b.top);
+      for (int y = 0; y < a.height; ++y)
+        for (int x = 0; x < a.width; ++x)
+          ASSERT_EQ(
+              console.atlas[static_cast<std::size_t>((a.y + y) * console.atlasWidth + a.x + x)],
+              desktop.atlas[static_cast<std::size_t>((b.y + y) * desktop.atlasWidth + b.x + x)])
+              << "size " << s << " character " << c;
+    }
+  }
+  EXPECT_FLOAT_EQ(desktop.sizes.back().scale, 10);
+  EXPECT_EQ(console.atlasWidth * console.atlasHeight, 128 * 1024);
+  EXPECT_EQ(desktop.atlasWidth * desktop.atlasHeight, 1024 * 1024);
+}
+
+// Off the consoles the platform's font is a desktop's Orbitron
+TEST(FontTest, ADesktopDrawsItsOwnOrbitron) { EXPECT_EQ(&Font::platform(), &kOrbitronDesktop); }
+
+// Big words are drawn from a size baked near theirs: a heading at 3.9 on a
+// 1440 x 900 board from the 4 (the consoles' largest, 3.125, was magnified
+// 1.25 times), a title at 6.25 from its own
+TEST(FontTest, ADesktopsBigWordsAreBakedNearTheirSize) {
+  for (const auto [scale, baked] :
+       {std::pair{3.9f, 4.0f}, std::pair{6.25f, 6.25f}, std::pair{9.5f, 10.0f}}) {
+    std::vector<TextPiece> pieces;
+    kOrbitronDesktop.layOut("H", scale, pieces);
+    ASSERT_EQ(pieces.size(), 1u);
+    EXPECT_NEAR(pieces[0].width / pieces[0].atlasWidth, scale / baked, 1e-4f) << scale;
+  }
+  std::vector<TextPiece> console;
+  kOrbitron.layOut("H", 6.25f, console);
+  EXPECT_NEAR(console[0].width / console[0].atlasWidth, 2, 1e-4f); // (from 3.125)
+}
+
+// On a screen of two pixels a point (Retina) the letters come from the size
+// baked for twice the scale, drawn in the same places at the same size:
+// only their pictures are sharper; what's measured doesn't change
+TEST(FontTest, ARetinaScreensLettersAreBakedForItsPixels) {
+  for (const float scale : {1.0f, 1.5625f, 2.0f, 3.125f, 4.0f}) {
+    std::vector<TextPiece> points, pixels;
+    kOrbitronDesktop.layOut("Build", scale, points);
+    kOrbitronDesktop.layOut("Build", scale, pixels, 2);
+    ASSERT_EQ(points.size(), pixels.size());
+    for (std::size_t i = 0; i < points.size(); ++i) {
+      // (each letter's box within a point and a half of a point's: baked
+      // apart, each size's smoothed edge is a whole pixel of its own)
+      constexpr float kEdges = 1.5f;
+      EXPECT_NEAR(pixels[i].x, points[i].x, kEdges) << scale;
+      EXPECT_NEAR(pixels[i].width, points[i].width, kEdges) << scale;
+      EXPECT_NEAR(pixels[i].height, points[i].height, kEdges) << scale;
+      EXPECT_NEAR(pixels[i].atlasHeight / pixels[i].height, 2, 0.25f) << scale;
+    }
+  }
 }

@@ -52,7 +52,8 @@ void addPiece(const Overlay::Text &text, const TextPiece &piece, const FontAtlas
 
 } // namespace
 
-void overlayVertices(const Overlay &overlay, std::vector<TexturedVertex> &out) {
+void overlayVertices(const Overlay &overlay, std::vector<TexturedVertex> &out,
+                     float pixelsPerPoint) {
   const Font &font = Font::platform();
   const FontAtlas atlas = font.atlas();
   out.clear();
@@ -61,7 +62,7 @@ void overlayVertices(const Overlay &overlay, std::vector<TexturedVertex> &out) {
   // frame once it's grown)
   thread_local std::vector<TextPiece> pieces;
   for (const Overlay::Text &text : overlay.texts()) {
-    font.layOut(text.text, text.scale, pieces);
+    font.layOut(text.text, text.scale, pieces, pixelsPerPoint);
     for (const TextPiece &piece : pieces)
       addPiece(text, piece, atlas, out);
   }

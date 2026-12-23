@@ -36,9 +36,10 @@ Bounds boundsOf(const std::vector<TexturedVertex> &vertices) {
 }
 } // namespace
 
-// The overlay measures in the platform's font: Orbitron, off the DS
+// The overlay measures in the platform's font: a desktop's Orbitron, off the
+// consoles (measured as the consoles' Orbitron: the same advances)
 TEST(OverlayTextTest, MeasuresInThePlatformsFont) {
-  EXPECT_EQ(&Font::platform(), &Font::orbitron());
+  EXPECT_EQ(&Font::platform(), &Font::orbitronDesktop());
   EXPECT_FLOAT_EQ(Overlay::textWidth("Build", 2), Font::orbitron().width("Build", 2));
   EXPECT_FLOAT_EQ(Overlay::lineHeight(1.5f), Font::orbitron().lineHeight(1.5f));
   EXPECT_FLOAT_EQ(Overlay::inkOf("7", 3).height, Font::orbitron().ink("7", 3).height);

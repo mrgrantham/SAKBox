@@ -9,6 +9,7 @@ cc_library(
     name = "overlay_text",
     srcs = [
         "src/Font.cpp",
+        "src/OrbitronDesktopFont.cpp",
         "src/OrbitronFont.cpp",
         "src/OverlayText.cpp",
         "src/SilkscreenFont.cpp",
@@ -23,13 +24,18 @@ cc_library(
 )
 
 # The sources, for the consoles' Makefile builds (each links only its own
-# font's data: the other's is never used, and the linker drops it)
+# font's data: the other's is never used, and the linker drops it). A
+# desktop's Orbitron (1 MiB of letters) isn't among them: a console's
+# Font::platform() never names it
 filegroup(
     name = "sources",
-    srcs = glob([
-        "include/**",
-        "src/**",
-    ]),
+    srcs = glob(
+        [
+            "include/**",
+            "src/**",
+        ],
+        exclude = ["src/OrbitronDesktopFont.cpp"],
+    ),
     visibility = ["//visibility:public"],
 )
 

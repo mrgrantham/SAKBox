@@ -6,10 +6,12 @@
 //   DS's text layer or a Canvas as rectangles (no texture);
 // - a smooth font (Orbitron, the 3DS's and desktops'): each letter baked at
 //   a few sizes into one alpha atlas, drawn as textured quads or blended
-//   into a Canvas, the nearest size scaled.
+//   into a Canvas, the nearest size scaled. A desktop has a copy of its own
+//   (orbitronDesktop): the 3DS's sizes, and bigger ones for its big words
+//   and its Retina screen's pixels, in an atlas the consoles never build.
 //
-// make_fonts.py writes their data (SilkscreenFont.cpp, OrbitronFont.cpp)
-// from the fonts in third_party/fonts. Every printable ASCII character is
+// make_fonts.py writes their data (SilkscreenFont.cpp, OrbitronFont.cpp,
+// OrbitronDesktopFont.cpp) from the fonts in third_party/fonts. Every printable ASCII character is
 // there; any other is drawn as '?'.
 //
 //   const Font &font = Font::platform();
@@ -101,8 +103,13 @@ public:
 
   static const Font &silkscreen();
   static const Font &orbitron();
+  // Orbitron for desktops: the same advances and letters at orbitron()'s
+  // sizes (1 to 3.125), and bigger ones up to 10, in a 1024 x 1024 atlas
+  // (1 MiB; orbitron()'s is 512 x 256, 128 KiB). Only desktops' builds
+  // have it: the consoles' sources leave it out (overlay_text's BUILD)
+  static const Font &orbitronDesktop();
   // The font this platform's overlay and Canvas draw: Silkscreen on the
-  // DS, Orbitron elsewhere
+  // DS, Orbitron on the 3DS, Orbitron's desktop copy elsewhere
   static const Font &platform();
   // While one lives, platform() is `font`: a test on a desktop laying out
   // and drawing a DS's screen as the DS does, in Silkscreen (the overlay's
@@ -134,8 +141,12 @@ public:
   // Where `text`'s letters' own pixels are, from its top left
   Overlay::Ink ink(std::string_view text, float scale = 1) const;
   // `text` as pieces into `out` (cleared first; kept by the caller, so no
-  // allocation once it's grown)
-  void layOut(std::string_view text, float scale, std::vector<TextPiece> &out) const;
+  // allocation once it's grown), in points; a smooth font's letters'
+  // pictures from the baked size nearest the pixels they're drawn at, on a
+  // screen of `pixelsPerPoint` (a Retina screen's 2): the same places and
+  // sizes whatever it is, only sharper pictures
+  void layOut(std::string_view text, float scale, std::vector<TextPiece> &out,
+              float pixelsPerPoint = 1) const;
 
   // A pixel font's size at `scale`, in half points: each of its pixels this
   // many halves of a point across and down (the half at or below the
@@ -166,7 +177,8 @@ public:
 private:
   const BakedSize &sizeFor(float scale) const;
   void layOutPixels(std::string_view text, float scale, std::vector<TextPiece> &out) const;
-  void layOutSmooth(std::string_view text, float scale, std::vector<TextPiece> &out) const;
+  void layOutSmooth(std::string_view text, float scale, std::vector<TextPiece> &out,
+                    float pixelsPerPoint) const;
 
   const PixelFontData *pixels_ = nullptr;
   const SmoothFontData *smooth_ = nullptr;

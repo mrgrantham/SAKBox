@@ -766,8 +766,11 @@ void Renderer::Backend::drawEdges() {
 }
 
 void Renderer::Backend::drawOverlay(const Overlay &overlay) {
-  // The shapes, then the text over them
-  overlayVertices(overlay, overlayTriangles);
+  // The shapes, then the text over them (its letters baked as big as the
+  // screen's pixels draw them: a Retina screen's two a point)
+  const float pixelsPerPoint =
+      static_cast<float>(display.pixelWidth()) / static_cast<float>(std::max(display.width(), 1));
+  overlayVertices(overlay, overlayTriangles, pixelsPerPoint);
   if (overlayTriangles.empty() || !overlayPipeline || !fontAtlas.set)
     return;
   VkCommandBuffer commands = surface.commands;

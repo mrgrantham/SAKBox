@@ -48,8 +48,10 @@ const Font &Font::platform() {
     return *instead;
 #if defined(__NDS__)
   return silkscreen();
-#else
+#elif defined(__3DS__)
   return orbitron();
+#else
+  return orbitronDesktop();
 #endif
 }
 
@@ -114,12 +116,13 @@ Overlay::Ink Font::ink(std::string_view text, float scale) const {
   return {left, top, right - left, bottom - top};
 }
 
-void Font::layOut(std::string_view text, float scale, std::vector<TextPiece> &out) const {
+void Font::layOut(std::string_view text, float scale, std::vector<TextPiece> &out,
+                  float pixelsPerPoint) const {
   out.clear();
   if (pixels_)
     layOutPixels(text, scale, out);
   else
-    layOutSmooth(text, scale, out);
+    layOutSmooth(text, scale, out, pixelsPerPoint);
 }
 
 void Font::pixelRectangles(std::string_view text, std::vector<FontRectangle> &out) const {
@@ -160,8 +163,9 @@ const BakedSize &Font::sizeFor(float scale) const {
   return *std::ranges::min_element(smooth_->sizes, {}, apart);
 }
 
-void Font::layOutSmooth(std::string_view text, float scale, std::vector<TextPiece> &out) const {
-  const BakedSize &size = sizeFor(scale);
+void Font::layOutSmooth(std::string_view text, float scale, std::vector<TextPiece> &out,
+                        float pixelsPerPoint) const {
+  const BakedSize &size = sizeFor(scale * pixelsPerPoint);
   const float toPoints = scale / size.scale; // (the size's pixels to points)
   const float between = tracking(scale);
   float pen = 0, top = 0;
