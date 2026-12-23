@@ -130,6 +130,10 @@ bool hudGivesWayToHeldBand(StageLayout stage, float width, float height) {
   return !heldBandAboveShowArea(stage, width, height);
 }
 
+float bannerScale(StageLayout stage, float width, float height) {
+  return std::min(width, kThreeDsWidth) / 256 * desktopGrowth(stage, width, height);
+}
+
 CardWordsFit cardWordsFit(Art::Card card, float width, float largest, TextMeasure measure) {
   const float u = width / Art::kCardWidth, smallest = std::min(1.0f, largest);
   const auto at = [&](float scale) {
@@ -300,12 +304,13 @@ void caption(const TopFrame &f, float x, float y, std::string_view text,
     return;
   }
   // (the band half a capital past the letters' sides and a third of one
-  // over and under them, as dark as the last move's: kBandAlpha)
+  // over and under them, a little darker than the last move's:
+  // kCaptionBandAlpha)
   const Scene::Overlay::Ink ink = Scene::Overlay::inkOf(text, scale);
   const float capital = Scene::Overlay::inkOf("H", scale).height;
   const float across = ink.width + capital, down = ink.height + 2 * capital / 3;
   f.overlay.rectangle(x - across / 2, y - down / 2, across, down,
-                      Palette::faded(Palette::withAlpha(Palette::kBand, kBandAlpha), shown));
+                      Palette::faded(Palette::withAlpha(Palette::kBand, kCaptionBandAlpha), shown));
   f.overlay.textCentred(x, y, text, Palette::faded(kCaptionWords, shown), scale);
 }
 

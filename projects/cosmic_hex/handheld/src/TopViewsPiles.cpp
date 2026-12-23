@@ -31,6 +31,31 @@ struct NewCard {
   float turned = 1;  // (CardFace::turnOf)
 };
 
+// A pile's cards past its front one (five shown at most)
+constexpr int kBehindFront = 4;
+} // namespace
+
+float pilesLowered(StageLayout stage, float width, float height, float resourceWidth) {
+#if !defined(__NDS__) && !defined(__3DS__)
+  if (showsHaveTheWholeScreen(stage, width, height))
+    return 0;
+  const ShowArea area = heldShowArea(stage, width, height);
+  const float k = area.width / 256;
+  const float high = CardFace::heightOf(resourceWidth * showGrowth(stage, width, height));
+  // (the tallest pile's top in the show area; a DS's 4 pixels, scaled, under
+  // the band; the piles' foot as far above the screen's as above the area's)
+  const float foot = area.y + area.height - 6 * k;
+  const float tallest = foot - high - kBehindFront * kPileStep * k;
+  const float under = ScratchPadd::Banner::topOn(height) +
+                      ScratchPadd::Banner::heightAt(bannerScale(stage, width, height)) + 4 * k;
+  return std::clamp(under - tallest, 0.0f, std::max(0.0f, height - 6 * k - foot));
+#else
+  (void)stage, (void)width, (void)height, (void)resourceWidth;
+  return 0;
+#endif
+}
+
+namespace {
 // The five piles of resource cards along the bottom (Show resources' and
 // cards gained's): `heldOf` each; each card's height by `showSlid` (0 below
 // the screen, 1 in place: by its order across the piles), and a pile's
@@ -46,14 +71,16 @@ int drawPiles(const TopFrame &f, const Resources &heldOf, const std::function<fl
   const TopPictures &p = f.pictures;
   const float rw = static_cast<float>(p.resourceWidth) * grown, rh = CardFace::heightOf(rw);
   // Five piles across with a little room between, their bottoms just above
-  // the show area's edge (a console's screen's)
+  // the show area's edge (a console's screen's), or lower, under a banner's
+  // band (pilesLowered)
   const float pileGap = 6 * k;
   const float pilesLeft = (f.width - (5 * rw + 4 * pileGap)) / 2;
-  const float pileY = area.y + area.height - rh - 6 * k;
+  const float pileY = area.y + area.height - rh - 6 * k +
+                      pilesLowered(f.stage, f.width, f.height, static_cast<float>(p.resourceWidth));
   int order = 0;
   for (int r = 0; r < kResources; ++r) {
     const int held = heldOf[static_cast<std::size_t>(r)];
-    const int shown = std::max(1, std::min(held, 5));
+    const int shown = std::max(1, std::min(held, kBehindFront + 1));
     const float x = pilesLeft + static_cast<float>(r) * (rw + pileGap);
     const int newest = std::min(fresh[static_cast<std::size_t>(r)], shown);
     for (int j = shown - 1; j >= 0; --j) {
@@ -117,11 +144,12 @@ struct KindsRoom {
 };
 
 // One card for each kind held, side by side across the show area `area`
-// from the layout's top (set, as its piles' top is), as big as fits; their
+// from the layout's top (set) down to `foot`, as big as fits; their
 // titles on one line where they fit side by side, else on two, each
 // title's neighbours on the other line
 void layOutKinds(HeldCardsLayout &l, const std::vector<int> &contracts, const ShowArea &area,
-                 float largestCard, float titleScale, const KindsRoom &room, TextMeasure measure) {
+                 float foot, float largestCard, float titleScale, const KindsRoom &room,
+                 TextMeasure measure) {
   l.cards = heldKinds(contracts);
   if (l.cards.empty())
     return;
@@ -141,7 +169,7 @@ void layOutKinds(HeldCardsLayout &l, const std::vector<int> &contracts, const Sh
   if (kinds > 1)
     widestCard = std::min({widestCard, (across - (kinds - 1) * room.gap) / kinds,
                            (across - widest) / (kinds - 1) - room.gap});
-  l.cardWidth = CardFace::widthToFit(widestCard, l.pilesTop - room.abovePiles - titlesHigh -
+  l.cardWidth = CardFace::widthToFit(widestCard, foot - room.abovePiles - titlesHigh -
                                                      room.aboveTitles - l.top);
   l.cardHeight = CardFace::heightOf(l.cardWidth);
   // (each card's middle the same step from the last, centred; on two lines,
@@ -167,15 +195,18 @@ HeldCardsLayout heldCardsLayout(const std::vector<int> &contracts, StageLayout s
   const ShowArea area = heldShowArea(stage, width, height);
   const float k = area.width / 256, grown = showGrowth(stage, width, height);
   l.titleScale = grown;
-  l.pilesTop =
-      area.y + area.height - 6 * k - CardFace::heightOf(resourceWidth * grown) - 4 * kPileStep * k;
+  // (the cards keep to the room above the piles' place in the show area,
+  // where the piles stand lower under a banner's band: pilesLowered)
+  const float piles = area.y + area.height - 6 * k - CardFace::heightOf(resourceWidth * grown) -
+                      kBehindFront * kPileStep * k;
+  l.pilesTop = piles + pilesLowered(stage, width, height, resourceWidth);
   if (showsHaveTheWholeScreen(stage, width, height)) {
     // A console's screen: from under the PAUSED band at its top (the HUD's
     // top rows give way to it), a pixel or two apart (the 3DS's screen is
     // short for its width)
     constexpr float kUnderBand = 2;
     l.top = heldBandTop(stage, width, height) + ScratchPadd::Banner::heightAt(k) + kUnderBand;
-    layOutKinds(l, contracts, area, largestCard, l.titleScale,
+    layOutKinds(l, contracts, area, piles, largestCard, l.titleScale,
                 {.margin = 2,
                  .gap = 6 * k,
                  .aboveTitles = 1,
@@ -191,7 +222,7 @@ HeldCardsLayout heldCardsLayout(const std::vector<int> &contracts, StageLayout s
   // they're on (drawResources)
   l.top = std::max({28 * k, area.y + 4 * k,
                     heldBandTop(stage, width, height) + ScratchPadd::Banner::heightAt(k) + 2 * k});
-  layOutKinds(l, contracts, area, largestCard * grown, l.titleScale,
+  layOutKinds(l, contracts, area, piles, largestCard * grown, l.titleScale,
               {.margin = 2 * k,
                .gap = 8 * k,
                .aboveTitles = 3 * k,

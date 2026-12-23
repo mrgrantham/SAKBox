@@ -352,7 +352,7 @@ void ScreenPadd::drawBand(Scene::Overlay &overlay, const ScratchPadd::Banner::Lo
   ScratchPadd::Banner::draw(overlay, look,
                             {.screenWidth = width,
                              .screenHeight = height,
-                             .scale = std::min(width, 400.0f) / 256 * growth,
+                             .scale = bannerScale(stageLayout_, width, height),
                              .accent = Palette::kAccent,
                              .titleScale = kTitleScale * growth,
                              .noteScale = growth,

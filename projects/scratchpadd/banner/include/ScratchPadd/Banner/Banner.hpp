@@ -102,6 +102,9 @@ public:
   };
   // How tall a band is at a style's `scale`
   static constexpr float heightAt(float scale) { return 32 * scale; }
+  // Where a band starts on a screen `screenHeight` high, its style giving
+  // no top: just above the middle
+  static constexpr float topOn(float screenHeight) { return screenHeight * 0.42f; }
   // `look` drawn: a band across the screen just above the middle (or from the
   // style's `top` down), `look`'s
   // colour over the style's back, edged in its accent; the title and the

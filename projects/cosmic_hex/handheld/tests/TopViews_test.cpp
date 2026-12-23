@@ -896,6 +896,46 @@ TEST(TopViewsLayoutTest, ShowResourcesTitlesApartAndThePausedBandClear) {
   }
 }
 
+// Show resources' piles under a banner's band on a desktop's board ("Cygnus
+// chooses a home" while you look): on a board 640 units high the band,
+// just above the middle, was over the tallest piles' tops, the titles on
+// their front cards too at 1,360 x 640. The piles stand lower, the tallest
+// pile's top under the band, their foot still on the screen; the action
+// cards keep their place. A console's piles don't move
+TEST(TopViewsLayoutTest, ShowResourcesPilesClearOfABannersBand) {
+  constexpr float kResourceWidth = 64, kCardWidth = 44; // (GamePictures': loadCardPictures)
+  for (const auto &[width, height] : {std::pair{1024.0f, 640.0f}, std::pair{1360.0f, 640.0f},
+                                      std::pair{1104.0f, 900.0f}, std::pair{800.0f, 500.0f}}) {
+    const std::string what =
+        std::to_string(static_cast<int>(width)) + "x" + std::to_string(static_cast<int>(height));
+    const float bandBottom =
+        ScratchPadd::Banner::topOn(height) +
+        ScratchPadd::Banner::heightAt(bannerScale(StageLayout::Desktop, width, height));
+    const HeldCardsLayout l = heldCardsLayout({kEnforcerCard, kCartelCard}, StageLayout::Desktop,
+                                              width, height, kCardWidth, kResourceWidth);
+    EXPECT_GT(l.pilesTop, bandBottom) << what;
+    // (the front cards' foot on the screen: a pile's top is its tallest's,
+    // four cards behind the front one, each 5 of a DS's pixels higher)
+    const float k = heldShowArea(StageLayout::Desktop, width, height).width / 256;
+    const float frontFoot =
+        l.pilesTop + 4 * 5 * k +
+        CardFace::heightOf(kResourceWidth *
+                           grownShowArea(StageLayout::Desktop, width, height).width /
+                           showArea(StageLayout::Desktop, width, height).width);
+    EXPECT_LE(frontFoot, height) << what;
+    // (the action cards and their titles where they were, above the piles)
+    EXPECT_LE(l.cards.front().title.y,
+              l.pilesTop - pilesLowered(StageLayout::Desktop, width, height, kResourceWidth))
+        << what;
+  }
+  // The board 640 high, where the band overlapped them, lowers them
+  EXPECT_GT(pilesLowered(StageLayout::Desktop, 1024, 640, kResourceWidth), 0);
+  EXPECT_GT(pilesLowered(StageLayout::Desktop, 1360, 640, kResourceWidth), 0);
+  EXPECT_EQ(pilesLowered(StageLayout::Console, 400, 240, kResourceWidth), 0);
+  EXPECT_EQ(pilesLowered(StageLayout::Console, 256, 192, 44), 0);
+  EXPECT_EQ(pilesLowered(StageLayout::TwoScreens, 400, 240, kResourceWidth), 0);
+}
+
 // An action card's words read whole on its body at the cards' one shape
 // (CardFace::kHeightPerWidth), on both consoles' top screens in their
 // fonts (the DS's Silkscreen, the 3DS's Orbitron): at the size it's dealt
@@ -953,7 +993,7 @@ TEST_F(TopViewsTest, AHomePayFromStartToEnd) {
 }
 
 // What a home's card gives ("+1 Food") over a desktop's board: white, on a
-// dark band just round its letters, as dark as the last move's, so it reads
+// dark band just round its letters, darker than the last move's, so it reads
 // over the board's tiles (it was a grey that faded into them); on a
 // console's screen as it was, in the words' colour with no band
 TEST_F(TopViewsTest, ACaptionOverTheBoardIsWhiteOnADarkBand) {
@@ -981,7 +1021,7 @@ TEST_F(TopViewsTest, ACaptionOverTheBoardIsWhiteOnADarkBand) {
         // (the band's corners: the overlay's shapes in the band's colour)
         float bandLeft = width, bandTop = height, bandRight = 0, bandBottom = 0;
         for (const Scene::Overlay::Vertex &v : f.overlay.triangles())
-          if (v.colour == Palette::withAlpha(Palette::kBand, kBandAlpha)) {
+          if (v.colour == Palette::withAlpha(Palette::kBand, kCaptionBandAlpha)) {
             bandLeft = std::min(bandLeft, v.x);
             bandTop = std::min(bandTop, v.y);
             bandRight = std::max(bandRight, v.x);

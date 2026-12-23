@@ -32,6 +32,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -136,6 +137,24 @@ float heldBandTop(StageLayout stage, float width, float height);
 // Whether the HUD fades out under Show resources on a screen `width` x
 // `height`, for the PAUSED band at its top (heldBandTop)
 bool hudGivesWayToHeldBand(StageLayout stage, float width, float height);
+// How big a banner's band is drawn on a screen `width` x `height`
+// (ScratchPadd::Banner's scale): a 3DS's at most, and on a desktop's board
+// as much bigger as its words (desktopGrowth). Its band is
+// Banner::heightAt(this) high, from Banner::topOn(height) (the app's
+// drawBand)
+float bannerScale(StageLayout stage, float width, float height);
+// How far below their place in the show area the piles of resource cards
+// `resourceWidth` wide stand (Show resources' and cards gained's): on a
+// desktop's board, where a banner's band (bannerScale) would be over the
+// tallest pile's top, that pile's top a little under the band, as far as
+// the screen's foot leaves room (the turn's line and the last move are out
+// while the piles show); else none (a console's screen and the two-screen
+// layout as they were)
+float pilesLowered(StageLayout stage, float width, float height, float resourceWidth);
+// How dark the band behind a caption over a desktop's board is (what a
+// card or a find gives, white on it): a little darker than the last move's
+// (kBandAlpha), the caption's letters smaller
+inline constexpr std::uint8_t kCaptionBandAlpha = 240;
 
 // Where the views' big cards rest on a screen `width` x `height` (points,
 // sizes for a DS's scaled by width / 256), in its show area (showArea):
@@ -255,9 +274,11 @@ void drawDealtCards(const TopFrame &frame, const DealtShow &show, int chosen);
 // screen `width` x `height` (points), the cards at most `largestCard`
 // wide, over piles of resource cards `resourceWidth` wide, in the font
 // `measure` measures: across the top of the show area (showArea), each
-// card's short title under it, as big as fits above the tallest pile: one
-// card for each kind held, how many on it past one; the titles on two
-// lines, taking turns, where one line won't hold them apart. On a console's
+// card's short title under it, as big as fits above the tallest pile's
+// place in the show area (pilesTop is where it stands: lower under a
+// banner's band on a desktop's board, pilesLowered): one card for each
+// kind held, how many on it past one; the titles on two lines, taking
+// turns, where one line won't hold them apart. On a console's
 // screen, under the PAUSED band at its top (heldBandTop); on a desktop's
 // board, under its HUD's top rows and the band above the show area, with
 // more room round the titles for the band they're on
