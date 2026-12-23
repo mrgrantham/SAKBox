@@ -73,6 +73,35 @@ ShowArea grownShowArea(StageLayout stage, float width, float height) {
 #endif
 }
 
+namespace {
+// The PAUSED band's height on a desktop's board: as big as a desktop draws
+// its banners (a 3DS's times desktopGrowth); and how far it is above the
+// views it says hold the game (a DS's pixels, scaled)
+float heldBandHeight(StageLayout stage, float width, float height) {
+  return ScratchPadd::Banner::heightAt(showArea(stage, width, height).width / 256 *
+                                       desktopGrowth(stage, width, height));
+}
+constexpr float kHeldBandGap = 6;
+} // namespace
+
+ShowArea heldShowArea(StageLayout stage, float width, float height) {
+  ShowArea area = grownShowArea(stage, width, height);
+#if !defined(__NDS__) && !defined(__3DS__)
+  if (showsHaveTheWholeScreen(stage, width, height))
+    return area;
+  // (the band's top at the rows' foot, on a whole point; the area under it)
+  const float bandTop = std::ceil(topRowsBottom(stage, width, height));
+  const float under =
+      std::ceil(bandTop + heldBandHeight(stage, width, height) + kHeldBandGap * area.width / 256);
+  const float foot = std::floor(turnLineBandTop(height, desktopGrowth(stage, width, height)));
+  if (area.y < under && under + area.height <= foot)
+    area.y = under;
+#else
+  (void)stage, (void)width, (void)height;
+#endif
+  return area;
+}
+
 ShowWords showWords(StageLayout stage) {
   return showsAsOnAConsole(stage) ? ShowWords{} : kDesktopShowWords;
 }
@@ -84,12 +113,10 @@ namespace {
 std::optional<float> heldBandAboveShowArea(StageLayout stage, float width, float height) {
   if (showsHaveTheWholeScreen(stage, width, height))
     return std::nullopt;
-  const ShowArea area = showArea(stage, width, height);
-  constexpr float kGap = 6;
-  const float k = area.width / 256;
-  // (the band as big as a desktop draws its banners: desktopGrowth)
-  const float band = ScratchPadd::Banner::heightAt(k * desktopGrowth(stage, width, height));
-  const float top = std::floor(area.y - kGap * k - band);
+  // (above where Show resources and another player's panel are)
+  const ShowArea area = heldShowArea(stage, width, height);
+  const float top =
+      std::floor(area.y - kHeldBandGap * area.width / 256 - heldBandHeight(stage, width, height));
   return top >= topRowsBottom(stage, width, height) ? std::optional(top) : std::nullopt;
 }
 } // namespace
@@ -182,6 +209,10 @@ bool showsHaveTheWholeScreen(StageLayout stage, float width, float height) {
 
 float showK(const TopFrame &f) { return grownShowArea(f.stage, f.width, f.height).width / 256; }
 
+float showGrowth(StageLayout stage, float width, float height) {
+  return grownShowArea(stage, width, height).width / showArea(stage, width, height).width;
+}
+
 float facingShrink(StageLayout stage, float width, float height) {
   return grownShowArea(stage, width, height).height / height;
 }
@@ -255,6 +286,27 @@ void turningCard(const TopFrame &f, Art::Card card, Art::CardBack back, float x,
   if (cw >= 0.5f)
     picture(f, f.pictures.backSquare, f.pictures.backs[static_cast<std::size_t>(back)],
             x + (w - cw) / 2, y, cw, CardFace::heightOf(w), look.distance);
+}
+
+void caption(const TopFrame &f, float x, float y, std::string_view text,
+             Scene::Colour consoleColour, float shown, float scale) {
+#if !defined(__NDS__) && !defined(__3DS__)
+  const bool console = showsAsOnAConsole(f.stage);
+#else
+  constexpr bool console = true; // (a desktop's alone has the band)
+#endif
+  if (console) {
+    f.overlay.textCentred(x, y, text, fadedIn(consoleColour, shown), scale);
+    return;
+  }
+  // (the band half a capital past the letters' sides and a third of one
+  // over and under them, as dark as the last move's: kBandAlpha)
+  const Scene::Overlay::Ink ink = Scene::Overlay::inkOf(text, scale);
+  const float capital = Scene::Overlay::inkOf("H", scale).height;
+  const float across = ink.width + capital, down = ink.height + 2 * capital / 3;
+  f.overlay.rectangle(x - across / 2, y - down / 2, across, down,
+                      Palette::faded(Palette::withAlpha(Palette::kBand, kBandAlpha), shown));
+  f.overlay.textCentred(x, y, text, Palette::faded(kCaptionWords, shown), scale);
 }
 
 std::string_view choiceWords(bool yours) { return yours ? "Your choice: below" : "Choosing..."; }

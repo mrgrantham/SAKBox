@@ -39,12 +39,14 @@ struct NewCard {
 // past the piles, for what's drawn next
 int drawPiles(const TopFrame &f, const Resources &heldOf, const std::function<float(int)> &showSlid,
               const Resources &fresh, const std::function<NewCard(Resource, int)> &newCard) {
-  const float k = f.k();
+  // (in the grown show area on a desktop's wide board, the cards and their
+  // counts as much bigger: showGrowth)
+  const ShowArea area = heldShowArea(f.stage, f.width, f.height);
+  const float k = area.width / 256, grown = showGrowth(f.stage, f.width, f.height);
   const TopPictures &p = f.pictures;
-  const auto rw = static_cast<float>(p.resourceWidth), rh = CardFace::heightOf(rw);
+  const float rw = static_cast<float>(p.resourceWidth) * grown, rh = CardFace::heightOf(rw);
   // Five piles across with a little room between, their bottoms just above
   // the show area's edge (a console's screen's)
-  const ShowArea area = showArea(f.stage, f.width, f.height);
   const float pileGap = 6 * k;
   const float pilesLeft = (f.width - (5 * rw + 4 * pileGap)) / 2;
   const float pileY = area.y + area.height - rh - 6 * k;
@@ -79,7 +81,7 @@ int drawPiles(const TopFrame &f, const Resources &heldOf, const std::function<fl
       const Art::CardArea icon = CardFace::iconOf(static_cast<Art::Card>(r));
       const float by = front + (icon.y + icon.height + 4) * rw / Art::kCardWidth;
       f.overlay.rectangle(x + rw / 2 - bw / 2, by, bw, bh, kCountBadge);
-      f.overlay.textCentred(x + rw / 2, by + bh / 2, std::to_string(held), Palette::kWords);
+      f.overlay.textCentred(x + rw / 2, by + bh / 2, std::to_string(held), Palette::kWords, grown);
     }
   }
   return order;
@@ -119,19 +121,19 @@ struct KindsRoom {
 // titles on one line where they fit side by side, else on two, each
 // title's neighbours on the other line
 void layOutKinds(HeldCardsLayout &l, const std::vector<int> &contracts, const ShowArea &area,
-                 float largestCard, const KindsRoom &room, TextMeasure measure) {
+                 float largestCard, float titleScale, const KindsRoom &room, TextMeasure measure) {
   l.cards = heldKinds(contracts);
   if (l.cards.empty())
     return;
   const auto kinds = static_cast<float>(l.cards.size());
   float widest = 0;
   for (const HeldCardsLayout::Card &card : l.cards)
-    widest = std::max(widest, measure.width(Art::wordsOf(card.card).shortTitle, 1));
+    widest = std::max(widest, measure.width(Art::wordsOf(card.card).shortTitle, titleScale));
   const float across = area.width - 2 * room.margin;
   // (a title's middle to the next one's on its line)
   const float titlesStep = widest + room.titlesApart;
   const bool oneLine = (kinds - 1) * titlesStep + widest <= across;
-  const float line = measure.lineHeight(1);
+  const float line = measure.lineHeight(titleScale);
   const float titlesHigh = oneLine ? line : 2 * line + room.linesApart;
   // (as tall as fits between the top and the titles over the piles, and as
   // wide as lets the cards and the end titles across)
@@ -160,16 +162,20 @@ HeldCardsLayout heldCardsLayout(const std::vector<int> &contracts, StageLayout s
                                 float height, float largestCard, float resourceWidth,
                                 TextMeasure measure) {
   HeldCardsLayout l;
-  const ShowArea area = showArea(stage, width, height);
-  const float k = area.width / 256;
-  l.pilesTop = area.y + area.height - 6 * k - CardFace::heightOf(resourceWidth) - 4 * kPileStep * k;
+  // (in the grown show area on a desktop's wide board, the cards and their
+  // titles as much bigger: showGrowth)
+  const ShowArea area = heldShowArea(stage, width, height);
+  const float k = area.width / 256, grown = showGrowth(stage, width, height);
+  l.titleScale = grown;
+  l.pilesTop =
+      area.y + area.height - 6 * k - CardFace::heightOf(resourceWidth * grown) - 4 * kPileStep * k;
   if (showsHaveTheWholeScreen(stage, width, height)) {
     // A console's screen: from under the PAUSED band at its top (the HUD's
     // top rows give way to it), a pixel or two apart (the 3DS's screen is
     // short for its width)
     constexpr float kUnderBand = 2;
     l.top = heldBandTop(stage, width, height) + ScratchPadd::Banner::heightAt(k) + kUnderBand;
-    layOutKinds(l, contracts, area, largestCard,
+    layOutKinds(l, contracts, area, largestCard, l.titleScale,
                 {.margin = 2,
                  .gap = 6 * k,
                  .aboveTitles = 1,
@@ -185,7 +191,7 @@ HeldCardsLayout heldCardsLayout(const std::vector<int> &contracts, StageLayout s
   // they're on (drawResources)
   l.top = std::max({28 * k, area.y + 4 * k,
                     heldBandTop(stage, width, height) + ScratchPadd::Banner::heightAt(k) + 2 * k});
-  layOutKinds(l, contracts, area, largestCard,
+  layOutKinds(l, contracts, area, largestCard * grown, l.titleScale,
               {.margin = 2 * k,
                .gap = 8 * k,
                .aboveTitles = 3 * k,
@@ -213,12 +219,15 @@ float drawResources(const TopFrame &f, const Player &player, const CardsShow &sh
   // (over a desktop's board, the titles on a band so bright tiles don't hide
   // them: round every title, on one line or two, under the cards, in the
   // show area)
-  if (const ShowArea area = showArea(f.stage, f.width, f.height); area.y > 0 && !l.cards.empty()) {
-    const float k = f.k(), gap = 8 * k, high = Scene::Overlay::lineHeight(1) + 2 * k;
+  if (const ShowArea area = heldShowArea(f.stage, f.width, f.height);
+      area.y > 0 && !l.cards.empty()) {
+    const float k = area.width / 256, gap = 8 * k,
+                high = Scene::Overlay::lineHeight(l.titleScale) + 2 * k;
     float left = l.cards.front().left, right = l.cards.back().left + w;
     float top = l.cards.front().title.y, bottom = top;
     for (const HeldCardsLayout::Card &card : l.cards) {
-      const float wide = Scene::Overlay::textWidth(Art::wordsOf(card.card).shortTitle, 1);
+      const float wide =
+          Scene::Overlay::textWidth(Art::wordsOf(card.card).shortTitle, l.titleScale);
       left = std::min(left, card.title.x - wide / 2);
       right = std::max(right, card.title.x + wide / 2);
       top = std::min(top, card.title.y);
@@ -236,17 +245,17 @@ float drawResources(const TopFrame &f, const Player &player, const CardsShow &sh
     const float y = l.top - (1 - in) * (l.top + h + 4);
     cardFace(f, card.card, card.left, y, w, {.title = 0});
     f.overlay.textCentred(card.title.x, card.title.y, Art::wordsOf(card.card).shortTitle,
-                          Palette::kWords);
+                          Palette::kWords, l.titleScale);
     // (a kind held more than once: how many, in a badge on the cream under
     // its art, as a pile says past five)
     if (card.count > 1) {
-      const float u = w / Art::kCardWidth, k = f.k();
+      const float u = w / Art::kCardWidth, k = heldShowArea(f.stage, f.width, f.height).width / 256;
       const float bw = std::min(14 * k, Art::kCardWords.width * u),
                   bh = std::min(10 * k, Art::kCardWords.height * u);
       const float bx = card.left + w / 2,
                   by = y + (Art::kCardWords.y + Art::kCardWords.height / 2) * u;
       f.overlay.rectangle(bx - bw / 2, by - bh / 2, bw, bh, kCountBadge);
-      f.overlay.textCentred(bx, by, std::to_string(card.count), Palette::kWords);
+      f.overlay.textCentred(bx, by, std::to_string(card.count), Palette::kWords, l.titleScale);
     }
   }
   // The board dimmed behind them all: in with the first card, and out with

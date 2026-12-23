@@ -285,12 +285,17 @@ void ScreenPadd::drawHeldTag(Scene::Overlay &overlay) {
   const float middle = static_cast<float>(stage_.width) / 2;
   static const std::string kTitle = "PAUSED";
   static const std::string kNote = "close to go on";
-  // (clear of Show resources' cards: on a desktop's board, above them; on
-  // a console's screen, or a board with no room above them, at its top
-  // while they show, the HUD giving way)
+  // (clear of Show resources' cards and another player's panel: on a
+  // desktop's board, above them; on a console's screen, or a board with no
+  // room above them, at its top while Show resources shows, the HUD giving
+  // way, and on such a board at its top over a panel too, as big as the
+  // other shows: in the band's own place it would be over it)
   const auto width = static_cast<float>(stage_.width), height = static_cast<float>(stage_.height);
+  const bool panelOnABoard =
+      !showsAsOnAConsole(stageLayout_) && shows_.others().showing(showsNow());
   std::optional<float> top;
-  if (!hudGivesWayToHeldBand(stageLayout_, width, height) || shows_.cards().showing(showsNow()))
+  if (!hudGivesWayToHeldBand(stageLayout_, width, height) || shows_.cards().showing(showsNow()) ||
+      panelOnABoard)
     top = heldBandTop(stageLayout_, width, height);
   drawBand(overlay,
            {.bandAlpha = shown,

@@ -104,11 +104,16 @@ void drawRoll(const TopFrame &f, const RollDice &dice) {
 #if !defined(__NDS__) && !defined(__3DS__)
 // (a desktop's alone: its dice on the table, TableEffects)
 RollBadge rollBadgeOnTable(float width, float height) {
-  // (half as big again as a 3DS's, the board round it being the window's;
-  // as much smaller on a narrower board, as its other shows are)
-  const ShowArea area = showArea(StageLayout::Desktop, width, height);
-  const float grown = 1.5f * area.width / 400;
-  return {area.x + area.width / 2, area.y + area.height / 2, kThreeDsRoll.radius * grown, grown};
+  // (as a 3DS's in the grown show area, as big as the other shows: twice a
+  // 3DS's at 1440 x 900; never smaller than half as big again as a 3DS's,
+  // as it was where the area doesn't grow, the board round it being the
+  // window's; as much smaller on a narrower board, as its other shows are)
+  constexpr float kAtLeast = 1.5f, kThreeDsWidth = 400;
+  const ShowArea area = showArea(StageLayout::Desktop, width, height),
+                 grownArea = grownShowArea(StageLayout::Desktop, width, height);
+  const float grown = std::max(kAtLeast * area.width, grownArea.width) / kThreeDsWidth;
+  return {grownArea.x + grownArea.width / 2, grownArea.y + grownArea.height / 2,
+          kThreeDsRoll.radius * grown, grown};
 }
 
 void drawRollWords(const TopFrame &f, const RollDice &dice) {

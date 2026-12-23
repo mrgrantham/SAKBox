@@ -103,6 +103,12 @@ ShowArea showArea(StageLayout stage, float width, float height);
 // screen and the two screens' layout are unchanged. Show resources,
 // another player's panel, who goes first and the roll keep the show area
 ShowArea grownShowArea(StageLayout stage, float width, float height);
+// Where the views a player opens go (Show resources, another player's
+// panel): the grown show area, lowered on a desktop's board (as far as the
+// turn's line lets it) to leave the PAUSED band room above it under the
+// HUD's top rows (heldBandTop), so the HUD stays while they show. Elsewhere
+// grownShowArea's
+ShowArea heldShowArea(StageLayout stage, float width, float height);
 // The tiers of the shows' words, as scales of their area's k (its width /
 // 256, a DS's sizes scaled): the moment's title (a find's name), its
 // heading (who does what: "Your home pays", "Rigel discovers", "Vega
@@ -263,7 +269,8 @@ struct HeldCardsLayout {
     ScreenPoint title; // (the middle of its short title's line)
   };
   float top = 0, cardWidth = 0, cardHeight = 0;
-  float pilesTop = 0; // (the tallest pile's top)
+  float pilesTop = 0;   // (the tallest pile's top)
+  float titleScale = 1; // (the titles' and counts' scale: showGrowth)
   std::vector<Card> cards;
 };
 HeldCardsLayout heldCardsLayout(const std::vector<int> &contracts, StageLayout stage, float width,

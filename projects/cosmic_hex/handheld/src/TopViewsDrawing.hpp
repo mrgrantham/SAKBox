@@ -65,6 +65,12 @@ bool showsHaveTheWholeScreen(StageLayout stage, float width, float height);
 // board as it is; elsewhere the frame's k
 float showK(const TopFrame &f);
 
+// How many times bigger a desktop's grown show area is than its show area
+// (grownShowArea over showArea): what the shows sized in a DS's pixels
+// rather than by their area (Show resources' cards, their words at scale 1)
+// grow by; 1 on a console and where the area doesn't grow
+float showGrowth(StageLayout stage, float width, float height);
+
 // How much smaller than its own size a show's 3D piece facing you (a
 // discovered tile, the home die) is drawn: its grown show area's height
 // over the screen's (grownShowArea; 1 on a console), so it stays as near
@@ -99,6 +105,16 @@ void cardFace(const TopFrame &f, Art::Card card, float x, float y, float w,
 // is drawn by it
 void turningCard(const TopFrame &f, Art::Card card, Art::CardBack back, float x, float y, float w,
                  float turned, const CardLook &look = {});
+
+// What a card or a find gives (a caption: "+1 Food", "Food on 6"), its
+// letters' middle at (x, y), `shown` of the way in (0 to 1): on a
+// desktop's board white, on a dark band just round its letters
+// (kCaptionBacking), so it reads over whatever bright tile is under it; on
+// a console's screen and the two screens' layout in `consoleColour`, as it
+// was drawn there
+inline constexpr ScratchPadd::Scene::Colour kCaptionWords{255, 255, 255};
+void caption(const TopFrame &f, float x, float y, std::string_view text,
+             ScratchPadd::Scene::Colour consoleColour, float shown, float scale);
 
 // While a player chooses resources: what the screen says
 std::string_view choiceWords(bool yours);

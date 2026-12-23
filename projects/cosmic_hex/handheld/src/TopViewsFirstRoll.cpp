@@ -29,7 +29,7 @@ namespace {
 // (Settle's overshoot), over 0.4 s from `seconds` 0, cut to the window
 // (Overlay::clipText)
 void odometer(const TopFrame &f, float x, float y, int value, float seconds, Scene::Colour colour) {
-  const float k = f.k(), scale = std::round(1.5f * k);
+  const float k = showK(f), scale = std::round(1.5f * k);
   const float high = Scene::Overlay::inkOf("8", scale).height;
   constexpr float kSeconds = 0.4f;
   const float t = std::clamp(seconds / kSeconds, 0.0f, 1.0f);
@@ -49,7 +49,7 @@ std::array<Scene::LineBox, 5> firstRollLines(const ShowArea &area, float k) {
 
 #if !defined(__NDS__) && !defined(__3DS__)
 float firstRollBandBottom(float width, float height) {
-  const ShowArea area = showArea(StageLayout::Desktop, width, height);
+  const ShowArea area = grownShowArea(StageLayout::Desktop, width, height);
   const float k = area.width / 256;
   return firstRollLines(area, k).back().bottom + k;
 }
@@ -59,8 +59,10 @@ void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow
                    const Scene::Transform *table) {
   if (roll.rounds.empty())
     return;
-  const float k = f.k();
-  const ShowArea area = showArea(f.stage, f.width, f.height);
+  // (in the grown show area: on a desktop's wide board its words, and the
+  // room between the names, as much bigger as its other shows')
+  const ShowArea area = grownShowArea(f.stage, f.width, f.height);
+  const float k = area.width / 256;
   Scene::Overlay &overlay = f.overlay;
   // Fading in over the board: the backdrop darkening, the words coming in
   // and settling down into place

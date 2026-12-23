@@ -209,8 +209,7 @@ void homePayCard(const TopFrame &f, const HomePayShow::Card &card, const State &
     const float x = layout.givesBeside
                         ? layout.gives.x + Scene::Overlay::inkOf(gives, givesScale).width / 2
                         : layout.gives.x;
-    f.overlay.textCentred(x, layout.gives.y, gives, fadedIn(Palette::kWords, card.words),
-                          givesScale);
+    caption(f, x, layout.gives.y, gives, Palette::kWords, card.words, givesScale);
   }
 }
 } // namespace
@@ -287,8 +286,9 @@ HomeDieLayout homeDieLayout(StageLayout stage, float width, float height, float 
   // A desktop's board: its near end, turned towards you, is drawn bigger
   // and reaches higher than its middle's top (homeDieNearEnd); whose home
   // pays goes clear above that, never above the board. Its top no higher
-  // than under the HUD's top rows, as a 3DS's sizes have it there (they're
-  // faded out while it faces you: its words may be where they were)
+  // than under the HUD's top rows, as a 3DS's sizes have it there, where
+  // that leaves it its size; else up into their room (they're faded out
+  // while it faces you, back in as it goes home), its words where they were
   const float k3ds = std::min(width, 400.0f) / 256, middle = height / 2;
   const auto nearEnd = [&](float across) { return homeDieNearEnd(across, height, fieldOfView); };
   const auto drawnTop = [&](float top, float across) {
@@ -297,10 +297,10 @@ HomeDieLayout homeDieLayout(StageLayout stage, float width, float height, float 
   const float headingLetters = Scene::Overlay::inkOf(kTallestLetters, headingScale).height;
   const float headingGap = kHeadingGapCaps * Scene::Overlay::inkOf("H", headingScale).height;
   const float headingRoom = headingGap + headingLetters + headingGap;
-  const auto highestFor = [&](float across) {
-    const float underTheRows = topRowsBottom(stage, width, height) + kDieTopAtMost * k3ds;
+  const auto highestFor = [&](float across, bool underTheRows) {
     const float underItsWords = middle + (headingRoom - middle) / nearEnd(across);
-    return std::min(std::max(underTheRows, underItsWords), smallestTop);
+    const float underThem = topRowsBottom(stage, width, height) + kDieTopAtMost * k3ds;
+    return std::min(underTheRows ? std::max(underThem, underItsWords) : underItsWords, smallestTop);
   };
   // Its card under it, down to the grown show area's foot (homePayFoot),
   // what it gives under it, or beside it where under it would leave the
@@ -308,24 +308,29 @@ HomeDieLayout homeDieLayout(StageLayout stage, float width, float height, float 
   // but no bigger than at the die's smallest, nor smaller than a 3DS's
   // card; the die gives way only where even that won't fit beside it
   const float usualHeight = CardFace::heightOf(usual), leastHeight = usualHeight * k3ds / k;
-  const auto roomUnder = [&](float across) {
-    const float y = middleFor(across, highestFor(across));
+  const auto roomUnder = [&](float across, bool underTheRows) {
+    const float y = middleFor(across, highestFor(across, underTheRows));
     return grownFoot - cardTopFor(across, y);
   };
-  const auto fitsBeside = [&](float across) { return roomUnder(across) - givesGap >= leastHeight; };
+  const auto fitsBeside = [&](float across, bool underTheRows) {
+    return roomUnder(across, underTheRows) - givesGap >= leastHeight;
+  };
+  // (under the HUD's top rows where it's its size there: on a short board,
+  // 640 units high or less, under the move's close-up, up into their room)
+  const bool underTheRows = fitsBeside(wanted, true);
   float across = wanted;
-  if (!fitsBeside(wanted)) {
+  if (!fitsBeside(wanted, underTheRows)) {
     // (the bigger it is, the higher its near end reaches and the lower its
     // foot: the biggest that still leaves its card room, found by halves)
     float fitting = smallest, tooBig = wanted;
     constexpr int kHalvings = 24;
     for (int i = 0; i < kHalvings; ++i) {
       const float tried = (fitting + tooBig) / 2;
-      (fitsBeside(tried) ? fitting : tooBig) = tried;
+      (fitsBeside(tried, underTheRows) ? fitting : tooBig) = tried;
     }
     across = fitting;
   }
-  const float highest = highestFor(across), y = middleFor(across, highest);
+  const float highest = highestFor(across, underTheRows), y = middleFor(across, highest);
   const float top = y - across / 2 * kAcrossCorners;
   const float cardTop = cardTopFor(across, y), room = grownFoot - cardTop;
   const float underHeight = std::min(usualHeight, room - givesGap - givesHeight - givesGap);

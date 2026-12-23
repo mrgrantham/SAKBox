@@ -186,9 +186,10 @@ OtherPlayerLayout otherPlayerLayout(const PlayerView &view, std::string_view nam
 void drawOtherPlayer(const TopFrame &f, const PlayerView &view, float down, float across) {
   Scene::Overlay &overlay = f.overlay;
   const std::string name = f.names.shortOf(view.player);
-  // (laid out on the show area, sliding down from above the screen with the
-  // backdrop over the whole screen)
-  const ShowArea area = showArea(f.stage, f.width, f.height);
+  // (laid out on the grown show area, as big as a desktop's other shows,
+  // under the PAUSED band: heldShowArea; sliding down from above the screen with the backdrop over
+  // the whole screen)
+  const ShowArea area = heldShowArea(f.stage, f.width, f.height);
   const OtherPlayerLayout l = otherPlayerLayout(view, name, area.width, area.height);
   const float k = l.textScale, u = l.unit;
   const float slid = -f.height * (1 - down), top = area.y + slid;

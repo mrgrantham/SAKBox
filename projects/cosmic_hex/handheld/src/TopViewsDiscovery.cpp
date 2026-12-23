@@ -183,8 +183,8 @@ void drawDiscovery(const TopFrame &f, const DiscoveryShow &show,
     if (moment->named > 0) {
       f.overlay.textCentred(f.width / 2, layout.title.middle(), found->name,
                             fadedIn(Palette::kWords, moment->named * shown), layout.titleScale);
-      f.overlay.textCentred(f.width / 2, layout.gives.middle(), found->gives,
-                            fadedIn(Palette::kSoftWords, moment->named * shown), layout.givesScale);
+      caption(f, f.width / 2, layout.gives.middle(), found->gives, Palette::kSoftWords,
+              moment->named * shown, layout.givesScale);
     }
     // The token's number written sharp over its picture (a small texture's
     // digits blur), on the chip's cream where its digits are (20 to 56 of

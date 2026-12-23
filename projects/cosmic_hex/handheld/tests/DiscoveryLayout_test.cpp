@@ -215,11 +215,13 @@ TEST(DiscoveryLayoutTest, AHomeDieFacingYouIsBiggerThanOnTheBoard) {
   const CosmicHex::State state =
       CosmicHex::newGame(4, CosmicHex::agreedRules(CosmicHex::boardR3()));
   // (the DS, the 3DS, a desktop's 1440 x 900 window at UI size 1, 2560 x
-  // 1440 at 2, a 1024 x 640 board and an 864 x 540 one; then small and
-  // short boards, where under the close-up the die grows only as far as
-  // leaves its card room, but still no smaller than on the board: at 1,360
-  // x 640 it was 0.78 times its size there, in the 3DS-sized show area
-  // alone)
+  // 1440 at 2, a 1024 x 640 board and an 864 x 540 one; then short boards,
+  // where under the close-up the die reaches up into the faded HUD's top
+  // rows for its room, the full 1.3 times: at 1,360 x 640 it was 0.78
+  // times its size there in the 3DS-sized show area alone, and 1.10 times
+  // kept under the rows; then a board narrower than a 3DS's, where it
+  // grows only as far as leaves its card room, still no smaller than on the
+  // board)
   for (const auto &[stage, width, height, growth] :
        {std::tuple{StageLayout::Console, 256.0f, 192.0f, kHomeDieGrowth},
         std::tuple{StageLayout::Console, 400.0f, 240.0f, kHomeDieGrowth},
@@ -227,8 +229,8 @@ TEST(DiscoveryLayoutTest, AHomeDieFacingYouIsBiggerThanOnTheBoard) {
         std::tuple{StageLayout::Desktop, 952.0f, 720.0f, kHomeDieGrowth},
         std::tuple{StageLayout::Desktop, 1024.0f, 640.0f, kHomeDieGrowth},
         std::tuple{StageLayout::Desktop, 864.0f, 540.0f, kHomeDieGrowth},
-        std::tuple{StageLayout::Desktop, 800.0f, 500.0f, 1.2f},
-        std::tuple{StageLayout::Desktop, 1360.0f, 640.0f, 1.05f},
+        std::tuple{StageLayout::Desktop, 800.0f, 500.0f, kHomeDieGrowth},
+        std::tuple{StageLayout::Desktop, 1360.0f, 640.0f, kHomeDieGrowth},
         std::tuple{StageLayout::Desktop, 512.0f, 384.0f, kHomeDieGrowth},
         std::tuple{StageLayout::Desktop, 392.0f, 450.0f, 1.0f}}) {
     const bool desktop = stage == StageLayout::Desktop;
@@ -338,4 +340,42 @@ TEST(DiscoveryLayoutTest, TheTileStaysClearOfTheNearPlane) {
   const FacingDepths depths = discoveryDepths(0.6f, 64, 1);
   EXPECT_GE(depths.piece, kBoardNearPlane + 1);
   EXPECT_GT(depths.backdrop, depths.piece);
+}
+
+// Under the move's close-up on a short, wide board (a 1,360 x 640 window, its
+// dock folded) the die faces you the full 1.3 times its size on the board,
+// its top up in the room of the HUD's top rows, which are faded out while it
+// does: kept under them it was 1.10 times. Its card keeps its size beside
+// it. On a board with room under the rows (1440 x 900 at UI size 1) it stays
+// under them, as it was
+TEST(DiscoveryLayoutTest, OnAShortBoardTheDieTakesTheFadedRowsRoom) {
+  const CosmicHex::State state =
+      CosmicHex::newGame(4, CosmicHex::agreedRules(CosmicHex::boardR3()));
+  for (const auto &[width, height, intoTheRows] :
+       {std::tuple{1360.0f, 640.0f, true}, std::tuple{1104.0f, 900.0f, false}}) {
+    // (its top kept a 3DS's 16 under the rows, where they're kept)
+    const float underTheRows =
+        topRowsBottom(StageLayout::Desktop, width, height) + 16 * std::min(width, 400.0f) / 256;
+    const HomeDieLayout atSmallest = homeDieLayout(StageLayout::Desktop, width, height, 50, 0);
+    bool reachedTheRows = false;
+    for (const CosmicHex::Planet &planet : state.planets) {
+      if (planet.kind != CosmicHex::PlanetKind::Home)
+        continue;
+      const Scene::Vector3 tile = BoardPieces::centre(planet.hex);
+      const Scene::Camera game = gameCamera(0);
+      CameraRig rig;
+      rig.aim(CameraRig::Close{.at = tile, .tilt = kCloseUpTilt});
+      for (int frame = 0; frame < 300; ++frame)
+        rig.step(1.0 / 60, game);
+      const Scene::Camera camera = fittedTo(rig.over(game), fittedAspect(width, height, true));
+      const auto fieldOfView = static_cast<float>(camera.fieldOfView);
+      const float onBoard = homeDieAcrossOnBoard(camera, height, tile);
+      const HomeDieLayout die =
+          homeDieLayout(StageLayout::Desktop, width, height, fieldOfView, onBoard);
+      EXPECT_NEAR(die.across, kHomeDieGrowth * onBoard, 1e-2f) << width;
+      EXPECT_GE(die.card.height, std::min(atSmallest.card.height, 111.0f)) << width;
+      reachedTheRows = reachedTheRows || die.y - die.across / 2 * 1.1547f < underTheRows - 0.5f;
+    }
+    EXPECT_EQ(reachedTheRows, intoTheRows) << width;
+  }
 }
