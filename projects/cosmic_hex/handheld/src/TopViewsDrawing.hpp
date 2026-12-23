@@ -60,10 +60,15 @@ void dimBoard(const TopFrame &f, float share, float distance = kPictureDistance 
 // (showsAsOnAConsole), or on a desktop's board no bigger than a 3DS's screen
 bool showsHaveTheWholeScreen(StageLayout stage, float width, float height);
 
+// The scale of a moment's show's sizes, a DS's scaled (TopFrame::k), in
+// its grown show area (grownShowArea): as much bigger on a desktop's wide
+// board as it is; elsewhere the frame's k
+float showK(const TopFrame &f);
+
 // How much smaller than its own size a show's 3D piece facing you (a
-// discovered tile, the home die) is drawn: its show area's height over the
-// screen's (1 on a console), so it stays as near the camera as on a
-// console, it and its backdrop in front of the board
+// discovered tile, the home die) is drawn: its grown show area's height
+// over the screen's (grownShowArea; 1 on a console), so it stays as near
+// the camera as on a console, it and its backdrop in front of the board
 float facingShrink(StageLayout stage, float width, float height);
 // ...going from its own size to `to` of it, `share` of its way (0 to 1)
 ScratchPadd::Scene::Transform shrunk(float to, float share);
@@ -74,6 +79,7 @@ struct CardLook {
   float title = 1;  // (its title on its band fading in, 0 to 1; 0, none)
   float words = 0;  // (what it does, under its art, fading in; 0, none)
   std::optional<ScratchPadd::Scene::Colour> titleInk; // (else its band's: CardFace::titleInkOf)
+  float wordsK = 0; // (the k its words are sized by, as big as the show's: showK; 0, the frame's)
   std::uint8_t alpha = 31;
   float distance = kPictureDistance;
 };
@@ -107,6 +113,7 @@ struct FlyingCard {
   float width = 0;
   ScreenPoint from, held, to, bow;
   float grown = 0, turned = 1, away = 0, words = 0; // (each 0 to 1, through time)
+  float wordsK = 0;                                 // (its name's k: CardLook::wordsK)
 };
 void flyingCard(const TopFrame &f, const FlyingCard &card);
 // How a card's flight off to its player bows: down to your hand below, a

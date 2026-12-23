@@ -143,7 +143,7 @@ void Banner::draw(Scene::Overlay &overlay, const Look &look, const Style &style)
   // desktop the screen is the board, and they crossed the panels beside it)
   overlay.clipText({.left = 0, .right = style.screenWidth});
   overlay.textCentred(look.wordsX, y + 11 * k, look.title, {240, 244, 250}, style.titleScale);
-  overlay.textCentred(look.wordsX, y + 24 * k, look.note, {170, 180, 198});
+  overlay.textCentred(look.wordsX, y + 24 * k, look.note, {170, 180, 198}, style.noteScale);
   overlay.clipText({});
 }
 

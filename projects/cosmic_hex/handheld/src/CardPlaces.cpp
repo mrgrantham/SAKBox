@@ -46,7 +46,7 @@ Point of(StageLayout stage, const State &state, float width, float height, int w
   if (who != kBank && who == you)
     return yourHand(width, height);
   // (laid out as much smaller as the HUD's top rows are drawn bigger)
-  const float scale = hudTopScale(stage, width, height);
+  const float scale = desktopGrowth(stage, width, height);
   const Point laidOut = of(state, width / scale, height / scale, who, you);
   return {laidOut.x * scale, laidOut.y * scale};
 }

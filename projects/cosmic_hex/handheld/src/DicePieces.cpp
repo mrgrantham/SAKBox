@@ -269,6 +269,15 @@ Scene::Transform homeDieFacing(const Scene::Camera &camera, float width, float h
   return Scene::Transform::fromAxes(along, side.cross(along), side, at);
 }
 
+float homeDieNearEnd(float across, float height, float fieldOfView) {
+  // (its face's end is half its length nearer along its long axis, turned
+  // kFaceShows towards you; how much nearer, a share of its distance, is
+  // the same whatever its size, its distance being as much bigger)
+  const float nearer = kHomeDieLength / 2 * std::sin(kFaceShows) * across * 2 *
+                       std::tan(fieldOfView * kPi / 360) / height;
+  return 1 / (1 - std::min(nearer, 0.5f));
+}
+
 Scene::Transform homeDiePose(const Scene::Transform &inBoard, const Scene::Transform &facing,
                              const Scene::Vector3 &bow, float lifted, float sink, float turn) {
   const Scene::Vector3 inPlace = inBoard.position();

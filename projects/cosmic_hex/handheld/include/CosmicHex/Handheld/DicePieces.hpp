@@ -60,6 +60,12 @@ Scene::Transform homeDieInBoard(const Scene::Vector3 &tile);
 // towards you
 Scene::Transform homeDieFacing(const Scene::Camera &camera, float width, float height, float x,
                                float y, float across);
+// ...and how many times bigger than its middle its near end (its face's,
+// turned towards you) is drawn there, `across` pixels across its sides on a
+// screen `height` pixels tall seen through a vertical `fieldOfView` in
+// degrees: nearer, so bigger and further from the screen's middle (its top
+// edge higher than its middle's, above the screen's middle)
+float homeDieNearEnd(float across, float height, float fieldOfView);
 // Between the two, `lifted` of the way (0 in the board, 1 facing you):
 // first straight up out of its place to kHomeDieRisen, its axis still
 // upright (a corner swung down while in its hole would cut the board), then

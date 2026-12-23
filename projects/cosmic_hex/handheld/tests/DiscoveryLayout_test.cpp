@@ -158,8 +158,8 @@ INSTANTIATE_TEST_SUITE_P(OnEachHandheld, DiscoveryLayoutTest, testing::Values(kD
 
 } // namespace
 
-// On a desktop's board the tile faces you at a 3DS's size in its show
-// area, drawn smaller as near as on a console (its radius shrunk by the
+// On a desktop's board the tile faces you at a 3DS's size in its (grown)
+// show area, drawn smaller no nearer than on a console (its radius shrunk by the
 // show area's height over the board's): the backdrop behind it stays in
 // front of the board. Placed by its size alone it went beyond the board's
 // nearest tiles, the backdrop cutting through the board
@@ -168,12 +168,12 @@ TEST(DiscoveryLayoutTest, OnADesktopTheBackdropStaysInFrontOfTheBoard) {
   for (const auto &[width, height] :
        {std::pair{1104.0f, 900.0f}, std::pair{2224.0f, 1440.0f}, std::pair{952.0f, 720.0f}}) {
     const DiscoveryLayout layout = discoveryLayout(StageLayout::Desktop, width, height);
-    const float shrink = showArea(StageLayout::Desktop, width, height).height / height;
+    const float shrink = grownShowArea(StageLayout::Desktop, width, height).height / height;
     const FacingDepths depths =
         discoveryDepths(layout.tileHeight / height, camera.fieldOfView, shrink);
     const FacingDepths onA3ds = discoveryDepths(
         discoveryLayout(StageLayout::Console, 400, 240).tileHeight / 240, camera.fieldOfView);
-    EXPECT_NEAR(depths.piece, onA3ds.piece, 1e-3f) << width; // (as near as on a 3DS)
+    EXPECT_GE(depths.piece, onA3ds.piece - 1e-3f) << width; // (no nearer than on a 3DS)
     EXPECT_GT(depths.piece, camera.nearPlane) << width;
     EXPECT_GT(depths.backdrop, depths.piece + shrink) << width;
     constexpr float kBoardNearest = 9;
@@ -207,32 +207,36 @@ TEST(DiscoveryLayoutTest, AHomeDiesBackdropIsInFrontOfTheBoard) {
 // under the game's camera and the move's close-up (twice as close, lower);
 // and it stays in front of the board and past the near plane, with its card
 // whole under it and whose home pays above it: on a console in its screen,
-// on a desktop at its size at the die's smallest, the show area grown down
-// to above the turn's line if it must. Drawn at one size on the screen (a
-// 3DS's, in a desktop's show area) it shrank as it left the board on a
-// desktop (from 71 to 137 pixels across to 50), and on a console under the
-// close-up
+// on a desktop in the grown show area, what it gives above the turn's line.
+// Drawn at one size on the screen (a 3DS's, in a desktop's show area) it
+// shrank as it left the board on a desktop (from 71 to 137 pixels across to
+// 50), and on a console under the close-up
 TEST(DiscoveryLayoutTest, AHomeDieFacingYouIsBiggerThanOnTheBoard) {
   const CosmicHex::State state =
       CosmicHex::newGame(4, CosmicHex::agreedRules(CosmicHex::boardR3()));
   // (the DS, the 3DS, a desktop's 1440 x 900 window at UI size 1, 2560 x
-  // 1440 at 2, and a 1024 x 640 board; then small and short boards, where
-  // under the close-up the die grows only as far as leaves its card room,
-  // but still no smaller than on the board: at 1,360 x 640 it was 0.78
-  // times its size there, in the 3DS-sized show area alone)
+  // 1440 at 2, a 1024 x 640 board and an 864 x 540 one; then small and
+  // short boards, where under the close-up the die grows only as far as
+  // leaves its card room, but still no smaller than on the board: at 1,360
+  // x 640 it was 0.78 times its size there, in the 3DS-sized show area
+  // alone)
   for (const auto &[stage, width, height, growth] :
        {std::tuple{StageLayout::Console, 256.0f, 192.0f, kHomeDieGrowth},
         std::tuple{StageLayout::Console, 400.0f, 240.0f, kHomeDieGrowth},
         std::tuple{StageLayout::Desktop, 1104.0f, 900.0f, kHomeDieGrowth},
         std::tuple{StageLayout::Desktop, 952.0f, 720.0f, kHomeDieGrowth},
         std::tuple{StageLayout::Desktop, 1024.0f, 640.0f, kHomeDieGrowth},
-        std::tuple{StageLayout::Desktop, 800.0f, 500.0f, 1.0f},
-        std::tuple{StageLayout::Desktop, 1360.0f, 640.0f, 1.0f},
+        std::tuple{StageLayout::Desktop, 864.0f, 540.0f, kHomeDieGrowth},
+        std::tuple{StageLayout::Desktop, 800.0f, 500.0f, 1.2f},
+        std::tuple{StageLayout::Desktop, 1360.0f, 640.0f, 1.05f},
+        std::tuple{StageLayout::Desktop, 512.0f, 384.0f, kHomeDieGrowth},
         std::tuple{StageLayout::Desktop, 392.0f, 450.0f, 1.0f}}) {
     const bool desktop = stage == StageLayout::Desktop;
-    const ShowArea area = showArea(stage, width, height);
+    const ShowArea area = grownShowArea(stage, width, height);
     const HomeDieLayout atSmallest = homeDieLayout(stage, width, height, 50, 0);
     const float smallest = atSmallest.across;
+    // (a 3DS's card, as big in the board's units: the least a desktop's is)
+    const float least = atSmallest.card.height * std::min(width, 400.0f) / area.width;
     for (const CosmicHex::Planet &planet : state.planets) {
       if (planet.kind != CosmicHex::PlanetKind::Home)
         continue;
@@ -253,51 +257,74 @@ TEST(DiscoveryLayoutTest, AHomeDieFacingYouIsBiggerThanOnTheBoard) {
         const FacingDepths depths = homeDieDepths(stage, width, height, fieldOfView, onBoard);
         EXPECT_GT(2 * depths.piece - depths.backdrop, kBoardNearPlane) << width << " " << onBoard;
         EXPECT_LT(depths.backdrop, 8.6f) << width << " " << onBoard;
-        // (on the screen, under whose home pays, its card whole under it: in
-        // a console's screen, a third of its height at least; on a desktop
-        // its size at the die's smallest, what it gives under it above the
-        // turn's line)
+        // (on the screen, whose home pays above its drawn top, never on it;
+        // its card whole under it: in a console's screen, a third of its
+        // height at least; on a desktop no smaller than a 3DS's, and what
+        // it gives under it or beside it above the turn's line)
         const float top = die.y - die.across / 2 * 1.1547f, bottom = die.y + die.across / 2;
-        EXPECT_GE(die.titleY, 0) << width;
-        EXPECT_LT(die.titleY, top) << width << " " << onBoard;
+        const float letters = Scene::Overlay::inkOf("Hy", die.headingScale).height;
+        EXPECT_GE(die.titleY - letters / 2, 0) << width;
+        EXPECT_LE(die.titleY + letters / 2, die.drawnTop) << width << " " << onBoard;
+        EXPECT_LE(die.drawnTop, top) << width;
         EXPECT_GE(die.card.y, bottom) << width << " " << onBoard;
         EXPECT_GE(die.card.x, area.x) << width;
         EXPECT_LE(die.card.x + die.card.width, area.x + area.width) << width;
+        const float givesHalf = Scene::Overlay::lineHeight(die.givesScale) / 2;
         if (desktop) {
-          const float gives = Scene::Overlay::lineHeight(1.5f * std::min(width, 400.0f) / 256);
-          EXPECT_NEAR(die.card.height, atSmallest.card.height, 1e-3f) << width << " " << onBoard;
-          EXPECT_LE(die.card.y + die.card.height + gives, turnLineBandTop(height))
+          EXPECT_GE(die.headingScale, die.givesScale) << width;
+          EXPECT_GE(die.card.height, std::min(atSmallest.card.height, least) - 1e-3f)
               << width << " " << onBoard;
+          EXPECT_LE(die.card.y + die.card.height,
+                    turnLineBandTop(height, desktopGrowth(stage, width, height)))
+              << width << " " << onBoard;
+          EXPECT_LE(die.gives.y + givesHalf,
+                    turnLineBandTop(height, desktopGrowth(stage, width, height)))
+              << width << " " << onBoard;
+          if (die.givesBeside) {
+            EXPECT_GT(die.gives.x, die.card.x + die.card.width) << width;
+            EXPECT_LE(die.gives.x + Scene::Overlay::inkOf("+1 Water", die.givesScale).width,
+                      area.x + area.width)
+                << width;
+          } else {
+            EXPECT_GT(die.gives.y - givesHalf, die.card.y + die.card.height) << width;
+          }
         } else {
+          EXPECT_FALSE(die.givesBeside);
           EXPECT_GE(die.card.height, atSmallest.card.height / 3 - 1e-3f) << width << " " << onBoard;
           EXPECT_LE(die.card.y + die.card.height, area.y + area.height) << width << " " << onBoard;
+          EXPECT_LE(die.gives.y + givesHalf, area.y + area.height) << width << " " << onBoard;
         }
       }
     }
   }
 }
 
-// On a desktop's board the show area grows down with a grown die: under the
-// move's close-up at 1440 x 900 (UI size 1, the board 1,104 x 900 units) the
-// die faces you 264 units across, from 203 on the board, and its card under
-// it keeps its size at the die's smallest (68 x 102 units), reaching past
-// the 3DS-sized show area's foot, what it gives above the turn's line. In
-// the show area alone it was 51 x 76. A console's card still shrinks within
-// its screen
-TEST(DiscoveryLayoutTest, OnADesktopTheShowAreaGrowsDownWithTheDie) {
+// On a desktop's board the show area grows with the board (grownShowArea)
+// and the die's card with it: under the move's close-up at 1440 x 900 (UI
+// size 1, the board 1,104 x 900 units) the die faces you 264 units across,
+// from 203 on the board, its card under it 148 x 222 (it was 68 x 102, a
+// stamp beside the die), what it gives above the turn's line. In a short
+// board (1024 x 640) the card's words go beside it, so the card stays more
+// than half the die's height; under it the card was 52 x 79 beside a die
+// of 220. A console's card still shrinks within its screen
+TEST(DiscoveryLayoutTest, OnADesktopTheDiesCardGrowsWithIt) {
   constexpr float kWidth = 1104, kHeight = 900, kOnBoard = 203;
-  const ShowArea area = showArea(StageLayout::Desktop, kWidth, kHeight);
   const float fieldOfView = fittedTo(gameCamera(0), kWidth / kHeight).fieldOfView;
   const HomeDieLayout usual = homeDieLayout(StageLayout::Desktop, kWidth, kHeight, fieldOfView, 0);
   const HomeDieLayout grown =
       homeDieLayout(StageLayout::Desktop, kWidth, kHeight, fieldOfView, kOnBoard);
   EXPECT_NEAR(grown.across, kHomeDieGrowth * kOnBoard, 1e-2f);
-  EXPECT_NEAR(usual.card.width, 68, 0.5f);
+  EXPECT_NEAR(grown.card.width, 148, 1);
   EXPECT_FLOAT_EQ(grown.card.width, usual.card.width);
-  EXPECT_FLOAT_EQ(grown.card.height, usual.card.height);
-  EXPECT_GT(grown.card.y + grown.card.height + Scene::Overlay::lineHeight(1.5f * 400 / 256),
-            area.y + area.height); // (past the 3DS-sized area: it grew)
-  EXPECT_LT(grown.card.y + grown.card.height, turnLineBandTop(kHeight));
+  EXPECT_FALSE(grown.givesBeside);
+  EXPECT_LT(grown.gives.y, turnLineBandTop(kHeight, 2));
+  constexpr float kShortWidth = 1024, kShortHeight = 640, kShortOnBoard = 188;
+  const float shortFieldOfView = fittedTo(gameCamera(0), kShortWidth / kShortHeight).fieldOfView;
+  const HomeDieLayout short_ = homeDieLayout(StageLayout::Desktop, kShortWidth, kShortHeight,
+                                             shortFieldOfView, kShortOnBoard);
+  EXPECT_NEAR(short_.across, kHomeDieGrowth * kShortOnBoard, 1e-2f);
+  EXPECT_TRUE(short_.givesBeside);
+  EXPECT_GT(short_.card.height, short_.across / 2);
   // (a 3DS's screen has no more room: its card is smaller, as it was)
   const HomeDieLayout onA3ds = homeDieLayout(StageLayout::Console, 400, 240, fieldOfView, 73.6f);
   EXPECT_LT(onA3ds.card.height, homePayCardBox(StageLayout::Console, 400, 240).height);

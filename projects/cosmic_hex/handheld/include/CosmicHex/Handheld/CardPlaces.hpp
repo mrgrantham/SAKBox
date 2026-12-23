@@ -38,7 +38,7 @@ Point playerRow(const State &state, float width, int player);
 // whose hand is below (none, -1, while watching)
 Point of(const State &state, float width, float height, int who, int you);
 // ...in layout `stage`: a player's row and the bank where the HUD draws
-// them, bigger on a wide desktop board (hudTopScale)
+// them, bigger on a wide desktop board (desktopGrowth)
 Point of(StageLayout stage, const State &state, float width, float height, int who, int you);
 
 // The planet a player's payments leave from: their home, or the one that

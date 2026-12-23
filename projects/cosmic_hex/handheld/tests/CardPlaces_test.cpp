@@ -72,13 +72,13 @@ TEST(CardPlacesTest, YoursGoBelowTheScreenAndTheBanksToTheRoundHexagon) {
   }
 }
 
-// On a desktop's board the HUD's top rows are drawn bigger (hudTopScale):
+// On a desktop's board the HUD's top rows are drawn bigger (desktopGrowth):
 // a card to another player still lands on their row as drawn, and the
 // bank's on the ROUND hexagon as drawn; yours still go below the screen
 TEST(CardPlacesTest, OnAWideDesktopBoardTheRowsAreWhereTheyreDrawn) {
   const State state = playersOf(4);
   constexpr float kWidth = 1104, kHeight = 900;
-  const float scale = hudTopScale(StageLayout::Desktop, kWidth, kHeight);
+  const float scale = desktopGrowth(StageLayout::Desktop, kWidth, kHeight);
   ASSERT_FLOAT_EQ(scale, 2);
   for (int p = 1; p < 4; ++p) {
     const CardPlaces::Point to = CardPlaces::of(StageLayout::Desktop, state, kWidth, kHeight, p, 0);

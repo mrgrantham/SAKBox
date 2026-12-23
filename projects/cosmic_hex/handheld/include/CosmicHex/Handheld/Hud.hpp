@@ -39,30 +39,32 @@ inline constexpr float kBadgeRadius = 6; // (the HUD's, a DS's pixels: room for 
 void drawBadge(ScratchPadd::Scene::Overlay &overlay, float x, float y, float radius, bool earned,
                float shown = 1);
 
-// On a desktop's board the HUD's top rows (the points bars and their words,
-// ROUND and the badges) are drawn bigger the wider the board is: at their
-// console size on a board up to this wide (its UI size's units), and as
-// many times bigger as the board is wider. A desktop's board is far wider
-// than a 3DS's screen, which the rows' sizes were laid out for, and they
+// On a desktop's board what's drawn over it (the HUD's top rows, the last
+// move and the turn's line, the banners, the words by the mouse, and the
+// shows of a moment: grownShowArea) is drawn bigger the wider the board is:
+// at a console's size on a board up to this wide (its UI size's units), and
+// as many times bigger as the board is wider. A desktop's board is far
+// wider than a 3DS's screen, which their sizes were laid out for, and they
 // were small on it (the user's choice of the mockups: twice as big at
 // 1440 x 900 at UI size 1, whose board is 1104 wide; 1.7 times on top of
 // UI size 2 at 2560 x 1440, a board 952 wide)
-inline constexpr float kHudConsoleSizeUpTo = 552;
-// How many times bigger the top rows are drawn on a board `width` x
-// `height` (a desktop's in its UI size's units) in layout `stage`: 1 on a
-// console's screen and in the two screens' layout (a 3DS's top screen),
-// and on a desktop's board no wider than kHudConsoleSizeUpTo. Never more
-// than the board's height over a 3DS's: on a short, wide window the rows
-// keep the share of its height they have on a 3DS, clear of a banner across
-// its middle
-float hudTopScale(StageLayout stage, float width, float height);
+inline constexpr float kConsoleSizeUpTo = 552;
+// How many times bigger a desktop draws what's over its board `width` x
+// `height` (its UI size's units) in layout `stage` than a 3DS's screen has
+// it: one rule for the HUD's rows and the words and shows over the board.
+// 1 on a console's screen and in the two screens' layout (a 3DS's top
+// screen), and on a desktop's board no wider than kConsoleSizeUpTo. Never
+// more than the board's height over a 3DS's: on a short, wide window the
+// rows keep the share of its height they have on a 3DS, clear of a banner
+// across its middle
+float desktopGrowth(StageLayout stage, float width, float height);
 
 // How far down the badges and their word reach, top right, on a screen
 // `width` wide (in its pixels; a desktop's in its UI size's units) at
-// their console size (hudTopScale 1): what stays clear of them there (a
+// their console size (desktopGrowth 1): what stays clear of them there (a
 // desktop's folded dock's tab) goes under it
 float badgesBottom(float width);
-// ...and all the HUD's top rows, as drawn in layout `stage` (hudTopScale):
+// ...and all the HUD's top rows, as drawn in layout `stage` (desktopGrowth):
 // ROUND's word (the lowest), the badges and the points bars of as many as
 // can play. A desktop's shows on a narrow board start under it (showArea)
 float topRowsBottom(StageLayout stage, float width, float height);
@@ -97,12 +99,13 @@ std::string hudWinner(const State &state, std::string_view winLine, bool results
 // How opaque the last move's band is (dark: the board shows through a little)
 inline constexpr std::uint8_t kBandAlpha = 210;
 // The last move's band along the bottom: its top, for a screen `height`
-// tall (what's drawn over the board's foot stays above it)
-float lastMoveBandTop(float height);
+// tall, its words `growth` times their console size (desktopGrowth: what's
+// drawn over the board's foot stays above it)
+float lastMoveBandTop(float height, float growth = 1);
 // The turn line's band, just above the last move's: its top
-float turnLineBandTop(float height);
-// `words` cut to fit `width` at scale 1 ("..." where cut)
-std::string fittedLine(std::string_view words, float width);
+float turnLineBandTop(float height, float growth = 1);
+// `words` cut to fit `width` at `scale` ("..." where cut)
+std::string fittedLine(std::string_view words, float width, float scale = 1);
 
 void drawHud(const TopFrame &f, const State &state, const HudLook &look);
 

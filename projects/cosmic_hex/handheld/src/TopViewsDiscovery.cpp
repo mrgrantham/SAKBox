@@ -69,12 +69,15 @@ void tokenNumber(const TopFrame &f, const Scene::Transform &pose, int number, fl
 
 DiscoveryLayout discoveryLayout(StageLayout stage, float width, float height,
                                 Scene::LineHeight lineHeight) {
-  const ShowArea area = showArea(stage, width, height);
+  const ShowArea area = grownShowArea(stage, width, height);
   const float k = area.width / 256;
   // (room at the screen's edges, and between the words and the tile)
   const float margin = 3 * k, gap = 2 * k;
   constexpr float kMostOfTheHeight = 0.55f;
-  DiscoveryLayout layout{.headingScale = k, .titleScale = 2 * k, .givesScale = 1.5f * k};
+  const ShowWords words = showWords(stage);
+  DiscoveryLayout layout{.headingScale = words.heading * k,
+                         .titleScale = words.title * k,
+                         .givesScale = words.label * k};
   const auto top = Scene::stackDown(
       area.y + margin, std::array{layout.headingScale, layout.titleScale}, gap, lineHeight);
   layout.heading = top[0];
@@ -134,7 +137,7 @@ void drawDiscovery(const TopFrame &f, const DiscoveryShow &show,
   const auto [forward, right, screenUp] = viewAxes(camera);
   const float near = nearness(camera);
   // (in its show area's middle: a console's screen's)
-  const ShowArea area = showArea(f.stage, f.width, f.height);
+  const ShowArea area = grownShowArea(f.stage, f.width, f.height);
   const Scene::Vector3 facing = solidOnScreen(camera, f.width, f.height, f.width / 2,
                                               area.y + area.height / 2, 1, depths.piece * near)
                                     .position();
@@ -195,7 +198,7 @@ float salvageCardWidth(StageLayout stage, float width, float height, Scene::Line
   // (a DS's 64 at most, and 2:3 between the find's name and what it gives,
   // clear of both)
   const DiscoveryLayout layout = discoveryLayout(stage, width, height, lineHeight);
-  const ShowArea area = showArea(stage, width, height);
+  const ShowArea area = grownShowArea(stage, width, height);
   const float k = area.width / 256;
   return std::min(kSalvageCardWidth * k,
                   CardFace::widthToFit(area.width, layout.gives.top - layout.title.bottom - 4 * k));
@@ -204,7 +207,7 @@ float salvageCardWidth(StageLayout stage, float width, float height, Scene::Line
 std::vector<ScreenPoint> salvageCardMiddles(StageLayout stage, float width, float height, int cards,
                                             Scene::LineHeight lineHeight) {
   const DiscoveryLayout layout = discoveryLayout(stage, width, height, lineHeight);
-  const float k = showArea(stage, width, height).width / 256;
+  const float k = grownShowArea(stage, width, height).width / 256;
   const float w = salvageCardWidth(stage, width, height, lineHeight), gap = 12 * k;
   const float y = (layout.title.bottom + layout.gives.top) / 2;
   const float left =
@@ -220,13 +223,13 @@ std::vector<ScreenPoint> salvageCardMiddles(StageLayout stage, float width, floa
 void drawSalvage(const TopFrame &f, const SalvageShow &show, const State &state, int you) {
   if (!show.on())
     return;
-  const float k = f.k();
+  const float k = showK(f);
   const std::vector<ScreenPoint> middles =
       salvageCardMiddles(f.stage, f.width, f.height, show.howMany());
   const bool yours = you >= 0 && show.player() == you;
   if (show.waitingForChoice(f.now))
     f.overlay.textCentred(f.width / 2, middles.front().y, choiceWords(yours), Palette::kHighlight,
-                          1.5f * k);
+                          showWords(f.stage).label * k);
   const float w = salvageCardWidth(f.stage, f.width, f.height), h = CardFace::heightOf(w);
   const CardPlaces::Point to = CardPlaces::at(f, state, show.player(), you);
   for (const SalvageShow::Card &card : show.cards(f.now)) {
@@ -241,7 +244,8 @@ void drawSalvage(const TopFrame &f, const SalvageShow &show, const State &state,
                    .grown = card.in,
                    .turned = card.turned,
                    .away = card.away,
-                   .words = card.words});
+                   .words = card.words,
+                   .wordsK = k});
   }
 }
 

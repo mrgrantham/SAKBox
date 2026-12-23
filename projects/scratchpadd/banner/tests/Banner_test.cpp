@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <string>
 #include <utility>
 
 using ScratchPadd::Banner;
@@ -138,4 +139,35 @@ TEST(BannerTest, TheWordsStayOnTheScreen) {
   // (and what's drawn after the band is not cut)
   overlay.text(500, 0, "after", {});
   EXPECT_EQ(overlay.texts().back().clip, ScratchPadd::Scene::Overlay::Clip{});
+}
+
+// Its note's words at the style's noteScale: 1 unless it says (a console's
+// and every other app's, as they were); bigger with a bigger band (a
+// desktop's board, its words grown with the board), still inside the band
+TEST(BannerTest, TheNoteIsAsBigAsItsStyleSays) {
+  Banner banner(400);
+  banner.start(0, "VEGA'S TURN", "thinking...", {200, 80, 80});
+  const auto look = banner.at(Banner::kWordsInAfter + Banner::kWordsIn + 0.1);
+  ASSERT_TRUE(look.has_value());
+  const auto noteOf = [&](Banner::Style style) {
+    ScratchPadd::Scene::Overlay overlay;
+    Banner::draw(overlay, *look, style);
+    const auto note = std::ranges::find(overlay.texts(), std::string("thinking..."),
+                                        &ScratchPadd::Scene::Overlay::Text::text);
+    EXPECT_NE(note, overlay.texts().end());
+    return *note;
+  };
+  EXPECT_FLOAT_EQ(noteOf({.screenWidth = 400, .screenHeight = 240, .scale = 1.5625f}).scale, 1);
+  constexpr float kGrowth = 2;
+  const Banner::Style grown{.screenWidth = 1104,
+                            .screenHeight = 900,
+                            .scale = 1.5625f * kGrowth,
+                            .titleScale = 2 * kGrowth,
+                            .noteScale = kGrowth,
+                            .top = 100.0f};
+  const auto note = noteOf(grown);
+  EXPECT_FLOAT_EQ(note.scale, kGrowth);
+  EXPECT_GT(note.y, 100); // (its top-left)
+  EXPECT_LT(note.y + ScratchPadd::Scene::Overlay::lineHeight(kGrowth),
+            100 + Banner::heightAt(grown.scale));
 }

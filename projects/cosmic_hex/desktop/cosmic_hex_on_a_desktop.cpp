@@ -221,7 +221,7 @@ int main(int argc, char **argv) {
   // (the folded dock's tab under the HUD's badges, top right: as low as
   // they reach at their console size, and drawn bigger on a wider board)
   window.cornerKept = static_cast<int>(std::ceil(CosmicHex::Handheld::badgesBottom(400)));
-  window.cornerGrowsPast = static_cast<int>(CosmicHex::Handheld::kHudConsoleSizeUpTo);
+  window.cornerGrowsPast = static_cast<int>(CosmicHex::Handheld::kConsoleSizeUpTo);
   ScratchPadd::ConsoleScreens::placeWindow(window);
   CosmicHex::Handheld::App::DemoRunPadd::ask(run);
   ScratchPadd::SystemImplementation<

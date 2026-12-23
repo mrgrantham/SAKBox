@@ -92,6 +92,35 @@ struct ShowArea {
   float x = 0, y = 0, width = 0, height = 0;
 };
 ShowArea showArea(StageLayout stage, float width, float height);
+// Where the shows of a moment go (a discovery and its salvage, a home's
+// pay, a card played, the cards dealt, the resource picker): on a desktop's
+// board wider than a 3DS's, a 3DS's screen in its middle as many times
+// bigger as a desktop draws what's over its board (desktopGrowth), so their
+// cards and pieces grow with their words, keeping a 3DS's proportions; no
+// bigger than fits between the HUD's top rows and the turn's line
+// (topRowsBottom, turnLineBandTop), nor than the board's width. Elsewhere,
+// and where that's no bigger, the show area itself (showArea): a console's
+// screen and the two screens' layout are unchanged. Show resources,
+// another player's panel, who goes first and the roll keep the show area
+ShowArea grownShowArea(StageLayout stage, float width, float height);
+// The tiers of the shows' words, as scales of their area's k (its width /
+// 256, a DS's sizes scaled): the moment's title (a find's name), its
+// heading (who does what: "Your home pays", "Rigel discovers", "Vega
+// plays", the picker's title), its labels (what a card or a find gives, a
+// choice being waited for) and its hints (how to take a card, the
+// picker's names). A console's are as they were drawn there; a desktop's
+// keep the heading of the moment above what it heads, no smaller: a label
+// is a caption of the card or find it's under, the subject
+struct ShowWords {
+  float title = 2, heading = 1, label = 1.5f, hint = 1;
+};
+ShowWords showWords(StageLayout stage);
+// A desktop's: a type ramp of a body size (the labels and hints), the
+// heading a step up and the title two (Apple's Human Interface Guidelines,
+// Typography, macOS built-in text styles: Body 13 pt, Title 2 17 pt, Large
+// Title 26 pt; Microsoft's Windows type ramp: Body 14, Body large 18,
+// Title 28: a heading about 1.3 times the body, a title about twice)
+inline constexpr ShowWords kDesktopShowWords{.title = 2, .heading = 1.25f, .label = 1, .hint = 1};
 // Where the band saying a view holds the game (PAUSED) goes, clear of the
 // cards Show resources lays out: on a desktop's board, just above the show
 // area; on a console's screen, and on a desktop's board with no room
@@ -389,11 +418,16 @@ float homeDieAcrossOnBoard(const ScratchPadd::Scene::Camera &camera, float heigh
 // past the near plane, however big it is on the screen
 inline constexpr float kHomeDieGrowth = 1.3f;
 struct HomeDieLayout {
-  float across = 0; // (pixels across its sides)
-  float y = 0;      // (its middle, down the screen)
-  float size = 1;   // (its 3D's scale: homeDieDepths)
-  float titleY = 0; // (whose home pays: its words' middle)
-  CardBox card;     // (its card, under it: homePayCardBox)
+  float across = 0;         // (pixels across its sides)
+  float y = 0;              // (its middle, down the screen)
+  float size = 1;           // (its 3D's scale: homeDieDepths)
+  float titleY = 0;         // (whose home pays: its words' middle)
+  CardBox card;             // (its card, under it: homePayCardBox)
+  float drawnTop = 0;       // (its top as drawn: on a desktop its near end's, homeDieNearEnd)
+  float headingScale = 1;   // (whose home pays: ShowWords' heading)
+  float givesScale = 1.5f;  // (what its card gives, under it: ShowWords' label)
+  ScreenPoint gives;        // (...its words' middle; beside the card, their left)
+  bool givesBeside = false; // (beside its card: a desktop's short board under the close-up)
 };
 HomeDieLayout homeDieLayout(StageLayout stage, float width, float height, float fieldOfView,
                             float dieOnBoard);

@@ -43,12 +43,38 @@ ShowArea showArea(StageLayout stage, float width, float height) {
   const float spare = std::max(0.0f, height - kThreeDsHeight);
   const float top = std::min(std::ceil(topRowsBottom(stage, width, height)), spare);
   if (width <= kThreeDsWidth) {
-    const float foot = std::max(std::floor(lastMoveBandTop(height)), top + kThreeDsHeight);
+    const float foot =
+        std::max(std::floor(lastMoveBandTop(height, desktopGrowth(stage, width, height))),
+                 top + kThreeDsHeight);
     return {.y = top, .width = width, .height = foot - top};
   }
   return {std::floor((width - kThreeDsWidth) / 2), std::max(std::floor(spare / 2), top),
           kThreeDsWidth, std::min(height, kThreeDsHeight)};
 #endif
+}
+
+ShowArea grownShowArea(StageLayout stage, float width, float height) {
+  const ShowArea area = showArea(stage, width, height);
+#if defined(__NDS__) || defined(__3DS__)
+  return area;
+#else
+  if (showsHaveTheWholeScreen(stage, width, height) || width <= kThreeDsWidth)
+    return area;
+  const float growth = desktopGrowth(stage, width, height);
+  const float top = std::ceil(topRowsBottom(stage, width, height));
+  const float foot = std::floor(turnLineBandTop(height, growth));
+  const float grown = std::min({growth, (foot - top) / kThreeDsHeight, width / kThreeDsWidth});
+  if (grown <= 1)
+    return area;
+  // (at whole points, as the overlay draws sharpest)
+  const float w = std::floor(kThreeDsWidth * grown), h = std::floor(kThreeDsHeight * grown);
+  return {std::floor((width - w) / 2), std::clamp(std::floor((height - h) / 2), top, foot - h), w,
+          h};
+#endif
+}
+
+ShowWords showWords(StageLayout stage) {
+  return showsAsOnAConsole(stage) ? ShowWords{} : kDesktopShowWords;
 }
 
 namespace {
@@ -61,7 +87,9 @@ std::optional<float> heldBandAboveShowArea(StageLayout stage, float width, float
   const ShowArea area = showArea(stage, width, height);
   constexpr float kGap = 6;
   const float k = area.width / 256;
-  const float top = std::floor(area.y - kGap * k - ScratchPadd::Banner::heightAt(k));
+  // (the band as big as a desktop draws its banners: desktopGrowth)
+  const float band = ScratchPadd::Banner::heightAt(k * desktopGrowth(stage, width, height));
+  const float top = std::floor(area.y - kGap * k - band);
   return top >= topRowsBottom(stage, width, height) ? std::optional(top) : std::nullopt;
 }
 } // namespace
@@ -152,8 +180,10 @@ bool showsHaveTheWholeScreen(StageLayout stage, float width, float height) {
   return showsAsOnAConsole(stage) || (width <= kThreeDsWidth && height <= kThreeDsHeight);
 }
 
+float showK(const TopFrame &f) { return grownShowArea(f.stage, f.width, f.height).width / 256; }
+
 float facingShrink(StageLayout stage, float width, float height) {
-  return showArea(stage, width, height).height / height;
+  return grownShowArea(stage, width, height).height / height;
 }
 
 Scene::Transform shrunk(float to, float share) {
@@ -181,7 +211,7 @@ void cardFace(const TopFrame &f, Art::Card card, float x, float y, float w, cons
                    .alpha = look.alpha});
   if (look.turned < 1)
     return;
-  const float k = f.k();
+  const float k = look.wordsK > 0 ? look.wordsK : f.k();
   const Art::CardWords words = Art::wordsOf(card);
   if (look.title > 0) {
     const Scene::LineBox band{y + Art::kCardTitle.y * u,
@@ -243,7 +273,8 @@ void flyingCard(const TopFrame &f, const FlyingCard &card) {
   // once it's over, fading in)
   if (w > 1)
     turningCard(f, static_cast<Art::Card>(card.resource), Art::kResourceBack, cx - w / 2,
-                cy - h / 2, w, card.turned, {.title = card.away <= 0 ? card.words : 0});
+                cy - h / 2, w, card.turned,
+                {.title = card.away <= 0 ? card.words : 0, .wordsK = card.wordsK});
 }
 
 ScreenPoint flightBow(bool toYourHand, float k) {

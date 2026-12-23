@@ -123,31 +123,38 @@ void corners(const TopFrame &f, const State &state, const HudLook &look) {
                       fadedIn(Palette::kDimWords, look.shown));
 }
 
+// The room at the screen's sides of the last move and the turn's line (a
+// DS's pixels, times desktopGrowth)
+constexpr float kLineMargin = 4;
+
 // The last move along the bottom, on a dark band of its own (the user's
-// review: drawn straight over the pieces it couldn't be read)
+// review: drawn straight over the pieces it couldn't be read), as much
+// bigger as a desktop draws its words (desktopGrowth)
 void lastMove(const TopFrame &f, std::string_view words, float shown) {
-  const float top = lastMoveBandTop(f.height);
+  const float growth = desktopGrowth(f.stage, f.width, f.height);
+  const float top = lastMoveBandTop(f.height, growth);
   f.overlay.rectangle(0, top, f.width, f.height - top,
                       faded(Palette::withAlpha(Palette::kBand, kBandAlpha), shown));
-  constexpr float kMargin = 4;
-  f.overlay.textCentred(f.width / 2, (top + f.height) / 2, fittedLine(words, f.width - 2 * kMargin),
-                        fadedIn(Palette::kSoftWords, shown));
+  f.overlay.textCentred(f.width / 2, (top + f.height) / 2,
+                        fittedLine(words, f.width - 2 * kLineMargin * growth, growth),
+                        fadedIn(Palette::kSoftWords, shown), growth);
 }
 
 // A turn just ended, on a band of its own above the last move's: its
 // player's name in their colour, then what they did, cut to the screen
 void turnLine(const TopFrame &f, const HudTurnLine &line, float shown) {
-  const float top = turnLineBandTop(f.height), bottom = lastMoveBandTop(f.height);
+  const float growth = desktopGrowth(f.stage, f.width, f.height);
+  const float top = turnLineBandTop(f.height, growth), bottom = lastMoveBandTop(f.height, growth);
   f.overlay.rectangle(0, top, f.width, bottom - top,
                       faded(Palette::withAlpha(Palette::kBand, kBandAlpha), shown));
-  constexpr float kMargin = 4;
   const std::string who = std::string(line.who) + ":";
-  const float whoWide = Scene::Overlay::textWidth(who + " ");
-  const std::string what = fittedLine(line.what, f.width - 2 * kMargin - whoWide);
-  const float left = (f.width - whoWide - Scene::Overlay::textWidth(what)) / 2;
-  const float y = top + (bottom - top - Scene::Overlay::lineHeight()) / 2;
-  f.overlay.text(left, y, who, fadedIn(BoardColours::ofPlayer(line.player), shown));
-  f.overlay.text(left + whoWide, y, what, fadedIn(Palette::kWords, shown));
+  const float whoWide = Scene::Overlay::textWidth(who + " ", growth);
+  const std::string what =
+      fittedLine(line.what, f.width - 2 * kLineMargin * growth - whoWide, growth);
+  const float left = (f.width - whoWide - Scene::Overlay::textWidth(what, growth)) / 2;
+  const float y = top + (bottom - top - Scene::Overlay::lineHeight(growth)) / 2;
+  f.overlay.text(left, y, who, fadedIn(BoardColours::ofPlayer(line.player), shown), growth);
+  f.overlay.text(left + whoWide, y, what, fadedIn(Palette::kWords, shown), growth);
 }
 
 } // namespace
@@ -157,17 +164,17 @@ float badgesBottom(float width) {
   return kBadgesWordY * k + Scene::Overlay::lineHeight() / 2;
 }
 
-float hudTopScale(StageLayout stage, float width, float height) {
+float desktopGrowth(StageLayout stage, float width, float height) {
   if (stage != StageLayout::Desktop)
     return 1;
   constexpr float kThreeDsHeight = 240;
-  return std::max(1.0f, std::min(width / kHudConsoleSizeUpTo, height / kThreeDsHeight));
+  return std::max(1.0f, std::min(width / kConsoleSizeUpTo, height / kThreeDsHeight));
 }
 
 float topRowsBottom(StageLayout stage, float width, float height) {
   constexpr int kMostPlayers = 4;
   // (laid out on a board as much narrower as they're drawn bigger: drawHud)
-  const float scale = hudTopScale(stage, width, height), laidOut = width / scale;
+  const float scale = desktopGrowth(stage, width, height), laidOut = width / scale;
   const float k = std::min(laidOut, 400.0f) / 256;
   const float word = (kRoundHexagonY + kRoundWordDown) * k + Scene::Overlay::lineHeight() / 2;
   return scale * std::max({word, badgesBottom(laidOut), PointsBars::bottom(kMostPlayers)});
@@ -184,21 +191,22 @@ void drawBadge(Scene::Overlay &overlay, float x, float y, float radius, bool ear
     overlay.triangle(t.ax, t.ay, t.bx, t.by, t.cx, t.cy, yellow);
 }
 
-float lastMoveBandTop(float height) {
+float lastMoveBandTop(float height, float growth) {
   constexpr float kPadding = 2; // (above and below the line)
-  return height - Scene::Overlay::lineHeight() - 2 * kPadding;
+  return height - Scene::Overlay::lineHeight(growth) - 2 * kPadding * growth;
 }
 
-float turnLineBandTop(float height) {
-  return 2 * lastMoveBandTop(height) - height; // (as tall as the last move's)
+float turnLineBandTop(float height, float growth) {
+  return 2 * lastMoveBandTop(height, growth) - height; // (as tall as the last move's)
 }
 
-std::string fittedLine(std::string_view words, float width) {
-  if (Scene::Overlay::textWidth(words) <= width)
+std::string fittedLine(std::string_view words, float width, float scale) {
+  if (Scene::Overlay::textWidth(words, scale) <= width)
     return std::string(words);
   static constexpr std::string_view kCut = "...";
   std::string_view kept = words;
-  while (!kept.empty() && Scene::Overlay::textWidth(std::string(kept) + std::string(kCut)) > width)
+  while (!kept.empty() &&
+         Scene::Overlay::textWidth(std::string(kept) + std::string(kCut), scale) > width)
     kept.remove_suffix(1);
   while (!kept.empty() && kept.back() == ' ')
     kept.remove_suffix(1);
@@ -215,8 +223,8 @@ void drawHud(const TopFrame &f, const State &state, const HudLook &look) {
   if (look.shown <= 0)
     return;
   // The top rows, laid out on a screen as much smaller as they're drawn
-  // bigger (hudTopScale), then scaled up together about its top left
-  const float scale = hudTopScale(f.stage, f.width, f.height);
+  // bigger (desktopGrowth), then scaled up together about its top left
+  const float scale = desktopGrowth(f.stage, f.width, f.height);
   TopFrame top = f;
   top.width = f.width / scale;
   top.height = f.height / scale;

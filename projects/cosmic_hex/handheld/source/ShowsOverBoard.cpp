@@ -168,13 +168,18 @@ void ScreenPadd::drawHover(Scene::Overlay &overlay) {
   const std::optional<std::string> words = BoardPick::wordsFor(shows_.latest()->state, *hovered_);
   if (!words)
     return;
-  constexpr float kPad = 4, kBelow = 14;
-  const float w = Scene::Overlay::textWidth(*words) + 2 * kPad;
-  const float h = Scene::Overlay::lineHeight() + 2 * kPad;
-  const float x = std::clamp(lastPointer_.x + 8, 0.0f, static_cast<float>(stage_.width) - w);
-  const float y = std::clamp(lastPointer_.y + kBelow, 0.0f, static_cast<float>(stage_.height) - h);
+  // (as much bigger as a desktop draws its words: desktopGrowth; its box
+  // apart from the pointer, so as not to sit under it)
+  const auto width = static_cast<float>(stage_.width), height = static_cast<float>(stage_.height);
+  const float growth = desktopGrowth(stageLayout_, width, height);
+  constexpr float kPad = 4, kBelow = 14, kRight = 8;
+  const float pad = kPad * growth;
+  const float w = Scene::Overlay::textWidth(*words, growth) + 2 * pad;
+  const float h = Scene::Overlay::lineHeight(growth) + 2 * pad;
+  const float x = std::clamp(lastPointer_.x + kRight, 0.0f, width - w);
+  const float y = std::clamp(lastPointer_.y + kBelow, 0.0f, height - h);
   overlay.rectangle(x, y, w, h, {12, 18, 30, 220});
-  overlay.text(x + kPad, y + kPad, *words, Palette::kWords);
+  overlay.text(x + pad, y + pad, *words, Palette::kWords, growth);
 }
 #endif // COSMIC_HEX_ON_A_DESKTOP
 
@@ -332,15 +337,20 @@ void ScreenPadd::drawBanner(Scene::Overlay &overlay) {
 }
 
 // A banner's band and words, as `look` says (ScratchPadd::Banner::draw,
-// in the game's colours)
+// in the game's colours), as much bigger on a desktop's board as it draws
+// its words (desktopGrowth): the band, its title and its note together
 void ScreenPadd::drawBand(Scene::Overlay &overlay, const ScratchPadd::Banner::Look &look,
                           std::optional<float> top) {
+  const auto width = static_cast<float>(stage_.width), height = static_cast<float>(stage_.height);
+  const float growth = desktopGrowth(stageLayout_, width, height);
+  constexpr float kTitleScale = 2;
   ScratchPadd::Banner::draw(overlay, look,
-                            {.screenWidth = static_cast<float>(stage_.width),
-                             .screenHeight = static_cast<float>(stage_.height),
-                             .scale = std::min(static_cast<float>(stage_.width), 400.0f) / 256,
+                            {.screenWidth = width,
+                             .screenHeight = height,
+                             .scale = std::min(width, 400.0f) / 256 * growth,
                              .accent = Palette::kAccent,
-                             .titleScale = 2.0f,
+                             .titleScale = kTitleScale * growth,
+                             .noteScale = growth,
                              .top = top});
 }
 

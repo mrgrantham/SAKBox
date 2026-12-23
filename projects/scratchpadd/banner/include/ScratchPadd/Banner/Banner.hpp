@@ -97,6 +97,7 @@ public:
     Scene::Colour accent{80, 220, 200, 255}; // (its edges)
     Scene::Colour back{12, 20, 36, 255};     // (under the colour)
     float titleScale = 1.5f;
+    float noteScale = 1;      // (its note's words: bigger with a bigger band, a desktop's)
     std::optional<float> top; // (how far down the band starts; none: just above the middle)
   };
   // How tall a band is at a style's `scale`

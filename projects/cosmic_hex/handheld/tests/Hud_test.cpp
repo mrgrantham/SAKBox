@@ -55,19 +55,19 @@ TEST(HudTest, AnEmptySlotIsADimOutline) {
 }
 
 // The HUD's top rows on a desktop's board: their console size up to
-// kHudConsoleSizeUpTo across, and as many times bigger as the board is wider
+// kConsoleSizeUpTo across, and as many times bigger as the board is wider
 // (twice at 1440 x 900, UI size 1; 1.7 times at 2560 x 1440, UI size 2), but
 // never taller a share of the board than on a 3DS; a console's always 1. How
 // far down they reach grows with them
 TEST(HudTest, TheTopRowsGrowWithADesktopsBoard) {
-  EXPECT_FLOAT_EQ(hudTopScale(StageLayout::Desktop, 1104, 900), 2);
-  EXPECT_NEAR(hudTopScale(StageLayout::Desktop, 952, 720), 1.72f, 0.01f);
-  EXPECT_FLOAT_EQ(hudTopScale(StageLayout::Desktop, 552, 900), 1);
-  EXPECT_FLOAT_EQ(hudTopScale(StageLayout::Desktop, 392, 450), 1);
-  EXPECT_FLOAT_EQ(hudTopScale(StageLayout::Desktop, 1400, 360), 1.5f); // (by its height)
-  EXPECT_FLOAT_EQ(hudTopScale(StageLayout::Console, 256, 192), 1);
-  EXPECT_FLOAT_EQ(hudTopScale(StageLayout::Console, 400, 240), 1);
-  EXPECT_FLOAT_EQ(hudTopScale(StageLayout::TwoScreens, 400, 240), 1);
+  EXPECT_FLOAT_EQ(desktopGrowth(StageLayout::Desktop, 1104, 900), 2);
+  EXPECT_NEAR(desktopGrowth(StageLayout::Desktop, 952, 720), 1.72f, 0.01f);
+  EXPECT_FLOAT_EQ(desktopGrowth(StageLayout::Desktop, 552, 900), 1);
+  EXPECT_FLOAT_EQ(desktopGrowth(StageLayout::Desktop, 392, 450), 1);
+  EXPECT_FLOAT_EQ(desktopGrowth(StageLayout::Desktop, 1400, 360), 1.5f); // (by its height)
+  EXPECT_FLOAT_EQ(desktopGrowth(StageLayout::Console, 256, 192), 1);
+  EXPECT_FLOAT_EQ(desktopGrowth(StageLayout::Console, 400, 240), 1);
+  EXPECT_FLOAT_EQ(desktopGrowth(StageLayout::TwoScreens, 400, 240), 1);
   const float onA3ds = topRowsBottom(StageLayout::Console, 400, 240);
   EXPECT_FLOAT_EQ(topRowsBottom(StageLayout::Desktop, 1104, 900), 2 * onA3ds);
   EXPECT_FLOAT_EQ(topRowsBottom(StageLayout::Desktop, 552, 900), onA3ds);

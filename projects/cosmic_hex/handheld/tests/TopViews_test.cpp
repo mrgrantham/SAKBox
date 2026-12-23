@@ -337,7 +337,7 @@ TEST_F(TopViewsTest, TheHudFades) {
 }
 
 // On a desktop's board the HUD's top rows are drawn bigger the wider it is
-// (hudTopScale: twice as big at 1440 x 900 at UI size 1, 1.7 times at
+// (desktopGrowth: twice as big at 1440 x 900 at UI size 1, 1.7 times at
 // 2560 x 1440 at UI size 2), each word and shape scaled with them, and still
 // clear of everything else on the top screen: the shows' area, a banner
 // across the middle, the turn line's and the last move's bands, and each
@@ -356,7 +356,7 @@ TEST_F(TopViewsTest, OnADesktopTheHudsTopRowsAreBiggerAndClearOfTheRest) {
         std::tuple{StageLayout::Console, 256.0f, 192.0f, 1.0f},       // (a DS)
         std::tuple{StageLayout::Console, 400.0f, 240.0f, 1.0f},       // (a 3DS)
         std::tuple{StageLayout::TwoScreens, 400.0f, 240.0f, 1.0f}}) { // (the Mac's two screens)
-    EXPECT_NEAR(hudTopScale(stage, width, height), scale, 1e-3f) << width << " x " << height;
+    EXPECT_NEAR(desktopGrowth(stage, width, height), scale, 1e-3f) << width << " x " << height;
     renderer->beginFrame(camera, {});
     const TopFrame f{*renderer, renderer->overlay(), camera, width, height, stage, pictures, names,
                      0};
@@ -365,8 +365,21 @@ TEST_F(TopViewsTest, OnADesktopTheHudsTopRowsAreBiggerAndClearOfTheRest) {
     ASSERT_NE(round, nullptr);
     EXPECT_NEAR(round->scale, scale, 1e-3f) << width; // (drawn at 1 laid out)
     // The top rows: everything above the turn line's band
-    const float bands = turnLineBandTop(height);
+    const float bands = turnLineBandTop(height, desktopGrowth(stage, width, height));
     const float rowsBottom = topRowsBottom(stage, width, height);
+    // (the turn's line and the last move grown with them, over the same
+    // bands grown as much: a console's, as they were)
+    const Scene::Overlay::Text *who = textOf(f.overlay, "Vega:");
+    const Scene::Overlay::Text *last = textOf(f.overlay, "Lyra builds a ship.");
+    ASSERT_NE(who, nullptr);
+    ASSERT_NE(last, nullptr);
+    EXPECT_NEAR(who->scale, scale, 1e-3f) << width;
+    EXPECT_NEAR(last->scale, scale, 1e-3f) << width;
+    EXPECT_GE(who->y, bands) << width;
+    const float lastMoveTop = lastMoveBandTop(height, desktopGrowth(stage, width, height));
+    EXPECT_LT(who->y, lastMoveTop) << width;
+    EXPECT_GE(last->y, lastMoveTop) << width;
+    EXPECT_LE(last->y + Scene::Overlay::lineHeight(scale), height) << width;
     std::vector<std::array<float, 4>> words; // (left, top, right, bottom)
     for (const Scene::Overlay::Text &t : f.overlay.texts()) {
       if (t.y >= bands)
@@ -395,6 +408,14 @@ TEST_F(TopViewsTest, OnADesktopTheHudsTopRowsAreBiggerAndClearOfTheRest) {
     EXPECT_LT(rowsBottom, bands) << width;
     const float k = std::min(width, 400.0f) / 256;
     EXPECT_LT(rowsBottom, height / 2 - ScratchPadd::Banner::heightAt(k))
+        << width << " x " << height;
+    // (a banner's band, grown as much, from just above the middle: clear of
+    // the top rows over it and of the turn's line under it, even short and
+    // wide)
+    const float bandTop = height * 0.42f;
+    EXPECT_LT(rowsBottom, bandTop) << width << " x " << height;
+    EXPECT_LT(bandTop + ScratchPadd::Banner::heightAt(k * desktopGrowth(stage, width, height)),
+              bands)
         << width << " x " << height;
     if (stage == StageLayout::Desktop && height >= 240 + std::ceil(rowsBottom)) {
       EXPECT_GE(showArea(stage, width, height).y, rowsBottom) << width;
@@ -431,57 +452,102 @@ TEST(TopViewsLayoutTest, EveryBigCardIsTwoByThreeAndWholeOnTheScreen) {
   }
 }
 
-// The cards dealt on a desktop's own layout keep a 3DS's proportions, as
-// the HUD does: as big as on a 3DS's screen, laid out on one in the
-// middle (each was about 70% of the window high)
+// The cards dealt on a desktop's own layout keep a 3DS's proportions, grown
+// with the board as the HUD is (desktopGrowth): laid out as on a 3DS's
+// screen, in a show area that many times as big in the board's middle,
+// clear of the HUD's top rows and the turn's line (grownShowArea). At a
+// 3DS's size each read as a stamp on a 1440 x 900 window, its words beside
+// the HUD's grown ones; filling the board each was 70% of the window high
 TEST(TopViewsLayoutTest, TheCardsDealtKeepA3DSsProportionsOnADesktop) {
   const float width = 1480, height = 1000;
+  const ShowArea area = grownShowArea(StageLayout::Desktop, width, height);
+  const float grown = area.width / 400;
+  // (its width and height are whole units, so a little apart from 400 x
+  // 240 times one share)
+  constexpr float kRounding = 0.5f;
+  EXPECT_GT(grown, 1);
+  EXPECT_NEAR(area.height, 240 * grown, 1);
   for (std::size_t i = 0; i < 2; ++i) {
     const CardBox onA3ds = dealtCardBox(StageLayout::Console, 400, 240, i, 2),
                   onADesktop = dealtCardBox(StageLayout::Desktop, width, height, i, 2);
-    EXPECT_FLOAT_EQ(onADesktop.width, onA3ds.width);
-    EXPECT_FLOAT_EQ(onADesktop.height, onA3ds.height);
-    EXPECT_FLOAT_EQ(onADesktop.x, onA3ds.x + (width - 400) / 2);
-    EXPECT_FLOAT_EQ(onADesktop.y, onA3ds.y + (height - 240) / 2);
-    EXPECT_LT(onADesktop.height, 0.25f * height);
+    EXPECT_NEAR(onADesktop.width, onA3ds.width * grown, kRounding);
+    EXPECT_NEAR(onADesktop.height, onA3ds.height * grown, kRounding);
+    EXPECT_NEAR(onADesktop.x, area.x + onA3ds.x * grown, kRounding);
+    EXPECT_NEAR(onADesktop.y, area.y + onA3ds.y * grown, kRounding);
+    EXPECT_LT(onADesktop.height, 0.6f * height);
   }
 }
 
-// Every big show on a desktop's own layout keeps a 3DS's proportions, as
-// the cards dealt do: laid out on a 3DS's screen in the board's middle, at
-// a 3DS's sizes (a card played was most of the window high, a discovery's
-// words several times a 3DS's)
+// Every big show of a moment on a desktop's own layout keeps a 3DS's
+// proportions, as the cards dealt do: laid out as on a 3DS's screen in the
+// grown show area, each card and the discovery's tile and title that many
+// times a 3DS's (a card played was most of the window high, a discovery's
+// words several times a 3DS's). Its headings and what a card gives are on
+// a desktop's own ladder (kDesktopShowWords)
 TEST(TopViewsLayoutTest, EveryBigShowKeepsA3DSsProportionsOnADesktop) {
   const float width = 1480, height = 1000;
-  const ShowArea area = showArea(StageLayout::Desktop, width, height);
-  EXPECT_FLOAT_EQ(area.x, (width - 400) / 2);
-  EXPECT_FLOAT_EQ(area.y, (height - 240) / 2);
-  EXPECT_FLOAT_EQ(area.width, 400);
-  EXPECT_FLOAT_EQ(area.height, 240);
+  const ShowArea area = grownShowArea(StageLayout::Desktop, width, height);
+  const float grown = area.width / 400;
+  constexpr float kRounding = 0.5f;
+  EXPECT_FLOAT_EQ(area.x, std::floor((width - area.width) / 2));
+  EXPECT_GE(area.y, topRowsBottom(StageLayout::Desktop, width, height));
+  EXPECT_LE(area.y + area.height,
+            turnLineBandTop(height, desktopGrowth(StageLayout::Desktop, width, height)));
   using BoxOn = CardBox (*)(StageLayout, float, float);
-  for (const BoxOn boxOn : {&playedCardBox, &pickCardBox, &homePayCardBox}) {
+  for (const BoxOn boxOn : {&playedCardBox, &pickCardBox}) {
     const CardBox onA3ds = boxOn(StageLayout::Console, 400, 240),
                   onADesktop = boxOn(StageLayout::Desktop, width, height);
-    EXPECT_FLOAT_EQ(onADesktop.x, onA3ds.x + area.x);
-    EXPECT_FLOAT_EQ(onADesktop.y, onA3ds.y + area.y);
-    EXPECT_FLOAT_EQ(onADesktop.width, onA3ds.width);
-    EXPECT_FLOAT_EQ(onADesktop.height, onA3ds.height);
+    EXPECT_NEAR(onADesktop.x, area.x + onA3ds.x * grown, kRounding);
+    EXPECT_NEAR(onADesktop.y, area.y + onA3ds.y * grown, kRounding);
+    EXPECT_NEAR(onADesktop.width, onA3ds.width * grown, kRounding);
+    EXPECT_NEAR(onADesktop.height, onA3ds.height * grown, kRounding);
   }
-  // (salvage's cards over a discovery's tile, and the discovery's words)
-  EXPECT_FLOAT_EQ(salvageCardWidth(StageLayout::Desktop, width, height),
-                  salvageCardWidth(StageLayout::Console, 400, 240));
-  const auto onA3ds = salvageCardMiddles(StageLayout::Console, 400, 240, 2),
-             onADesktop = salvageCardMiddles(StageLayout::Desktop, width, height, 2);
-  for (std::size_t i = 0; i < 2; ++i) {
-    EXPECT_FLOAT_EQ(onADesktop[i].x, onA3ds[i].x + area.x);
-    EXPECT_FLOAT_EQ(onADesktop[i].y, onA3ds[i].y + area.y);
+  // (salvage's cards over a discovery's tile, bigger than a 3DS's and in
+  // the show area; and the discovery's title and tile)
+  const float salvage = salvageCardWidth(StageLayout::Desktop, width, height);
+  EXPECT_GT(salvage, salvageCardWidth(StageLayout::Console, 400, 240));
+  for (const ScreenPoint middle : salvageCardMiddles(StageLayout::Desktop, width, height, 2)) {
+    EXPECT_GE(middle.x - salvage / 2, area.x);
+    EXPECT_LE(middle.x + salvage / 2, area.x + area.width);
   }
   const DiscoveryLayout found = discoveryLayout(StageLayout::Desktop, width, height),
                         foundOnA3ds = discoveryLayout(StageLayout::Console, 400, 240);
-  EXPECT_FLOAT_EQ(found.titleScale, foundOnA3ds.titleScale);
-  EXPECT_FLOAT_EQ(found.heading.top, foundOnA3ds.heading.top + area.y);
-  EXPECT_FLOAT_EQ(found.gives.top, foundOnA3ds.gives.top + area.y);
-  EXPECT_FLOAT_EQ(found.tileHeight, foundOnA3ds.tileHeight);
+  EXPECT_NEAR(found.titleScale, foundOnA3ds.titleScale * grown, 1e-3f);
+  EXPECT_GT(found.tileHeight, foundOnA3ds.tileHeight); // (under its words, a little less)
+  EXPECT_LT(found.title.top, found.gives.top);
+}
+
+// The words of a show on a desktop's board, on its own ladder: its title
+// (a discovery's planet) biggest, the heading of the moment ("Vega plays",
+// "Your home pays") never smaller than what's under it, and what a card
+// gives and the hints no smaller than a desktop's least (10 pt at UI size
+// 1: Apple's HIG, macOS's smallest). A console's are as they were: its
+// title twice its heading, what a card gives at 1.5 for a DS's small
+// screen
+TEST(TopViewsLayoutTest, AShowsWordsKeepTheirOrderOnADesktop) {
+  const ShowWords console = showWords(StageLayout::Console);
+  EXPECT_FLOAT_EQ(console.title, 2);
+  EXPECT_FLOAT_EQ(console.heading, 1);
+  EXPECT_FLOAT_EQ(console.label, 1.5f);
+  EXPECT_FLOAT_EQ(console.hint, 1);
+  const ShowWords twoScreens = showWords(StageLayout::TwoScreens);
+  EXPECT_FLOAT_EQ(twoScreens.label, 1.5f);
+  const ShowWords desktop = showWords(StageLayout::Desktop);
+  EXPECT_GT(desktop.title, desktop.heading);
+  EXPECT_GE(desktop.heading, desktop.label);
+  EXPECT_GE(desktop.label, desktop.hint);
+  for (const auto &[width, height] :
+       {std::pair{1104.0f, 900.0f}, std::pair{952.0f, 720.0f}, std::pair{1024.0f, 640.0f},
+        std::pair{800.0f, 500.0f}, std::pair{512.0f, 384.0f}}) {
+    const float k = grownShowArea(StageLayout::Desktop, width, height).width / 256;
+    // (its em, in the board's units, points at UI size 1: Orbitron's is 9
+    // at 1)
+    constexpr float kOrbitronEm = 9, kLeastEm = 10;
+    EXPECT_GE(kOrbitronEm * desktop.hint * k, kLeastEm) << width << " x " << height;
+    const DiscoveryLayout found = discoveryLayout(StageLayout::Desktop, width, height);
+    EXPECT_GT(found.titleScale, found.headingScale) << width;
+    EXPECT_GE(found.headingScale, found.givesScale) << width;
+  }
 }
 
 // A console's screen is all the shows', as it always has been: the whole of
