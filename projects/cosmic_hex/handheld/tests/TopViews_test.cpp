@@ -377,9 +377,11 @@ TEST_F(TopViewsTest, OnADesktopTheHudsTopRowsAreBiggerAndClearOfTheRest) {
       EXPECT_LE(top + ink.height, rowsBottom + 1) << width << " " << t.text;
       words.push_back({left, top, left + ink.width, top + ink.height});
     }
-    for (const Scene::Overlay::Vertex &v : f.overlay.triangles())
-      if (v.y < bands)
+    for (const Scene::Overlay::Vertex &v : f.overlay.triangles()) {
+      if (v.y < bands) {
         EXPECT_LE(v.y, rowsBottom + 1) << width;
+      }
+    }
     // (no two of their words over each other: ROUND and the badges' word
     // clear of the rows' initials and points)
     for (std::size_t i = 0; i < words.size(); ++i)
@@ -394,8 +396,9 @@ TEST_F(TopViewsTest, OnADesktopTheHudsTopRowsAreBiggerAndClearOfTheRest) {
     const float k = std::min(width, 400.0f) / 256;
     EXPECT_LT(rowsBottom, height / 2 - ScratchPadd::Banner::heightAt(k))
         << width << " x " << height;
-    if (stage == StageLayout::Desktop && height >= 240 + std::ceil(rowsBottom))
+    if (stage == StageLayout::Desktop && height >= 240 + std::ceil(rowsBottom)) {
       EXPECT_GE(showArea(stage, width, height).y, rowsBottom) << width;
+    }
     renderer->endFrame();
   }
 }
