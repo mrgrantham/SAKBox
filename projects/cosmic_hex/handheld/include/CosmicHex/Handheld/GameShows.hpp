@@ -253,7 +253,8 @@ public:
   // sweeps across it (the dice, the pieces, a show, a banner); and whether
   // one is due and waits so now (a person waits for it to open), or an
   // offer to you waits for its banner to be read and its trade screen to
-  // come down (a person answers it then)
+  // come down, or a choice of resources for its banner to be read (a
+  // person answers them then)
   bool choiceWaits() const;
   bool yourChoiceWaits() const;
   // Anything the stage shows moving (the shows, banners, the views
@@ -470,6 +471,10 @@ private:
   void startWaitingBanner();
   void bannerHurried(); // (B or a choice made it go: the next after the gap from now)
   std::optional<Pickers::ResourceChoice> bannerFor_;
+  // The choice just answered, until the game has moved on: a state the
+  // table sent before it took the answer opens it again for a frame, and
+  // its banner came back for that frame
+  std::optional<Pickers::ResourceChoice> answered_;
   bool placingBannerAfterDeal_ = false; // (the start's placing: after the hands' deal)
   TradeArrival tradeArrival_;           // (an offer to you: its banner, then the trade screen)
   // The views you open (Show resources, another player's panel)

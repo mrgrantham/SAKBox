@@ -74,6 +74,7 @@ void GameShows::stopGame() {
   bannersWaiting_.clear();
   bannerFreeAt_ = -1e9;
   bannerFor_.reset();
+  answered_.reset();
   tradeArrival_ = TradeArrival();
   moveWaiting_.reset();
   placingBannerAfterDeal_ = false;
@@ -148,6 +149,9 @@ std::string movesOf(const TableSnapshot &snapshot) {
 
 void GameShows::arrive(const TableSnapshot &snapshot) {
   idleSince_.reset(); // (a new state: the hint's wait starts again)
+  // (moves made: a choice answered is behind the game now)
+  if (!snapshot.played.empty())
+    answered_.reset();
   if (log_)
     log_->setContext(movesOf(snapshot));
   followHolder(snapshot);
@@ -705,10 +709,16 @@ void GameShows::updatePick() {
   const bool dieLanded = !homePay_.choiceStillToShow(showsNow());
   const std::optional<Pickers::ResourceChoice> open =
       bottomScreen_ ? bottomScreen_->resourceChoice() : std::nullopt;
-  // (not salvage's: its picks show over its find, SalvageShow)
+  // (not salvage's: its picks show over its find, SalvageShow; nor one
+  // just answered, opened again by a state from before the answer)
+  const bool answered = open && answered_ && answered_->sameAs(*open);
   const bool choosing = playing_ && latest_ && latest_->yourMove && open && !open->movePerPick &&
-                        bottomScreen_->mode() == BottomScreen::Mode::Resources && dieLanded;
+                        bottomScreen_->mode() == BottomScreen::Mode::Resources && dieLanded &&
+                        !answered;
   if (!choosing) {
+    // (your move made: the choice answered)
+    if (bannerFor_ && latest_ && !latest_->yourMove)
+      answered_ = bannerFor_;
     // (the choice made: its banner goes, its question answered, rather than
     // sweeping on under the card it brought)
     if (bannerFor_ && banner_.moving(gameNow())) {
@@ -797,6 +807,11 @@ bool GameShows::yourChoiceWaits() const {
   const double g = gameNow();
   if (playing_ && bottomScreen_ && bottomScreen_->trade().answering() &&
       (tradeArrival_.moving(g) || banner_.moving(g)))
+    return true;
+  // (a choice of resources: once its banner has been read, as a person
+  // answers it; answered at once, its banner went in the frame it came in)
+  if (playing_ && bannerFor_ &&
+      (banner_.moving(g) || std::ranges::any_of(bannersWaiting_, &WaitingBanner::forChoice)))
     return true;
   if (!playing_ || !latest_ || !latest_->yourMove || !choiceWaits())
     return false;

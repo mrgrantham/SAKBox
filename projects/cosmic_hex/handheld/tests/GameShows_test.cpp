@@ -1076,7 +1076,49 @@ TEST(GameShowsTest, TheStarsChoiceOpensOnceTheDieHasLanded) {
   EXPECT_TRUE(dieSeen);
   stage.frame(); // (opened in the frame it landed in, or the next)
   EXPECT_EQ(screen.mode(), BottomScreen::Mode::Resources);
-  EXPECT_FALSE(stage.shows.yourChoiceWaits());
+  // (answered once its banner has been read, as a person answers it)
+  ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.yourChoiceWaits(); }));
+  EXPECT_FALSE(stage.shows.banner().moving(stage.shows.gameNow()));
+}
+
+// CHOOSE A RESOURCE seen for one frame (0.02 s, in many scripted games):
+// the scripted player answered the star's choice in the frame its banner
+// came in, which then went at once; and a state the table sent before it
+// took the answer opened the choice again for a frame, its banner with it.
+// The choice is answered once its banner has gone, and one answered isn't
+// asked again until the game has moved on
+TEST(GameShowsTest, TheStarsChoiceBannerIsReadAndNotAskedAgainOnceAnswered) {
+  Stage stage(true);
+  BottomScreen screen(256, 192);
+  stage.shows.setBottomScreen(&screen);
+  TableSnapshot choosing = yourChoiceAt(Phase::HomeIncome);
+  const int turn = choosing.state.turn;
+  choosing.played = {{turn, {Kind::RollHomeDie, kResources}}};
+  stage.arrive(TestTables::snapshotWith(mainPart((turn + 3) % 4)));
+  stage.frame();
+  stage.arrive(choosing);
+  ASSERT_TRUE(stage.framesUntil([&] { return screen.mode() == BottomScreen::Mode::Resources; }));
+  stage.frame();
+  // The choice's banner sweeps, and the scripted player waits for it
+  ASSERT_TRUE(stage.shows.banner().moving(stage.shows.gameNow()));
+  EXPECT_TRUE(stage.shows.yourChoiceWaits());
+  ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.yourChoiceWaits(); }));
+  const std::size_t banners = stage.entries(ShowKind::Banner).size();
+  // Answered; then the state from before the answer again, still asking
+  ASSERT_TRUE(screen.resourceChoice().has_value());
+  stage.shows.play(screen.resourceChoice()->actions.front());
+  stage.frame();
+  TableSnapshot before = choosing;
+  before.played.clear();
+  stage.arrive(before);
+  for (int i = 0; i < 10; ++i) {
+    stage.frame();
+    EXPECT_FALSE(stage.shows.banner().showing(stage.shows.gameNow())) << "frame " << i;
+  }
+  EXPECT_EQ(stage.entries(ShowKind::Banner).size(), banners);
+  // Every banner seen was seen for longer than a frame or two
+  for (const ShowLog::Entry &entry : stage.entries(ShowKind::Banner))
+    EXPECT_GT(entry.seenSeconds, 0.1) << "at " << entry.startedAt;
 }
 
 // The cards to keep after buying wait for the cards dealt to be thrown
