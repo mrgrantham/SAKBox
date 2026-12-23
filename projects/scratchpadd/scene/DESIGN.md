@@ -95,7 +95,7 @@ public:
 | `//projects/scratchpadd/scene/ds` | The DS backend (libnds GX): display lists, vertex colours, the overlay; sources handed to DS apps' Makefile builds, as Cyclone's are now |
 | `//projects/scratchpadd/debug_ui` | ImGui, the theme and the control panels, moved out of `graphics`; desktop only |
 | `//projects/scratchpadd/scene/3ds` | The 3DS backend (citro3d), on the top screen, in stereo with the 3D slider (phase 6) |
-| `//projects/scratchpadd/scene/overlay_text` | The overlay's fonts (`Font.hpp`: Silkscreen's pixels on the DS, Orbitron's atlas on the 3DS and desktops) and its text as the backends draw it, shared by every backend |
+| `//projects/scratchpadd/scene/overlay_text` | The overlay's fonts (`Font.hpp`: Silkscreen's pixels on the DS, Orbitron's atlas on the 3DS, a desktop's own copy with bigger sizes) and its text as the backends draw it, shared by every backend |
 
 `graphics` goes away once its users have moved: the ScratchPadd demo and `DisplayPadd`, the shader playground (through `Desktop.hpp`), the Cyclone padds window, and Precision Flight's display. Each of the last three sets up its own GLFW window, OpenGL and ImGui today. The Cyclone desktop demos (fixed-function OpenGL through their own framework) move later, and separately.
 
