@@ -69,6 +69,17 @@ TEST(DockLayoutTest, TheTabGoesUnderTheAppsCorner) {
   EXPECT_EQ(open.panels[0].y, 112 + 24 + 8);
 }
 
+// An app's corner drawn bigger on a wider board (Cosmic Hex's HUD on a
+// desktop) reaches further down: the tab goes as much lower, the corner
+// as it is on a board no wider than where it starts growing
+TEST(DockLayoutTest, TheAppsCornerGrowsWithTheBoard) {
+  EXPECT_EQ(cornerKeptOn(52, 552, 400), 52);
+  EXPECT_EQ(cornerKeptOn(52, 552, 552), 52);
+  EXPECT_EQ(cornerKeptOn(52, 552, 1104), 104);
+  EXPECT_EQ(cornerKeptOn(52, 552, 1000), 95); // (52 x 1000 / 552 = 94.2, whole units below it)
+  EXPECT_EQ(cornerKeptOn(52, 0, 1104), 52);   // (never bigger)
+}
+
 TEST(DockLayoutTest, APressFindsItsPanel) {
   const DockPlan plan{.panels = {{320, 240}, {200, 100}}};
   const DockLayout layout = dockIn({1440, 900}, plan);

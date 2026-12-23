@@ -71,6 +71,12 @@ DockLayout dockIn(Size window, const DockPlan &plan, bool open = false);
 // The panel at (x, y), if any (its place in the plan)
 std::optional<int> panelAt(const DockLayout &layout, int x, int y);
 
+// How far down a board `boardWidth` units wide the app draws its own top
+// right corner (DockPlan::cornerKept, units): `kept`, or on a board wider
+// than `growsPast` (0: never) as many times deeper as it's wider, in
+// whole units
+int cornerKeptOn(int kept, int growsPast, int boardWidth);
+
 // The UI size by its name, "1" or "2" (none: neither)
 std::optional<int> uiSizeNamed(std::string_view name);
 

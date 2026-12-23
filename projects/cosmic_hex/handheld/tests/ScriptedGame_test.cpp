@@ -14,6 +14,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -156,6 +157,60 @@ TEST(ShortGamesKnownTest, ShowsOnceCutShortArePlayedWhole) {
     games.push_back(shortGames(seed, 1, {.animations = Animations::Quick}).front());
   for (const PlayedGame &run : playAll(games))
     EXPECT_EQ(unasked(*run.game), "") << nameOf(run.settings);
+}
+
+// An offer to you arriving as a person answers it: once its banner has
+// been read and its trade screen has come down (seed 2's offers). The
+// scripted player answered the moment the trade room opened, before the
+// screen came down: its B (declining) ended the banner in the frame it came
+// in, a flash of 40 ms ("CYGNUS OFFERS A TRADE"), and its A did too
+TEST(ShortGamesKnownTest, AnOffersBannerIsReadBeforeItsAnswered) {
+  ScriptedGame game(shortGame({.seed = 2}));
+  int offers = 0;
+  bool answering = false;
+  game.onFrame([&](ScriptedGame &g) {
+    const bool now =
+        g.screen().mode() == BottomScreen::Mode::Trade && g.screen().trade().answering();
+    offers += now && !answering ? 1 : 0;
+    answering = now;
+  });
+  game.run();
+  EXPECT_GT(offers, 0);
+  // (never B: the player isn't impatient, and answers once the banner's gone)
+  for (const ShowLog::Entry &entry : game.log().entries())
+    if (entry.kind == ShowKind::Banner) {
+      EXPECT_FALSE(entry.skipPressed) << entry.startedAt << " s: " << entry.note;
+      EXPECT_GE(entry.seenSeconds, entry.movingSeconds - 0.05) << entry.startedAt << " s";
+    }
+}
+
+// A touch or a button (but B) on the touch panel as an offer's trade
+// screen comes down only puts it in place, as the app's touch panel has it:
+// the offer's banner sweeps on, its words still to read. It ended every
+// show as B does, the banner too, in the frame it came in
+TEST(ShortGamesKnownTest, ATouchAsAnOfferArrivesLeavesItsBannerSweeping) {
+  ScriptedGame game(shortGame({.seed = 2}));
+  std::optional<double> touched;
+  bool sweptOn = false;
+  game.onFrame([&](ScriptedGame &g) {
+    const double now = g.shows().gameNow();
+    if (!touched && g.shows().tradeArrival().moving(now) &&
+        g.screen().mode() == BottomScreen::Mode::Trade) {
+      touched = now;
+      g.apply({.kind = ScriptedInput::Kind::Press, .key = BottomScreen::Key::Confirm});
+      EXPECT_FALSE(g.shows().tradeArrival().moving(now)); // (in place)
+      EXPECT_TRUE(g.shows().banner().showing(now));
+    }
+    if (touched && !sweptOn && now >= *touched + 1)
+      sweptOn = g.shows().banner().showing(now);
+  });
+  while (!touched && game.frame()) {
+  }
+  ASSERT_TRUE(touched.has_value());
+  for (int frame = 0; frame < 90 && game.frame(); ++frame) {
+  }
+  EXPECT_TRUE(sweptOn);
+  EXPECT_EQ(game.tradeScreensPutInPlace(), 1);
 }
 
 // A choice the rules ask of the player (the star's resource, salvage's,

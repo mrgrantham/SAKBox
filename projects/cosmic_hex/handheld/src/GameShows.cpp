@@ -791,6 +791,13 @@ bool GameShows::choiceWaits() const {
 }
 
 bool GameShows::yourChoiceWaits() const {
+  // (an offer to you: answered once its banner has been read and its trade
+  // screen is down, as a person answers it; answered at once, its B ended
+  // the banner in the frame it came in)
+  const double g = gameNow();
+  if (playing_ && bottomScreen_ && bottomScreen_->trade().answering() &&
+      (tradeArrival_.moving(g) || banner_.moving(g)))
+    return true;
   if (!playing_ || !latest_ || !latest_->yourMove || !choiceWaits())
     return false;
   const State &state = latest_->state;
@@ -1112,6 +1119,11 @@ void GameShows::skip(bool pressed) {
   for (SoundTimeline *timeline : {&flightSounds_, &cardPlaySounds_, &dealtSounds_, &piecesSounds_,
                                   &discoverySounds_, &homePaySounds_})
     timeline->skipped();
+}
+
+void GameShows::tradeScreenInPlace() {
+  tradeArrival_.skip();
+  touchChanged_ = true;
 }
 
 bool GameShows::closeUpPlaying() const { return latest_ && closeUp_.watched && piecesMoving(); }

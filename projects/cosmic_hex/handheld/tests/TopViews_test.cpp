@@ -336,6 +336,70 @@ TEST_F(TopViewsTest, TheHudFades) {
   });
 }
 
+// On a desktop's board the HUD's top rows are drawn bigger the wider it is
+// (hudTopScale: twice as big at 1440 x 900 at UI size 1, 1.7 times at
+// 2560 x 1440 at UI size 2), each word and shape scaled with them, and still
+// clear of everything else on the top screen: the shows' area, a banner
+// across the middle, the turn line's and the last move's bands, and each
+// other. A console's (and a small board's) as they were
+TEST_F(TopViewsTest, OnADesktopTheHudsTopRowsAreBiggerAndClearOfTheRest) {
+  State mid = state;
+  mid.round = 7;
+  mid.player[0].badges = 2;
+  const HudTurnLine line{.player = 1, .who = "Vega", .what = "built a station"};
+  for (const auto &[stage, width, height, scale] :
+       {std::tuple{StageLayout::Desktop, 1104.0f, 900.0f, 2.0f},      // (1440 x 900, UI size 1)
+        std::tuple{StageLayout::Desktop, 952.0f, 720.0f, 1.7246f},    // (2560 x 1440, UI size 2)
+        std::tuple{StageLayout::Desktop, 1024.0f, 640.0f, 1.8551f},   // (a small window, folded)
+        std::tuple{StageLayout::Desktop, 1400.0f, 400.0f, 1.6667f},   // (short and wide)
+        std::tuple{StageLayout::Desktop, 512.0f, 384.0f, 1.0f},       // (UI size 2, folded)
+        std::tuple{StageLayout::Console, 256.0f, 192.0f, 1.0f},       // (a DS)
+        std::tuple{StageLayout::Console, 400.0f, 240.0f, 1.0f},       // (a 3DS)
+        std::tuple{StageLayout::TwoScreens, 400.0f, 240.0f, 1.0f}}) { // (the Mac's two screens)
+    EXPECT_NEAR(hudTopScale(stage, width, height), scale, 1e-3f) << width << " x " << height;
+    renderer->beginFrame(camera, {});
+    const TopFrame f{*renderer, renderer->overlay(), camera, width, height, stage, pictures, names,
+                     0};
+    drawHud(f, mid, {.names = &names, .lastMove = "Lyra builds a ship.", .turnLine = line});
+    const Scene::Overlay::Text *round = textOf(f.overlay, "ROUND");
+    ASSERT_NE(round, nullptr);
+    EXPECT_NEAR(round->scale, scale, 1e-3f) << width; // (drawn at 1 laid out)
+    // The top rows: everything above the turn line's band
+    const float bands = turnLineBandTop(height);
+    const float rowsBottom = topRowsBottom(stage, width, height);
+    std::vector<std::array<float, 4>> words; // (left, top, right, bottom)
+    for (const Scene::Overlay::Text &t : f.overlay.texts()) {
+      if (t.y >= bands)
+        continue;
+      // (where its letters' ink is)
+      const Scene::Overlay::Ink ink = Scene::Overlay::inkOf(t.text, t.scale);
+      const float left = t.x + ink.left, top = t.y + ink.top;
+      EXPECT_LE(top + ink.height, rowsBottom + 1) << width << " " << t.text;
+      words.push_back({left, top, left + ink.width, top + ink.height});
+    }
+    for (const Scene::Overlay::Vertex &v : f.overlay.triangles())
+      if (v.y < bands)
+        EXPECT_LE(v.y, rowsBottom + 1) << width;
+    // (no two of their words over each other: ROUND and the badges' word
+    // clear of the rows' initials and points)
+    for (std::size_t i = 0; i < words.size(); ++i)
+      for (std::size_t j = i + 1; j < words.size(); ++j) {
+        const auto &a = words[i], &b = words[j];
+        EXPECT_TRUE(a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1])
+            << width << " x " << height << ": words " << i << " and " << j;
+      }
+    // Clear of the rest: the turn line's band, a banner just above the
+    // middle, and (on a desktop's board with room) the shows' area
+    EXPECT_LT(rowsBottom, bands) << width;
+    const float k = std::min(width, 400.0f) / 256;
+    EXPECT_LT(rowsBottom, height / 2 - ScratchPadd::Banner::heightAt(k))
+        << width << " x " << height;
+    if (stage == StageLayout::Desktop && height >= 240 + std::ceil(rowsBottom))
+      EXPECT_GE(showArea(stage, width, height).y, rowsBottom) << width;
+    renderer->endFrame();
+  }
+}
+
 // Every big card a true card's shape (2:3) and whole on the screen, on both
 // consoles' top screens, with room for the words round it: before, the
 // cards were cut off under their art, and a whole card at the old sizes
@@ -458,7 +522,7 @@ TEST(TopViewsLayoutTest, OnANarrowerBoardTheShowsFitBetweenTheHudsRows) {
   const ShowArea area = showArea(StageLayout::Desktop, width, height);
   EXPECT_FLOAT_EQ(area.x, 0);
   EXPECT_FLOAT_EQ(area.width, width);
-  EXPECT_GE(area.y, topRowsBottom(width));
+  EXPECT_GE(area.y, topRowsBottom(StageLayout::Desktop, width, height));
   EXPECT_LE(area.y + area.height, lastMoveBandTop(height));
   EXPECT_GE(area.height, 240); // (still a 3DS's height or more)
   const auto within = [&](float top, float bottom) {
@@ -486,8 +550,9 @@ TEST(TopViewsLayoutTest, ALowBoardsShowsKeepA3DSsHeight) {
       EXPECT_LE(area.y + area.height, height) << width << " x " << height;
       EXPECT_GE(area.height, std::min(height, 240.0f)) << width << " x " << height;
       EXPECT_FLOAT_EQ(area.width, std::min(width, 400.0f));
-      if (height >= 240 + std::ceil(topRowsBottom(width))) {
-        EXPECT_GE(area.y, topRowsBottom(width)) << width << " x " << height;
+      if (height >= 240 + std::ceil(topRowsBottom(StageLayout::Desktop, width, height))) {
+        EXPECT_GE(area.y, topRowsBottom(StageLayout::Desktop, width, height))
+            << width << " x " << height;
       }
     }
   EXPECT_FLOAT_EQ(showArea(StageLayout::Desktop, 900, 200).y, 0);
@@ -628,7 +693,7 @@ TEST_F(TopViewsTest, ADesktopsRollIsInTheMiddleWhereverTheDiceLand) {
 // console. It went where banners are, over the tops of the piles
 TEST(TopViewsLayoutTest, TheHeldBandIsAboveTheShowArea) {
   const float top = heldBandTop(StageLayout::Desktop, 1104, 900);
-  EXPECT_GE(top, topRowsBottom(1104));
+  EXPECT_GE(top, topRowsBottom(StageLayout::Desktop, 1104, 900));
   EXPECT_LT(top + ScratchPadd::Banner::heightAt(400.0f / 256),
             showArea(StageLayout::Desktop, 1104, 900).y);
   EXPECT_FALSE(hudGivesWayToHeldBand(StageLayout::Desktop, 1104, 900));

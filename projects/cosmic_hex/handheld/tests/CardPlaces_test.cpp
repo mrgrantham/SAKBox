@@ -72,6 +72,33 @@ TEST(CardPlacesTest, YoursGoBelowTheScreenAndTheBanksToTheRoundHexagon) {
   }
 }
 
+// On a desktop's board the HUD's top rows are drawn bigger (hudTopScale):
+// a card to another player still lands on their row as drawn, and the
+// bank's on the ROUND hexagon as drawn; yours still go below the screen
+TEST(CardPlacesTest, OnAWideDesktopBoardTheRowsAreWhereTheyreDrawn) {
+  const State state = playersOf(4);
+  constexpr float kWidth = 1104, kHeight = 900;
+  const float scale = hudTopScale(StageLayout::Desktop, kWidth, kHeight);
+  ASSERT_FLOAT_EQ(scale, 2);
+  for (int p = 1; p < 4; ++p) {
+    const CardPlaces::Point to = CardPlaces::of(StageLayout::Desktop, state, kWidth, kHeight, p, 0);
+    const std::vector<PointsBars::Bar> dashes = dashesOf(state, kWidth / scale, p);
+    EXPECT_GE(to.x, dashes.front().x * scale) << p;
+    EXPECT_LE(to.x, (dashes.back().x + dashes.back().width) * scale) << p;
+    EXPECT_GE(to.y, dashes.front().y * scale) << p;
+    EXPECT_LE(to.y, (dashes.front().y + dashes.front().height) * scale) << p;
+  }
+  const CardPlaces::Point bank =
+      CardPlaces::of(StageLayout::Desktop, state, kWidth, kHeight, CardPlaces::kBank, 0);
+  EXPECT_FLOAT_EQ(bank.x, kRoundHexagonX * 400 / 256 * scale);
+  EXPECT_FLOAT_EQ(bank.y, kRoundHexagonY * 400 / 256 * scale);
+  EXPECT_GT(CardPlaces::of(StageLayout::Desktop, state, kWidth, kHeight, 0, 0).y, kHeight);
+  // (a console's as before)
+  const CardPlaces::Point onA3ds = CardPlaces::of(StageLayout::Console, state, 400, 240, 2, 0);
+  EXPECT_FLOAT_EQ(onA3ds.x, CardPlaces::of(state, 400, 240, 2, 0).x);
+  EXPECT_FLOAT_EQ(onA3ds.y, CardPlaces::of(state, 400, 240, 2, 0).y);
+}
+
 // What a player pays to the bank leaves from their home: the home planet,
 // or the one exhausted that was theirs; nothing when they've none
 TEST(CardPlacesTest, APlayersHomeOrFormerHome) {

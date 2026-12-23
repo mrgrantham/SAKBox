@@ -4,6 +4,7 @@
 #include <ScratchPadd/ConsoleScreens/DockLayout.hpp>
 
 #include <algorithm>
+#include <cmath>
 
 namespace ScratchPadd::ConsoleScreens {
 
@@ -96,6 +97,13 @@ std::optional<int> panelAt(const DockLayout &layout, int x, int y) {
     if (layout.panels[i].contains(x, y))
       return static_cast<int>(i);
   return std::nullopt;
+}
+
+int cornerKeptOn(int kept, int growsPast, int boardWidth) {
+  if (growsPast <= 0 || boardWidth <= growsPast)
+    return kept;
+  return static_cast<int>(std::ceil(static_cast<float>(kept) * static_cast<float>(boardWidth) /
+                                    static_cast<float>(growsPast)));
 }
 
 std::optional<int> uiSizeNamed(std::string_view name) {

@@ -54,7 +54,10 @@ DockPlan DockedWindow::plan() const {
           .margin = static_cast<int>(kMargin),
           .tab = {static_cast<int>(Scene::Overlay::textWidth(kTabLabel) + 2 * kTabPadding),
                   static_cast<int>(Scene::Overlay::lineHeight() + kTabPadding)},
-          .cornerKept = placed_.cornerKept * uiSize_,
+          // (the board folded: the whole window, the tab over its corner)
+          .cornerKept =
+              cornerKeptOn(placed_.cornerKept, placed_.cornerGrowsPast, stage_.width() / uiSize_) *
+              uiSize_,
           .touchOverBoard = overBoard_};
 }
 

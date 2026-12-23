@@ -3,6 +3,8 @@
 #include <CosmicHex/Handheld/Hud.hpp>
 #include <CosmicHex/Handheld/PointsBars.hpp>
 
+#include <algorithm>
+
 namespace CosmicHex::Handheld::CardPlaces {
 
 namespace {
@@ -11,7 +13,8 @@ float scaleOf(float width) { return width / 256; }
 } // namespace
 
 Point bank(float width) {
-  const float k = scaleOf(width);
+  // (the HUD's: at most a 3DS's sizes, TopFrame::k)
+  const float k = scaleOf(std::min(width, 400.0f));
   return {kRoundHexagonX * k, kRoundHexagonY * k};
 }
 
@@ -39,8 +42,17 @@ std::optional<Hex> homeOf(const State &state, int player) {
   return former;
 }
 
+Point of(StageLayout stage, const State &state, float width, float height, int who, int you) {
+  if (who != kBank && who == you)
+    return yourHand(width, height);
+  // (laid out as much smaller as the HUD's top rows are drawn bigger)
+  const float scale = hudTopScale(stage, width, height);
+  const Point laidOut = of(state, width / scale, height / scale, who, you);
+  return {laidOut.x * scale, laidOut.y * scale};
+}
+
 Point at(const TopFrame &frame, const State &state, int who, int you) {
-  return of(state, frame.width, frame.height, who, you);
+  return of(frame.stage, state, frame.width, frame.height, who, you);
 }
 
 Point paidFrom(const TopFrame &frame, const State &state, int payer, int you) {

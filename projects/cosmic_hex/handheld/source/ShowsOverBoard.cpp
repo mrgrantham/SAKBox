@@ -6,6 +6,8 @@
 #include <CosmicHex/Handheld/BoardPick.hpp>
 
 #include <CosmicHex/Handheld/BoardPieces.hpp>
+#include <CosmicHex/Handheld/CardPlaces.hpp>
+#include <CosmicHex/Handheld/DicePieces.hpp>
 #include <CosmicHex/Handheld/Hud.hpp>
 #include <CosmicHex/Handheld/MoveSpots.hpp>
 #include <CosmicHex/Handheld/OtherPlayers.hpp>
@@ -95,7 +97,8 @@ void ScreenPadd::drawShowsOverBoard(const TopFrame &frame) {
     break;
   case GameShows::OverBoard::HomePay:
     drawHomePay(frame, shows_.homePay(), state,
-                you >= 0 && shows_.homePay().current()->player == you);
+                you >= 0 && shows_.homePay().current()->player == you,
+                homeDieOnBoard(frame, state));
     // (its die waiting out for the game: the banner over it, the picker's
     // CHOOSE A RESOURCE as the star's choice opens)
     if (shows_.homePay().waitingForGame(t))
@@ -114,6 +117,26 @@ void ScreenPadd::drawShowsOverBoard(const TopFrame &frame) {
   // (a desktop's results over the board's middle: the board dimmed)
   if (resultsOverBoard())
     drawDimmedBoard(frame);
+}
+
+// How big the home die looked on the board as it left (homeDieAcrossOnBoard),
+// which its size facing you grows from: measured each frame until it has
+// risen out of its place, then kept for the rest of its show, so the camera
+// easing back meanwhile (the move's close-up) doesn't change it
+float ScreenPadd::homeDieOnBoard(const TopFrame &frame, const State &state) {
+  const HomePayShow &show = shows_.homePay();
+  const HomePayShow::Pay *pay = show.current();
+  const auto die = show.die(showsNow());
+  if (!pay || !die)
+    return homeDieOnBoard_;
+  const bool anotherShow = show.outAt() != homeDieMeasuredFor_;
+  if (anotherShow || (!homeDieLeft_ && die->lifted <= kHomeDieRisen))
+    if (const std::optional<Hex> home = CardPlaces::homeOf(state, pay->player))
+      homeDieOnBoard_ =
+          homeDieAcrossOnBoard(frame.camera, frame.height, BoardPieces::centre(*home));
+  homeDieMeasuredFor_ = show.outAt();
+  homeDieLeft_ = (homeDieLeft_ && !anotherShow) || die->lifted > kHomeDieRisen;
+  return homeDieOnBoard_;
 }
 
 // Over the board: the HUD; on your move, the list of moves when it's on;

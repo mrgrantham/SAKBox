@@ -1,10 +1,13 @@
 // The top screen's words, laid out on each handheld's screen in its own
 // font: the discovery's words and tile (no two may overlap, and all stay
 // on the screen), and the resource cards' names
+#include <CosmicHex/Handheld/BoardPieces.hpp>
 #include <CosmicHex/Handheld/BoardView.hpp>
+#include <CosmicHex/Handheld/CameraRig.hpp>
 #include <CosmicHex/Handheld/CardFace.hpp>
 #include <CosmicHex/Handheld/GameWords.hpp>
 #include <CosmicHex/Handheld/TopViews.hpp>
+#include <CosmicHex/Rules.hpp>
 
 #include <ScratchPadd/Scene/Font.hpp>
 
@@ -194,6 +197,68 @@ TEST(DiscoveryLayoutTest, AHomeDiesBackdropIsInFrontOfTheBoard) {
     EXPECT_GT(depths.piece - reach, camera.nearPlane) << width;
     // (the near tiles' pieces stand nearer than the 9 of the board itself)
     EXPECT_LT(depths.backdrop, 8.6f) << width;
+  }
+}
+
+// The home die facing you is bigger than it looked on the board as it left
+// (kHomeDieGrowth, 1.3 times), never smaller than at its smallest (a DS's 40
+// pixels, scaled), on a DS, a 3DS and a desktop's boards, from every home,
+// under the game's camera and the move's close-up (twice as close, lower);
+// and it stays in front of the board and past the near plane, with its card
+// whole in the show area under it and whose home pays above it. Drawn at
+// one size on the screen (a 3DS's, in a desktop's show area) it shrank as it
+// left the board on a desktop (from 71 to 137 pixels across to 50), and on
+// a console under the close-up
+TEST(DiscoveryLayoutTest, AHomeDieFacingYouIsBiggerThanOnTheBoard) {
+  const CosmicHex::State state =
+      CosmicHex::newGame(4, CosmicHex::agreedRules(CosmicHex::boardR3()));
+  // (the DS, the 3DS, a desktop's 1440 x 900 window at UI size 1 and 2560 x
+  // 1440 at 2; then small windows, where under the close-up the die grows
+  // only as far as leaves its card room, but still no smaller than on the
+  // board)
+  for (const auto &[stage, width, height, growth] :
+       {std::tuple{StageLayout::Console, 256.0f, 192.0f, kHomeDieGrowth},
+        std::tuple{StageLayout::Console, 400.0f, 240.0f, kHomeDieGrowth},
+        std::tuple{StageLayout::Desktop, 1104.0f, 900.0f, kHomeDieGrowth},
+        std::tuple{StageLayout::Desktop, 952.0f, 720.0f, kHomeDieGrowth},
+        std::tuple{StageLayout::Desktop, 1024.0f, 640.0f, 1.0f},
+        std::tuple{StageLayout::Desktop, 392.0f, 450.0f, 1.0f}}) {
+    const bool desktop = stage == StageLayout::Desktop;
+    const ShowArea area = showArea(stage, width, height);
+    const HomeDieLayout atSmallest = homeDieLayout(stage, width, height, 50, 0);
+    const float smallest = atSmallest.across;
+    for (const CosmicHex::Planet &planet : state.planets) {
+      if (planet.kind != CosmicHex::PlanetKind::Home)
+        continue;
+      const Scene::Vector3 tile = BoardPieces::centre(planet.hex);
+      const Scene::Camera game = gameCamera(0);
+      CameraRig rig; // (the close-up, settled on the home)
+      rig.aim(CameraRig::Close{.at = tile, .tilt = kCloseUpTilt});
+      for (int frame = 0; frame < 300; ++frame)
+        rig.step(1.0 / 60, game);
+      for (const Scene::Camera &seen : {game, rig.over(game)}) {
+        const Scene::Camera camera = fittedTo(seen, fittedAspect(width, height, desktop));
+        const auto fieldOfView = static_cast<float>(camera.fieldOfView);
+        const float onBoard = homeDieAcrossOnBoard(camera, height, tile);
+        const HomeDieLayout die = homeDieLayout(stage, width, height, fieldOfView, onBoard);
+        EXPECT_GE(die.across, growth * onBoard - 1e-3f) << width << " " << onBoard;
+        EXPECT_GE(die.across, smallest) << width;
+        // (in front of the board, past the near plane, even as it spins)
+        const FacingDepths depths = homeDieDepths(stage, width, height, fieldOfView, onBoard);
+        EXPECT_GT(2 * depths.piece - depths.backdrop, kBoardNearPlane) << width << " " << onBoard;
+        EXPECT_LT(depths.backdrop, 8.6f) << width << " " << onBoard;
+        // (on the screen, under whose home pays, its card whole in the show
+        // area under it)
+        const float top = die.y - die.across / 2 * 1.1547f, bottom = die.y + die.across / 2;
+        EXPECT_GE(die.titleY, 0) << width;
+        EXPECT_LT(die.titleY, top) << width << " " << onBoard;
+        EXPECT_GE(die.card.y, bottom) << width << " " << onBoard;
+        EXPECT_GE(die.card.height, atSmallest.card.height / 3 - 1e-3f) << width << " " << onBoard;
+        EXPECT_GE(die.card.x, area.x) << width;
+        EXPECT_LE(die.card.x + die.card.width, area.x + area.width) << width;
+        EXPECT_LE(die.card.y + die.card.height, area.y + area.height) << width << " " << onBoard;
+      }
+    }
   }
 }
 

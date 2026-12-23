@@ -76,6 +76,9 @@ struct Window {
   // its UI size's units (Cosmic Hex's badges): in the app's own layout the
   // folded dock's tab goes under it
   int cornerKept = 0;
+  // ...drawn bigger on a wider stage (Cosmic Hex's HUD): on one wider than
+  // this many units, as many times deeper as it's wider (0: never bigger)
+  int cornerGrowsPast = 0;
   ScreenChoice screens;
   std::string remember;
   std::string record;

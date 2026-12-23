@@ -8,6 +8,7 @@
 #include <CosmicHex/Handheld/CardPlaces.hpp>
 #include <CosmicHex/Handheld/DicePieces.hpp>
 #include <CosmicHex/Handheld/GameWords.hpp>
+#include <CosmicHex/Handheld/Hud.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/ScreenPictures.hpp>
 
@@ -23,15 +24,40 @@ namespace Scene = ScratchPadd::Scene;
 using namespace TopViewsDrawing;
 
 namespace {
-// Where the home die faces you (a DS's pixels, scaled): up the middle of
-// the screen, `kDieAcross` across its sides; the card held under it
+// Where the home die faces you at its smallest (a DS's pixels, scaled): up
+// the middle of the screen, `kDieAcross` across its sides; the card held
+// under it
 constexpr float kDieY = 50, kDieAcross = 40, kCardBelowDie = 28;
+// (its card's top this far under its sides' foot, however big it is)
+constexpr float kCardGap = kCardBelowDie - kDieAcross / 2;
+// The highest a bigger die's top goes (a DS's pixels, scaled): this far
+// under the top of a console's screen, under whose home pays (its words'
+// middle 8 down); on a desktop's board this far under the HUD's top rows,
+// its words above it
+constexpr float kDieTopAtMost = 16, kTitleDown = 8;
+// (spinning, its corners reach 2 / sqrt(3) of its across up and down)
+constexpr float kAcrossCorners = 1.1547005f;
+// How far in front of the camera its backdrop may be (board units, as on a
+// console: nearness), and the nearest its own front may come: the board's
+// nearest pieces are at 8.6 (DiscoveryLayout_test) and the near plane at 3
+// (kBoardNearPlane), each with a little to spare
+constexpr float kFarthestBackdrop = 8.4f, kNearestFront = 3.3f;
+// How far behind its middle its backdrop is, a share of its size (its
+// corners reach 1.34 back as it spins)
+constexpr float kClearOfItsSpin = 1.4f;
+// The least of its card's height a bigger die leaves it, a share of its
+// height under the die at its smallest (in a small window, under the
+// move's close-up, the die grows no more than that leaves room for)
+constexpr float kLeastCardShare = 1.0f / 3;
+// The fewest units of depth a pixel of its across may take: so near and big
+// (for its backdrop to stay in front of the board), any bigger on the screen
+// would bring its front past kNearestFront
+constexpr float kLeastDepthPerAcross =
+    kClearOfItsSpin * (kFarthestBackdrop + kNearestFront) / (kFarthestBackdrop - kNearestFront);
 // Their scale in a show area (showArea): a DS's sizes by the width, but no
 // more than by the height, so the die and its whole card fit the 3DS's
 // shorter screen
 float homePayScale(const ShowArea &area) { return std::min(area.width / 256, area.height / 192); }
-// Where the die faces you, its middle down the screen
-float homeDieY(const ShowArea &area) { return area.y + kDieY * homePayScale(area); }
 // The opening onto space left while the die is out: just under where the
 // die seats (its face shows down to its settle's sink, and is gone into
 // space as it dips: HomePayShow's kSeatSink and kDip)
@@ -85,35 +111,39 @@ void homeDieAt(const TopFrame &f, const Scene::Transform &pose, float stretch, A
                                 .colour = BoardColours::ofFace(face)});
 }
 
-// How much smaller than its own size the die facing you is drawn: a little
-// on every screen, so it's near enough for the backdrop behind it to be in
-// front of the whole board, and on a desktop as every piece facing you is
-// (facingShrink)
+// How much smaller than its own size the die facing you at its smallest is
+// drawn: a little on every screen, so it's near enough for the backdrop
+// behind it to be in front of the whole board, and on a desktop as every
+// piece facing you is (facingShrink)
 float homeDieShrink(StageLayout stage, float width, float height) {
   constexpr float kNearer = 0.85f;
   return kNearer * facingShrink(stage, width, height);
 }
-// Where the die faces you: up the middle of the show area, kDieAcross
-// across (a DS's, scaled), as near as its size puts it (homeDieShrink)
-Scene::Transform dieFacingYou(const TopFrame &f) {
-  const ShowArea area = showArea(f.stage, f.width, f.height);
-  return homeDieFacing(f.camera, f.width, f.height, f.width / 2, homeDieY(area),
-                       kDieAcross * homePayScale(area) /
-                           (homeDieShrink(f.stage, f.width, f.height) * nearness(f.camera)));
+// How far a die of size 1 is from the camera for each pixel it's across, on
+// a screen `height` tall seen with `fieldOfView` (homeDieFacing's)
+float depthPerAcross(float height, float fieldOfView) {
+  return kHomeDieScale * height / (2 * std::tan(fieldOfView * kPi / 360));
+}
+// Where the die faces you: up the middle of the screen, as big as
+// homeDieLayout has it, as near as its size puts it
+Scene::Transform dieFacingYou(const TopFrame &f, const HomeDieLayout &layout) {
+  return homeDieFacing(f.camera, f.width, f.height, f.width / 2, layout.y,
+                       layout.across / (layout.size * nearness(f.camera)));
 }
 
 // The die from its place to facing you, as the show has it now (pulled out
 // of its tile, flat at first and stretching: homeDieStretch; its place
 // empty space while it's out, rippling where it leaves and seats)
-void homeDie(const TopFrame &f, const HomePayShow::Die &die, Hex hex, Art::Face face) {
+void homeDie(const TopFrame &f, const HomePayShow::Die &die, Hex hex, Art::Face face,
+             const HomeDieLayout &layout) {
   if (die.out) {
     emptyPlace(f, hex);
-    // (bowing up the screen: it leaps up and over, an arc; shrinking to
-    // its size facing you once it's risen out)
+    // (bowing up the screen: it leaps up and over, an arc; from its own
+    // size to its size facing you once it's risen out)
     const Scene::Transform pose =
-        homeDiePose(homeDieInBoard(BoardPieces::centre(hex)), dieFacingYou(f),
+        homeDiePose(homeDieInBoard(BoardPieces::centre(hex)), dieFacingYou(f, layout),
                     viewAxes(f.camera).up * 1.2f, die.lifted, die.sink, die.turn) *
-        shrunk(homeDieShrink(f.stage, f.width, f.height) * nearness(f.camera),
+        shrunk(layout.size * nearness(f.camera),
                (die.lifted - kHomeDieRisen) / (1 - kHomeDieRisen));
     homeDieAt(f, pose, homeDieStretch(die.lifted), face);
   }
@@ -127,12 +157,12 @@ constexpr float kGivesScale = 1.5f;
 // The card out of the die, held big with its name, then off to its player
 // (flyingCard), what it gives under it
 void homePayCard(const TopFrame &f, const HomePayShow::Card &card, const State &state, int player,
-                 bool yours) {
+                 bool yours, const HomeDieLayout &layout) {
   const float k = f.k();
-  const CardBox big = homePayCardBox(f.stage, f.width, f.height);
+  const CardBox &big = layout.card;
   const float givesScale = kGivesScale * k, heldX = f.width / 2;
   // (rising out of the die to under it as it grows)
-  const float dieY = homeDieY(showArea(f.stage, f.width, f.height));
+  const float dieY = layout.y;
   flyingCard(f, {.resource = card.resource,
                  .width = big.width,
                  .from = {heldX, dieY},
@@ -153,52 +183,104 @@ void homePayCard(const TopFrame &f, const HomePayShow::Card &card, const State &
 }
 } // namespace
 
-CardBox homePayCardBox(StageLayout stage, float width, float height) {
-  // (as big as fits under the die, with what it gives under it, in the show
-  // area)
+float homeDieAcrossOnBoard(const Scene::Camera &camera, float height, const Scene::Vector3 &tile) {
+  const Scene::Transform inBoard = homeDieInBoard(tile);
+  const Scene::Vector3 leaving = homeDiePose(inBoard, inBoard, {}, kHomeDieRisen, 0, 0).position();
+  const float depth = (leaving - camera.eye).dot(viewAxes(camera).forward);
+  if (depth <= 0)
+    return 0; // (behind the camera: not seen)
+  return depthPerAcross(height, static_cast<float>(camera.fieldOfView)) / depth;
+}
+
+HomeDieLayout homeDieLayout(StageLayout stage, float width, float height, float fieldOfView,
+                            float dieOnBoard) {
   const ShowArea area = showArea(stage, width, height);
-  const float k = area.width / 256, top = area.y + (kDieY + kCardBelowDie) * homePayScale(area);
+  const float k = std::min(width, 400.0f) / 256, dk = homePayScale(area);
+  const float smallest = kDieAcross * dk, perAcross = depthPerAcross(height, fieldOfView);
   const float givesHeight = Scene::Overlay::lineHeight(kGivesScale * k);
-  const float w = std::min(
-      70 * k, CardFace::widthToFit(area.width, area.y + area.height - top - givesHeight - 8 * k));
-  return {area.x + area.width / 2 - w / 2, top, w, CardFace::heightOf(w)};
+  const auto cardWidthFrom = [&](float top) {
+    return std::min(
+        70 * k, CardFace::widthToFit(area.width, area.y + area.height - top - givesHeight - 8 * k));
+  };
+  // Where its top may go: as high as its words (or the HUD's top rows)
+  // leave room, but no higher than at its smallest; and its foot: no lower
+  // than leaves its card kLeastCardShare of its height
+  const float foot = area.y + (kDieY + kDieAcross / 2) * dk;
+  const float smallestCardTop = area.y + (kDieY + kCardBelowDie) * dk;
+  const float smallestTop = foot - smallest / 2 - smallest / 2 * kAcrossCorners;
+  const float room = showsAsOnAConsole(stage) ? area.y : topRowsBottom(stage, width, height);
+  const float highest = std::min(room + kDieTopAtMost * k, smallestTop);
+  const float lowestFoot = area.y + area.height - givesHeight - 8 * k -
+                           kLeastCardShare * CardFace::heightOf(cardWidthFrom(smallestCardTop)) -
+                           kCardGap * dk;
+  // How big: kHomeDieGrowth times as it looked on the board, never smaller
+  // than at its smallest, nor bigger than fits between those, nor so big it
+  // can't be near enough (and drawn big enough) to stay in front of the
+  // board without passing the near plane
+  const float fits = 2 * (lowestFoot - highest) / (1 + kAcrossCorners);
+  const float across = std::max(
+      smallest, std::min({kHomeDieGrowth * dieOnBoard, fits, perAcross / kLeastDepthPerAcross}));
+  // Grown up from its smallest's foot as far as it may go; past that, lower
+  const float y = std::max(foot - across / 2, highest + across / 2 * kAcrossCorners);
+  const float top = y - across / 2 * kAcrossCorners;
+  // How big its 3D is drawn: as near as at its smallest where its backdrop
+  // stays in front of the board there (drawn as much bigger as it's
+  // bigger), else nearer and so less big
+  const float atSmallest = homeDieShrink(stage, width, height);
+  const float size = std::min(atSmallest * across / smallest,
+                              kFarthestBackdrop / (perAcross / across + kClearOfItsSpin));
+  // Its card under it, as big as fits above what it gives, in the show area
+  const float cardTop = std::max(smallestCardTop, y + across / 2 + kCardGap * dk);
+  const float w = cardWidthFrom(cardTop);
+  return {.across = across,
+          .y = y,
+          .size = size,
+          .titleY = std::min(area.y + kTitleDown * k, top - kTitleDown * k),
+          .card = {area.x + area.width / 2 - w / 2, cardTop, w, CardFace::heightOf(w)}};
 }
 
-FacingDepths homeDieDepths(StageLayout stage, float width, float height, float fieldOfView) {
-  const float size = homeDieShrink(stage, width, height);
-  const float across = kDieAcross * homePayScale(showArea(stage, width, height));
-  const float die =
-      size * kHomeDieScale * height / (across * 2 * std::tan(fieldOfView * kPi / 360));
-  constexpr float kClearOfItsSpin = 1.4f; // (its corners reach 1.34 back as it spins)
-  return {.piece = die, .backdrop = die + kClearOfItsSpin * size};
+CardBox homePayCardBox(StageLayout stage, float width, float height) {
+  // (the field of view only limits a die bigger than its smallest)
+  constexpr float kAnyFieldOfView = 50, kNoneMeasured = 0;
+  return homeDieLayout(stage, width, height, kAnyFieldOfView, kNoneMeasured).card;
 }
 
-void drawHomePay(const TopFrame &f, const HomePayShow &show, const State &state, bool yours) {
+FacingDepths homeDieDepths(StageLayout stage, float width, float height, float fieldOfView,
+                           float dieOnBoard) {
+  const HomeDieLayout layout = homeDieLayout(stage, width, height, fieldOfView, dieOnBoard);
+  const float die = layout.size * depthPerAcross(height, fieldOfView) / layout.across;
+  return {.piece = die, .backdrop = die + kClearOfItsSpin * layout.size};
+}
+
+void drawHomePay(const TopFrame &f, const HomePayShow &show, const State &state, bool yours,
+                 float dieOnBoard) {
   const HomePayShow::Pay *pay = show.current();
   const auto die = show.die(f.now);
   if (!pay || !die)
     return;
-  const ShowArea area = showArea(f.stage, f.width, f.height);
-  const float k = f.k(), dk = homePayScale(area);
+  const float k = f.k();
+  const auto fieldOfView = static_cast<float>(f.camera.fieldOfView);
+  const HomeDieLayout layout = homeDieLayout(f.stage, f.width, f.height, fieldOfView, dieOnBoard);
   // A dim backdrop once it faces you, behind it (it rises through its
   // plane on the way up and back, so only near the end)
   const float facing = std::clamp((die->lifted - 0.85f) / 0.15f, 0.0f, 1.0f);
-  dimBoard(f, facing, homeDieDepths(f.stage, f.width, f.height, f.camera.fieldOfView).backdrop);
+  dimBoard(f, facing, homeDieDepths(f.stage, f.width, f.height, fieldOfView, dieOnBoard).backdrop);
   const std::optional<Hex> home = CardPlaces::homeOf(state, pay->player);
   const std::optional<Art::Face> face = home ? faceAt(state, *home) : std::nullopt;
   if (home && face)
-    homeDie(f, *die, *home, *face);
+    homeDie(f, *die, *home, *face, layout);
   if (facing > 0.5f) {
     const std::string whose = yours ? "Your home" : f.names[pay->player] + "'s home";
-    f.overlay.textCentred(f.width / 2, area.y + 8 * k, whose + " pays",
+    f.overlay.textCentred(f.width / 2, layout.titleY, whose + " pays",
                           BoardColours::ofPlayer(pay->player), k);
   }
   if (show.waitingForChoice(f.now))
-    f.overlay.textCentred(f.width / 2, area.y + (kDieY + kCardBelowDie + 8) * dk,
-                          choiceWords(yours), Palette::kHighlight, 1.5f * k);
+    f.overlay.textCentred( // (where its card will be)
+        f.width / 2, layout.card.y + kCardGap * homePayScale(showArea(f.stage, f.width, f.height)),
+        choiceWords(yours), Palette::kHighlight, 1.5f * k);
   // (two as it pays again: the one before flying off as the next grows)
   for (const HomePayShow::Card &card : show.cards(f.now))
-    homePayCard(f, card, state, pay->player, yours);
+    homePayCard(f, card, state, pay->player, yours, layout);
 }
 
 } // namespace CosmicHex::Handheld

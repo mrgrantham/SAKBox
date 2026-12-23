@@ -179,6 +179,20 @@ void ScriptedGame::runTable() {
   sendSnapshot(done);
 }
 
+bool ScriptedGame::tradeArriving() const {
+  return screen_.mode() == BottomScreen::Mode::Trade &&
+         shows_.tradeArrival().moving(shows_.gameNow());
+}
+
+bool ScriptedGame::putTradeScreenInPlace() {
+  if (!tradeArriving())
+    return false;
+  ++tradeScreensPutInPlace_;
+  shows_.answerTouch();
+  shows_.tradeScreenInPlace();
+  return true;
+}
+
 void ScriptedGame::apply(const ScriptedInput &input) {
   ++inputs_;
   // (the console passed to the next person: the touch, or A, takes it)
@@ -197,6 +211,10 @@ void ScriptedGame::apply(const ScriptedInput &input) {
       shows_.answerTouch();
       return;
     }
+    // (as the app's: the trade screen still coming down put in place, and
+    // the touch used for nothing else)
+    if (putTradeScreenInPlace())
+      return;
     // (as the app's tapBoard: the board's spot under it, when the board
     // shows; the touch answered at once)
     const bool board = screen_.mode() == BottomScreen::Mode::Board ||
@@ -228,6 +246,8 @@ void ScriptedGame::apply(const ScriptedInput &input) {
   }
   if (screen_.looking() ||
       (shows_.latest() && (shows_.latest()->yourMove || shows_.yourRollWaits()))) {
+    if (putTradeScreenInPlace()) // (as the app's buttons)
+      return;
     const BottomScreen::Outcome outcome = screen_.press(input.key);
     shows_.answerPress(outcome);
     shows_.use(outcome);

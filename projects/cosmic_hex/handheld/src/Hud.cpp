@@ -157,11 +157,20 @@ float badgesBottom(float width) {
   return kBadgesWordY * k + Scene::Overlay::lineHeight() / 2;
 }
 
-float topRowsBottom(float width) {
+float hudTopScale(StageLayout stage, float width, float height) {
+  if (stage != StageLayout::Desktop)
+    return 1;
+  constexpr float kThreeDsHeight = 240;
+  return std::max(1.0f, std::min(width / kHudConsoleSizeUpTo, height / kThreeDsHeight));
+}
+
+float topRowsBottom(StageLayout stage, float width, float height) {
   constexpr int kMostPlayers = 4;
-  const float k = std::min(width, 400.0f) / 256;
+  // (laid out on a board as much narrower as they're drawn bigger: drawHud)
+  const float scale = hudTopScale(stage, width, height), laidOut = width / scale;
+  const float k = std::min(laidOut, 400.0f) / 256;
   const float word = (kRoundHexagonY + kRoundWordDown) * k + Scene::Overlay::lineHeight() / 2;
-  return std::max({word, badgesBottom(width), PointsBars::bottom(kMostPlayers)});
+  return scale * std::max({word, badgesBottom(laidOut), PointsBars::bottom(kMostPlayers)});
 }
 
 void drawBadge(Scene::Overlay &overlay, float x, float y, float radius, bool earned, float shown) {
@@ -205,14 +214,23 @@ std::string hudWinner(const State &state, std::string_view winLine, bool results
 void drawHud(const TopFrame &f, const State &state, const HudLook &look) {
   if (look.shown <= 0)
     return;
+  // The top rows, laid out on a screen as much smaller as they're drawn
+  // bigger (hudTopScale), then scaled up together about its top left
+  const float scale = hudTopScale(f.stage, f.width, f.height);
+  TopFrame top = f;
+  top.width = f.width / scale;
+  top.height = f.height / scale;
+  const Scene::Overlay::Mark topRows = f.overlay.mark();
   for (const PointsBars::Bar &bar :
-       PointsBars::of(state, static_cast<int>(f.width), look.outlineRow))
+       PointsBars::of(state, static_cast<int>(top.width), look.outlineRow))
     f.overlay.rectangle(bar.x, bar.y, bar.width, bar.height, faded(bar.colour, look.shown));
   if (look.pops)
-    pointsPopping(f, state, *look.pops, look.shown);
+    pointsPopping(top, state, *look.pops, look.shown);
   if (look.names)
-    rowWords(f, state, *look.names, look.shown);
-  corners(f, state, look);
+    rowWords(top, state, *look.names, look.shown);
+  corners(top, state, look);
+  if (scale != 1)
+    f.overlay.scaleSince(topRows, scale);
   if (!look.lastMove.empty())
     lastMove(f, look.lastMove, look.shown);
   if (look.turnLine)

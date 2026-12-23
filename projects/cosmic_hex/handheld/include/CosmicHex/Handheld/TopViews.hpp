@@ -117,7 +117,8 @@ CardBox playedCardBox(StageLayout stage, float width, float height);
 // The resource picker's card in focus, between its title and what you
 // could build
 CardBox pickCardBox(StageLayout stage, float width, float height);
-// A home's card, held under its die, over what it gives
+// A home's card, held under its die at its smallest, over what it gives (a
+// bigger die's: homeDieLayout)
 CardBox homePayCardBox(StageLayout stage, float width, float height);
 
 // One frame's drawing
@@ -366,9 +367,39 @@ void drawRollPay(const TopFrame &frame, const RollPayShow &show, const State &st
 // (CardPlaces: yours, `yours`, down to the bottom screen; a bot's, to
 // their row of the points bars); then the die set back in its place, space
 // rippling where it seats
-void drawHomePay(const TopFrame &frame, const HomePayShow &show, const State &state, bool yours);
-// ...and how far in front of the camera the die faces you on a screen
-// `width` x `height`, and the backdrop behind it
-FacingDepths homeDieDepths(StageLayout stage, float width, float height, float fieldOfView);
+// (`dieOnBoard`: how big its die looked on the board as it left,
+// homeDieAcrossOnBoard, measured by the caller then and kept for the show;
+// 0: none measured)
+void drawHomePay(const TopFrame &frame, const HomePayShow &show, const State &state, bool yours,
+                 float dieOnBoard = 0);
+// How many pixels across its sides the home die looks on a screen `height`
+// pixels tall, seen by `camera`, as it leaves its home's tile at `tile`
+// (risen straight up out of its place, kHomeDieRisen)
+float homeDieAcrossOnBoard(const ScratchPadd::Scene::Camera &camera, float height,
+                           const ScratchPadd::Scene::Vector3 &tile);
+// Where the die faces you on a screen `width` x `height` in layout `stage`
+// seen with a field of view `fieldOfView`, as big as `dieOnBoard` puts it
+// (how big it looked on the board as it left): kHomeDieGrowth times that,
+// for its sides to read bigger than on the board, and never smaller than
+// its size before (a DS's 40 pixels, scaled to the show area). It grows up
+// from where its foot was, then pushes its card down (smaller) as it must;
+// a console's stays under its words at the top, a desktop's under the HUD's
+// top rows. How big its 3D is drawn (`size`, of its own, and so how near the
+// camera) keeps it and the backdrop behind it in front of the board and
+// past the near plane, however big it is on the screen
+inline constexpr float kHomeDieGrowth = 1.3f;
+struct HomeDieLayout {
+  float across = 0; // (pixels across its sides)
+  float y = 0;      // (its middle, down the screen)
+  float size = 1;   // (its 3D's scale: homeDieDepths)
+  float titleY = 0; // (whose home pays: its words' middle)
+  CardBox card;     // (its card, under it: homePayCardBox)
+};
+HomeDieLayout homeDieLayout(StageLayout stage, float width, float height, float fieldOfView,
+                            float dieOnBoard);
+// ...and how far in front of the camera the die faces you, and the
+// backdrop behind it
+FacingDepths homeDieDepths(StageLayout stage, float width, float height, float fieldOfView,
+                           float dieOnBoard = 0);
 
 } // namespace CosmicHex::Handheld

@@ -39,14 +39,33 @@ inline constexpr float kBadgeRadius = 6; // (the HUD's, a DS's pixels: room for 
 void drawBadge(ScratchPadd::Scene::Overlay &overlay, float x, float y, float radius, bool earned,
                float shown = 1);
 
+// On a desktop's board the HUD's top rows (the points bars and their words,
+// ROUND and the badges) are drawn bigger the wider the board is: at their
+// console size on a board up to this wide (its UI size's units), and as
+// many times bigger as the board is wider. A desktop's board is far wider
+// than a 3DS's screen, which the rows' sizes were laid out for, and they
+// were small on it (the user's choice of the mockups: twice as big at
+// 1440 x 900 at UI size 1, whose board is 1104 wide; 1.7 times on top of
+// UI size 2 at 2560 x 1440, a board 952 wide)
+inline constexpr float kHudConsoleSizeUpTo = 552;
+// How many times bigger the top rows are drawn on a board `width` x
+// `height` (a desktop's in its UI size's units) in layout `stage`: 1 on a
+// console's screen and in the two screens' layout (a 3DS's top screen),
+// and on a desktop's board no wider than kHudConsoleSizeUpTo. Never more
+// than the board's height over a 3DS's: on a short, wide window the rows
+// keep the share of its height they have on a 3DS, clear of a banner across
+// its middle
+float hudTopScale(StageLayout stage, float width, float height);
+
 // How far down the badges and their word reach, top right, on a screen
-// `width` wide (in its pixels; a desktop's in its UI size's units): what
-// stays clear of them there (a desktop's folded dock's tab) goes under it
+// `width` wide (in its pixels; a desktop's in its UI size's units) at
+// their console size (hudTopScale 1): what stays clear of them there (a
+// desktop's folded dock's tab) goes under it
 float badgesBottom(float width);
-// ...and all the HUD's top rows: ROUND's word (the lowest), the badges and
-// the points bars of as many as can play. A desktop's shows on a narrow
-// board start under it (showArea)
-float topRowsBottom(float width);
+// ...and all the HUD's top rows, as drawn in layout `stage` (hudTopScale):
+// ROUND's word (the lowest), the badges and the points bars of as many as
+// can play. A desktop's shows on a narrow board start under it (showArea)
+float topRowsBottom(StageLayout stage, float width, float height);
 
 // A turn just ended, told in a line over the last move's band
 // (GameShows::turnLine): who in their colour, what they did after it

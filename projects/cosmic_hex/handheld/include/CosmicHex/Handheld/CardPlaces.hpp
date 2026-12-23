@@ -37,12 +37,15 @@ Point playerRow(const State &state, float width, int player);
 // Where cards to or from `who` (a player, or kBank) go, `you` the player
 // whose hand is below (none, -1, while watching)
 Point of(const State &state, float width, float height, int who, int you);
+// ...in layout `stage`: a player's row and the bank where the HUD draws
+// them, bigger on a wide desktop board (hudTopScale)
+Point of(StageLayout stage, const State &state, float width, float height, int who, int you);
 
 // The planet a player's payments leave from: their home, or the one that
 // was theirs until it was exhausted; none when they have neither
 std::optional<Hex> homeOf(const State &state, int player);
 
-// `of` on a frame's screen
+// `of` on a frame's screen, in its layout
 Point at(const TopFrame &frame, const State &state, int who, int you);
 // Where a payment from `payer` to the bank leaves: their home on the
 // screen as the camera has it this frame (following it as it moves), else

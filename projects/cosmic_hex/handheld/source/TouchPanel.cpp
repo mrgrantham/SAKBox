@@ -173,7 +173,7 @@ void ScreenPadd::pressInGame(const Input::Edges &pressed, bool zooming, Input::B
   // (the trade screen still coming in: in place at once, as a tap does)
   if (key && tradeArriving()) {
     shows_.answerTouch();
-    shows_.skip(true);
+    shows_.tradeScreenInPlace();
     touchDirty_ = true;
     return;
   }
@@ -298,10 +298,12 @@ void ScreenPadd::tapBoardAt(int x, int y, const std::optional<BoardPicture::Spot
     return;
   }
   // (the trade screen still coming in: in place at once, and the tap used
-  // for nothing else, so nothing on it is touched unseen)
+  // for nothing else, so nothing on it is touched unseen; its banner sweeps
+  // on, the offer's words still to read: a B-style skip took it off in the
+  // frame it came in)
   if (tradeArriving()) {
     shows_.answerTouch();
-    shows_.skip(true);
+    shows_.tradeScreenInPlace();
     touchDirty_ = true;
     return;
   }

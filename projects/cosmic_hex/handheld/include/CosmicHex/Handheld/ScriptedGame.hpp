@@ -84,6 +84,9 @@ public:
   double seconds() const { return now_; }
   int inputs() const { return inputs_; }
   int taps() const { return taps_; } // (of the inputs, the taps: none, buttons only)
+  // Of the inputs, those that came as an offer's trade screen came down,
+  // which only put it in place (as the app's touch panel has them)
+  int tradeScreensPutInPlace() const { return tradeScreensPutInPlace_; }
   // The player's stalls (ScriptedPlayer::stalls): none in a good run
   int stalls() const { return player_.stalls(); }
   // The console passed from one person to another, and what the screens
@@ -115,6 +118,10 @@ public:
   void apply(const ScriptedInput &input);
 
 private:
+  // An offer's trade screen still coming down (as the app's tradeArriving):
+  // a touch or a button then only puts it in place
+  bool tradeArriving() const;
+  bool putTradeScreenInPlace();
   using Time = GameShows::RealClock::time_point;
   Time at(double seconds) const;
   // The table's thread: its messages, and a move each kSecondsAMove
@@ -152,7 +159,7 @@ private:
   };
   std::deque<OnItsWay> snapshots_;
   double nextInput_ = 0;
-  int inputs_ = 0, taps_ = 0, passes_ = 0;
+  int inputs_ = 0, taps_ = 0, passes_ = 0, tradeScreensPutInPlace_ = 0;
   std::vector<std::string> secrets_;
   // The touch panel's screen as last seen, and the choices that opened early
   BottomScreen::Mode modeSeen_ = BottomScreen::Mode::Board;

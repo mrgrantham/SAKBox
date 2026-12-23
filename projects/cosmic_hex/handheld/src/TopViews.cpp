@@ -41,7 +41,7 @@ ShowArea showArea(StageLayout stage, float width, float height) {
   // height still fits (at whole pixels of the UI size, as the overlay draws
   // sharpest)
   const float spare = std::max(0.0f, height - kThreeDsHeight);
-  const float top = std::min(std::ceil(topRowsBottom(width)), spare);
+  const float top = std::min(std::ceil(topRowsBottom(stage, width, height)), spare);
   if (width <= kThreeDsWidth) {
     const float foot = std::max(std::floor(lastMoveBandTop(height)), top + kThreeDsHeight);
     return {.y = top, .width = width, .height = foot - top};
@@ -62,7 +62,7 @@ std::optional<float> heldBandAboveShowArea(StageLayout stage, float width, float
   constexpr float kGap = 6;
   const float k = area.width / 256;
   const float top = std::floor(area.y - kGap * k - ScratchPadd::Banner::heightAt(k));
-  return top >= topRowsBottom(width) ? std::optional(top) : std::nullopt;
+  return top >= topRowsBottom(stage, width, height) ? std::optional(top) : std::nullopt;
 }
 } // namespace
 

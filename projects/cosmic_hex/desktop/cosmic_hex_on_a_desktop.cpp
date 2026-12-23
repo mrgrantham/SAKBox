@@ -133,7 +133,7 @@ struct WindowAsked {
     if (layout)
       window.layout = *layout;
     if (uiSize)
-      window.uiSize = *uiSize;
+      window.uiSize = uiSize;
     window.record = record;
     window.recordAs = recordAs;
     return window;
@@ -219,8 +219,9 @@ int main(int argc, char **argv) {
                 {.title = "Cosmic Hex", .layout = WindowLayout::Desktop, .remember = "window.txt"}))
           : asked.over({.title = "Cosmic Hex", .layout = WindowLayout::Desktop});
   // (the folded dock's tab under the HUD's badges, top right: as low as
-  // they reach on the widest board)
+  // they reach at their console size, and drawn bigger on a wider board)
   window.cornerKept = static_cast<int>(std::ceil(CosmicHex::Handheld::badgesBottom(400)));
+  window.cornerGrowsPast = static_cast<int>(CosmicHex::Handheld::kHudConsoleSizeUpTo);
   ScratchPadd::ConsoleScreens::placeWindow(window);
   CosmicHex::Handheld::App::DemoRunPadd::ask(run);
   ScratchPadd::SystemImplementation<

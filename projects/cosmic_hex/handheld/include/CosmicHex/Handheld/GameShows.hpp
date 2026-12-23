@@ -198,6 +198,10 @@ public:
   // itself (`pressed`: B; else the Animations setting, every frame)
   bool skippable() const;
   void skip(bool pressed);
+  // The trade screen still coming down put in place at once, and nothing
+  // else (a tap or a button on the touch panel as it comes): its banner
+  // sweeps on with the offer's words. B (skip) ends both
+  void tradeScreenInPlace();
   // A ship's close-up playing (ShipCloseUp: the camera near a ship that
   // moves), and ending it at once, as a touch, a click or any key does:
   // the pieces where they were going, the table let go, what the move
@@ -247,7 +251,9 @@ public:
   // shown it (a find's words in, a home's die landed on its star, the
   // cards dealt turned over) and nothing else plays over the board or
   // sweeps across it (the dice, the pieces, a show, a banner); and whether
-  // one is due and waits so now (a person waits for it to open)
+  // one is due and waits so now (a person waits for it to open), or an
+  // offer to you waits for its banner to be read and its trade screen to
+  // come down (a person answers it then)
   bool choiceWaits() const;
   bool yourChoiceWaits() const;
   // Anything the stage shows moving (the shows, banners, the views

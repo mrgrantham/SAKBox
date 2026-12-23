@@ -382,6 +382,12 @@ private:
   // How far Show resources' cards are in this frame (drawResources), which
   // a console's HUD gives way to
   float resourcesShown_ = 0;
+  // How big the home die looked on the board as it left (homeDieOnBoard):
+  // for which show (its die's leaving), and whether it has left yet
+  float homeDieOnBoard_ = 0;
+  double homeDieMeasuredFor_ = -1;
+  bool homeDieLeft_ = false;
+  float homeDieOnBoard(const TopFrame &frame, const State &state);
   std::size_t cursor_ = 0;
   // What the buttons cover on the map, as last drawn; and whether the
   // touch panel shows the map as last drawn (so only what changes needs
