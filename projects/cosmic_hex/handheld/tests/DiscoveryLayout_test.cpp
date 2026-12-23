@@ -216,9 +216,10 @@ TEST(DiscoveryLayoutTest, AHomeDieFacingYouIsBiggerThanOnTheBoard) {
   const CosmicHex::State state =
       CosmicHex::newGame(4, CosmicHex::agreedRules(CosmicHex::boardR3()));
   // (the DS, the 3DS, a desktop's 1440 x 900 window at UI size 1, 2560 x
-  // 1440 at 2, and a 1024 x 640 board; then small windows, where under the
-  // close-up the die grows only as far as leaves its card room, but still no
-  // smaller than on the board)
+  // 1440 at 2, and a 1024 x 640 board; then small and short boards, where
+  // under the close-up the die grows only as far as leaves its card room,
+  // but still no smaller than on the board: at 1,360 x 640 it was 0.78
+  // times its size there, in the 3DS-sized show area alone)
   for (const auto &[stage, width, height, growth] :
        {std::tuple{StageLayout::Console, 256.0f, 192.0f, kHomeDieGrowth},
         std::tuple{StageLayout::Console, 400.0f, 240.0f, kHomeDieGrowth},
@@ -226,6 +227,7 @@ TEST(DiscoveryLayoutTest, AHomeDieFacingYouIsBiggerThanOnTheBoard) {
         std::tuple{StageLayout::Desktop, 952.0f, 720.0f, kHomeDieGrowth},
         std::tuple{StageLayout::Desktop, 1024.0f, 640.0f, kHomeDieGrowth},
         std::tuple{StageLayout::Desktop, 800.0f, 500.0f, 1.0f},
+        std::tuple{StageLayout::Desktop, 1360.0f, 640.0f, 1.0f},
         std::tuple{StageLayout::Desktop, 392.0f, 450.0f, 1.0f}}) {
     const bool desktop = stage == StageLayout::Desktop;
     const ShowArea area = showArea(stage, width, height);
