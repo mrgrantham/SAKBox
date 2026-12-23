@@ -281,7 +281,7 @@ TEST(FontTest, ADesktopDrawsItsOwnOrbitron) { EXPECT_EQ(&Font::platform(), &kOrb
 // 1440 x 900 board from the 4 (the consoles' largest, 3.125, was magnified
 // 1.25 times), a title at 6.25 from its own
 TEST(FontTest, ADesktopsBigWordsAreBakedNearTheirSize) {
-  for (const auto [scale, baked] :
+  for (const auto &[scale, baked] :
        {std::pair{3.9f, 4.0f}, std::pair{6.25f, 6.25f}, std::pair{9.5f, 10.0f}}) {
     std::vector<TextPiece> pieces;
     kOrbitronDesktop.layOut("H", scale, pieces);
