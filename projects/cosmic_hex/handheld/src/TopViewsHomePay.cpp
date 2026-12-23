@@ -46,8 +46,10 @@ constexpr float kFarthestBackdrop = 8.4f, kNearestFront = 3.3f;
 // corners reach 1.34 back as it spins)
 constexpr float kClearOfItsSpin = 1.4f;
 // The least of its card's height a bigger die leaves it, a share of its
-// height under the die at its smallest (in a small window, under the
-// move's close-up, the die grows no more than that leaves room for)
+// height under the die at its smallest, where even the show area grown
+// down to the turn's line (homePayFoot) can't hold it whole: in a small
+// window under the move's close-up the die grows no more than that leaves
+// room for
 constexpr float kLeastCardShare = 1.0f / 3;
 // The fewest units of depth a pixel of its across may take: so near and big
 // (for its backdrop to stay in front of the board), any bigger on the screen
@@ -63,6 +65,18 @@ float homePayScale(const ShowArea &area) { return std::min(area.width / 256, are
 // space as it dips: HomePayShow's kSeatSink and kDip)
 constexpr float kHoleBelow = HomePayShow::kSeatSink + 0.02f;
 static_assert(kHoleBelow < HomePayShow::kDip);
+
+// The lowest its card and what it gives may reach: the show area's foot on
+// a console; on a desktop's board the show area grows down with a grown die
+// as far as the turn's line (its band's top), so the card under it keeps
+// its size at the die's smallest (the board under the show area is dimmed
+// all the same)
+float homePayFoot(StageLayout stage, float height, const ShowArea &area) {
+  const float areaFoot = area.y + area.height;
+  if (showsAsOnAConsole(stage))
+    return areaFoot;
+  return std::max(areaFoot, std::floor(turnLineBandTop(height)));
+}
 
 // The face a planet's tile shows at `hex`, as the board draws it
 std::optional<Art::Face> faceAt(const State &state, Hex hex) {
@@ -198,21 +212,29 @@ HomeDieLayout homeDieLayout(StageLayout stage, float width, float height, float 
   const float k = std::min(width, 400.0f) / 256, dk = homePayScale(area);
   const float smallest = kDieAcross * dk, perAcross = depthPerAcross(height, fieldOfView);
   const float givesHeight = Scene::Overlay::lineHeight(kGivesScale * k);
-  const auto cardWidthFrom = [&](float top) {
-    return std::min(
-        70 * k, CardFace::widthToFit(area.width, area.y + area.height - top - givesHeight - 8 * k));
+  const float areaFoot = area.y + area.height, grownFoot = homePayFoot(stage, height, area);
+  // (a card as wide as fits from `top` down to `bottom`, what it gives
+  // under it)
+  const auto cardWidthFrom = [&](float top, float bottom) {
+    return std::min(70 * k, CardFace::widthToFit(area.width, bottom - top - givesHeight - 8 * k));
   };
   // Where its top may go: as high as its words (or the HUD's top rows)
   // leave room, but no higher than at its smallest; and its foot: no lower
-  // than leaves its card kLeastCardShare of its height
+  // than leaves its card its size at the die's smallest (`usual`) above
+  // the grown show area's foot, nor than leaves it kLeastCardShare of its
+  // height in the show area
   const float foot = area.y + (kDieY + kDieAcross / 2) * dk;
   const float smallestCardTop = area.y + (kDieY + kCardBelowDie) * dk;
+  const float usual = cardWidthFrom(smallestCardTop, areaFoot);
   const float smallestTop = foot - smallest / 2 - smallest / 2 * kAcrossCorners;
   const float room = showsAsOnAConsole(stage) ? area.y : topRowsBottom(stage, width, height);
   const float highest = std::min(room + kDieTopAtMost * k, smallestTop);
-  const float lowestFoot = area.y + area.height - givesHeight - 8 * k -
-                           kLeastCardShare * CardFace::heightOf(cardWidthFrom(smallestCardTop)) -
-                           kCardGap * dk;
+  const auto footLeaving = [&](float bottom, float cardHeight) {
+    return bottom - givesHeight - 8 * k - cardHeight - kCardGap * dk;
+  };
+  const float lowestFoot =
+      std::max(footLeaving(grownFoot, CardFace::heightOf(usual)),
+               footLeaving(areaFoot, kLeastCardShare * CardFace::heightOf(usual)));
   // How big: kHomeDieGrowth times as it looked on the board, never smaller
   // than at its smallest, nor bigger than fits between those, nor so big it
   // can't be near enough (and drawn big enough) to stay in front of the
@@ -229,9 +251,10 @@ HomeDieLayout homeDieLayout(StageLayout stage, float width, float height, float 
   const float atSmallest = homeDieShrink(stage, width, height);
   const float size = std::min(atSmallest * across / smallest,
                               kFarthestBackdrop / (perAcross / across + kClearOfItsSpin));
-  // Its card under it, as big as fits above what it gives, in the show area
+  // Its card under it, as big as fits above what it gives, down to the
+  // grown show area's foot, but no bigger than at the die's smallest
   const float cardTop = std::max(smallestCardTop, y + across / 2 + kCardGap * dk);
-  const float w = cardWidthFrom(cardTop);
+  const float w = std::min(usual, cardWidthFrom(cardTop, grownFoot));
   return {.across = across,
           .y = y,
           .size = size,
