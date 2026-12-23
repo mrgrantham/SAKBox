@@ -8,6 +8,7 @@
 #include <CosmicHex/Handheld/DesktopKeys.hpp>
 #include <CosmicHex/Handheld/MoveSpots.hpp>
 #include <CosmicHex/Handheld/PassScreen.hpp>
+#include <CosmicHex/Handheld/Platform.hpp>
 
 #include <algorithm>
 #include <array>
@@ -365,7 +366,7 @@ void ScreenPadd::addDriven(Input::Gamepad &pad) {
 // through this frame's driven presses and taps (addDriven); whether any key
 // or mouse button went down. A console's program has none of it
 bool ScreenPadd::followDesktop(const std::optional<Input::Keyboard> &keys) {
-#ifdef COSMIC_HEX_ON_A_DESKTOP
+#ifdef COSMIC_HEX_DESKTOP
   bool wentDown = false;
   if (keys) {
     for (const auto &[key, command] : DesktopKeys::kKeys)
@@ -387,7 +388,7 @@ bool ScreenPadd::followDesktop(const std::optional<Input::Keyboard> &keys) {
 #endif
 }
 
-#ifdef COSMIC_HEX_ON_A_DESKTOP
+#ifdef COSMIC_HEX_DESKTOP
 
 // The mouse on the 3D board (BoardPick): the spot under it, for what's
 // said of its hex and its ring; a click there (let go where it was pressed)
@@ -475,7 +476,7 @@ void ScreenPadd::drive(DesktopKeys::Command command) {
     ++scriptedPresses_[static_cast<std::size_t>(button)];
   }
 }
-#endif // COSMIC_HEX_ON_A_DESKTOP
+#endif // COSMIC_HEX_DESKTOP
 
 void ScreenPadd::playScripted(Input::Gamepad &pad) {
   // (the results looked at a moment, the Charters turned over, first; the
@@ -540,7 +541,7 @@ bool ScreenPadd::onAMenuScreen() const {
          screen == ScreenFlow::Screen::Join || screen == ScreenFlow::Screen::Lobby;
 }
 
-#ifdef COSMIC_HEX_ON_A_DESKTOP
+#ifdef COSMIC_HEX_DESKTOP
 // The screens docked beside the touch panel (a desktop's own layout:
 // kDockPanels), each drawn again when what it shows has changed (its key);
 // none on the menus before a game (the title, the setup: no other players or
@@ -570,12 +571,12 @@ void ScreenPadd::drawDockedPanels() {
     ConsoleScreens::presentPanel(panel, canvas.width(), canvas.height(), canvas.pixels().data());
   }
 }
-#endif // COSMIC_HEX_ON_A_DESKTOP
+#endif // COSMIC_HEX_DESKTOP
 
 // The touch panel, drawn again: its picture, then on to the screen
 void ScreenPadd::drawTouchPanel() {
   touchDirty_ = false;
-#ifdef COSMIC_HEX_ON_A_DESKTOP
+#ifdef COSMIC_HEX_DESKTOP
   drawDockedPanels();
 #endif
   bool showingMap = false; // (the map, rather than a menu or a choosing screen)

@@ -1,8 +1,10 @@
 // TableEffects.cpp - the touches on the 3D board (TableEffects.hpp)
 
 // (a desktop's and a 3DS's: a DS's program leaves it out, its memory being
-// near full, but in its measuring build; the app's COSMIC_HEX_TABLE_EFFECTS)
-#if !defined(__NDS__) || defined(COSMIC_HEX_EFFECTS_METER)
+// near full, but in its measuring build: Platform.hpp's
+// COSMIC_HEX_TABLE_EFFECTS)
+#include <CosmicHex/Handheld/Platform.hpp>
+#if defined(COSMIC_HEX_TABLE_EFFECTS)
 
 #include <CosmicHex/Handheld/TableEffects.hpp>
 
@@ -30,7 +32,7 @@ Scene::Transform trayOnTable(const Scene::Camera &camera, Scene::Vector3 centre,
   return Scene::Transform::fromAxes(right * scale, up * scale, -forward * scale, centre);
 }
 
-#if !defined(__NDS__) && !defined(__3DS__)
+#if defined(COSMIC_HEX_DESKTOP)
 Scene::Transform trayUnder(const Scene::Camera &camera, float width, float height, float top,
                            float dieSize, float scale) {
   const Scene::Transform looked = trayOnTable(camera, camera.target, scale);
@@ -151,4 +153,4 @@ void TableEffects::clear() {
 
 } // namespace CosmicHex::Handheld
 
-#endif // !defined(__NDS__) || defined(COSMIC_HEX_EFFECTS_METER)
+#endif // defined(COSMIC_HEX_TABLE_EFFECTS)

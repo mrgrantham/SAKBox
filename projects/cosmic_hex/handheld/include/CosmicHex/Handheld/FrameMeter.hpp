@@ -29,8 +29,6 @@ public:
   // Frames further apart than this weren't one after another (a still
   // board isn't drawn again on a DS): no period between them
   static constexpr double kGap = 0.25;
-  // The DS's most polygons a frame
-  static constexpr unsigned kMostPolygons = 2048;
 
   // A frame of the board drawn at `now` (seconds), its 3D taking `drawMs`
   // of the CPU and `polygons` polygons

@@ -72,7 +72,7 @@ devkitpro_nds_app(
     srcs = ["Makefile"],
     defines = ["COSMIC_HEX_BENCH"],
     extra_srcs = SOURCES,
-    icon_letters = "CB",
+    icon_letters = "BE",
 )
 
 # The same app watching four bots by itself (COSMIC_HEX_WATCH_AT_START), for

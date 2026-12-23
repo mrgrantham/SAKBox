@@ -53,11 +53,10 @@ public:
 
   BottomScreen(int width, int height);
 
-  // The last few turns, each in a line (TurnLog), for the log screen; its
-  // button usable once one has ended. Before each update
-  // The log's turns (TurnLog's last few) and how many have ended in all,
+  // The log's turns (TurnLog's last few, each in a line, for the log screen;
+  // its button usable once one has ended) and how many have ended in all,
   // which keys the docked log (it changes every turn, the kept ones' count
-  // stops at TurnLog::kKept)
+  // stops at TurnLog::kKept); set before each update
   void setTurns(std::vector<TurnLog::Turn> turns, int ended) {
     turns_ = std::move(turns);
     turnsEnded_ = ended;
@@ -146,11 +145,11 @@ public:
   // it again)
   bool setChoiceWaits(bool waits);
 
-  // What's shown on the top screen for looking at, any time (// the user's: they pause the game
-  // while open): your resources and cards (Show resources); another tap closes it
-  // or another player (the other players' tabs: infoPlayer() whose)
-  // (and the log of turns: nothing on the top screen, but the game held
-  // while it's read)
+  // What's shown on the top screen for looking at, any time (the user's:
+  // they pause the game while open): your resources and cards (Show
+  // resources), or another player (the other players' tabs: infoPlayer()
+  // whose); another tap closes it (and the log of turns: nothing on the top
+  // screen, but the game held while it's read)
   enum class Info { None, Resources, Player, Log };
   Info info() const {
     // (a player's only while their tabs show, the log's while it does: a

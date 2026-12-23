@@ -7,6 +7,7 @@
 #include <CosmicHex/Handheld/CardPlaces.hpp>
 #include <CosmicHex/Handheld/DicePieces.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
+#include <CosmicHex/Handheld/Platform.hpp>
 #include <CosmicHex/Handheld/RecipePixels.hpp>
 #include <ScratchPadd/Motion/Motion.hpp>
 
@@ -178,7 +179,7 @@ void ScreenPadd::drawBoard(const State *shown) {
   const Scene::Camera camera = fittedTo(cameraBetween(topDownCamera(), game, down), stageAspect());
   beginStage(camera, boardEnvironment(1 - down));
   boardCamera_ = camera; // (the mouse's board: BoardPick)
-#ifdef COSMIC_HEX_ON_A_DESKTOP
+#ifdef COSMIC_HEX_DESKTOP
   sharpenFaces(camera);
 #endif
   if (!shown && descentStarted_)
@@ -559,7 +560,7 @@ bool ScreenPadd::effectsOn() const {
 void ScreenPadd::updateTableEffects(const Scene::Camera &camera) {
   if (!effectsOn())
     tableEffects_.clear();
-#ifdef COSMIC_HEX_ON_A_DESKTOP
+#ifdef COSMIC_HEX_DESKTOP
   const RollDice &roll = shows_.roll();
   if (diceOnTable() && !roll.idle()) {
     if (!diceTable_ || roll.thrownAt() != diceThrownAt_) {
@@ -636,7 +637,7 @@ void ScreenPadd::drawDust(const Scene::Camera &camera) {
 }
 #endif // COSMIC_HEX_TABLE_EFFECTS
 
-#ifdef COSMIC_HEX_ON_A_DESKTOP
+#ifdef COSMIC_HEX_DESKTOP
 // ------------------------------------------- A desktop's dice on the table
 
 // The dice on the table in the app's own layout, the board the window's;
@@ -764,6 +765,6 @@ void ScreenPadd::drawDiceOnTable(const TopFrame &frame) {
   // the user's)
   drawRollWords(frame, dice);
 }
-#endif // COSMIC_HEX_ON_A_DESKTOP
+#endif // COSMIC_HEX_DESKTOP
 
 } // namespace CosmicHex::Handheld::App

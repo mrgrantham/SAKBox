@@ -18,6 +18,8 @@
 //   rig.secondsToFrame(point, tilt)   // about how long it needs to get there
 #pragma once
 
+#include <CosmicHex/Handheld/Platform.hpp>
+
 #include <ScratchPadd/Scene/Types.hpp>
 
 #include <optional>
@@ -42,7 +44,7 @@ namespace CosmicHex::Handheld {
 // as looked best on the Mac.
 inline constexpr float kConsoleCloseUpTiltDegrees = 20;
 inline constexpr float kDesktopCloseUpTiltDegrees = 22;
-#if defined(__NDS__) || defined(__3DS__)
+#if defined(COSMIC_HEX_CONSOLE)
 inline constexpr float kCloseUpTiltDegrees = kConsoleCloseUpTiltDegrees;
 #else
 inline constexpr float kCloseUpTiltDegrees = kDesktopCloseUpTiltDegrees;

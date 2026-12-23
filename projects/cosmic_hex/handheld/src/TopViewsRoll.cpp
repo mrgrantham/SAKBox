@@ -8,6 +8,7 @@
 #include <CosmicHex/Handheld/CardPlaces.hpp>
 #include <CosmicHex/Handheld/DicePieces.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
+#include <CosmicHex/Handheld/Platform.hpp>
 #include <CosmicHex/Handheld/ScreenPictures.hpp>
 
 #include <ScratchPadd/Motion/Motion.hpp>
@@ -101,7 +102,7 @@ void drawRoll(const TopFrame &f, const RollDice &dice) {
     rollWords(f, dice, *middle, f.width >= 400 ? kThreeDsRoll : kDsRoll);
 }
 
-#if !defined(__NDS__) && !defined(__3DS__)
+#if defined(COSMIC_HEX_DESKTOP)
 // (a desktop's alone: its dice on the table, TableEffects)
 RollBadge rollBadgeOnTable(float width, float height) {
   // (as a 3DS's in the grown show area, as big as the other shows: twice a

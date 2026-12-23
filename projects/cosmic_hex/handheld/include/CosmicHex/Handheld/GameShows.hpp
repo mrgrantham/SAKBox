@@ -20,12 +20,13 @@
 #include <CosmicHex/Handheld/BoardMotion.hpp>
 #include <CosmicHex/Handheld/BottomScreen.hpp>
 #include <CosmicHex/Handheld/CameraRig.hpp>
+#include <CosmicHex/Handheld/GameSettings.hpp>
 #include <CosmicHex/Handheld/GameSounds.hpp>
 #include <CosmicHex/Handheld/Pickers.hpp>
+#include <CosmicHex/Handheld/Platform.hpp>
 #include <CosmicHex/Handheld/PlayerNames.hpp>
 #include <CosmicHex/Handheld/RollDice.hpp>
 #include <CosmicHex/Handheld/ScorePops.hpp>
-#include <CosmicHex/Handheld/SettingsScreen.hpp>
 #include <CosmicHex/Handheld/ShipCloseUp.hpp>
 #include <CosmicHex/Handheld/ShowLog.hpp>
 #include <CosmicHex/Handheld/ShowTimes.hpp>
@@ -81,7 +82,7 @@ public:
     std::function<void(const Tips &tips)> tipsSeen;
     // (the console passed to the person it waits for: they've taken it)
     std::function<void()> takeConsole;
-#if !defined(__NDS__) && !defined(__3DS__)
+#if defined(COSMIC_HEX_DESKTOP)
     // (dice about to be thrown, a roll's or who goes first's: what stands
     // in their glass, laid on the board where a desktop rolls them there
     // and its pieces in the way; none elsewhere, and a console has none)
@@ -341,7 +342,7 @@ private:
   void endFirstRoll();
   // What stands in the glass of dice about to be thrown (Hooks::diceObstacles)
   std::vector<Dice::Obstacle> diceObstacles([[maybe_unused]] Thrown thrown) const {
-#if defined(__NDS__) || defined(__3DS__)
+#if defined(COSMIC_HEX_CONSOLE)
     return {}; // (a desktop's alone)
 #else
     return hooks_.diceObstacles ? hooks_.diceObstacles(thrown) : std::vector<Dice::Obstacle>{};

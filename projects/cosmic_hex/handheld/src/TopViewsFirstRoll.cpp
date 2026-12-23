@@ -6,6 +6,7 @@
 #include <CosmicHex/Handheld/DicePieces.hpp>
 #include <CosmicHex/Handheld/Hud.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
+#include <CosmicHex/Handheld/Platform.hpp>
 #include <CosmicHex/Handheld/ScreenPictures.hpp>
 
 #include <ScratchPadd/Motion/Motion.hpp>
@@ -47,7 +48,7 @@ std::array<Scene::LineBox, 5> firstRollLines(const ShowArea &area, float k) {
 }
 } // namespace
 
-#if !defined(__NDS__) && !defined(__3DS__)
+#if defined(COSMIC_HEX_DESKTOP)
 float firstRollBandBottom(float width, float height) {
   const ShowArea area = grownShowArea(StageLayout::Desktop, width, height);
   const float k = area.width / 256;

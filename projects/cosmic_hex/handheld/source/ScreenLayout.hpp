@@ -25,9 +25,8 @@ constexpr int kStageWidth = kThisPlatform.topWidth, kStageHeight = kThisPlatform
 // The touch panel, in pixels (the bottom screen)
 constexpr int kTouchWidth = kThisPlatform.bottomWidth, kTouchHeight = kThisPlatform.bottomHeight;
 
-// Each one's width against the DS's 256 pixels: what's laid out in DS
-// pixels is scaled by it
-constexpr float kStageScale = static_cast<float>(kStageWidth) / 256.0f;
+// The touch panel's width against the DS's 256 pixels: what's laid out in
+// DS pixels is scaled by it
 constexpr float kTouchScale = static_cast<float>(kTouchWidth) / 256.0f;
 
 // The screens shown at once beside the touch panel, where the window has

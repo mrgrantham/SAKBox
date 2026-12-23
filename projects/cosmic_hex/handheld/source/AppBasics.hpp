@@ -3,6 +3,7 @@
 // (ShowTimes.hpp)
 #pragma once
 
+#include <CosmicHex/Handheld/Platform.hpp>
 #include <CosmicHex/Handheld/ShowTimes.hpp>
 #include <ScratchPadd/Scene/Types.hpp>
 
@@ -46,32 +47,19 @@ constexpr bool kScriptedButtons = true;
 constexpr bool kScriptedButtons = false;
 #endif
 
-// The app on a desktop (no console: the desktop app, ../../desktop): its
-// screens can be driven from outside (a demo's taps and buttons, the
-// scripted player asked for, a name for the run), which a console's own
-// scripted builds do from within
-#if !defined(__NDS__) && !defined(__3DS__)
-// (and for what a console's program leaves out altogether, not only skips:
-// a desktop's mouse and keys and its docked panels; the DS's self-playing
-// builds are within a few hundred bytes of the most it loads)
-#define COSMIC_HEX_ON_A_DESKTOP 1
-constexpr bool kOnADesktop = true;
-#else
-constexpr bool kOnADesktop = false;
-#endif
+// The app on a desktop (no console: the desktop app, ../../desktop:
+// Platform.hpp's COSMIC_HEX_DESKTOP and kOnADesktop): its screens can be
+// driven from outside (a demo's taps and buttons, the scripted player
+// asked for, a name for the run), which a console's own scripted builds do
+// from within; and what a console's program leaves out altogether, not
+// only skips (a desktop's mouse and keys and its docked panels), is in
+// #if defined(COSMIC_HEX_DESKTOP)
 
 // (COSMIC_HEX_EFFECTS_METER: the measuring builds, -watch-effects: the
 // watching build with the board's effects on and what its frames cost on
 // the stage, FrameMeter, SELECT turning the effects off and on, to be read
-// on a DS before they're turned on there; left out of the other builds)
-
-// The board's effects (TableEffects: a ship's puff of dust as it lands,
-// soft shadows under the pieces): a desktop's and a 3DS's; a DS's program
-// leaves them out but in its measuring build (the dice rolled on the table
-// and their dust are a desktop's alone: COSMIC_HEX_ON_A_DESKTOP)
-#if defined(COSMIC_HEX_ON_A_DESKTOP) || defined(__3DS__) || defined(COSMIC_HEX_EFFECTS_METER)
-#define COSMIC_HEX_TABLE_EFFECTS 1
-#endif
+// on a DS before they're turned on there; left out of the other builds.
+// With them, the board's effects: Platform.hpp's COSMIC_HEX_TABLE_EFFECTS)
 
 // A 3DS's demo builds (COSMIC_HEX_DEMO_HOST, COSMIC_HEX_DEMO_JOIN: the
 // -demo-host and -demo-join apps), which play a game between devices by

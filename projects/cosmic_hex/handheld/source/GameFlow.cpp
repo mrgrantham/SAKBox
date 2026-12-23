@@ -4,6 +4,8 @@
 // the win
 #include "ScreenPadd.hpp"
 
+#include <CosmicHex/Handheld/Platform.hpp>
+
 #include <utility>
 #include <vector>
 
@@ -34,7 +36,7 @@ void ScreenPadd::hookShows() {
       .closeUpTile = [this](CosmicHex::Art::Face face) { closeUpTile(face); },
       .tipsSeen = [this](const Tips &tips) { menus_.keepTips(tips); },
       .takeConsole = [this] { send(TakeConsole{}); },
-#ifdef COSMIC_HEX_ON_A_DESKTOP
+#ifdef COSMIC_HEX_DESKTOP
       // (a desktop's dice rolled on the board: the table laid there, its
       // pieces in their way)
       .diceObstacles = [this](GameShows::Thrown thrown) { return diceObstacles(thrown); },

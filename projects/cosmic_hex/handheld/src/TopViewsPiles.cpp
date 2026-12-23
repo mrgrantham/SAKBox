@@ -6,6 +6,7 @@
 #include <CosmicHex/Handheld/CardsHeld.hpp>
 #include <CosmicHex/Handheld/Hud.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
+#include <CosmicHex/Handheld/Platform.hpp>
 
 #include <ScratchPadd/Banner/Banner.hpp>
 
@@ -36,7 +37,7 @@ constexpr int kBehindFront = 4;
 } // namespace
 
 float pilesLowered(StageLayout stage, float width, float height, float resourceWidth) {
-#if !defined(__NDS__) && !defined(__3DS__)
+#if defined(COSMIC_HEX_DESKTOP)
   if (showsHaveTheWholeScreen(stage, width, height))
     return 0;
   const ShowArea area = heldShowArea(stage, width, height);
@@ -246,7 +247,7 @@ float drawResources(const TopFrame &f, const Player &player, const CardsShow &sh
       heldCardsLayout(player.contracts, f.stage, f.width, f.height, static_cast<float>(p.cardWidth),
                       static_cast<float>(p.resourceWidth));
   const float w = l.cardWidth, h = l.cardHeight;
-#if !defined(__NDS__) && !defined(__3DS__)
+#if defined(COSMIC_HEX_DESKTOP)
   // (over a desktop's board, the titles on a band so bright tiles don't hide
   // them: round every title, on one line or two, under the cards, in the
   // show area)

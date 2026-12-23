@@ -12,6 +12,7 @@
 #include <CosmicHex/Handheld/MoveSpots.hpp>
 #include <CosmicHex/Handheld/OtherPlayers.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
+#include <CosmicHex/Handheld/Platform.hpp>
 #include <CosmicHex/Handheld/RecipePixels.hpp>
 #include <ScratchPadd/Motion/Motion.hpp>
 #include <ScratchPadd/TextureRecipe/TextureRecipe.hpp>
@@ -30,7 +31,7 @@ void ScreenPadd::drawShowsOverBoard(const TopFrame &frame) {
   // game's held)
   const double t = showsNow();
   if (!shows_.others().showing(t)) {
-#ifdef COSMIC_HEX_ON_A_DESKTOP
+#ifdef COSMIC_HEX_DESKTOP
     if (diceOnTable())
       drawDiceOnTable(frame);
     else
@@ -62,7 +63,7 @@ void ScreenPadd::drawShowsOverBoard(const TopFrame &frame) {
     drawHudLayer(frame);
   switch (shows_.overBoard()) {
   case GameShows::OverBoard::FirstRoll:
-#ifdef COSMIC_HEX_ON_A_DESKTOP
+#ifdef COSMIC_HEX_DESKTOP
     // (on the table in the app's own layout, as a roll's dice are)
     if (diceOnTable() && diceTable_) {
       const Scene::Transform &table = *diceTable_;
@@ -154,12 +155,12 @@ void ScreenPadd::drawText(const TopFrame &frame) {
     drawMoves(overlay);
   drawHeldTag(overlay);
   drawBanner(overlay);
-#ifdef COSMIC_HEX_ON_A_DESKTOP
+#ifdef COSMIC_HEX_DESKTOP
   drawHover(overlay);
 #endif
 }
 
-#ifdef COSMIC_HEX_ON_A_DESKTOP
+#ifdef COSMIC_HEX_DESKTOP
 // What's said of the hex under a desktop's mouse (BoardPick::wordsFor), in
 // a box by the pointer, kept on the stage
 void ScreenPadd::drawHover(Scene::Overlay &overlay) {
@@ -181,7 +182,7 @@ void ScreenPadd::drawHover(Scene::Overlay &overlay) {
   overlay.rectangle(x, y, w, h, {12, 18, 30, 220});
   overlay.text(x + pad, y + pad, *words, Palette::kWords, growth);
 }
-#endif // COSMIC_HEX_ON_A_DESKTOP
+#endif // COSMIC_HEX_DESKTOP
 
 // The HUD (Hud.hpp), as far as it's shown: each player's points, initials
 // and score, the turn's outline easing from the last turn's row to this

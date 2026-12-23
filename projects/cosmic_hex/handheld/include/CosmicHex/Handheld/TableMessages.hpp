@@ -6,7 +6,7 @@
 // every console.
 #pragma once
 
-#include <CosmicHex/Handheld/SettingsScreen.hpp>
+#include <CosmicHex/Handheld/GameSettings.hpp>
 #include <CosmicHex/Handheld/TableGame.hpp>
 #include <CosmicHex/Handheld/TableLobby.hpp>
 #include <CosmicHex/Handheld/TableNearby.hpp>

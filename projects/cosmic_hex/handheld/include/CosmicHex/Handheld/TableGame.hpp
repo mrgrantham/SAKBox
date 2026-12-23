@@ -46,8 +46,9 @@ struct TableSettings {
   // botIterations, which a fast machine reaches first); 0: by iterations
   // alone (the Mac's tests, which must play the same every run)
   double botSeconds = 0;
-  // Each simulated game in a frame arena of this many bytes (// GameBots' Budget::frameArenaBytes;
-  // with the counting allocator linked, as on the consoles); 0: none
+  // Each simulated game in a frame arena of this many bytes (GameBots'
+  // Budget::frameArenaBytes; with the counting allocator linked, as on the
+  // consoles); 0: none
   std::size_t frameArenaBytes = 0;
   // Time the bots' searches by phase (lastSearch(), for measuring)
   bool measureSearch = false;

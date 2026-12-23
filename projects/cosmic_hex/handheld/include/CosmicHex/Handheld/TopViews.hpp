@@ -20,6 +20,7 @@
 #include <CosmicHex/Handheld/CardChoices.hpp>
 #include <CosmicHex/Handheld/OtherPlayers.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
+#include <CosmicHex/Handheld/Platform.hpp>
 #include <CosmicHex/Handheld/PlayerNames.hpp>
 #include <CosmicHex/Handheld/RollDice.hpp>
 #include <CosmicHex/Handheld/TextMeasure.hpp>
@@ -387,7 +388,7 @@ void drawGained(const TopFrame &f, const Resources &held, const HandShow &show);
 // A roll's dice on the glass and, once they settle, the roll popping in
 // over them (RollDice)
 void drawRoll(const TopFrame &f, const RollDice &dice);
-#if !defined(__NDS__) && !defined(__3DS__)
+#if defined(COSMIC_HEX_DESKTOP)
 // Where a desktop's roll pops in once its dice on the table settle, on a
 // board `width` x `height` in the desktop's own layout (StageLayout::Desktop): the middle of the
 // show area (showArea), wherever the dice landed, on a hexagon `radius` points from its middle to
@@ -409,7 +410,7 @@ void drawRollWords(const TopFrame &f, const RollDice &dice);
 // board darkened
 void drawFirstRoll(const TopFrame &frame, const FirstRoll &roll, const FirstRollShow &show,
                    const ScratchPadd::Scene::Transform *table = nullptr);
-#if !defined(__NDS__) && !defined(__3DS__)
+#if defined(COSMIC_HEX_DESKTOP)
 // ...and how far down a desktop's board `width` x `height` that band
 // reaches: its dice are rolled under it (trayUnder)
 float firstRollBandBottom(float width, float height);

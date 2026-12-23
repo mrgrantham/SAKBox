@@ -118,8 +118,8 @@ BoardPieces::BoardPieces() {
       column.quad(b0, a0, a1, b1);
     }
   }
-  // A small hexagonal ring round a corner, at the rings' height (// the user's: a touch marks the
-  // corner, not the tile)
+  // A small hexagonal ring round a corner, at the rings' height (the user's:
+  // a touch marks the corner, not the tile)
   {
     constexpr float kOuter = 0.24f, kInner = 0.15f;
     const auto corners = kLayout.corners(Hex{});

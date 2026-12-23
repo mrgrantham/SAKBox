@@ -397,8 +397,9 @@ void BoardPicture::fillRect(float x, float y, float w, float h, Colour colour) {
 }
 
 namespace {
-// A triangle's corners in whole numbers, 1/256ths of a pixel (// in floats, which the DS hasn't
-// hardware for, each ship's pixels took about a millisecond)
+// A triangle's corners in whole numbers, 1/256ths of a pixel (in floats,
+// which the DS hasn't hardware for, each ship's pixels took about a
+// millisecond)
 struct FixedPoint2 {
   std::int64_t x, y;
 };

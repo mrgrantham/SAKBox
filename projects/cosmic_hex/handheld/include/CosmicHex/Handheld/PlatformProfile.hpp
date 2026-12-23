@@ -40,7 +40,7 @@ struct PlatformProfile {
   int titleStars;
   bool holdStillFrames;
   // The soft shadows' disc (ScratchPadd's SoftDisc): its segments round
-  // (where the board's effects are drawn: AppBasics' COSMIC_HEX_TABLE_EFFECTS;
+  // (where the board's effects are drawn: Platform.hpp's COSMIC_HEX_TABLE_EFFECTS;
   // on a DS, polygons of its 2048 a frame)
   int shadowSegments;
   // The most memory the bottom board's sharp tiles may take zoomed in

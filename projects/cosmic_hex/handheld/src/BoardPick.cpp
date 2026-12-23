@@ -2,13 +2,14 @@
 #include <CosmicHex/Handheld/BoardPick.hpp>
 
 #include <CosmicHex/Handheld/GameWords.hpp>
+#include <CosmicHex/Handheld/Platform.hpp>
 
 #include <cmath>
 #include <cstdlib>
 
 // (a desktop's alone: a console's program leaves it out, the DS's memory
-// being near full; the app's COSMIC_HEX_ON_A_DESKTOP)
-#if !defined(__NDS__) && !defined(__3DS__)
+// being near full; Platform.hpp's COSMIC_HEX_DESKTOP)
+#if defined(COSMIC_HEX_DESKTOP)
 
 namespace CosmicHex::Handheld::BoardPick {
 
@@ -69,4 +70,4 @@ std::optional<std::string> wordsFor(const State &state, Hex hex) {
 
 } // namespace CosmicHex::Handheld::BoardPick
 
-#endif // !defined(__NDS__) && !defined(__3DS__)
+#endif // defined(COSMIC_HEX_DESKTOP)

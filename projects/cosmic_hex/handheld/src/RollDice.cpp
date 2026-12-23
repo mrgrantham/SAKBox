@@ -1,3 +1,4 @@
+#include <CosmicHex/Handheld/Platform.hpp>
 #include <CosmicHex/Handheld/PlatformProfile.hpp>
 #include <CosmicHex/Handheld/RollDice.hpp>
 
@@ -6,7 +7,7 @@ namespace CosmicHex::Handheld {
 namespace {
 // Pieces stand in the glass only on a desktop, its dice rolled on the board
 // (a console's program leaves that out: the DS's memory is near full)
-#if defined(__NDS__) || defined(__3DS__)
+#if defined(COSMIC_HEX_CONSOLE)
 constexpr bool kPiecesInTheGlass = false;
 #else
 constexpr bool kPiecesInTheGlass = true;

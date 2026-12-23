@@ -1,6 +1,7 @@
 // CameraRig.cpp - the board's show camera (CameraRig.hpp)
 #include <CosmicHex/Handheld/BoardView.hpp>
 #include <CosmicHex/Handheld/CameraRig.hpp>
+#include <CosmicHex/Handheld/Platform.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -92,7 +93,7 @@ Scene::Camera CameraRig::over(const Scene::Camera &game) const {
     camera.eye = camera.target +
                  Scene::Vector3{backX * level, std::sin(elevation) * distance, backZ * level};
   }
-#if !defined(__NDS__) && !defined(__3DS__)
+#if defined(COSMIC_HEX_DESKTOP)
   // (a desktop's depth buffer is fine: it draws as near as a player's own
   // look does, so the low close-up's foot is never cut away; the shows
   // over the board follow its near plane, TopViews' nearness)

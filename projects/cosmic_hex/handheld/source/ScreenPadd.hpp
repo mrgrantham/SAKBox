@@ -32,6 +32,7 @@
 #include "MemoryReadout.hpp"
 #include "MenuScreens.hpp"
 #include "ScreenLayout.hpp"
+#include <CosmicHex/Handheld/Platform.hpp>
 #include <CosmicHex/Handheld/TableMessages.hpp>
 #ifdef COSMIC_HEX_TABLE_EFFECTS
 #include <CosmicHex/Handheld/TableEffects.hpp>
@@ -39,7 +40,7 @@
 #ifdef COSMIC_HEX_EFFECTS_METER
 #include <CosmicHex/Handheld/FrameMeter.hpp>
 #endif
-#ifdef COSMIC_HEX_ON_A_DESKTOP
+#ifdef COSMIC_HEX_DESKTOP
 #include <CosmicHex/Handheld/SharpFaces.hpp>
 #endif
 
@@ -188,7 +189,7 @@ private:
   void drawShadows(const State &state, const Scene::Transform &placement, float t);
   void drawDust(const Scene::Camera &camera);
 #endif
-#ifdef COSMIC_HEX_ON_A_DESKTOP
+#ifdef COSMIC_HEX_DESKTOP
   // ...and a desktop's: whether the dice roll on the table (the app's own
   // layout), and the dice drawn there
   bool diceOnTable() const;
@@ -310,7 +311,7 @@ private:
   Scene::Mesh softDisc_;
   int shadowsDrawn_ = 0, motesDrawn_ = 0;
 #endif
-#ifdef COSMIC_HEX_ON_A_DESKTOP
+#ifdef COSMIC_HEX_DESKTOP
   // ...and the table the dice were thrown onto, laid there as the camera
   // looked when they were thrown
   std::optional<Scene::Transform> diceTable_;

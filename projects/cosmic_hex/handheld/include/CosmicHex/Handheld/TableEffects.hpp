@@ -8,7 +8,7 @@
 // (Fullerton, Game Design Workshop 5th ed. ch. 8, "Prototyping for Game
 // Feel"). A desktop has all of it; a 3DS a ship's puff and the shadows (its
 // dice are on the glass); a DS's program leaves it out but in its measuring
-// build (the app's COSMIC_HEX_TABLE_EFFECTS).
+// build (Platform.hpp's COSMIC_HEX_TABLE_EFFECTS).
 //
 //   TableEffects effects;
 //   const Scene::Transform table = trayOnTable(camera, camera.target);  // at the throw
@@ -19,6 +19,7 @@
 #pragma once
 
 #include <CosmicHex/Dice/DiceTray.hpp>
+#include <CosmicHex/Handheld/Platform.hpp>
 
 #include <ScratchPadd/Effects/Puffs.hpp>
 #include <ScratchPadd/Effects/ShadowBlob.hpp>
@@ -49,7 +50,7 @@ inline constexpr float kTrayOnTable = 0.6f;
 // tray unit. Its walls are where the tray's are, unseen
 Scene::Transform trayOnTable(const Scene::Camera &camera, Scene::Vector3 centre,
                              float scale = kTrayOnTable);
-#if !defined(__NDS__) && !defined(__3DS__)
+#if defined(COSMIC_HEX_DESKTOP)
 // ...laid under what's written over the board (a desktop's who goes first:
 // its band), down to `top` on a screen `width` x `height`: where the camera
 // looks, or nearer the viewer, just so far that a die `dieSize` across

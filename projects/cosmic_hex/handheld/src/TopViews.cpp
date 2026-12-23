@@ -6,6 +6,7 @@
 #include <CosmicHex/Handheld/CardFace.hpp>
 #include <CosmicHex/Handheld/Hud.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
+#include <CosmicHex/Handheld/Platform.hpp>
 #include <CosmicHex/Handheld/ScreenPictures.hpp>
 
 #include <ScratchPadd/Banner/Banner.hpp>
@@ -31,7 +32,7 @@ constexpr float kThreeDsWidth = 400, kThreeDsHeight = 240;
 bool showsAsOnAConsole(StageLayout stage) { return stage != StageLayout::Desktop; }
 
 ShowArea showArea(StageLayout stage, float width, float height) {
-#if defined(__NDS__) || defined(__3DS__)
+#if defined(COSMIC_HEX_CONSOLE)
   (void)stage;
   return {.width = width, .height = height}; // (a desktop's alone has more)
 #else
@@ -55,7 +56,7 @@ ShowArea showArea(StageLayout stage, float width, float height) {
 
 ShowArea grownShowArea(StageLayout stage, float width, float height) {
   const ShowArea area = showArea(stage, width, height);
-#if defined(__NDS__) || defined(__3DS__)
+#if defined(COSMIC_HEX_CONSOLE)
   return area;
 #else
   if (showsHaveTheWholeScreen(stage, width, height) || width <= kThreeDsWidth)
@@ -86,7 +87,7 @@ constexpr float kHeldBandGap = 6;
 
 ShowArea heldShowArea(StageLayout stage, float width, float height) {
   ShowArea area = grownShowArea(stage, width, height);
-#if !defined(__NDS__) && !defined(__3DS__)
+#if defined(COSMIC_HEX_DESKTOP)
   if (showsHaveTheWholeScreen(stage, width, height))
     return area;
   // (the band's top at the rows' foot, on a whole point; the area under it)
@@ -170,7 +171,7 @@ float scaleToFit(std::string_view text, float width, float largest, float smalle
 }
 
 float nearness([[maybe_unused]] const Scene::Camera &camera) {
-#if defined(__NDS__) || defined(__3DS__)
+#if defined(COSMIC_HEX_CONSOLE)
   return 1;
 #else
   return static_cast<float>(camera.nearPlane) / kBoardNearPlane;
@@ -178,7 +179,7 @@ float nearness([[maybe_unused]] const Scene::Camera &camera) {
 }
 
 Scene::Transform showAt(const TopFrame &f, float x, float y, float w, float h, float distance) {
-#if defined(__NDS__) || defined(__3DS__)
+#if defined(COSMIC_HEX_CONSOLE)
   return onScreenAt(f.camera, f.width, f.height, x, y, w, h, distance);
 #else
   const float near = nearness(f.camera);
@@ -294,7 +295,7 @@ void turningCard(const TopFrame &f, Art::Card card, Art::CardBack back, float x,
 
 void caption(const TopFrame &f, float x, float y, std::string_view text,
              Scene::Colour consoleColour, float shown, float scale) {
-#if !defined(__NDS__) && !defined(__3DS__)
+#if defined(COSMIC_HEX_DESKTOP)
   const bool console = showsAsOnAConsole(f.stage);
 #else
   constexpr bool console = true; // (a desktop's alone has the band)

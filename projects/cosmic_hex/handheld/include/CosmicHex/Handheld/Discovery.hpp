@@ -88,7 +88,6 @@ inline constexpr Beats kBots{.up = 0.35f,
 // Your finds' parts (kYours), by name
 inline constexpr float kSecondsUp = kYours.up;
 inline constexpr float kSecondsTurn = kYours.turn;
-inline constexpr float kSecondsChip = kYours.chip;
 inline constexpr float kSecondsWordsIn = kYours.wordsIn;
 inline constexpr float kSecondsHold = kYours.hold;
 inline constexpr float kSecondsDown = kYours.down;
