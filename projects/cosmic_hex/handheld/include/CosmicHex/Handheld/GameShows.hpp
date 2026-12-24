@@ -31,6 +31,7 @@
 #include <CosmicHex/Handheld/ShipCloseUp.hpp>
 #include <CosmicHex/Handheld/ShowCamera.hpp>
 #include <CosmicHex/Handheld/ShowLog.hpp>
+#include <CosmicHex/Handheld/ShowSounds.hpp>
 #include <CosmicHex/Handheld/ShowTimes.hpp>
 #include <CosmicHex/Handheld/TableSnapshot.hpp>
 #include <CosmicHex/Handheld/Tips.hpp>
@@ -399,18 +400,8 @@ private:
   BottomScreen *bottomScreen_ = nullptr;
   ShowLog *log_ = nullptr;
   GameSounds *sounds_ = nullptr;
-  // The shows that mark their sounds on their clocks, each followed
-  SoundTimeline flightSounds_{ShowKind::CardFlights}, cardPlaySounds_{ShowKind::CardPlay},
-      dealtSounds_{ShowKind::Dealt}, bannerSounds_{ShowKind::Banner},
-      piecesSounds_{ShowKind::Pieces}, discoverySounds_{ShowKind::Discovery},
-      homePaySounds_{ShowKind::HomePay};
-  // ...and the points and badges popping in on the HUD (ScorePops: not a
-  // show in the log)
-  SoundTimeline scoreSounds_{std::nullopt};
-  // Every timeline's marks for the frame, one after another (soundShows),
-  // in the one vector: kept, so once it has grown a frame allocates nothing
-  // (the DS's heap breaks up: README, Performance on the DS)
-  std::vector<SoundMark> marks_;
+  // The shows' sounds on their clocks (ShowSounds)
+  ShowSounds showSounds_;
   // When your turn's banner's words come in (the game's clock), for its
   // figure on the instrument
   std::optional<double> yourTurnAt_;

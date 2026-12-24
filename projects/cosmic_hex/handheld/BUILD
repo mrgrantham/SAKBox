@@ -174,6 +174,7 @@ cc_library(
         "include/CosmicHex/Handheld/SettingsScreen.hpp",
         "include/CosmicHex/Handheld/ShowCamera.hpp",
         "include/CosmicHex/Handheld/ShowLog.hpp",
+        "include/CosmicHex/Handheld/ShowSounds.hpp",
         "include/CosmicHex/Handheld/ShipCloseUp.hpp",
         "include/CosmicHex/Handheld/ShowTimes.hpp",
         "include/CosmicHex/Handheld/StartMenu.hpp",

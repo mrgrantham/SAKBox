@@ -1094,9 +1094,7 @@ void GameShows::skip(bool pressed) {
   soundDice(wasRolling);
   if (dealtWaits)
     dealt_.waitFor(showsNow());
-  for (SoundTimeline *timeline : {&flightSounds_, &cardPlaySounds_, &dealtSounds_, &piecesSounds_,
-                                  &discoverySounds_, &homePaySounds_})
-    timeline->skipped();
+  showSounds_.skipped();
 }
 
 void GameShows::tradeScreenInPlace() {
@@ -1113,7 +1111,7 @@ bool GameShows::endCloseUp() {
   if (log_)
     log_->skipped(true);
   motionStarted_ = gameNow() - 2 * closeUp_.boardMoving();
-  piecesSounds_.skipped();
+  showSounds_.pieces.skipped();
   updateHolds();
   return true;
 }
@@ -1262,35 +1260,29 @@ void GameShows::soundShows() {
   const double now = std::chrono::duration<double>(now_.time_since_epoch()).count();
   const bool off = animations_ == Animations::Off; // (no show's sounds, only results)
   // (a timeline's marks are made only while it has a show: with none it
-  // only forgets the last; into marks_, emptied for each)
+  // only forgets the last)
   const auto follow = [&](SoundTimeline &timeline, std::optional<double> key, double clock,
                           const auto &addMarks) {
-    marks_.clear();
-    if (key && !off)
-      addMarks(marks_);
-    timeline.follow(key, marks_, clock, *sounds_, now, botsTurn_);
+    showSounds_.follow(timeline, key, clock, !off, *sounds_, now, botsTurn_, addMarks);
   };
-  follow(flightSounds_, rollPay_.waiting() ? std::nullopt : std::optional(rollPay_.startAt()), t,
-         [&](std::vector<SoundMark> &marks) { rollPay_.soundMarks(marks, you()); });
-  follow(cardPlaySounds_, cardPlay_.startedAt(), t,
+  follow(showSounds_.flights, rollPay_.waiting() ? std::nullopt : std::optional(rollPay_.startAt()),
+         t, [&](std::vector<SoundMark> &marks) { rollPay_.soundMarks(marks, you()); });
+  follow(showSounds_.cardPlay, cardPlay_.startedAt(), t,
          [&](std::vector<SoundMark> &marks) { cardPlay_.soundMarks(marks); });
-  follow(dealtSounds_, dealt_.on() ? std::optional(dealt_.thrownAt()) : std::nullopt, t,
+  follow(showSounds_.dealt, dealt_.on() ? std::optional(dealt_.thrownAt()) : std::nullopt, t,
          [&](std::vector<SoundMark> &marks) { dealt_.soundMarks(marks); });
-  follow(discoverySounds_, discovery_.moving(t) ? discovery_.startsAt() : std::nullopt, t,
+  follow(showSounds_.discovery, discovery_.moving(t) ? discovery_.startsAt() : std::nullopt, t,
          [&](std::vector<SoundMark> &marks) { discovery_.soundMarks(marks); });
-  follow(homePaySounds_, homePay_.moving(t) ? std::optional(homePay_.outAt()) : std::nullopt, t,
-         [&](std::vector<SoundMark> &marks) { homePay_.soundMarks(marks); });
+  follow(showSounds_.homePay, homePay_.moving(t) ? std::optional(homePay_.outAt()) : std::nullopt,
+         t, [&](std::vector<SoundMark> &marks) { homePay_.soundMarks(marks); });
   // (a point's or a badge's: whose it is says how loud, not whose turn)
-  const std::optional<double> pops = scorePops_.soundKey(t);
-  marks_.clear();
-  if (pops && !off)
-    scorePops_.soundMarks(marks_, you());
-  scoreSounds_.follow(pops, marks_, t, *sounds_, now);
+  showSounds_.follow(showSounds_.score, scorePops_.soundKey(t), t, !off, *sounds_, now, false,
+                     [&](std::vector<SoundMark> &marks) { scorePops_.soundMarks(marks, you()); });
   // (a banner as it shows: one replaced before it showed is never heard)
   const double g = gameNow();
   const std::optional<double> banner =
       banner_.showing(g) ? banner_.startedAt() : std::optional<double>();
-  follow(bannerSounds_, banner, g, [&](std::vector<SoundMark> &sweep) {
+  follow(showSounds_.banner, banner, g, [&](std::vector<SoundMark> &sweep) {
     addMark(sweep, {.at = *banner, .moment = SoundMoment::Banner});
     // (your turn's: its figure as the words ease in)
     if (yourTurnAt_ && *yourTurnAt_ >= *banner)
@@ -1302,7 +1294,7 @@ void GameShows::soundShows() {
   });
   // (heard only while its pieces move: B, or the next move's pieces in
   // their place, takes what's still to come with them)
-  follow(piecesSounds_, piecesMoving() ? std::optional(motionStarted_) : std::nullopt, g,
+  follow(showSounds_.pieces, piecesMoving() ? std::optional(motionStarted_) : std::nullopt, g,
          [&](std::vector<SoundMark> &pieces) {
            // (on its flight's time: after a close-up's way in, as long as it flies)
            const double takeOff = motionStarted_ + closeUp_.lead;
