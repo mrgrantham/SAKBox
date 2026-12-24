@@ -137,7 +137,7 @@ bool HomePayShow::waitingForGame(const Timeline &t, double now) const {
   return leaves && now >= *leaves;
 }
 
-HomePayShow::Step HomePayShow::update(double now) {
+void HomePayShow::update(double now) {
   // The homes whose dice are back and settled, done with (the next home's
   // die out once the last is back)
   for (Timeline t = timeline(); !pays_.empty(); t = timeline()) {
@@ -152,13 +152,6 @@ HomePayShow::Step HomePayShow::update(double now) {
       outAt_ = now;
   }
   out_ = out_ || moving(now);
-  Step step;
-  const bool busy = moving(now) && !waitingForGame(timeline(), now);
-  if (busy != held_) {
-    held_ = busy;
-    (busy ? step.hold : step.letGo) = true;
-  }
-  return step;
 }
 
 void HomePayShow::waitFor(double until) {
@@ -470,19 +463,12 @@ bool SalvageShow::moving(double now) const {
 
 bool SalvageShow::holding() const { return on() && awayAt().has_value(); }
 
-SalvageShow::Step SalvageShow::update(double now) {
+void SalvageShow::update(double now) {
   if (const std::optional<double> end = endAt(); end && now >= *end) {
     player_ = -1; // (landed: over)
     picks_.clear();
     begunAt_.reset();
   }
-  Step step;
-  const bool busy = holding();
-  if (busy != held_) {
-    held_ = busy;
-    (busy ? step.hold : step.letGo) = true;
-  }
-  return step;
 }
 
 } // namespace CosmicHex::Handheld

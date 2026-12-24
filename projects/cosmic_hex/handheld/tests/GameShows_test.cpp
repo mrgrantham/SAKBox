@@ -450,6 +450,41 @@ TEST(GameShowsTest, ABannerAndTheShowAfterItAreOneHold) {
   EXPECT_EQ(plays[0].cut(), ShowLog::Cut::None);
 }
 
+// Restart in the middle of a game's shows, paused: the next game starts
+// clean (no show, banner, hold or pause of the last one carried over), and
+// its own first show is held and seen whole, as a first game's is
+TEST(GameShowsTest, RestartStartsTheNextGameClean) {
+  Stage stage;
+  stage.arrive(TestTables::snapshotWith(mainPart(1)));
+  stage.frame();
+  stage.arrive(TestTables::snapshotWith(mainPart(2), {kEnforcerPlayed, kHomePaysMinerals}));
+  stage.framesFor(0.5);
+  stage.shows.togglePaused();
+  ASSERT_TRUE(stage.shows.holding());
+  ASSERT_TRUE(stage.shows.cardPlay().current() != nullptr);
+  ASSERT_TRUE(stage.shows.homePay().current() != nullptr);
+  stage.shows.stopGame();
+  stage.shows.startGame(false, namesOf(), false);
+  EXPECT_FALSE(stage.shows.holding());
+  EXPECT_FALSE(stage.shows.showsPlaying());
+  EXPECT_EQ(stage.shows.cardPlay().current(), nullptr);
+  EXPECT_EQ(stage.shows.homePay().current(), nullptr);
+  EXPECT_FALSE(stage.shows.banner().moving(stage.shows.gameNow()));
+  EXPECT_EQ(stage.shows.overBoard(), GameShows::OverBoard::Hud);
+  // (the next game's first move: its card held and played whole)
+  stage.arrive(TestTables::snapshotWith(mainPart(1)));
+  stage.frame();
+  EXPECT_FALSE(stage.shows.holding());
+  stage.arrive(TestTables::snapshotWith(mainPart(1), {kEnforcerPlayed}));
+  EXPECT_TRUE(stage.shows.held(Hold::CardPlay));
+  const double heldFrom = stage.now;
+  ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
+  EXPECT_GE(stage.now - heldFrom, CardPlayShow::kSeconds);
+  const auto plays = stage.entries(ShowKind::CardPlay);
+  ASSERT_FALSE(plays.empty());
+  EXPECT_EQ(plays.back().cut(), ShowLog::Cut::None);
+}
+
 // A home's pay that comes while a card played has the stage waits its turn:
 // never two shows over the board at once, each seen whole, in the order
 // they came

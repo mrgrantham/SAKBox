@@ -168,20 +168,12 @@ bool RollPayShow::moving(double now) const {
   return started_ && !cards_.empty() && now >= startAt_ && now < endsAt() - kSlack;
 }
 
-RollPayShow::Step RollPayShow::update(double now) {
-  Step step;
-  if (!started_ || cards_.empty() || now < startAt_)
-    return step;
-  if (!held_) {
-    held_ = true;
-    step.hold = true;
-  }
-  if (now < endsAt() - kSlack)
-    return step;
+bool RollPayShow::update(double now) {
+  if (!started_ || cards_.empty() || now < startAt_ || now < endsAt() - kSlack)
+    return false;
   cards_.clear();
-  held_ = started_ = false;
-  step.letGo = true;
-  return step;
+  started_ = false;
+  return true;
 }
 
 // --------------------------------------------------------------- Card play
@@ -244,27 +236,15 @@ void CardPlayShow::soundMarks(std::vector<SoundMark> &marks) const {
   addMark(marks, {.at = *startedAt_ + kSecondsUp * 0.3f, .moment = SoundMoment::CardFlip});
 }
 
-CardPlayShow::Step CardPlayShow::update(double now) {
-  Step step;
+void CardPlayShow::update(double now) {
   if (queue_.empty() || !startedAt_ || now < *startedAt_)
-    return step;
+    return;
   shown_ = true;
-  if (!held_) {
-    held_ = true;
-    step.hold = true;
-  }
   if (now - *startedAt_ < kSeconds)
-    return step;
+    return;
   queue_.erase(queue_.begin());
   shown_ = false;
-  if (!queue_.empty()) {
-    startedAt_ = now;
-    return step;
-  }
-  startedAt_.reset();
-  held_ = false;
-  step.letGo = true;
-  return step;
+  startedAt_ = queue_.empty() ? std::nullopt : std::optional(now);
 }
 
 } // namespace CosmicHex::Handheld

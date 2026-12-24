@@ -68,13 +68,10 @@ public:
 
   // Each frame. Before a tile starts, `closeUp` draws its face sharp (it
   // takes a moment on a DS, so the show starts after it, while nothing
-  // moves). Says what the app should do now
-  struct Step {
-    bool hold = false;      // hold the game (the first tile has started)
-    bool letGo = false;     // let it go (the last tile is done)
-    bool redrawMap = false; // the bottom map's tile is fading in
-  };
-  Step update(double now, const std::function<void(Art::Face)> &closeUp);
+  // moves). True while the bottom map's tile is fading in (to draw it
+  // again). (Whether it holds the game GameShows asks of waiting() and
+  // waitingForChoice: updateHolds)
+  bool update(double now, const std::function<void(Art::Face)> &closeUp);
 
   // The tile showing and where its show is; nothing before it starts
   const Discovery::Found *current() const;
@@ -130,7 +127,7 @@ private:
   std::vector<Discovery::Found> queue_;
   std::optional<int> you_; // (whose finds are shown in full: none, every one)
   std::optional<double> startsAt_;
-  bool closeUpDrawn_ = false, held_ = false;
+  bool closeUpDrawn_ = false;
   bool released_ = false; // (the current tile's choice made and shown)
   double waited_ = 0;     // (...and how long it waited for it, facing you)
   std::vector<Hex> shownBig_;
@@ -199,13 +196,8 @@ public:
   // (a bot's turn goes on only then)
   bool holding() const;
 
-  // Each frame: the game held from the last pick taken until its cards
-  // have landed (a bot's turn goes on only then), and let go; once they
-  // have, it's over (on() false)
-  struct Step {
-    bool hold = false, letGo = false;
-  };
-  Step update(double now);
+  // Each frame: once its cards have landed, it's over (on() false)
+  void update(double now);
 
 private:
   struct Pick {
@@ -225,7 +217,6 @@ private:
   int player_ = -1, howMany_ = 0, you_ = -1;
   std::vector<Pick> picks_;
   std::optional<double> begunAt_;
-  bool held_ = false;
 };
 
 // ---------------------------------------------------------------------------
@@ -544,13 +535,11 @@ public:
   // `you`: the player whose home's show is kYours (-1: none, watching)
   void saw(const std::vector<TableGame::Played> &moves, const State &state, int you, double now);
 
-  // Each frame: what the app should do (hold the game while the die moves
-  // and its cards show; let it go while it waits for the game, the star's
-  // choice or the next roll, and once it's back)
-  struct Step {
-    bool hold = false, letGo = false;
-  };
-  Step update(double now);
+  // Each frame: the next home's die out once the last is back, and seen
+  // out (out()). (The game is held while one shows and doesn't wait for the
+  // game, the star's choice or the next roll: GameShows::updateHolds asks
+  // current() and waitingForGame)
+  void update(double now);
 
   // The first pay of the home showing (its player's); nothing when none
   const Pay *current() const { return pays_.empty() ? nullptr : &pays_.front(); }
@@ -647,7 +636,6 @@ private:
   int you_ = -1;
   double outAt_ = 0; // (the home showing's die leaving its place)
   bool out_ = false; // (and it has: update saw it moving)
-  bool held_ = false;
 };
 
 // ---------------------------------------------------------------------------
@@ -709,10 +697,9 @@ public:
   // none, watching) felt as it's taken, a low "no"
   void soundMarks(std::vector<SoundMark> &marks, int you) const;
 
-  struct Step {
-    bool hold = false, letGo = false;
-  };
-  Step update(double now);
+  // Each frame: true once, as its cards have all landed (then it's over:
+  // waiting() and moving() false)
+  bool update(double now);
 
 private:
   std::vector<Card> cards_;
@@ -721,7 +708,7 @@ private:
   int counterer_ = -1;                      // (who made the counter standing)
   void cross(int from, int to, int bundle); // (a bundle's cards, from one to the other)
   double startAt_ = 0;
-  bool started_ = false, held_ = false;
+  bool started_ = false;
 };
 
 // ---------------------------------------------------------------------------
@@ -759,15 +746,12 @@ public:
   // flipped as it turns over
   void soundMarks(std::vector<SoundMark> &marks) const;
 
-  struct Step {
-    bool hold = false, letGo = false;
-  };
-  Step update(double now);
+  // Each frame: the next card started once the last is done
+  void update(double now);
 
 private:
   std::vector<Play> queue_;
   std::optional<double> startedAt_;
-  bool held_ = false;
   bool shown_ = false; // (the current one has been seen moving: update)
 };
 

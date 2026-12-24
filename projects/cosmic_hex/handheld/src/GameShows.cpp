@@ -692,9 +692,9 @@ void GameShows::updateRollPay() {
   // (once the dice have gone from the stage: not over the roll)
   if (rollPay_.waiting() && roll_.idle() && !hostRoll_)
     rollPay_.start(showsNow());
-  const RollPayShow::Step step = rollPay_.update(showsNow());
+  const bool landed = rollPay_.update(showsNow());
   // (the starting hands dealt: now whose placing it is)
-  if (step.letGo && placingBannerAfterDeal_ && latest_) {
+  if (landed && placingBannerAfterDeal_ && latest_) {
     placingBannerAfterDeal_ = false;
     startPlacingBanner(latest_->state);
   }
@@ -761,8 +761,7 @@ void GameShows::updateDiscovery() {
   // (what a ship turned over waits for its close-up to end: the camera back)
   if (closeUpPlaying())
     discovery_.waitFor(showsNow());
-  const DiscoveryShow::Step step = discovery_.update(showsNow(), hooks_.closeUpTile);
-  if (step.redrawMap)
+  if (discovery_.update(showsNow(), hooks_.closeUpTile))
     touchChanged_ = true;
 }
 

@@ -31,11 +31,9 @@ bool DiscoveryShow::goingBack(double now) const {
   return m && m->down > 0;
 }
 
-DiscoveryShow::Step DiscoveryShow::update(double now,
-                                          const std::function<void(Art::Face)> &closeUp) {
-  Step step;
+bool DiscoveryShow::update(double now, const std::function<void(Art::Face)> &closeUp) {
   if (queue_.empty() || !startsAt_ || now < *startsAt_)
-    return step;
+    return false;
   if (!closeUpDrawn_) {
     if (closeUp)
       closeUp(queue_.front().face);
@@ -43,7 +41,7 @@ DiscoveryShow::Step DiscoveryShow::update(double now,
     startsAt_ = now; // (the show starts after the drawing)
   }
   const Discovery::Moment m = Discovery::at(elapsed(now), beats());
-  step.redrawMap = m.fade > 0;
+  bool redrawMap = m.fade > 0;
   if (m.done) {
     shownBig_.push_back(queue_.front().hex);
     queue_.erase(queue_.begin());
@@ -51,18 +49,12 @@ DiscoveryShow::Step DiscoveryShow::update(double now,
     waited_ = 0;
     if (queue_.empty()) {
       startsAt_.reset();
-      step.redrawMap = true;
+      redrawMap = true;
     } else {
       startsAt_ = now;
     }
   }
-  // (held while a tile shows, but not while its choice is made in the game)
-  const bool busy = !queue_.empty() && !waitingForChoice(now);
-  if (busy != held_) {
-    held_ = busy;
-    (busy ? step.hold : step.letGo) = true;
-  }
-  return step;
+  return redrawMap;
 }
 
 void DiscoveryShow::waitFor(double until) {
