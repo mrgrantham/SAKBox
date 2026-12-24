@@ -37,9 +37,10 @@ enum class ShowKind : std::uint8_t {
   Dealt,       // the two cards dealt after buying
   FirstRoll,   // who goes first
   Hand,        // your cards gained, dropping into your hand
-  Celebration  // the winner's ships flying round
+  Celebration  // the winner's ships flying round (last: kShowKinds counts to it)
 };
-inline constexpr std::size_t kShowKinds = 12;
+// (how many kinds: the last's number and one)
+inline constexpr std::size_t kShowKinds = static_cast<std::size_t>(ShowKind::Celebration) + 1;
 std::string_view nameOf(ShowKind kind);
 
 // How a show stands this frame (GameShows::seen)
