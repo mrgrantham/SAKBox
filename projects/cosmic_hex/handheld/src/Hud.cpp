@@ -1,6 +1,7 @@
 #include <CosmicHex/Handheld/Hud.hpp>
 
 #include <CosmicHex/Handheld/BoardPieces.hpp>
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/PointsBars.hpp>
 
@@ -53,7 +54,6 @@ void pointsPopping(const TopFrame &f, const State &state, const ScorePops &pops,
 
 // A pointy-topped hexagon's outline, 1 point wide, `radius` to its corners
 void hexagonOutline(Scene::Overlay &overlay, float x, float y, float radius, Scene::Colour colour) {
-  constexpr float kPi = 3.14159265f;
   for (int i = 0; i < 6; ++i) {
     const float a = kPi / 6 + static_cast<float>(i) * kPi / 3, b = a + kPi / 3;
     overlay.line(x + radius * std::cos(a), y + radius * std::sin(a), x + radius * std::cos(b),
@@ -160,7 +160,7 @@ void turnLine(const TopFrame &f, const HudTurnLine &line, float shown) {
 } // namespace
 
 float badgesBottom(float width) {
-  const float k = std::min(width, 400.0f) / 256;
+  const float k = consoleCappedScale(width);
   return kBadgesWordY * k + Scene::Overlay::lineHeight() / 2;
 }
 
@@ -175,7 +175,7 @@ float topRowsBottom(StageLayout stage, float width, float height) {
   constexpr int kMostPlayers = 4;
   // (laid out on a board as much narrower as they're drawn bigger: drawHud)
   const float scale = desktopGrowth(stage, width, height), laidOut = width / scale;
-  const float k = std::min(laidOut, 400.0f) / 256;
+  const float k = consoleCappedScale(laidOut);
   const float word = (kRoundHexagonY + kRoundWordDown) * k + Scene::Overlay::lineHeight() / 2;
   return scale * std::max({word, badgesBottom(laidOut), PointsBars::bottom(kMostPlayers)});
 }

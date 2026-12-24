@@ -1,5 +1,6 @@
 #include <CosmicHex/Handheld/CardFace.hpp>
 
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/RecipePixels.hpp>
 
@@ -14,8 +15,6 @@ namespace Scene = ScratchPadd::Scene;
 namespace {
 
 Colour colourOf(Art::Rgb rgb) { return {rgb.r, rgb.g, rgb.b, 255}; }
-
-constexpr float kPi = 3.14159265f;
 
 // A shape's corners, in the card's units
 float cornerOf(Shape shape) { return shape == Shape::Card ? Art::kCardCorner : Art::kBandCorner; }

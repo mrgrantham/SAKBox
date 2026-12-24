@@ -4,6 +4,7 @@
 #include <CosmicHex/Handheld/BoardPicture.hpp>
 #include <CosmicHex/Handheld/BoardPieces.hpp>
 #include <CosmicHex/Handheld/CardFace.hpp>
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/PointsBars.hpp>
 
@@ -29,7 +30,6 @@ constexpr float kGreyedBack = 0.3f;
 
 // A pointy-topped hexagon filled, six triangles from its middle
 void fillHexagon(Canvas &canvas, float x, float y, float radius, Colour colour) {
-  constexpr float kPi = 3.14159265f;
   for (int i = 0; i < 6; ++i) {
     const float a = -kPi / 2 + static_cast<float>(i) * kPi / 3, b = a + kPi / 3;
     canvas.fillTriangle(x, y, x + radius * std::cos(a), y + radius * std::sin(a),
@@ -73,7 +73,7 @@ Box PlayersPanelLayout::inRow(int row, const Box &box) const {
 
 PlayersPanelLayout playersPanelLayout(int width, int height, TextMeasure measure) {
   PlayersPanelLayout l;
-  const float k = static_cast<float>(width) / 256, line = measure.lineHeight(1);
+  const float k = designScale(width), line = measure.lineHeight(1);
   const float margin = 6 * k, gap = 2 * k, pad = 3 * k;
   l.heading = Scene::stackDown(gap, std::array{1.0f}, 0, measure.lineHeight)[0];
   // The rows, evenly down what's left

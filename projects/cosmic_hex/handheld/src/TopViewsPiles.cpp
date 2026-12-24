@@ -4,6 +4,7 @@
 
 #include <CosmicHex/Handheld/CardFace.hpp>
 #include <CosmicHex/Handheld/CardsHeld.hpp>
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/Hud.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/Platform.hpp>
@@ -41,7 +42,7 @@ float pilesLowered(StageLayout stage, float width, float height, float resourceW
   if (showsHaveTheWholeScreen(stage, width, height))
     return 0;
   const ShowArea area = heldShowArea(stage, width, height);
-  const float k = area.width / 256;
+  const float k = designScale(area.width);
   const float high = CardFace::heightOf(resourceWidth * showGrowth(stage, width, height));
   // (the tallest pile's top in the show area; a DS's 4 pixels, scaled, under
   // the band; the piles' foot as far above the screen's as above the area's)
@@ -68,7 +69,7 @@ int drawPiles(const TopFrame &f, const Resources &heldOf, const std::function<fl
   // (in the grown show area on a desktop's wide board, the cards and their
   // counts as much bigger: showGrowth)
   const ShowArea area = heldShowArea(f.stage, f.width, f.height);
-  const float k = area.width / 256, grown = showGrowth(f.stage, f.width, f.height);
+  const float k = designScale(area.width), grown = showGrowth(f.stage, f.width, f.height);
   const TopPictures &p = f.pictures;
   const float rw = static_cast<float>(p.resourceWidth) * grown, rh = CardFace::heightOf(rw);
   // Five piles across with a little room between, their bottoms just above
@@ -194,7 +195,7 @@ HeldCardsLayout heldCardsLayout(const std::vector<int> &contracts, StageLayout s
   // (in the grown show area on a desktop's wide board, the cards and their
   // titles as much bigger: showGrowth)
   const ShowArea area = heldShowArea(stage, width, height);
-  const float k = area.width / 256, grown = showGrowth(stage, width, height);
+  const float k = designScale(area.width), grown = showGrowth(stage, width, height);
   l.titleScale = grown;
   // (the cards keep to the room above the piles' place in the show area,
   // where the piles stand lower under a banner's band: pilesLowered)
@@ -253,7 +254,7 @@ float drawResources(const TopFrame &f, const Player &player, const CardsShow &sh
   // show area)
   if (const ShowArea area = heldShowArea(f.stage, f.width, f.height);
       area.y > 0 && !l.cards.empty()) {
-    const float k = area.width / 256, gap = 8 * k,
+    const float k = designScale(area.width), gap = 8 * k,
                 high = Scene::Overlay::lineHeight(l.titleScale) + 2 * k;
     float left = l.cards.front().left, right = l.cards.back().left + w;
     float top = l.cards.front().title.y, bottom = top;
@@ -281,7 +282,8 @@ float drawResources(const TopFrame &f, const Player &player, const CardsShow &sh
     // (a kind held more than once: how many, in a badge on the cream under
     // its art, as a pile says past five)
     if (card.count > 1) {
-      const float u = w / Art::kCardWidth, k = heldShowArea(f.stage, f.width, f.height).width / 256;
+      const float u = w / Art::kCardWidth,
+                  k = designScale(heldShowArea(f.stage, f.width, f.height).width);
       const float bw = std::min(14 * k, Art::kCardWords.width * u),
                   bh = std::min(10 * k, Art::kCardWords.height * u);
       const float bx = card.left + w / 2,

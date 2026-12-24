@@ -3,6 +3,7 @@
 #include "TopViewsDrawing.hpp"
 
 #include <CosmicHex/Dice/DiceTray.hpp>
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/DicePieces.hpp>
 #include <CosmicHex/Handheld/Hud.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
@@ -51,7 +52,7 @@ std::array<Scene::LineBox, 5> firstRollLines(const ShowArea &area, float k) {
 #if defined(COSMIC_HEX_DESKTOP)
 float firstRollBandBottom(float width, float height) {
   const ShowArea area = grownShowArea(StageLayout::Desktop, width, height);
-  const float k = area.width / 256;
+  const float k = designScale(area.width);
   return firstRollLines(area, k).back().bottom + k;
 }
 #endif
@@ -63,7 +64,7 @@ void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow
   // (in the grown show area: on a desktop's wide board its words, and the
   // room between the names, as much bigger as its other shows')
   const ShowArea area = grownShowArea(f.stage, f.width, f.height);
-  const float k = area.width / 256;
+  const float k = designScale(area.width);
   Scene::Overlay &overlay = f.overlay;
   // Fading in over the board: the backdrop darkening, the words coming in
   // and settling down into place

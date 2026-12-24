@@ -1,4 +1,5 @@
 #include <CosmicHex/Handheld/BoardPieces.hpp>
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/Discovery.hpp>
 #include <CosmicHex/Handheld/GameWords.hpp>
 
@@ -86,7 +87,7 @@ Moment at(float seconds, const Beats &b) {
   const float lift = part(seconds, 0, b.up);
   constexpr float kDip = 0.06f;
   const float windUp = b.liftsOff() / b.up;
-  const float up = lift < windUp ? -kDip * std::sin(3.14159265f * lift / windUp)
+  const float up = lift < windUp ? -kDip * std::sin(kPi * lift / windUp)
                                  : along(Curve::Gentle, (lift - windUp) / (1 - windUp));
   return {.up = up,
           .turn = along(Curve::Gentle, part(seconds, turnFrom, b.turn)),

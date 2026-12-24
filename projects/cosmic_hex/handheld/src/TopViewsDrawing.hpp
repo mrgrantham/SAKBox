@@ -5,6 +5,7 @@
 #pragma once
 
 #include <CosmicHex/Art.hpp>
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/ScreenPictures.hpp>
 #include <CosmicHex/Handheld/TextMeasure.hpp>
@@ -21,8 +22,6 @@ namespace CosmicHex::Handheld::TopViewsDrawing {
 
 // Words fading in, never just appearing (Palette's)
 using Palette::fadedIn;
-
-inline constexpr float kPi = 3.14159265f;
 
 // The largest scale from `largest` down to `smallest`, in four steps, that
 // `text` fits `width` at as drawn (its letters' spacing included), as

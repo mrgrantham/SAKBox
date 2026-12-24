@@ -11,6 +11,8 @@
 // need it there to stay in front of the tiles under them.
 #pragma once
 
+#include <CosmicHex/Handheld/DesignScale.hpp>
+
 #include <ScratchPadd/Motion/Motion.hpp>
 #include <ScratchPadd/Scene/Types.hpp>
 
@@ -144,7 +146,7 @@ public:
     if (!moved())
       return game;
     const Look look = lookOf(game);
-    constexpr float kRadians = 3.14159265f / 180;
+    constexpr float kRadians = kPi / 180;
     const float yaw = look.yaw + turn_ * kRadians, tilt = look.tilt * kRadians;
     ScratchPadd::Scene::Camera camera = game;
     camera.target = game.target + pan_;
@@ -166,7 +168,7 @@ private:
   Look lookOf(const ScratchPadd::Scene::Camera &game) const {
     const ScratchPadd::Scene::Vector3 back = game.eye - game.target;
     const auto length = static_cast<float>(back.length());
-    constexpr float kDegrees = 180 / 3.14159265f;
+    constexpr float kDegrees = 180 / kPi;
     const float gameTilt =
         length > 0 ? std::asin(static_cast<float>(back.y) / length) * kDegrees : kMostTilt;
     return {distance_ > 0 ? distance_ : length, tilt_ > 0 ? tilt_ : gameTilt,
@@ -200,7 +202,7 @@ inline ScratchPadd::Scene::Camera fittedTo(ScratchPadd::Scene::Camera camera, fl
                                            float designAspect = kDesignAspect) {
   if (aspect <= 0 || aspect >= designAspect)
     return camera;
-  constexpr float kDegrees = 180 / 3.14159265f;
+  constexpr float kDegrees = 180 / kPi;
   const float half = static_cast<float>(camera.fieldOfView) / 2 / kDegrees;
   camera.fieldOfView = 2 * std::atan(std::tan(half) * designAspect / aspect) * kDegrees;
   return camera;

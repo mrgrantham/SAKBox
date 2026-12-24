@@ -2,6 +2,7 @@
 #include <CosmicHex/Handheld/BoardPicture.hpp>
 #include <CosmicHex/Handheld/BoardPieces.hpp>
 #include <CosmicHex/Handheld/CardFace.hpp>
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/FootButtons.hpp>
 #include <CosmicHex/Handheld/HowToPlay.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
@@ -27,7 +28,6 @@ constexpr Colour kBackground = Palette::kScreen;
 const ScratchPadd::Buttons::Style &kButtons = FootButtons::kMenuButtons;
 
 // A DS's pixels, in proportion on a wider screen
-float scaleOf(int width) { return static_cast<float>(width) / 256; }
 
 HowToPlay::Picture piece(Piece which) {
   return {.kind = Kind::Piece, .which = static_cast<int>(which)};
@@ -144,7 +144,7 @@ std::vector<HowToPlay::Page> HowToPlay::pagesFor(const Settings &s) {
 }
 
 HowToPlay::Layout HowToPlay::layOut(const Page &page, int width, int height, TextMeasure measure) {
-  const float k = scaleOf(width);
+  const float k = designScale(width);
   Layout l;
   l.titleScale = width >= 300 ? 2.0f : 1.5f;
   l.titleMiddle = 5 * k + measure.lineHeight(l.titleScale) / 2;
@@ -284,7 +284,7 @@ void HowToPlay::drawPicture(ScratchPadd::Canvas &canvas, const Picture &picture,
 }
 
 void HowToPlay::draw(ScratchPadd::Canvas &canvas, TextMeasure measure) {
-  const float k = scaleOf(width_);
+  const float k = designScale(width_);
   const Page &page = shown();
   const Layout l = layOut(page, width_, height_, measure);
   // The page's pictures, drawn once as it's first shown at this size

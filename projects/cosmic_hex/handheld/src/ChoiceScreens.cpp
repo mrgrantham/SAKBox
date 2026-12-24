@@ -1,6 +1,7 @@
 #include <CosmicHex/Handheld/BoardPieces.hpp>
 #include <CosmicHex/Handheld/CardFace.hpp>
 #include <CosmicHex/Handheld/ChoiceScreens.hpp>
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/FootButtons.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/RecipePixels.hpp>
@@ -27,8 +28,7 @@ constexpr Colour kDim{138, 148, 168, 255};
 constexpr Colour kCannot{255, 128, 120, 255};
 
 // Sizes in a DS's pixels, scaled to the screen
-float scaleOf(int width) { return static_cast<float>(width) / 256.0f; }
-float scaleOf(const Canvas &canvas) { return scaleOf(canvas.width()); }
+float scaleOf(const Canvas &canvas) { return designScale(canvas.width()); }
 
 // The buttons at the foot: every screen's places (FootButtons)
 using ChoiceScreens::Box;
@@ -92,15 +92,15 @@ Art::Card cardOf(Resource resource) { return static_cast<Art::Card>(static_cast<
 
 // The rows of the build screen and of the player picker
 Box buildRowBox(int width, std::size_t row) {
-  const float k = scaleOf(width);
+  const float k = designScale(width);
   return {4 * k, (6 + 39 * static_cast<float>(row)) * k, 248 * k, 35 * k};
 }
 Box playerRowBox(int width, std::size_t row) {
-  const float k = scaleOf(width);
+  const float k = designScale(width);
   return {8 * k, (36 + 62 * static_cast<float>(row)) * k, 240 * k, 54 * k};
 }
 Box resourceBox(int width, int r, int cardWidth, int cardHeight) {
-  const float k = scaleOf(width);
+  const float k = designScale(width);
   return {(6 + 49 * static_cast<float>(r)) * k, 40 * k, static_cast<float>(cardWidth),
           static_cast<float>(cardHeight)};
 }
@@ -113,7 +113,7 @@ constexpr float kOnCardInset = Art::kCardTitle.x;
 } // namespace
 
 int pickerCardWidth(int screenWidth) {
-  return static_cast<int>(std::lround(48 * scaleOf(screenWidth)));
+  return static_cast<int>(std::lround(48 * designScale(screenWidth)));
 }
 
 CardSprites::CardSprites(int width) { resize(width); }
@@ -226,7 +226,7 @@ bool ResourceIcons::prepare() {
 }
 
 int costIconSize(int screenWidth) {
-  return static_cast<int>(std::lround(12 * scaleOf(screenWidth)));
+  return static_cast<int>(std::lround(12 * designScale(screenWidth)));
 }
 
 namespace ChoiceScreens {
@@ -242,7 +242,7 @@ bool Press::showing() const {
 
 BuildRowLayout buildRowLayout(int width, std::size_t index, const BuildRow &row,
                               TextMeasure measure) {
-  const float k = scaleOf(width);
+  const float k = designScale(width);
   BuildRowLayout l;
   l.row = buildRowBox(width, index);
   // The first line: as tall as an icon, its words centred down it
@@ -418,7 +418,7 @@ void drawPlayers(Canvas &canvas, const Pickers::PlayerChoice &choice, const Play
 std::optional<Touch> playersTouch(int width, std::size_t players, int x, int y) {
   if (confirmBox(width).contains(x, y))
     return Touch{Touch::What::Confirm};
-  const float k = scaleOf(width);
+  const float k = designScale(width);
   for (std::size_t i = 0; i < players; ++i) {
     const Box box = playerRowBox(width, i);
     if (!box.contains(x, y))
@@ -437,9 +437,9 @@ namespace Scene = ScratchPadd::Scene;
 
 // The chosen card's words: why it can't be used now, its title (bigger on
 // a big screen) and three lines of what it does
-float titleScaleOf(int width) { return scaleOf(width) >= 1.2f ? 1.5f : 1; }
+float titleScaleOf(int width) { return designScale(width) >= 1.2f ? 1.5f : 1; }
 std::array<float, 5> wordsScales(int width) { return {1, titleScaleOf(width), 1, 1, 1}; }
-float wordsGap(int width) { return 2 * scaleOf(width); }
+float wordsGap(int width) { return 2 * designScale(width); }
 
 // A card's words, wrapped to the screen, from `top` down (wordsScales):
 // `why` in red on the first line (none: left blank, so the words stay
@@ -470,7 +470,7 @@ void drawCard(Canvas &canvas, CardSprites &sprites, Art::Card card, const Box &b
 
 CardsLayout cardsLayout(int width, int height, std::size_t count, TextMeasure measure) {
   CardsLayout l;
-  const float k = scaleOf(width), gap = 6 * k, margin = 4 * k;
+  const float k = designScale(width), gap = 6 * k, margin = 4 * k;
   constexpr float kWidest = 56; // (a DS's: four across)
   l.heading = Scene::stackDown(3 * k, std::array{1.0f}, 0, measure.lineHeight)[0];
   // The chosen card's words over the buttons (on a screen as short as
@@ -584,7 +584,7 @@ namespace {
 // player, in a row across the middle
 ScratchPadd::Buttons::Panel othersPanel(int width, const std::vector<PlayerView> &others,
                                         int chosen) {
-  const float k = scaleOf(width);
+  const float k = designScale(width);
   const float w = 72 * k, gap = 8 * k;
   const auto count = static_cast<float>(others.size());
   const float left = (static_cast<float>(width) - (count * w + (count - 1) * gap)) / 2;
@@ -638,9 +638,9 @@ std::optional<Touch> othersTouch(int width, const std::vector<PlayerView> &other
 namespace {
 // The trade room's partner tabs, a panel (ScratchPadd's Buttons) across
 // the top, each's id its partner, down to tradeTabsBottom
-float tradeTabsBottom(int width) { return 20 * scaleOf(width); }
+float tradeTabsBottom(int width) { return 20 * designScale(width); }
 ScratchPadd::Buttons::Panel tradeTabs(int width, const TradeRoom &room) {
-  const float k = scaleOf(width);
+  const float k = designScale(width);
   const std::vector<int> partners = room.partners();
   const float w =
       (static_cast<float>(width) - 8 * k - 3 * k * static_cast<float>(partners.size() - 1)) /
@@ -699,7 +699,7 @@ Box TradeLayout::held(float rowTop, int resource) const {
 
 TradeLayout tradeLayout(int width, int height, TextMeasure measure) {
   TradeLayout l;
-  const float k = scaleOf(width), gap = 2 * k, margin = 4 * k;
+  const float k = designScale(width), gap = 2 * k, margin = 4 * k;
   l.textScale = k;
   constexpr float kWidest = 48; // (a DS's: the picker's)
   // The deal on a line over the buttons (on a screen as short as they
@@ -860,7 +860,7 @@ std::optional<TradeTouch> tradeTouch(int width, int height, const TradeRoom &roo
 
 LogLayout logLayout(int width, int height, const std::vector<TurnLog::Turn> &turns, int first,
                     TextMeasure measure) {
-  const float k = scaleOf(width), margin = 8 * k;
+  const float k = designScale(width), margin = 8 * k;
   const float line = measure.lineHeight(1), lineGap = 1 * k, turnGap = 5 * k;
   LogLayout l;
   l.heading = {4 * k, 4 * k + line};
@@ -946,7 +946,7 @@ Box ResultsLayout::card(int p, int i, int count) const {
 }
 
 Headline headlineToFit(int width, std::string_view words, TextMeasure measure) {
-  const float room = static_cast<float>(width) - 8 * scaleOf(width);
+  const float room = static_cast<float>(width) - 8 * designScale(width);
   if (const float big = titleScaleOf(width); measure.width(words, big) <= room)
     return {{std::string(words)}, big};
   return {
@@ -957,7 +957,7 @@ Headline headlineToFit(int width, std::string_view words, TextMeasure measure) {
 ResultsLayout resultsLayout(int width, int height, int players, int mostHidden, int headlineLines,
                             TextMeasure measure) {
   (void)height; // (the foot's button is placed by the width alone: FootButtons)
-  const float k = scaleOf(width), line = measure.lineHeight(1);
+  const float k = designScale(width), line = measure.lineHeight(1);
   ResultsLayout l;
   l.headlineScale = headlineLines > 1 ? 1 : titleScaleOf(width);
   l.headline = {3 * k, 3 * k + static_cast<float>(std::max(1, headlineLines)) *

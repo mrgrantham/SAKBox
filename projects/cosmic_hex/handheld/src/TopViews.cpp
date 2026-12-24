@@ -4,6 +4,7 @@
 
 #include <CosmicHex/Handheld/BoardView.hpp>
 #include <CosmicHex/Handheld/CardFace.hpp>
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/Hud.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/Platform.hpp>
@@ -79,7 +80,7 @@ namespace {
 // its banners (a 3DS's times desktopGrowth); and how far it is above the
 // views it says hold the game (a DS's pixels, scaled)
 float heldBandHeight(StageLayout stage, float width, float height) {
-  return ScratchPadd::Banner::heightAt(showArea(stage, width, height).width / 256 *
+  return ScratchPadd::Banner::heightAt(designScale(showArea(stage, width, height).width) *
                                        desktopGrowth(stage, width, height));
 }
 constexpr float kHeldBandGap = 6;
@@ -132,7 +133,7 @@ bool hudGivesWayToHeldBand(StageLayout stage, float width, float height) {
 }
 
 float bannerScale(StageLayout stage, float width, float height) {
-  return std::min(width, kThreeDsWidth) / 256 * desktopGrowth(stage, width, height);
+  return consoleCappedScale(width) * desktopGrowth(stage, width, height);
 }
 
 CardWordsFit cardWordsFit(Art::Card card, float width, float largest, TextMeasure measure) {
@@ -212,7 +213,9 @@ bool showsHaveTheWholeScreen(StageLayout stage, float width, float height) {
   return showsAsOnAConsole(stage) || (width <= kThreeDsWidth && height <= kThreeDsHeight);
 }
 
-float showK(const TopFrame &f) { return grownShowArea(f.stage, f.width, f.height).width / 256; }
+float showK(const TopFrame &f) {
+  return designScale(grownShowArea(f.stage, f.width, f.height).width);
+}
 
 float showGrowth(StageLayout stage, float width, float height) {
   return grownShowArea(stage, width, height).width / showArea(stage, width, height).width;

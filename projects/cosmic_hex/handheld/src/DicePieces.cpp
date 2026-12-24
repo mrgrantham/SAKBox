@@ -1,3 +1,4 @@
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/DicePieces.hpp>
 #include <CosmicHex/Handheld/ScreenPictures.hpp>
 
@@ -120,12 +121,10 @@ DicePieces::DicePieces(float size) {
 
 Scene::Transform glassFrame(const Scene::Camera &camera, float aspect, float width, float depth,
                             float distance) {
-  const Scene::Vector3 forward = (camera.target - camera.eye).normalised();
-  const Scene::Vector3 right = forward.cross(camera.up).normalised();
-  const Scene::Vector3 up = right.cross(forward);
+  const auto [forward, right, up] = viewAxes(camera);
   // What the screen shows at that distance, and the scale that fits the
   // container in it
-  const float tall = 2 * distance * std::tan(camera.fieldOfView * 3.14159265f / 360);
+  const float tall = 2 * distance * tanHalfField(camera.fieldOfView);
   const float wide = tall * aspect;
   // (kGlassShare of the screen: a die's top is nearer the camera than the floor, so
   // looks bigger, and one resting at a wall would go past the screen's edge)
@@ -136,14 +135,12 @@ Scene::Transform glassFrame(const Scene::Camera &camera, float aspect, float wid
 
 std::optional<std::array<float, 2>> onScreen(const Scene::Camera &camera, float width, float height,
                                              const Scene::Vector3 &world) {
-  const Scene::Vector3 forward = (camera.target - camera.eye).normalised();
-  const Scene::Vector3 right = forward.cross(camera.up).normalised();
-  const Scene::Vector3 up = right.cross(forward);
+  const auto [forward, right, up] = viewAxes(camera);
   const Scene::Vector3 d = world - camera.eye;
   const float ahead = d.dot(forward);
   if (ahead <= camera.nearPlane)
     return std::nullopt;
-  const float halfTall = std::tan(camera.fieldOfView * 3.14159265f / 360);
+  const float halfTall = tanHalfField(camera.fieldOfView);
   const float across = d.dot(right) / (ahead * halfTall * (width / height));
   const float along = d.dot(up) / (ahead * halfTall);
   return std::array<float, 2>{(across + 1) / 2 * width, (1 - along) / 2 * height};
@@ -184,10 +181,10 @@ Scene::Vector3 aroundX(float x, float angle, float radius) {
 }
 } // namespace
 
-float homeDieTurn(int face) { return -static_cast<float>(face) * 3.14159265f / 3; }
+float homeDieTurn(int face) { return -static_cast<float>(face) * kPi / 3; }
 
 Scene::MeshBuilder homeDie(const std::array<Scene::Colour, 5> &resources, Scene::Colour star) {
-  constexpr float kPi = 3.14159265f, kSixth = kPi / 3;
+  constexpr float kSixth = kPi / 3;
   constexpr float kApothem = 0.5f;                      // (1 across its sides)
   const float corner = kApothem / std::cos(kSixth / 2); // (its corners' radius)
   // (a warm grey, not white, the user's: in the light, white washed out the
@@ -237,7 +234,6 @@ Scene::MeshBuilder homeDie(const std::array<Scene::Colour, 5> &resources, Scene:
 // ------------------------------------------------------- The home die's poses
 
 namespace {
-constexpr float kPi = 3.14159265f;
 // Half its length, in the board's units
 constexpr float kHomeDieHalf = kHomeDieLength / 2 * kHomeDieScale;
 // How far its bottom rises clear of the board before it turns: room for
@@ -258,9 +254,7 @@ Scene::Transform homeDieInBoard(const Scene::Vector3 &tile) {
 Scene::Transform homeDieFacing(const Scene::Camera &camera, float width, float height, float x,
                                float y, float across) {
   // (as far from the camera as puts its sides `across` pixels apart)
-  const float distance =
-      kHomeDieScale * height /
-      (across * 2 * std::tan(static_cast<float>(camera.fieldOfView) * kPi / 360));
+  const float distance = kHomeDieScale * height / (across * 2 * tanHalfField(camera.fieldOfView));
   const Scene::Vector3 at = solidOnScreen(camera, width, height, x, y, 1, distance).position();
   const auto [forward, right, up] = viewAxes(camera);
   const Scene::Vector3 back = -forward;
@@ -273,8 +267,8 @@ float homeDieNearEnd(float across, float height, float fieldOfView) {
   // (its face's end is half its length nearer along its long axis, turned
   // kFaceShows towards you; how much nearer, a share of its distance, is
   // the same whatever its size, its distance being as much bigger)
-  const float nearer = kHomeDieLength / 2 * std::sin(kFaceShows) * across * 2 *
-                       std::tan(fieldOfView * kPi / 360) / height;
+  const float nearer =
+      kHomeDieLength / 2 * std::sin(kFaceShows) * across * 2 * tanHalfField(fieldOfView) / height;
   return 1 / (1 - std::min(nearer, 0.5f));
 }
 

@@ -5,6 +5,7 @@
 #include <CosmicHex/Handheld/BoardPieces.hpp>
 #include <CosmicHex/Handheld/BoardView.hpp>
 #include <CosmicHex/Handheld/CardPlaces.hpp>
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/DicePieces.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/Platform.hpp>
@@ -257,7 +258,7 @@ void ScreenPadd::drawSetup() {
     const Scene::Vector3 forward = (camera.target - camera.eye).normalised();
     const Scene::Vector3 right = forward.cross(camera.up).normalised();
     const float away = (camera.target - camera.eye).length();
-    const float wide = 2 * away * std::tan(camera.fieldOfView * 3.14159265f / 360) *
+    const float wide = 2 * away * tanHalfField(camera.fieldOfView) *
                        static_cast<float>(stage_.width) / static_cast<float>(stage_.height);
     const auto sign =
         static_cast<float>(menus_.slideWay()); // (+1: the new one comes from the right)
@@ -506,7 +507,7 @@ void ScreenPadd::drawSelectedShip() {
   if (!look)
     return;
   const auto t = static_cast<float>(showsNow());
-  constexpr float kTurn = 6.2831853f; // (a whole turn, radians)
+  constexpr float kTurn = 2 * kPi; // (a whole turn, radians)
   const float bob = 0.06f * std::sin(t * kTurn * 0.8f);
   const Scene::Transform from = BoardPieces::pointerAt(look->from),
                          to = BoardPieces::pointerAt(look->to);

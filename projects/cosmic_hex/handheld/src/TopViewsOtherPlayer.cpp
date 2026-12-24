@@ -5,6 +5,7 @@
 #include <CosmicHex/Handheld/BoardPicture.hpp>
 #include <CosmicHex/Handheld/BoardPieces.hpp>
 #include <CosmicHex/Handheld/CardFace.hpp>
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/Hud.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 
@@ -65,7 +66,7 @@ OtherPlayerLayout otherPlayerLayout(const PlayerView &view, std::string_view nam
   // Words the size every view's are (the screen's width over a DS's);
   // shapes and room in a DS's points scaled as far as the screen goes both
   // ways (the 3DS's is wider for its height)
-  const float k = width / 256, u = std::min(k, height / 192);
+  const float k = designScale(width), u = std::min(k, height / 192);
   l.textScale = k;
   l.unit = u;
   const auto line = [&](float scale) { return measure.lineHeight(scale); };

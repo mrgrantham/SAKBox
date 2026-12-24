@@ -1,15 +1,16 @@
 #include <CosmicHex/Handheld/FootButtons.hpp>
 
+#include <CosmicHex/Handheld/DesignScale.hpp>
+
 #include <optional>
 
 namespace CosmicHex::Handheld::FootButtons {
 
 namespace {
 // A DS's pixels, scaled to the screen
-float scaleOf(int width) { return static_cast<float>(width) / 256.0f; }
 // Each button's place: its left, at the foot, all the same size
 Area at(int width, float left) {
-  const float k = scaleOf(width);
+  const float k = designScale(width);
   return {left * k, 168 * k, 56 * k, 21 * k};
 }
 } // namespace

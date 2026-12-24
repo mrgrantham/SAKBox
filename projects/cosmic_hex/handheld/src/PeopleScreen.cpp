@@ -1,3 +1,4 @@
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/FootButtons.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/PeopleScreen.hpp>
@@ -31,12 +32,12 @@ void PeopleScreen::open(const std::string &yours, int people) {
 }
 
 float PeopleScreen::rowTop(std::size_t seat) const {
-  const float k = static_cast<float>(width_) / 256;
+  const float k = designScale(width_);
   return (kFirstRow + kRowStep * static_cast<float>(seat)) * k;
 }
 
 void PeopleScreen::setButtons() {
-  const float k = static_cast<float>(width_) / 256;
+  const float k = designScale(width_);
   std::vector<ScratchPadd::Buttons::Button> buttons;
   for (std::size_t seat = 1; seat < people_; ++seat)
     buttons.push_back({.id = static_cast<int>(seat),
@@ -121,7 +122,7 @@ void PeopleScreen::draw(ScratchPadd::Canvas &canvas, double now) {
     keyboard_->draw(canvas, {.keys = FootButtons::kMenuButtons}, now);
     return;
   }
-  const float k = static_cast<float>(width_) / 256;
+  const float k = designScale(width_);
   canvas.clear(Palette::kSpace);
   canvas.textCentred(static_cast<float>(width_) / 2, 12 * k, "WHO'S PLAYING", Palette::kWords,
                      k >= 1.2f ? 2.5f : 2);

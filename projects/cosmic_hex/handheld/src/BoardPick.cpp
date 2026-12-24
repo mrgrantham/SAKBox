@@ -1,8 +1,10 @@
 // BoardPick.cpp - the 3D board under a point on the screen (BoardPick.hpp)
 #include <CosmicHex/Handheld/BoardPick.hpp>
 
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/GameWords.hpp>
 #include <CosmicHex/Handheld/Platform.hpp>
+#include <CosmicHex/Handheld/ScreenPictures.hpp>
 
 #include <cmath>
 #include <cstdlib>
@@ -20,10 +22,8 @@ std::optional<HexGrid::Point> onBoard(const Scene::Camera &camera, float width, 
   if (width <= 0 || height <= 0)
     return std::nullopt;
   // The ray: forward, plus right and up as far across the view as the point
-  const Scene::Vector3 forward = (camera.target - camera.eye).normalised();
-  const Scene::Vector3 right = forward.cross(camera.up).normalised();
-  const Scene::Vector3 up = right.cross(forward);
-  const float tall = std::tan(static_cast<float>(camera.fieldOfView) * 3.14159265f / 360);
+  const auto [forward, right, up] = viewAxes(camera);
+  const float tall = tanHalfField(camera.fieldOfView);
   const float across = (2 * x / width - 1) * tall * width / height;
   const float down = (1 - 2 * y / height) * tall;
   const Scene::Vector3 ray = forward + right * across + up * down;

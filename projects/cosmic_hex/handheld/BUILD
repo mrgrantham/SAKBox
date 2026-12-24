@@ -137,6 +137,7 @@ cc_library(
         "include/CosmicHex/Handheld/DicePieces.hpp",
         "include/CosmicHex/Handheld/FootButtons.hpp",
         "include/CosmicHex/Handheld/GameWords.hpp",
+        "include/CosmicHex/Handheld/DesignScale.hpp",
         "include/CosmicHex/Handheld/Discovery.hpp",
         "include/CosmicHex/Handheld/GameSettings.hpp",
         "include/CosmicHex/Handheld/GameShows.hpp",

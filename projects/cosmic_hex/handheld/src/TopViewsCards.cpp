@@ -5,6 +5,7 @@
 #include <CosmicHex/Handheld/BoardPieces.hpp>
 #include <CosmicHex/Handheld/CardFace.hpp>
 #include <CosmicHex/Handheld/CardPlaces.hpp>
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 
 #include <ScratchPadd/Motion/Motion.hpp>
@@ -33,7 +34,7 @@ constexpr float kPlayedHeadingDown = 8;
 CardBox dealtCardBox(StageLayout stage, float width, float height, std::size_t i,
                      std::size_t count) {
   const ShowArea area = grownShowArea(stage, width, height);
-  const float k = area.width / 256, n = static_cast<float>(std::max<std::size_t>(count, 1));
+  const float k = designScale(area.width), n = static_cast<float>(std::max<std::size_t>(count, 1));
   const float gap = kDealtGap * k, top = kDealtTop * k;
   const float bottom = dealtHintY(area.height, k) -
                        Scene::Overlay::lineHeight(showWords(stage).hint * k) / 2 - 4 * k;
@@ -80,7 +81,7 @@ CardBox playedCardBox(StageLayout stage, float width, float height) {
   // (as big as fits under its words at the show area's top, for its own
   // words to read whole on it: cardWordsFit)
   const ShowArea area = grownShowArea(stage, width, height);
-  const float k = area.width / 256;
+  const float k = designScale(area.width);
   const float w = CardFace::widthToFit(area.width, area.height - 24 * k);
   const float h = CardFace::heightOf(w), midY = area.y + area.height / 2 + 6 * k;
   return {area.x + area.width / 2 - w / 2, midY - h / 2, w, h};
@@ -134,7 +135,7 @@ float pickRowY(float height, float k) {
 CardBox pickCardBox(StageLayout stage, float width, float height) {
   // (as big as fits between the title and the row, in the show area)
   const ShowArea area = grownShowArea(stage, width, height);
-  const float k = area.width / 256;
+  const float k = designScale(area.width);
   const float top = area.y + 22 * k, bottom = area.y + pickRowY(area.height, k) - 12 * k;
   const float w = std::min(84 * k, CardFace::widthToFit(area.width, bottom - top));
   const float h = CardFace::heightOf(w);

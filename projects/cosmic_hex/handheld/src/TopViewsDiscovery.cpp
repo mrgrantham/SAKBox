@@ -7,6 +7,7 @@
 #include <CosmicHex/Handheld/BoardView.hpp>
 #include <CosmicHex/Handheld/CardFace.hpp>
 #include <CosmicHex/Handheld/CardPlaces.hpp>
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/ScreenPictures.hpp>
 
@@ -70,7 +71,7 @@ void tokenNumber(const TopFrame &f, const Scene::Transform &pose, int number, fl
 DiscoveryLayout discoveryLayout(StageLayout stage, float width, float height,
                                 Scene::LineHeight lineHeight) {
   const ShowArea area = grownShowArea(stage, width, height);
-  const float k = area.width / 256;
+  const float k = designScale(area.width);
   // (room at the screen's edges, and between the words and the tile)
   const float margin = 3 * k, gap = 2 * k;
   constexpr float kMostOfTheHeight = 0.55f;
@@ -100,7 +101,7 @@ FacingDepths discoveryDepths(float tileShare, float fieldOfView, float tileRadiu
   // nearer than its corners clear the camera's near plane as it turns over,
   // as a wide view, a desktop's fitted to its board, would put it: smaller
   // then, never cut)
-  const float tile = std::max(2 * tileRadius / (tileShare * 2 * std::tan(fieldOfView * kPi / 360)),
+  const float tile = std::max(2 * tileRadius / (tileShare * 2 * tanHalfField(fieldOfView)),
                               kBoardNearPlane + tileRadius);
   // The backdrop behind it, clear of the tile as it turns over (its top and
   // bottom corners swing a radius towards and away from you) whatever size
@@ -199,7 +200,7 @@ float salvageCardWidth(StageLayout stage, float width, float height, Scene::Line
   // clear of both)
   const DiscoveryLayout layout = discoveryLayout(stage, width, height, lineHeight);
   const ShowArea area = grownShowArea(stage, width, height);
-  const float k = area.width / 256;
+  const float k = designScale(area.width);
   return std::min(kSalvageCardWidth * k,
                   CardFace::widthToFit(area.width, layout.gives.top - layout.title.bottom - 4 * k));
 }
@@ -207,7 +208,7 @@ float salvageCardWidth(StageLayout stage, float width, float height, Scene::Line
 std::vector<ScreenPoint> salvageCardMiddles(StageLayout stage, float width, float height, int cards,
                                             Scene::LineHeight lineHeight) {
   const DiscoveryLayout layout = discoveryLayout(stage, width, height, lineHeight);
-  const float k = grownShowArea(stage, width, height).width / 256;
+  const float k = designScale(grownShowArea(stage, width, height).width);
   const float w = salvageCardWidth(stage, width, height, lineHeight), gap = 12 * k;
   const float y = (layout.title.bottom + layout.gives.top) / 2;
   const float left =

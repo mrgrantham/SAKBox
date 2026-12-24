@@ -1,4 +1,5 @@
 #include <CosmicHex/Handheld/BottomScreen.hpp>
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/MoveSpots.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/PlayersPanel.hpp>
@@ -728,7 +729,7 @@ BottomScreen::Outcome BottomScreen::pressKey(Key key) {
       buildChosen_ = 0;
     } else if (key == Key::Confirm) {
       // (as touching Build: the same outcome)
-      const float k = static_cast<float>(width_) / 256;
+      const float k = designScale(width_);
       return touch(static_cast<int>(220 * k), static_cast<int>(178 * k), std::nullopt);
     }
     return {std::nullopt, true};
@@ -889,7 +890,7 @@ void BottomScreen::layOutButtons() {
                                     : std::nullopt);
   // (a tapped button's message in a band at the bottom; while placing, the
   // placing's band shows it)
-  const float k = static_cast<float>(width_) / 256;
+  const float k = designScale(width_);
   buttons_.setMessageArea(mode_ == Mode::Board ? std::optional(ScratchPadd::Buttons::Area{
                                                      30 * k, static_cast<float>(height_) - 18 * k,
                                                      static_cast<float>(width_) - 60 * k, 14 * k})
@@ -1068,7 +1069,7 @@ std::string_view BottomScreen::idleHintWords() const {
 }
 
 ScratchPadd::Buttons::Area BottomScreen::footBand() const {
-  const float k = static_cast<float>(width_) / 256;
+  const float k = designScale(width_);
   return {28 * k, static_cast<float>(height_) - 16 * k, static_cast<float>(width_) - 56 * k,
           16 * k};
 }
@@ -1092,7 +1093,7 @@ std::vector<BoardPicture::Area> BottomScreen::overBoardAreas() const {
   std::vector<BoardPicture::Area> out;
   for (const auto &[place, opacity] : fades_.shown(now_)) // (fading ones too)
     out.push_back(area(place.x, place.y, place.size, place.size));
-  const float k = static_cast<float>(width_) / 256;
+  const float k = designScale(width_);
   if (!buttons_.message().empty() && mode_ == Mode::Board)
     out.push_back(area(30 * k, static_cast<float>(height_) - 18 * k,
                        static_cast<float>(width_) - 60 * k, 14 * k));

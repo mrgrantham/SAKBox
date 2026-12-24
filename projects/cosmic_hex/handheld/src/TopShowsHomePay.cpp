@@ -2,6 +2,7 @@
 // salvage's cards over its find (SalvageShow): TopShows.hpp
 #include <CosmicHex/Handheld/TopShows.hpp>
 
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/DicePieces.hpp>
 
 #include <algorithm>
@@ -14,7 +15,7 @@ namespace Motion = ScratchPadd::Motion;
 // --------------------------------------------------------------- Home pay
 
 namespace {
-constexpr float kWholeTurn = 6.2831853f;
+constexpr float kWholeTurn = 2 * kPi;
 // A part's progress at `seconds`: 0 before `from`, 1 after `from + length`
 float partOf(double seconds, double from, float length) {
   return std::clamp(static_cast<float>((seconds - from) / length), 0.0f, 1.0f);
@@ -266,7 +267,7 @@ std::optional<HomePayShow::Die> HomePayShow::die(double now) const {
   // Follow-through: a sink a hair past its place and back (a thud, not a
   // bounce: it's heavy), and space rippling where it seats
   const float seated = partOf(now, touches, b.seat);
-  die.sink = kSeatSink * std::sin(3.14159265f * seated);
+  die.sink = kSeatSink * std::sin(kPi * seated);
   die.out = seated < 1;
   if (now < touches + b.ripple)
     die.ripple = partOf(now, touches, b.ripple);

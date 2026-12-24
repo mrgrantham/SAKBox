@@ -18,6 +18,7 @@
 //   rig.secondsToFrame(point, tilt)   // about how long it needs to get there
 #pragma once
 
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/Platform.hpp>
 
 #include <ScratchPadd/Scene/Types.hpp>
@@ -49,7 +50,7 @@ inline constexpr float kCloseUpTiltDegrees = kConsoleCloseUpTiltDegrees;
 #else
 inline constexpr float kCloseUpTiltDegrees = kDesktopCloseUpTiltDegrees;
 #endif
-inline constexpr float kRadiansADegree = 3.14159265f / 180;
+inline constexpr float kRadiansADegree = kPi / 180;
 inline constexpr float kCloseUpTilt = kCloseUpTiltDegrees * kRadiansADegree;
 
 class CameraRig {

@@ -1,5 +1,7 @@
 #include <CosmicHex/Handheld/ScreenPictures.hpp>
 
+#include <CosmicHex/Handheld/DesignScale.hpp>
+
 #include <algorithm>
 #include <cmath>
 
@@ -38,8 +40,7 @@ Scene::Transform onScreenAt(const Scene::Camera &camera, float screenWidth, floa
                             float x, float y, float w, float h, float distance) {
   const auto [forward, right, up] = viewAxes(camera);
   // The screen at that distance: its height in the world, so a pixel's size
-  const float tall =
-      2 * distance * std::tan(static_cast<float>(camera.fieldOfView) * 3.14159265f / 360);
+  const float tall = 2 * distance * tanHalfField(camera.fieldOfView);
   const float pixel = tall / screenHeight;
   const Scene::Vector3 middle = camera.eye + forward * distance;
   // The rectangle's bottom left, from the screen's middle
@@ -52,8 +53,7 @@ Scene::Transform onScreenAt(const Scene::Camera &camera, float screenWidth, floa
 Scene::Transform solidOnScreen(const Scene::Camera &camera, float screenWidth, float screenHeight,
                                float x, float y, float pixels, float distance) {
   const auto [forward, right, up] = viewAxes(camera);
-  const float tall =
-      2 * distance * std::tan(static_cast<float>(camera.fieldOfView) * 3.14159265f / 360);
+  const float tall = 2 * distance * tanHalfField(camera.fieldOfView);
   const float pixel = tall / screenHeight;
   const float unit = pixels * pixel;
   const Scene::Vector3 at = camera.eye + forward * distance +

@@ -1,3 +1,4 @@
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/FootButtons.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/SettingsScreen.hpp>
@@ -66,7 +67,7 @@ void SettingsScreen::open(std::string name, bool fromConsole, Animations animati
 }
 
 void SettingsScreen::setButtons() {
-  const float k = static_cast<float>(width_) / 256;
+  const float k = designScale(width_);
   // (Change beside your name, over the first column, so the D-pad comes
   // down onto it; a setting's buttons at the right of its row
   // in two columns, its label and what it means at the left: each row's
@@ -184,7 +185,7 @@ void SettingsScreen::draw(ScratchPadd::Canvas &canvas, double now) {
     keyboard_->draw(canvas, {.keys = kButtons}, now);
     return;
   }
-  const float k = static_cast<float>(width_) / 256;
+  const float k = designScale(width_);
   canvas.clear(Palette::kSpace);
   canvas.textCentred(static_cast<float>(width_) / 2, 16 * k, "SETTINGS", Palette::kWords,
                      k >= 1.2f ? 2.5f : 2);
@@ -202,7 +203,7 @@ void SettingsScreen::draw(ScratchPadd::Canvas &canvas, double now) {
 }
 
 std::array<SettingsScreen::RowWords, 4> SettingsScreen::rowWords() const {
-  const float k = static_cast<float>(width_) / 256;
+  const float k = designScale(width_);
   const auto at = [k](int r) { return (kFirstRow + kRowStep * static_cast<float>(r)) * k; };
   return {{
       {"Animations",

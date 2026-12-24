@@ -1,3 +1,4 @@
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/Tips.hpp>
 
@@ -107,7 +108,7 @@ std::vector<Tip> tipMoments(const TableSnapshot &snapshot, bool yourRollWaits) {
 }
 
 TipLayout tipLayout(Tip tip, int width, int height, TextMeasure measure) {
-  const float k = static_cast<float>(width) / 256;
+  const float k = designScale(width);
   TipLayout l;
   l.x = 16 * k;
   l.w = static_cast<float>(width) - 32 * k;
@@ -130,7 +131,7 @@ TipLayout tipLayout(Tip tip, int width, int height, TextMeasure measure) {
 
 void drawTip(ScratchPadd::Canvas &canvas, Tip tip, TextMeasure measure) {
   const TipLayout l = tipLayout(tip, canvas.width(), canvas.height(), measure);
-  const float k = static_cast<float>(canvas.width()) / 256;
+  const float k = designScale(canvas.width());
   canvas.fillRect(l.x, l.y, l.w, l.h, kPanel);
   canvas.outline(l.x, l.y, l.w, l.h, Palette::kHighlight, 1);
   const float middle = l.x + l.w / 2;

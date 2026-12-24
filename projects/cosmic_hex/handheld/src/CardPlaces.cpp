@@ -1,5 +1,6 @@
 #include <CosmicHex/Handheld/BoardPieces.hpp>
 #include <CosmicHex/Handheld/CardPlaces.hpp>
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/Hud.hpp>
 #include <CosmicHex/Handheld/PointsBars.hpp>
 
@@ -9,16 +10,17 @@ namespace CosmicHex::Handheld::CardPlaces {
 
 namespace {
 // Sizes are a DS's pixels, scaled to the screen (TopFrame::k)
-float scaleOf(float width) { return width / 256; }
 } // namespace
 
 Point bank(float width) {
   // (the HUD's: at most a 3DS's sizes, TopFrame::k)
-  const float k = scaleOf(std::min(width, 400.0f));
+  const float k = consoleCappedScale(width);
   return {kRoundHexagonX * k, kRoundHexagonY * k};
 }
 
-Point yourHand(float width, float height) { return {width * 0.7f, height + 24 * scaleOf(width)}; }
+Point yourHand(float width, float height) {
+  return {width * 0.7f, height + 24 * designScale(width)};
+}
 
 Point playerRow(const State &state, float width, int player) {
   const PointsBars::Row row = PointsBars::rowOf(player, width, state.settings.winPoints);

@@ -18,6 +18,7 @@
 
 #include <CosmicHex/Art.hpp>
 #include <CosmicHex/Handheld/CardChoices.hpp>
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/OtherPlayers.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/Platform.hpp>
@@ -192,7 +193,7 @@ struct TopFrame {
   // Sizes are for a DS's screen, scaled: up to a 3DS's on wider screens, so
   // a desktop's board keeps the 3DS's proportions, its sizes in whole
   // steps of the UI size
-  float k() const { return std::min(width, 400.0f) / 256; }
+  float k() const { return consoleCappedScale(width); }
   // Where `point` is on the screen this frame, in its pixels
   // (Renderer::toScreen, over the UI size); false if it's behind the camera
   bool toScreen(const ScratchPadd::Scene::Vector3 &point, float &x, float &y) const {

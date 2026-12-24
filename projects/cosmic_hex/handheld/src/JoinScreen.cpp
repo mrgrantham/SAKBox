@@ -1,3 +1,4 @@
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/FootButtons.hpp>
 #include <CosmicHex/Handheld/JoinScreen.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
@@ -80,7 +81,7 @@ void JoinScreen::setRefused(std::string why) {
 }
 
 void JoinScreen::setButtons() {
-  const float k = static_cast<float>(width_) / 256;
+  const float k = designScale(width_);
   const float fieldTop = (kFieldsTop + 10) * k;
   std::vector<ScratchPadd::Buttons::Button> buttons;
   // (each table shown a row, picked by a touch; one that can't be joined
@@ -229,7 +230,7 @@ void JoinScreen::draw(ScratchPadd::Canvas &canvas, double now) {
     keyboard_->draw(canvas, {.keys = FootButtons::kMenuButtons}, now);
     return;
   }
-  const float k = static_cast<float>(width_) / 256, middle = static_cast<float>(width_) / 2;
+  const float k = designScale(width_), middle = static_cast<float>(width_) / 2;
   canvas.clear(Palette::kSpace);
   canvas.textCentred(middle, 12 * k, "JOIN A GAME", Palette::kWords, k >= 1.2f ? 2.5f : 2);
   // The tables nearby, a few at a time; none yet, still listening

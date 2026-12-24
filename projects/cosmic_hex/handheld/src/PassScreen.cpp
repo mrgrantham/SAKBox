@@ -1,3 +1,4 @@
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/PassScreen.hpp>
 
@@ -8,7 +9,7 @@ namespace CosmicHex::Handheld {
 void drawPassScreen(ScratchPadd::Canvas &canvas, std::string_view name,
                     ScratchPadd::Canvas::Colour colour) {
   const auto width = static_cast<float>(canvas.width());
-  const float k = width / 256, middle = width / 2;
+  const float k = designScale(width), middle = width / 2;
   const float big = k >= 1.2f ? 3.5f : 3;
   canvas.clear(Palette::kScreen);
   // (a band in their colour across the middle, the name over it)

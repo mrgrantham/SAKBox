@@ -6,6 +6,7 @@
 #include <CosmicHex/Handheld/BoardPieces.hpp>
 #include <CosmicHex/Handheld/CardFace.hpp>
 #include <CosmicHex/Handheld/CardPlaces.hpp>
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/DicePieces.hpp>
 #include <CosmicHex/Handheld/GameWords.hpp>
 #include <CosmicHex/Handheld/Hud.hpp>
@@ -75,7 +76,9 @@ constexpr float kLeastDepthPerAcross =
 // Their scale in a show area (showArea): a DS's sizes by the width, but no
 // more than by the height, so the die and its whole card fit the 3DS's
 // shorter screen
-float homePayScale(const ShowArea &area) { return std::min(area.width / 256, area.height / 192); }
+float homePayScale(const ShowArea &area) {
+  return std::min(designScale(area.width), area.height / 192);
+}
 // The opening onto space left while the die is out: just under where the
 // die seats (its face shows down to its settle's sink, and is gone into
 // space as it dips: HomePayShow's kSeatSink and kDip)
@@ -153,7 +156,7 @@ float homeDieShrink(StageLayout stage, float width, float height) {
 // How far a die of size 1 is from the camera for each pixel it's across, on
 // a screen `height` tall seen with `fieldOfView` (homeDieFacing's)
 float depthPerAcross(float height, float fieldOfView) {
-  return kHomeDieScale * height / (2 * std::tan(fieldOfView * kPi / 360));
+  return kHomeDieScale * height / (2 * tanHalfField(fieldOfView));
 }
 // Where the die faces you: up the middle of the screen, as big as
 // homeDieLayout has it, as near as its size puts it
@@ -228,7 +231,7 @@ HomeDieLayout homeDieLayout(StageLayout stage, float width, float height, float 
   const ShowArea area = grownShowArea(stage, width, height);
   const bool desktop = !showsAsOnAConsole(stage);
   const ShowWords words = showWords(stage);
-  const float k = area.width / 256, dk = homePayScale(area);
+  const float k = designScale(area.width), dk = homePayScale(area);
   const float headingScale = words.heading * k, givesScale = words.label * k;
   const float smallest = kDieAcross * dk, perAcross = depthPerAcross(height, fieldOfView);
   const float givesHeight = Scene::Overlay::lineHeight(givesScale), givesGap = kGivesGap * k;
@@ -289,7 +292,7 @@ HomeDieLayout homeDieLayout(StageLayout stage, float width, float height, float 
   // than under the HUD's top rows, as a 3DS's sizes have it there, where
   // that leaves it its size; else up into their room (they're faded out
   // while it faces you, back in as it goes home), its words where they were
-  const float k3ds = std::min(width, 400.0f) / 256, middle = height / 2;
+  const float k3ds = consoleCappedScale(width), middle = height / 2;
   const auto nearEnd = [&](float across) { return homeDieNearEnd(across, height, fieldOfView); };
   const auto drawnTop = [&](float top, float across) {
     return middle + (top - middle) * nearEnd(across);

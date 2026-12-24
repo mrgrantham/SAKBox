@@ -1,3 +1,4 @@
+#include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/FootButtons.hpp>
 #include <CosmicHex/Handheld/LobbyScreen.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
@@ -47,7 +48,7 @@ float LobbyScreen::choiceTop(int row) const {
 }
 
 void LobbyScreen::setButtons() {
-  const float k = static_cast<float>(width_) / 256;
+  const float k = designScale(width_);
   std::vector<ScratchPadd::Buttons::Button> buttons;
   // (the host's choices, a button each, stepping through them; Leave and
   // Start where every screen has them: FootButtons)
@@ -132,7 +133,7 @@ LobbyScreen::Outcome LobbyScreen::touch(int x, int y, double now) {
 }
 
 void LobbyScreen::draw(ScratchPadd::Canvas &canvas, double now) {
-  const float k = static_cast<float>(width_) / 256, middle = static_cast<float>(width_) / 2;
+  const float k = designScale(width_), middle = static_cast<float>(width_) / 2;
   const float big = k >= 1.2f ? 2.5f : 2;
   canvas.clear(Palette::kSpace);
   const std::string host = lobby_.people.empty() ? std::string("the host") : lobby_.people.front();

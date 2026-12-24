@@ -1,5 +1,7 @@
 #include <CosmicHex/Handheld/BoardPieces.hpp>
 
+#include <CosmicHex/Handheld/DesignScale.hpp>
+
 #include <HexGrid/Layout.hpp>
 #include <SeededRandom/Generator.hpp>
 
@@ -137,7 +139,7 @@ BoardPieces::BoardPieces() {
   // up as the tile does), the chip's texture across it
   {
     const HexGrid::Point centre{0, kChipDown};
-    const float pi = 3.14159265f;
+    const float pi = kPi;
     std::array<HexGrid::Point, 4> square{};
     for (std::size_t k = 0; k < 4; ++k) {
       const float angle = pi / 4 + pi / 2 * static_cast<float>(k);
