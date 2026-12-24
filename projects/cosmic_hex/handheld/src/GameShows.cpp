@@ -1299,29 +1299,36 @@ void GameShows::soundShows() {
   const double t = showsNow();
   const double now = std::chrono::duration<double>(now_.time_since_epoch()).count();
   const bool off = animations_ == Animations::Off; // (no show's sounds, only results)
-  const auto follow = [&](SoundTimeline &timeline, std::optional<double> key,
-                          const std::vector<SoundMark> &marks, double clock) {
-    timeline.follow(key, off ? std::vector<SoundMark>{} : marks, clock, *sounds_, now, botsTurn_);
+  // (a timeline's marks are made only while it has a show: with none it
+  // only forgets the last; into marks_, emptied for each)
+  const auto follow = [&](SoundTimeline &timeline, std::optional<double> key, double clock,
+                          const auto &addMarks) {
+    marks_.clear();
+    if (key && !off)
+      addMarks(marks_);
+    timeline.follow(key, marks_, clock, *sounds_, now, botsTurn_);
   };
-  follow(flightSounds_, rollPay_.waiting() ? std::nullopt : std::optional(rollPay_.startAt()),
-         rollPay_.soundMarks(you()), t);
-  follow(cardPlaySounds_, cardPlay_.startedAt(), cardPlay_.soundMarks(), t);
-  follow(dealtSounds_, dealt_.on() ? std::optional(dealt_.thrownAt()) : std::nullopt,
-         dealt_.soundMarks(), t);
-  follow(discoverySounds_, discovery_.moving(t) ? discovery_.startsAt() : std::nullopt,
-         discovery_.soundMarks(), t);
-  follow(homePaySounds_, homePay_.moving(t) ? std::optional(homePay_.outAt()) : std::nullopt,
-         homePay_.soundMarks(), t);
+  follow(flightSounds_, rollPay_.waiting() ? std::nullopt : std::optional(rollPay_.startAt()), t,
+         [&](std::vector<SoundMark> &marks) { rollPay_.soundMarks(marks, you()); });
+  follow(cardPlaySounds_, cardPlay_.startedAt(), t,
+         [&](std::vector<SoundMark> &marks) { cardPlay_.soundMarks(marks); });
+  follow(dealtSounds_, dealt_.on() ? std::optional(dealt_.thrownAt()) : std::nullopt, t,
+         [&](std::vector<SoundMark> &marks) { dealt_.soundMarks(marks); });
+  follow(discoverySounds_, discovery_.moving(t) ? discovery_.startsAt() : std::nullopt, t,
+         [&](std::vector<SoundMark> &marks) { discovery_.soundMarks(marks); });
+  follow(homePaySounds_, homePay_.moving(t) ? std::optional(homePay_.outAt()) : std::nullopt, t,
+         [&](std::vector<SoundMark> &marks) { homePay_.soundMarks(marks); });
   // (a point's or a badge's: whose it is says how loud, not whose turn)
-  scoreSounds_.follow(scorePops_.soundKey(t),
-                      off ? std::vector<SoundMark>{} : scorePops_.soundMarks(you()), t, *sounds_,
-                      now);
+  const std::optional<double> pops = scorePops_.soundKey(t);
+  marks_.clear();
+  if (pops && !off)
+    scorePops_.soundMarks(marks_, you());
+  scoreSounds_.follow(pops, marks_, t, *sounds_, now);
   // (a banner as it shows: one replaced before it showed is never heard)
   const double g = gameNow();
   const std::optional<double> banner =
       banner_.showing(g) ? banner_.startedAt() : std::optional<double>();
-  std::vector<SoundMark> sweep;
-  if (banner) {
+  follow(bannerSounds_, banner, g, [&](std::vector<SoundMark> &sweep) {
     addMark(sweep, {.at = *banner, .moment = SoundMoment::Banner});
     // (your turn's: its figure as the words ease in)
     if (yourTurnAt_ && *yourTurnAt_ >= *banner)
@@ -1330,21 +1337,22 @@ void GameShows::soundShows() {
                               kYourTurnBeat * static_cast<double>(i),
                         .moment = SoundMoment::YourTurn,
                         .pitch = pitchOfSteps(kYourTurnSteps[i])});
-  }
-  follow(bannerSounds_, banner, sweep, g);
+  });
   // (heard only while its pieces move: B, or the next move's pieces in
   // their place, takes what's still to come with them)
-  std::vector<SoundMark> pieces;
-  // (on its flight's time: after a close-up's way in, as long as it flies)
-  const double takeOff = motionStarted_ + closeUp_.lead;
-  if (motion_.shipsFly())
-    addMark(pieces, {.at = takeOff, .moment = SoundMoment::Flight});
-  if (motion_.blockadeFlies())
-    addMark(pieces, {.at = takeOff, .moment = SoundMoment::Flight, .pitch = kBlockadePitch});
-  if (motion_.builds())
-    addMark(pieces,
-            {.at = takeOff + BoardMotion::kLanded * closeUp_.flight, .moment = SoundMoment::Build});
-  follow(piecesSounds_, piecesMoving() ? std::optional(motionStarted_) : std::nullopt, pieces, g);
+  follow(piecesSounds_, piecesMoving() ? std::optional(motionStarted_) : std::nullopt, g,
+         [&](std::vector<SoundMark> &pieces) {
+           // (on its flight's time: after a close-up's way in, as long as it flies)
+           const double takeOff = motionStarted_ + closeUp_.lead;
+           if (motion_.shipsFly())
+             addMark(pieces, {.at = takeOff, .moment = SoundMoment::Flight});
+           if (motion_.blockadeFlies())
+             addMark(pieces,
+                     {.at = takeOff, .moment = SoundMoment::Flight, .pitch = kBlockadePitch});
+           if (motion_.builds())
+             addMark(pieces, {.at = takeOff + BoardMotion::kLanded * closeUp_.flight,
+                              .moment = SoundMoment::Build});
+         });
 }
 
 } // namespace CosmicHex::Handheld

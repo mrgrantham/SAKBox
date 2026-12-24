@@ -149,10 +149,9 @@ std::optional<RollPayShow::Moment> RollPayShow::at(std::size_t i, double now) co
                 Motion::along(Motion::Curve::EaseInOut, std::min(1.0f, 2 * flown))};
 }
 
-std::vector<SoundMark> RollPayShow::soundMarks(int you) const {
-  std::vector<SoundMark> marks;
+void RollPayShow::soundMarks(std::vector<SoundMark> &marks, int you) const {
   if (!started_)
-    return marks;
+    return;
   for (const Card &card : cards_) {
     if (card.secret && card.from == you && you >= 0)
       addMark(marks, {.at = card.at, .moment = SoundMoment::Steal});
@@ -163,7 +162,6 @@ std::vector<SoundMark> RollPayShow::soundMarks(int you) const {
     addMark(marks, {.at = cards_[i].at + kSecondsPop + kSecondsFly,
                     .moment = SoundMoment::CardLand,
                     .ending = i + 1 == cards_.size()});
-  return marks;
 }
 
 bool RollPayShow::moving(double now) const {
@@ -240,10 +238,10 @@ std::optional<CardPlayShow::Moment> CardPlayShow::at(double now) const {
       .words = part(kSecondsUp * 1.3f, kSecondsWordsIn)};
 }
 
-std::vector<SoundMark> CardPlayShow::soundMarks() const {
+void CardPlayShow::soundMarks(std::vector<SoundMark> &marks) const {
   if (queue_.empty() || !startedAt_)
-    return {};
-  return {{.at = *startedAt_ + kSecondsUp * 0.3f, .moment = SoundMoment::CardFlip}};
+    return;
+  addMark(marks, {.at = *startedAt_ + kSecondsUp * 0.3f, .moment = SoundMoment::CardFlip});
 }
 
 CardPlayShow::Step CardPlayShow::update(double now) {

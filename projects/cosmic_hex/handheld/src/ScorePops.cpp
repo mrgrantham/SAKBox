@@ -33,8 +33,7 @@ std::optional<double> ScorePops::soundKey(double now) const {
   return popping(now) ? std::optional(popsSince_) : std::nullopt;
 }
 
-std::vector<SoundMark> ScorePops::soundMarks(int you) const {
-  std::vector<SoundMark> marks;
+void ScorePops::soundMarks(std::vector<SoundMark> &marks, int you) const {
   const auto loudness = [you](std::size_t player) {
     return you < 0 || static_cast<int>(player) == you ? 1.0f : kQuieterBots;
   };
@@ -60,7 +59,6 @@ std::vector<SoundMark> ScorePops::soundMarks(int you) const {
                         .loudness = loudness(p),
                         .pitch = pitchOfSteps(kBadgeSteps[i])});
   }
-  return marks;
 }
 
 float ScorePops::sizeOf(const std::vector<Rise> &rises, int player, int index, double now) {

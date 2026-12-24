@@ -8,7 +8,8 @@
 //   ScorePops pops;
 //   pops.saw(points, badges, now);                // each look at the game
 //   const float size = pops.dash(player, dash, now); // 1: its own size
-//   timeline.follow(pops.soundKey(now), pops.soundMarks(you), now, ...);
+//   pops.soundMarks(marks, you);                  // (added to marks)
+//   timeline.follow(pops.soundKey(now), marks, now, ...);
 #pragma once
 
 #include <CosmicHex/Handheld/GameSounds.hpp>
@@ -41,7 +42,7 @@ public:
   // badge's Badge pair as each is most of its size, yours (`you`; or
   // everyone's when watching, -1) full and another player's kQuieterBots
   std::optional<double> soundKey(double now) const;
-  std::vector<SoundMark> soundMarks(int you) const;
+  void soundMarks(std::vector<SoundMark> &marks, int you) const;
 
 private:
   struct Rise {

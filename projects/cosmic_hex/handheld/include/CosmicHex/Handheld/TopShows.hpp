@@ -94,7 +94,7 @@ public:
   // a little higher than a planet: rarer), a planet's number token
   // dropping on, and lying back down in its place (its last word: once
   // known, after a choice it waits for)
-  std::vector<SoundMark> soundMarks() const;
+  void soundMarks(std::vector<SoundMark> &marks) const;
 
   // A find bringing a choice (Found::choiceAfter: salvage). Until its words
   // are in, the choice waits (choiceStillToShow: the picker doesn't open
@@ -260,7 +260,7 @@ public:
   // Still being dealt: the last card not turned over yet
   bool dealing(double now) const;
   // Its sounds (GameSounds): each card flipped as it starts to turn over
-  std::vector<SoundMark> soundMarks() const;
+  void soundMarks(std::vector<SoundMark> &marks) const;
 
 private:
   ScratchPadd::Motion::Showing shown_;
@@ -615,7 +615,7 @@ public:
   // Its moments' sounds, on its clock: the die spinning off and settling on
   // its side, each card turning over, the die dropping back into its place
   // (its last word)
-  std::vector<SoundMark> soundMarks() const;
+  void soundMarks(std::vector<SoundMark> &marks) const;
 
 private:
   // The home showing's timeline, worked out from its pays and when what
@@ -707,7 +707,7 @@ public:
   // Its sounds (GameSounds), once started: each card flicked off as it
   // leaves its pop and landing where it flew; one stolen from `you` (-1:
   // none, watching) felt as it's taken, a low "no"
-  std::vector<SoundMark> soundMarks(int you) const;
+  void soundMarks(std::vector<SoundMark> &marks, int you) const;
 
   struct Step {
     bool hold = false, letGo = false;
@@ -757,7 +757,7 @@ public:
   bool moving(double now) const { return at(now).has_value(); }
   // Its sounds (GameSounds), once the current one's started: the card
   // flipped as it turns over
-  std::vector<SoundMark> soundMarks() const;
+  void soundMarks(std::vector<SoundMark> &marks) const;
 
   struct Step {
     bool hold = false, letGo = false;

@@ -407,6 +407,10 @@ private:
   // ...and the points and badges popping in on the HUD (ScorePops: not a
   // show in the log)
   SoundTimeline scoreSounds_{std::nullopt};
+  // Every timeline's marks for the frame, one after another (soundShows),
+  // in the one vector: kept, so once it has grown a frame allocates nothing
+  // (the DS's heap breaks up: README, Performance on the DS)
+  std::vector<SoundMark> marks_;
   // When your turn's banner's words come in (the game's clock), for its
   // figure on the instrument
   std::optional<double> yourTurnAt_;

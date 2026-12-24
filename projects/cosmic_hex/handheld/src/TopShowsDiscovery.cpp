@@ -70,10 +70,9 @@ void DiscoveryShow::waitFor(double until) {
     startsAt_ = until;
 }
 
-std::vector<SoundMark> DiscoveryShow::soundMarks() const {
-  std::vector<SoundMark> marks;
+void DiscoveryShow::soundMarks(std::vector<SoundMark> &marks) const {
   if (queue_.empty() || !startsAt_ || !closeUpDrawn_)
-    return marks;
+    return;
   const Discovery::Found &found = queue_.front();
   const Discovery::Beats &b = beats();
   const double at = *startsAt_, faceUp = at + b.up + b.turn;
@@ -88,7 +87,6 @@ std::vector<SoundMark> DiscoveryShow::soundMarks() const {
     addMark(marks, {.at = at + waited_ + b.toDown() + kSettleTouches * b.down,
                     .moment = SoundMoment::Seat,
                     .ending = true});
-  return marks;
 }
 
 bool DiscoveryShow::started(double now) const {
@@ -195,15 +193,13 @@ float DealtShow::words(std::size_t i, double now) const {
       0.0f, 1.0f);
 }
 
-std::vector<SoundMark> DealtShow::soundMarks() const {
-  std::vector<SoundMark> marks;
+void DealtShow::soundMarks(std::vector<SoundMark> &marks) const {
   if (!shown_.since)
-    return marks;
+    return;
   for (std::size_t i = 0; i < cards_.size(); ++i)
     addMark(marks, {.at = *shown_.since + kSecondsThrow + kTurnAfter +
                           kTurnStagger * static_cast<double>(i),
                     .moment = SoundMoment::CardFlip});
-  return marks;
 }
 
 bool DealtShow::dealing(double now) const {

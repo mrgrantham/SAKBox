@@ -39,7 +39,7 @@ TEST(ScorePopsTest, EachPopHasItsSound) {
   pops.saw({5, 1}, {1, 0}, 10);
   const auto key = pops.soundKey(10);
   ASSERT_TRUE(key.has_value());
-  std::vector<SoundMark> marks = pops.soundMarks(0);
+  std::vector<SoundMark> marks = marksOf(pops, 0);
   std::vector<SoundMark> points, badges;
   for (const SoundMark &mark : marks)
     (mark.moment == SoundMoment::Point ? points : badges).push_back(mark);
@@ -59,17 +59,17 @@ TEST(ScorePopsTest, EachPopHasItsSound) {
   // Another player's, while yours pop: the same key, softer
   pops.saw({5, 2}, {1, 0}, 10.2);
   EXPECT_EQ(pops.soundKey(10.2), key);
-  marks = pops.soundMarks(0);
+  marks = marksOf(pops, 0);
   ASSERT_EQ(marks.size(), 5u);
   EXPECT_FLOAT_EQ(marks[2].loudness, kQuieterBots);
   EXPECT_FLOAT_EQ(marks[2].pitch, pitchOfSteps(pointSteps(2)));
   // (watching, everyone's full)
-  for (const SoundMark &mark : pops.soundMarks(-1))
+  for (const SoundMark &mark : marksOf(pops, -1))
     EXPECT_FLOAT_EQ(mark.loudness, 1);
   // Once all have settled, none; the next under a new key, its own marks alone
   EXPECT_EQ(pops.soundKey(12), std::nullopt);
   pops.saw({6, 2}, {1, 0}, 20);
   ASSERT_NE(pops.soundKey(20), key);
-  ASSERT_EQ(pops.soundMarks(0).size(), 1u);
-  EXPECT_FLOAT_EQ(pops.soundMarks(0)[0].pitch, pitchOfSteps(pointSteps(6)));
+  ASSERT_EQ(marksOf(pops, 0).size(), 1u);
+  EXPECT_FLOAT_EQ(marksOf(pops, 0)[0].pitch, pitchOfSteps(pointSteps(6)));
 }

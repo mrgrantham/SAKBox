@@ -149,9 +149,9 @@ TEST(TopShowsTest, ADiscoverySoundsWithItsMoments) {
   const auto [before, after] = aTurnOver();
   DiscoveryShow show;
   show.arrived(before, after, 1.0);
-  EXPECT_TRUE(show.soundMarks().empty());
+  EXPECT_TRUE(marksOf(show).empty());
   show.update(1.0, {});
-  const std::vector<SoundMark> marks = show.soundMarks();
+  const std::vector<SoundMark> marks = marksOf(show);
   ASSERT_EQ(marks.size(), 4u);
   EXPECT_EQ(marks[0].moment, SoundMoment::CardFlip);
   EXPECT_DOUBLE_EQ(marks[0].at, 1.0 + Discovery::kSecondsLiftsOff);
@@ -168,12 +168,12 @@ TEST(TopShowsTest, ADiscoverySoundsWithItsMoments) {
   DiscoveryShow find;
   find.arrived(plain, salvage, 0);
   find.update(0, {});
-  const std::vector<SoundMark> waiting = find.soundMarks();
+  const std::vector<SoundMark> waiting = marksOf(find);
   ASSERT_EQ(waiting.size(), 2u);
   EXPECT_FLOAT_EQ(waiting[1].pitch, kRarerFindPitch);
   find.update(Discovery::kSecondsToDown + 3, {});
   find.release(Discovery::kSecondsToDown + 3);
-  const std::vector<SoundMark> released = find.soundMarks();
+  const std::vector<SoundMark> released = marksOf(find);
   ASSERT_EQ(released.size(), 3u);
   EXPECT_EQ(released[2].moment, SoundMoment::Seat);
   EXPECT_GT(released[2].at, Discovery::kSecondsToDown + 3);
@@ -847,7 +847,7 @@ TEST(TopShowsTest, AHomesDieSoundsWithItsMoments) {
     show.saw({{2, Action{Action::Kind::RollHomeDie, 3}}}, paid, you, 10);
     show.update(10);
     const S::Beats &b = show.beats();
-    const std::vector<SoundMark> marks = show.soundMarks();
+    const std::vector<SoundMark> marks = marksOf(show);
     ASSERT_EQ(marks.size(), 4u);
     const double spins = 10 + b.out();
     EXPECT_EQ(marks[0].moment, SoundMoment::DieSpin);
@@ -1066,14 +1066,14 @@ TEST(TopShowsTest, ACardStolenFromYouSounds) {
               0);
   pirates.start(0);
   const auto steals = [&](int you) {
-    return std::ranges::count_if(pirates.soundMarks(you), [](const SoundMark &mark) {
+    return std::ranges::count_if(marksOf(pirates, you), [](const SoundMark &mark) {
       return mark.moment == SoundMoment::Steal;
     });
   };
   EXPECT_EQ(steals(0), 1);
   EXPECT_EQ(steals(1), 0);
   EXPECT_EQ(steals(-1), 0);
-  const std::vector<SoundMark> marks = pirates.soundMarks(0);
+  const std::vector<SoundMark> marks = marksOf(pirates, 0);
   EXPECT_DOUBLE_EQ(marks[0].at, pirates.cards()[0].at);
   EXPECT_EQ(marks[1].moment, SoundMoment::CardFlip);
 }

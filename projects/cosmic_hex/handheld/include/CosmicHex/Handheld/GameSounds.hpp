@@ -242,6 +242,15 @@ struct SoundMark {
 // push_back made in place cost a few hundred bytes of the program)
 void addMark(std::vector<SoundMark> &marks, const SoundMark &mark);
 
+// A show's marks (its soundMarks(marks, ...), which adds them to a vector
+// the caller keeps) in a vector of their own, to read them (the tests)
+template <typename Show, typename... Args>
+std::vector<SoundMark> marksOf(const Show &show, const Args &...args) {
+  std::vector<SoundMark> marks;
+  show.soundMarks(marks, args...);
+  return marks;
+}
+
 // A show's marks played as its clock passes them, once each: GameShows
 // keeps one for each show that marks moments, and tells it each frame (none:
 // what marks them isn't a show in the log, the HUD's pops)

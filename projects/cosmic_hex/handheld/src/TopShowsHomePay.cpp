@@ -310,10 +310,9 @@ bool HomePayShow::waitingForChoice(double now) const {
   return false;
 }
 
-std::vector<SoundMark> HomePayShow::soundMarks() const {
-  std::vector<SoundMark> marks;
+void HomePayShow::soundMarks(std::vector<SoundMark> &marks) const {
   if (pays_.empty())
-    return marks;
+    return;
   const Timeline t = timeline();
   const Beats &b = *t.beats;
   for (const Spin &spin : t.spins) {
@@ -328,7 +327,6 @@ std::vector<SoundMark> HomePayShow::soundMarks() const {
   if (t.backAt)
     addMark(marks,
             {.at = *t.backAt + b.back + b.drop, .moment = SoundMoment::Seat, .ending = true});
-  return marks;
 }
 
 // (a pay with no resource yet is a star's; the game waits for its choice,
