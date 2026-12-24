@@ -447,11 +447,13 @@ TEST(TokenMarksTest, StayInsideTheChipsCreamOnEveryPlatform) {
             for (const float y : {marks.dotsY - marks.dotSize / 2, marks.dotsY + marks.dotSize / 2})
               corner(x, y);
         // (the dots apart, under the digits)
-        if (marks.dots > 1)
+        if (marks.dots > 1) {
           EXPECT_GE(marks.dotSpacing, marks.dotSize + 1) << where;
+        }
         EXPECT_LT(d.top + d.height, marks.dotsY - marks.dotSize / 2) << where;
-        if (closeUp)
+        if (closeUp) {
           EXPECT_GE(d.height, 0.5f * 0.72f * across / 2) << where;
+        }
       }
     }
   }
