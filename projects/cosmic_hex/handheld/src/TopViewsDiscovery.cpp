@@ -26,47 +26,99 @@ namespace Motion = ScratchPadd::Motion;
 using namespace TopViewsDrawing;
 
 namespace {
-// A number token's dots (one for each way two dice make it) over its chip,
-// sharp: the chip's own are too small to read close up. make_number_chips.py's
-// row: dots at 72 of the chip's 100, 14 apart
-void tokenDots(const TopFrame &f, const Scene::Transform &pose, int number, float shown,
-               float across) {
-  const float dotsDown = kChipDown + 0.44f * kChipRadius; // (the row's middle)
-  float x = 0, y = 0;
-  if (!f.toScreen(pose.apply({0, kChipLift, dotsDown}), x, y))
-    return;
-  const int ways = 6 - std::abs(7 - number);
-  const float spacing = 0.14f * across, size = std::max(2.0f, std::round(0.08f * across));
-  constexpr Scene::Colour kChip{242, 234, 216}, kInk{30, 30, 36}; // (make_number_chips.py's)
-  // (a band of the chip's colour over the blurred ones, then the dots)
-  const float bandWide = (static_cast<float>(ways) - 1) * spacing + 2 * size;
-  f.overlay.rectangle(x - bandWide / 2, y - size, bandWide, 2 * size, kChip);
-  const float first = x - (static_cast<float>(ways) - 1) * spacing / 2;
-  for (int i = 0; i < ways; ++i)
-    f.overlay.rectangle(std::round(first + static_cast<float>(i) * spacing - size / 2),
-                        std::round(y - size / 2), size, size, fadedIn(kInk, shown, kChip));
-}
+// make_number_chips.py's chip, in parts of its radius: the cream inside its
+// rim (the rim's circle 46 of the picture's 50, its stroke 4 wide), the
+// digits' middle above the chip's and their height (18 to 52 of its 100),
+// and the dots' row below it, their size and spacing (72, 10 and 14 of 100)
+constexpr float kCream = 0.88f, kDigitsUp = 0.33f, kDigitsTall = 0.72f;
+constexpr float kDotsDown = 0.44f, kDotSize = 0.16f, kDotSpacing = 0.28f;
+constexpr Scene::Colour kChip{242, 234, 216}, kInk{30, 30, 36}; // (make_number_chips.py's)
 
-// A number token's number over its chip, on a tile at `pose` facing you
+// A number token's marks over its chip, on a tile at `pose` facing you
+// (tokenMarks), the digits and dots fading in by `shown`
 void tokenNumber(const TopFrame &f, const Scene::Transform &pose, int number, float shown) {
-  const float digitsDown = kChipDown - 0.33f * kChipRadius; // (the digits' middle)
-  float x = 0, y = 0, edgeX = 0, edgeY = 0;
-  if (!f.toScreen(pose.apply({0, kChipLift, digitsDown}), x, y) ||
-      !f.toScreen(pose.apply({kChipRadius, kChipLift, digitsDown}), edgeX, edgeY))
+  float x = 0, y = 0, rightX = 0, rightY = 0, downX = 0, downY = 0;
+  if (!f.toScreen(pose.apply({0, kChipLift, kChipDown}), x, y) ||
+      !f.toScreen(pose.apply({kChipRadius, kChipLift, kChipDown}), rightX, rightY) ||
+      !f.toScreen(pose.apply({0, kChipLift, kChipDown + kChipRadius}), downX, downY))
     return;
-  const float across = 2 * std::hypot(edgeX - x, edgeY - y); // (the chip, on the screen)
-  const std::string words = std::to_string(number);
-  // (a whole scale, as the overlay draws sharpest, the digits' height)
-  const float scale =
-      std::max(1.0f, std::round(0.36f * across / Scene::Overlay::inkOf("8", 1).height));
-  const auto ink = Scene::Overlay::inkOf(words, scale);
-  constexpr Scene::Colour kChip{242, 234, 216}, kInk{30, 30, 36}; // (make_number_chips.py's)
-  const float w = std::max(ink.width + 4, 0.62f * across), h = ink.height + 4;
-  f.overlay.rectangle(x - w / 2, y - h / 2, w, h, kChip);
-  f.overlay.textCentred(x, y, words, fadedIn(kInk, shown, kChip), scale);
-  tokenDots(f, pose, number, shown, across);
+  // (the chip on the screen: its narrower way, if it isn't quite facing you)
+  const float across =
+      2 * std::min(std::hypot(rightX - x, rightY - y), std::hypot(downX - x, downY - y));
+  const TokenMarks marks = tokenMarks(number, across);
+  if (!marks.shown)
+    return;
+  for (int i = 0; i < marks.discSides; ++i) {
+    const float a = 2 * kPi * static_cast<float>(i) / static_cast<float>(marks.discSides);
+    const float b = 2 * kPi * static_cast<float>(i + 1) / static_cast<float>(marks.discSides);
+    f.overlay.triangle(x, y, x + marks.cream * std::cos(a), y + marks.cream * std::sin(a),
+                       x + marks.cream * std::cos(b), y + marks.cream * std::sin(b), kChip);
+  }
+  const Scene::Colour ink = fadedIn(kInk, shown, kChip);
+  f.overlay.textCentred(x, y + marks.digits.top + marks.digits.height / 2, std::to_string(number),
+                        ink, marks.digitsScale);
+  for (int i = 0; i < marks.dots; ++i)
+    f.overlay.rectangle(std::round(x + marks.dotX(i) - marks.dotSize / 2),
+                        std::round(y + marks.dotsY - marks.dotSize / 2), marks.dotSize,
+                        marks.dotSize, ink);
 }
 } // namespace
+
+TokenMarks tokenMarks(int number, float across) {
+  TokenMarks marks;
+  const float radius = across / 2;
+  // The disc half a pixel inside the cream; the marks inside its flat
+  // sides, with room for their corners' rounding to the screen's pixels
+  // (half a pixel each way)
+  marks.cream = kCream * radius - 0.5f;
+  const float room = marks.cream * std::cos(kPi / static_cast<float>(marks.discSides)) - 0.75f;
+  if (room <= 0)
+    return marks;
+  // The dots: on the picture's row, closer together if its ends would cross
+  // the rim (never touching), and higher if even then they would
+  marks.dots = 6 - std::abs(7 - number);
+  marks.dotSize = std::max(2.0f, std::round(kDotSize * radius));
+  marks.dotsY = kDotsDown * radius;
+  marks.dotSpacing = kDotSpacing * radius;
+  const float half = marks.dotSize / 2, gaps = static_cast<float>(marks.dots - 1);
+  if (marks.dots > 1) {
+    const float bottom = std::min(marks.dotsY + half, room);
+    const float most = 2 * (std::sqrt(room * room - bottom * bottom) - half) / gaps;
+    marks.dotSpacing = std::max(marks.dotSize + 1, std::min(marks.dotSpacing, most));
+    const float halfRow = marks.dotSpacing * gaps / 2 + half;
+    if (halfRow >= room)
+      return marks;
+    marks.dotsY = std::min(marks.dotsY, std::sqrt(room * room - halfRow * halfRow) - half);
+  }
+  if (std::hypot(marks.dotX(0) - half, marks.dotsY + half) > room || marks.dotsY - half <= 0)
+    return marks;
+  // The digits: in whole scales (the overlay draws them sharpest), as tall
+  // as the picture's or smaller; as high as the picture's, or lower (not
+  // into the dots) if their top corners would cross the rim
+  const std::string words = std::to_string(number);
+  const float gap = std::max(1.0f, 0.1f * radius);
+  const float lowest = marks.dotsY - marks.dotSize / 2 - gap; // (their foot at most)
+  for (float scale =
+           std::max(1.0f, std::round(kDigitsTall * radius / Scene::Overlay::inkOf("8", 1).height));
+       scale >= 1; --scale) {
+    const Scene::Overlay::Ink ink = Scene::Overlay::inkOf(words, scale);
+    const float halfWide = ink.width / 2;
+    if (halfWide >= room)
+      continue;
+    const float reach = std::sqrt(room * room - halfWide * halfWide); // (up or down)
+    const float middle = std::max(-kDigitsUp * radius, ink.height / 2 - reach);
+    if (middle + ink.height / 2 > std::min(lowest, reach))
+      continue;
+    marks.shown = true;
+    marks.digitsScale = scale;
+    marks.digits = {.left = -halfWide,
+                    .top = middle - ink.height / 2,
+                    .width = ink.width,
+                    .height = ink.height};
+    return marks;
+  }
+  return marks;
+}
 
 DiscoveryLayout discoveryLayout(StageLayout stage, float width, float height,
                                 Scene::LineHeight lineHeight) {
@@ -187,9 +239,9 @@ void drawDiscovery(const TopFrame &f, const DiscoveryShow &show,
       caption(f, f.width / 2, layout.gives.middle(), found->gives, Palette::kSoftWords,
               moment->named * shown, layout.givesScale);
     }
-    // The token's number written sharp over its picture (a small texture's
-    // digits blur), on the chip's cream where its digits are (20 to 56 of
-    // its picture's 100), once it's down (its drop overshoots its place)
+    // The token's number and dots written sharp over its picture (a small
+    // texture's marks blur), on a disc of the chip's cream inside its rim
+    // (tokenMarks), once it's down (its drop overshoots its place)
     if (found->number > 0 && moment->numbered > 0)
       tokenNumber(f, pose, found->number, moment->numbered);
   }

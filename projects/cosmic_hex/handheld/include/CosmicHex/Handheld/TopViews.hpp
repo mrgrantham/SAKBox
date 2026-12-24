@@ -243,6 +243,32 @@ struct FacingDepths {
 // in degrees)
 FacingDepths discoveryDepths(float tileShare, float fieldOfView, float tileRadius = 1);
 
+// A discovered tile's number token written sharp over its chip while it
+// faces you (the chip's picture's digits and dots blur, magnified), for a
+// chip `across` wide on the screen, each part from the chip's middle in
+// the screen's units: a disc of the chip's cream over its picture's marks,
+// inside its rim (make_number_chips.py's chip), then the digits and a dot
+// for each way two dice make the number, all of them inside the disc. The
+// digits as the picture has them (high on the chip, 72% of its radius
+// tall, in whole scales), smaller or lower if their corners would cross
+// the rim; the dots on the picture's row, closer if it would. None of it
+// (shown false, the picture's own marks left) where they don't all fit at
+// the font's smallest size
+struct TokenMarks {
+  bool shown = false;
+  float cream = 0; // the disc's radius
+  int discSides = 24;
+  float digitsScale = 1;
+  ScratchPadd::Scene::Overlay::Ink digits; // where their ink is
+  int dots = 0;
+  float dotSize = 0, dotSpacing = 0, dotsY = 0; // (dotsY: the row's middle, down)
+  // Dot `i`'s middle across (0 the leftmost)
+  float dotX(int i) const {
+    return (static_cast<float>(i) - static_cast<float>(dots - 1) / 2) * dotSpacing;
+  }
+};
+TokenMarks tokenMarks(int number, float across);
+
 // A discovered tile flying up from the board, turned over and set back
 // (its face from `closeUp` when that holds it, and its back from
 // `closeUpBack`: PictureSlot ids, the faces), its words placed by

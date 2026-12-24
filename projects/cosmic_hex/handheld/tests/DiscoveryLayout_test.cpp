@@ -5,6 +5,8 @@
 #include <CosmicHex/Handheld/BoardView.hpp>
 #include <CosmicHex/Handheld/CameraRig.hpp>
 #include <CosmicHex/Handheld/CardFace.hpp>
+#include <CosmicHex/Handheld/DesignScale.hpp>
+#include <CosmicHex/Handheld/Discovery.hpp>
 #include <CosmicHex/Handheld/GameWords.hpp>
 #include <CosmicHex/Handheld/Hud.hpp>
 #include <CosmicHex/Handheld/TopViews.hpp>
@@ -14,9 +16,12 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cmath>
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <vector>
 
 using namespace CosmicHex::Handheld;
 namespace Scene = ScratchPadd::Scene;
@@ -377,5 +382,77 @@ TEST(DiscoveryLayoutTest, OnAShortBoardTheDieTakesTheFadedRowsRoom) {
       reachedTheRows = reachedTheRows || die.y - die.across / 2 * 1.1547f < underTheRows - 0.5f;
     }
     EXPECT_EQ(reachedTheRows, intoTheRows) << width;
+  }
+}
+
+// A discovery's number token written sharp over its chip stays inside the
+// chip's cream (make_number_chips.py's: 88% of its radius, inside the rim):
+// the cream's disc, and every corner of the digits' ink and of each dot,
+// with half a pixel for the screen's rounding, on each platform's font, for
+// every number, at the sizes the close-ups draw the chip (your find and
+// another's, the board's largest and smallest screens) and every size from
+// a few pixels up. Where the marks don't fit they aren't drawn, but at the
+// close-ups' sizes they always fit, the digits at least half the picture's
+TEST(TokenMarksTest, StayInsideTheChipsCreamOnEveryPlatform) {
+  struct Platform {
+    std::string_view name;
+    const Scene::Font &font;
+    StageLayout stage;
+    float width, height;
+  };
+  const Scene::Font &desktop = Scene::Font::orbitronDesktop();
+  for (const Platform &p :
+       {Platform{"DS", Scene::Font::silkscreen(), StageLayout::Console, 256, 192},
+        Platform{"3DS", Scene::Font::orbitron(), StageLayout::Console, 400, 240},
+        Platform{"two screens", Scene::Font::orbitron(), StageLayout::TwoScreens, 400, 240},
+        Platform{"Mac", desktop, StageLayout::Desktop, 1440, 900},
+        Platform{"Mac", desktop, StageLayout::Desktop, 1024, 640},
+        Platform{"Mac", desktop, StageLayout::Desktop, 1360, 640},
+        Platform{"Mac", desktop, StageLayout::Desktop, 800, 500},
+        Platform{"Mac", desktop, StageLayout::Desktop, 2560, 1440}}) {
+    const Scene::Font::PlatformAs as(p.font);
+    const float tile = discoveryLayout(p.stage, p.width, p.height).tileHeight;
+    std::vector<float> closeUps;
+    for (const float size : {Discovery::kYours.size, Discovery::kBots.size})
+      closeUps.push_back(kChipRadius * size * tile);
+    std::vector<float> sizes = closeUps;
+    for (float across = 4; across <= 240; across += 0.5f)
+      sizes.push_back(across);
+    for (const float across : sizes) {
+      const bool closeUp = std::ranges::find(closeUps, across) != closeUps.end();
+      for (int number = 2; number <= 12; ++number) {
+        if (number == 7)
+          continue;
+        const TokenMarks marks = tokenMarks(number, across);
+        const std::string where = std::string(p.name) + " " + std::to_string(p.width) + " across " +
+                                  std::to_string(across) + " number " + std::to_string(number);
+        if (!marks.shown) {
+          EXPECT_FALSE(closeUp) << where;
+          continue;
+        }
+        EXPECT_LE(marks.cream, 0.88f * across / 2) << where;
+        // (inside the disc's flat sides)
+        const float inside = marks.cream * std::cos(kPi / static_cast<float>(marks.discSides));
+        const auto corner = [&](float x, float y) {
+          EXPECT_LE(std::hypot(std::abs(x) + 0.5f, std::abs(y) + 0.5f), inside) << where;
+        };
+        const Scene::Overlay::Ink &d = marks.digits;
+        for (const float x : {d.left, d.left + d.width})
+          for (const float y : {d.top, d.top + d.height})
+            corner(x, y);
+        EXPECT_EQ(marks.dots, 6 - std::abs(7 - number)) << where;
+        for (int i = 0; i < marks.dots; ++i)
+          for (const float x :
+               {marks.dotX(i) - marks.dotSize / 2, marks.dotX(i) + marks.dotSize / 2})
+            for (const float y : {marks.dotsY - marks.dotSize / 2, marks.dotsY + marks.dotSize / 2})
+              corner(x, y);
+        // (the dots apart, under the digits)
+        if (marks.dots > 1)
+          EXPECT_GE(marks.dotSpacing, marks.dotSize + 1) << where;
+        EXPECT_LT(d.top + d.height, marks.dotsY - marks.dotSize / 2) << where;
+        if (closeUp)
+          EXPECT_GE(d.height, 0.5f * 0.72f * across / 2) << where;
+      }
+    }
   }
 }
