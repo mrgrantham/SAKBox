@@ -205,331 +205,370 @@ void BottomScreen::refuse(std::string why) {
 
 BottomScreen::Outcome BottomScreen::touch(int x, int y,
                                           const std::optional<BoardPicture::Spot> &spot) {
-  using What = ChoiceScreens::Touch::What;
   switch (mode_) {
   case Mode::Board:
-  case Mode::Placing: {
-    // Any button, usable or not: it flashes, and says why when it can't
-    layOutButtons();
-    if (const std::optional<int> touched = buttons_.at(x, y)) {
-      const auto button = static_cast<BoardButtons::Button>(*touched);
-      const bool usable = buttons_.find(*touched)->usable;
-      buttons_.press(*touched, now_);
-      switch (button) {
-      case BoardButtons::Button::Build:
-        if (yourMove_) {
-          mode_ = Mode::Build;
-          buildChosen_ = -1;
-          buttons_.say({});
-        } else {
-          refuse("Build: on your turn");
-        }
-        break;
-      case BoardButtons::Button::Confirm:
-        if (!chosen_) {
-          refuse("Touch a marked corner first");
-          break;
-        }
+  case Mode::Placing:
+    return touchBoard(x, y, spot);
+  case Mode::Build:
+    return touchBuild(x, y);
+  case Mode::Resources:
+    return touchResources(x, y);
+  case Mode::Players:
+    return touchPlayers(x, y);
+  case Mode::Cards:
+    return touchCards(x, y);
+  case Mode::Trade:
+    return touchTrade(x, y);
+  case Mode::Others:
+    return touchOthers(x, y);
+  case Mode::Log:
+    return touchLog(x, y);
+  case Mode::Keep:
+    return touchKeep(x, y);
+  }
+  return {};
+}
+
+// A board button touched, usable or not: it flashes, and says why when it
+// can't
+BottomScreen::Outcome BottomScreen::touchButton(int touched) {
+  const auto button = static_cast<BoardButtons::Button>(touched);
+  const bool usable = buttons_.find(touched)->usable;
+  buttons_.press(touched, now_);
+  switch (button) {
+  case BoardButtons::Button::Build:
+    if (yourMove_) {
+      mode_ = Mode::Build;
+      buildChosen_ = -1;
+      buttons_.say({});
+    } else {
+      refuse("Build: on your turn");
+    }
+    break;
+  case BoardButtons::Button::Confirm:
+    if (!chosen_) {
+      refuse("Touch a marked corner first");
+      break;
+    }
+    buttons_.say({});
+    return confirmChosen();
+  case BoardButtons::Button::EndTurn:
+    if (situation_.newShipMustMove) {
+      refuse("Move your new ship off its colony first");
+      break;
+    }
+    for (const Action &a : legal_)
+      if (a.kind == Kind::EndTurn || a.kind == Kind::EndTrading) {
         buttons_.say({});
-        return confirmChosen();
-      case BoardButtons::Button::EndTurn:
-        if (situation_.newShipMustMove) {
-          refuse("Move your new ship off its colony first");
-          break;
-        }
-        for (const Action &a : legal_)
-          if (a.kind == Kind::EndTurn || a.kind == Kind::EndTrading) {
-            buttons_.say({});
-            return {a, true};
-          }
-        break;
-      case BoardButtons::Button::Trade:
-        if (usable) {
-          openTrade();
-          buttons_.say({});
-        } else {
-          refuse(yourMove_ ? "Trade: after your roll" : "Trade: on your turn");
-        }
-        break;
-      case BoardButtons::Button::ShowResources:
-        info_ = info_ == Info::Resources ? Info::None : Info::Resources;
-        buttons_.say({});
-        break;
-      case BoardButtons::Button::OtherPlayers:
-        if (others_.empty())
-          break;
-        mode_ = Mode::Others;
-        info_ = Info::Player;
-        if (othersChosen_ < 0)
-          othersChosen_ = others_.front().player;
-        buttons_.say({});
-        break;
-      case BoardButtons::Button::Cards:
-        if (held_.empty()) {
-          refuse("Cards: none yet (buy one from Build)");
-        } else {
-          mode_ = Mode::Cards;
-          buttons_.say({});
-        }
-        break;
-      case BoardButtons::Button::Log:
-        if (turns_.empty()) {
-          refuse("Log: once a turn has ended");
-        } else {
-          mode_ = Mode::Log;
-          info_ = Info::Log;
-          logFirst_ = 0;
-          buttons_.say({});
-        }
-        break;
-      case BoardButtons::Button::MoveList:
-        moveList_ = !moveList_;
-        buttons_.say(moveList_ ? "Move list: on (debug)" : "Move list: off");
-        break;
-      case BoardButtons::Button::Roll:
-        buttons_.say({});
-        return {std::nullopt, true, true};
+        return {a, true};
       }
-      return {std::nullopt, true};
+    break;
+  case BoardButtons::Button::Trade:
+    if (usable) {
+      openTrade();
+      buttons_.say({});
+    } else {
+      refuse(yourMove_ ? "Trade: after your roll" : "Trade: on your turn");
     }
-    // A marked corner touched while placing: chosen, for Confirm to place;
-    // it again: taken back, and the pointer with it. False if the touch
-    // wasn't on one
-    const auto chooseMarkedCorner = [&] {
-      if (spot)
-        for (const Action &a : placing_) {
-          const MoveSpot where = spotOf(state_, a);
-          if (!where.corners.empty() && where.corners.back() == spot->corner) {
-            pointerAway_ = chosen_ == a;
-            if (pointerAway_)
-              chosen_.reset();
-            else
-              chosen_ = a;
-            buttons_.say({});
-            return true;
-          }
+    break;
+  case BoardButtons::Button::ShowResources:
+    info_ = info_ == Info::Resources ? Info::None : Info::Resources;
+    buttons_.say({});
+    break;
+  case BoardButtons::Button::OtherPlayers:
+    if (others_.empty())
+      break;
+    mode_ = Mode::Others;
+    info_ = Info::Player;
+    if (othersChosen_ < 0)
+      othersChosen_ = others_.front().player;
+    buttons_.say({});
+    break;
+  case BoardButtons::Button::Cards:
+    if (held_.empty()) {
+      refuse("Cards: none yet (buy one from Build)");
+    } else {
+      mode_ = Mode::Cards;
+      buttons_.say({});
+    }
+    break;
+  case BoardButtons::Button::Log:
+    if (turns_.empty()) {
+      refuse("Log: once a turn has ended");
+    } else {
+      mode_ = Mode::Log;
+      info_ = Info::Log;
+      logFirst_ = 0;
+      buttons_.say({});
+    }
+    break;
+  case BoardButtons::Button::MoveList:
+    moveList_ = !moveList_;
+    buttons_.say(moveList_ ? "Move list: on (debug)" : "Move list: off");
+    break;
+  case BoardButtons::Button::Roll:
+    buttons_.say({});
+    return {std::nullopt, true, true};
+  }
+  return {std::nullopt, true};
+}
+
+// The board, or a place chosen on it (Placing): a button, a marked place, one
+// of your ships, or a planet for the blockade's steal
+BottomScreen::Outcome BottomScreen::touchBoard(int x, int y,
+                                               const std::optional<BoardPicture::Spot> &spot) {
+  // (any button, usable or not: touchButton)
+  layOutButtons();
+  if (const std::optional<int> touched = buttons_.at(x, y))
+    return touchButton(*touched);
+  // A marked corner touched while placing: chosen, for Confirm to place;
+  // it again: taken back, and the pointer with it. False if the touch
+  // wasn't on one
+  const auto chooseMarkedCorner = [&] {
+    if (spot)
+      for (const Action &a : placing_) {
+        const MoveSpot where = spotOf(state_, a);
+        if (!where.corners.empty() && where.corners.back() == spot->corner) {
+          pointerAway_ = chosen_ == a;
+          if (pointerAway_)
+            chosen_.reset();
+          else
+            chosen_ = a;
+          buttons_.say({});
+          return true;
         }
-      return false;
-    };
-    if (mode_ == Mode::Placing && startPlacing_) {
-      // (a marked corner: shown there, for Confirm to place; anywhere else:
-      // nothing)
-      if (chooseMarkedCorner())
-        return {std::nullopt, true};
-      chosen_.reset();
-      return {std::nullopt, false}; // (elsewhere: the app's, its pointer goes there)
-    }
-    if (mode_ == Mode::Placing && blockadePlacing_) {
-      // (a marked planet: chosen, for Confirm; it again: put down; it has
-      // to go somewhere, so a touch elsewhere only says so)
-      if (spot)
-        for (const Action &a : placing_)
-          if (state_.planets[static_cast<std::size_t>(a.a)].hex == spot->hex) {
-            pointerAway_ = chosen_ == a;
-            if (pointerAway_)
-              chosen_.reset();
-            else
-              chosen_ = a;
-            buttons_.say({});
-            return {std::nullopt, true};
-          }
-      refuse("Touch a marked planet for the blockade");
+      }
+    return false;
+  };
+  if (mode_ == Mode::Placing && startPlacing_) {
+    // (a marked corner: shown there, for Confirm to place; anywhere else:
+    // nothing)
+    if (chooseMarkedCorner())
       return {std::nullopt, true};
-    }
-    if (mode_ == Mode::Placing) {
-      // (a marked corner: chosen, for Confirm; it again: put down)
-      if (chooseMarkedCorner())
-        return {std::nullopt, true};
-      // (anywhere else: the ship or build put down, and the touch goes on:
-      // another of your ships, or the app's pointer)
-      mode_ = Mode::Board;
-      chosen_.reset();
-    }
-    // One of your ships touched: where it can go, marked, to touch. While
-    // the turn's offers to players are open (the trading phase, after the
-    // roll), its moves as they'll be once they end: choosing one ends them
-    // first, as a build does (the user's: touching the ship did nothing)
-    if (yourMove_ && spot) {
-      // (two of your ships on one corner: the one that can still move,
-      // else the first: a new ship on its colony under one that's moved)
-      const auto yoursHere = [&](const Ship &ship) {
-        return ship.owner == state_.turn && ship.corner == spot->corner;
-      };
-      const auto canMove = [&](std::size_t index) {
-        return !shipMoves(static_cast<int>(index)).empty();
-      };
-      auto shipHere = std::find_if(state_.ships.begin(), state_.ships.end(), yoursHere);
-      for (auto it = shipHere; it != state_.ships.end(); ++it)
-        if (yoursHere(*it) && canMove(static_cast<std::size_t>(it - state_.ships.begin()))) {
-          shipHere = it;
-          break;
-        }
-      if (shipHere != state_.ships.end()) {
-        const auto index = static_cast<int>(shipHere - state_.ships.begin());
-        std::vector<bool> fuel;
-        std::vector<Action> moves = shipMoves(index, &fuel);
-        if (!moves.empty()) {
-          placing_ = std::move(moves);
-          placingFuel_ = std::move(fuel);
-          placingShip_ = index;
-          placingEndsTrading_ = state_.phase == Phase::Trading;
-          mode_ = Mode::Placing;
+    chosen_.reset();
+    return {std::nullopt, false}; // (elsewhere: the app's, its pointer goes there)
+  }
+  if (mode_ == Mode::Placing && blockadePlacing_) {
+    // (a marked planet: chosen, for Confirm; it again: put down; it has
+    // to go somewhere, so a touch elsewhere only says so)
+    if (spot)
+      for (const Action &a : placing_)
+        if (state_.planets[static_cast<std::size_t>(a.a)].hex == spot->hex) {
+          pointerAway_ = chosen_ == a;
+          if (pointerAway_)
+            chosen_.reset();
+          else
+            chosen_ = a;
           buttons_.say({});
           return {std::nullopt, true};
         }
-        // (why not, rather than nothing)
-        const bool beforeRoll = state_.phase == Phase::HomeIncome ||
-                                state_.phase == Phase::HomeDieDraw ||
-                                state_.phase == Phase::RollDraw;
-        refuse(beforeRoll        ? "Roll first, then move"
-               : shipHere->moved ? "That ship has moved this turn"
-                                 : "That ship can't move now");
+    refuse("Touch a marked planet for the blockade");
+    return {std::nullopt, true};
+  }
+  if (mode_ == Mode::Placing) {
+    // (a marked corner: chosen, for Confirm; it again: put down)
+    if (chooseMarkedCorner())
+      return {std::nullopt, true};
+    // (anywhere else: the ship or build put down, and the touch goes on:
+    // another of your ships, or the app's pointer)
+    mode_ = Mode::Board;
+    chosen_.reset();
+  }
+  // One of your ships touched: where it can go, marked, to touch. While
+  // the turn's offers to players are open (the trading phase, after the
+  // roll), its moves as they'll be once they end: choosing one ends them
+  // first, as a build does (the user's: touching the ship did nothing)
+  if (yourMove_ && spot) {
+    // (two of your ships on one corner: the one that can still move,
+    // else the first: a new ship on its colony under one that's moved)
+    const auto yoursHere = [&](const Ship &ship) {
+      return ship.owner == state_.turn && ship.corner == spot->corner;
+    };
+    const auto canMove = [&](std::size_t index) {
+      return !shipMoves(static_cast<int>(index)).empty();
+    };
+    auto shipHere = std::find_if(state_.ships.begin(), state_.ships.end(), yoursHere);
+    for (auto it = shipHere; it != state_.ships.end(); ++it)
+      if (yoursHere(*it) && canMove(static_cast<std::size_t>(it - state_.ships.begin()))) {
+        shipHere = it;
+        break;
+      }
+    if (shipHere != state_.ships.end()) {
+      const auto index = static_cast<int>(shipHere - state_.ships.begin());
+      std::vector<bool> fuel;
+      std::vector<Action> moves = shipMoves(index, &fuel);
+      if (!moves.empty()) {
+        placing_ = std::move(moves);
+        placingFuel_ = std::move(fuel);
+        placingShip_ = index;
+        placingEndsTrading_ = state_.phase == Phase::Trading;
+        mode_ = Mode::Placing;
+        buttons_.say({});
         return {std::nullopt, true};
       }
-    }
-    // The blockade beside more than one player: whom to steal from
-    if (yourMove_ && state_.phase == Phase::Blockade && spot) {
-      for (std::size_t p = 0; p < state_.planets.size(); ++p)
-        if (state_.planets[p].hex == spot->hex)
-          if (auto choice = Pickers::stealChoiceOf(state_, legal_, static_cast<int>(p))) {
-            players_ = std::move(choice);
-            playerChosen_ = -1;
-            cardChosen_ = -1;
-            mode_ = Mode::Players;
-            return {std::nullopt, true};
-          }
-    }
-    return {};
-  }
-  case Mode::Build: {
-    const auto touch = ChoiceScreens::buildTouch(width_, rows_.size(), x, y);
-    rememberActionTouch(actionPress_, touch, now_);
-    if (!touch)
+      // (why not, rather than nothing)
+      const bool beforeRoll = state_.phase == Phase::HomeIncome ||
+                              state_.phase == Phase::HomeDieDraw || state_.phase == Phase::RollDraw;
+      refuse(beforeRoll        ? "Roll first, then move"
+             : shipHere->moved ? "That ship has moved this turn"
+                               : "That ship can't move now");
       return {std::nullopt, true};
-    if (touch->what == What::Back) {
-      mode_ = Mode::Board;
-    } else if (touch->what == What::Item) {
-      buildChosen_ = touch->item;
-    } else if (buildChosen_ >= 0 && buildChosen_ < static_cast<int>(rows_.size())) {
-      const BuildRow &row = rows_[static_cast<std::size_t>(buildChosen_)];
-      if (row.canBuild)
-        return startBuilding(row);
     }
-    return {std::nullopt, true};
   }
-  case Mode::Resources: {
-    const auto touch = ChoiceScreens::resourcesTouch(width_, x, y);
-    rememberActionTouch(actionPress_, touch, now_);
-    if (!touch || !resources_)
-      return {std::nullopt, true};
-    if (touch->what == What::Back && resourcesCanGoBack_) {
-      mode_ = Mode::Cards; // (opened from the cards screen: back to it)
-    } else if (touch->what == What::Item) {
-      const auto resource = static_cast<Resource>(touch->item);
-      if (resources_->offers(resource)) {
-        resourceFocus_ = touch->item;
-        if (resources_->howMany == 1 || static_cast<int>(picked_.size()) >= resources_->howMany)
-          picked_.clear();
-        picked_.push_back(resource);
-      }
-    } else if (touch->what == What::Confirm) {
-      return takePicked();
-    }
-    return {std::nullopt, true};
-  }
-  case Mode::Players: {
-    const auto touch = players_
-                           ? ChoiceScreens::playersTouch(width_, players_->options.size(), x, y)
-                           : std::nullopt;
-    rememberActionTouch(actionPress_, touch, now_);
-    if (!touch)
-      return {std::nullopt, true};
-    if (touch->what == What::Item) {
-      playerChosen_ = touch->item;
-      const int cards = players_->options[static_cast<std::size_t>(playerChosen_)].cards;
-      cardChosen_ = std::clamp(touch->card, 0, std::max(0, std::min(cards, 16) - 1));
-    } else if (touch->what == What::Confirm && playerChosen_ >= 0 && cardChosen_ >= 0) {
-      mode_ = Mode::Board;
-      return {players_->options[static_cast<std::size_t>(playerChosen_)].action, true};
-    }
-    return {std::nullopt, true};
-  }
-  case Mode::Cards: {
-    const auto touch = ChoiceScreens::cardsTouch(width_, height_, held_.size(), x, y);
-    rememberActionTouch(actionPress_, touch, now_);
-    if (!touch)
-      return {std::nullopt, true};
-    if (touch->what == What::Item)
-      heldChosen_ = touch->item;
-    else if (touch->what == What::Back)
-      mode_ = Mode::Board;
-    else if (touch->what == What::Confirm)
-      return useChosenCard();
-    return {std::nullopt, true};
-  }
-  case Mode::Trade: {
-    using TradeWhat = ChoiceScreens::TradeTouch::What;
-    const auto touch = ChoiceScreens::tradeTouch(width_, height_, trade_, x, y);
-    rememberActionTouch(actionPress_, touch, now_);
-    if (!touch)
-      return {std::nullopt, true};
-    switch (touch->what) {
-    case TradeWhat::Partner:
-      // (a closed one says why)
-      if (trade_.open(touch->partner))
-        trade_.choosePartner(touch->partner);
-      break;
-    case TradeWhat::Add:
-      trade_.add(touch->side, touch->resource);
-      break;
-    case TradeWhat::Remove:
-      trade_.remove(touch->side, touch->resource);
-      break;
-    case TradeWhat::Back:
-      backFromTrade();
-      break;
-    case TradeWhat::Confirm:
-      return confirmTrade();
-    case TradeWhat::Decline:
-      if (const auto decline = trade_.decline())
-        return {decline, true};
-      break;
-    case TradeWhat::Counter:
-      trade_.startCountering();
-      break;
-    }
-    return {std::nullopt, true};
-  }
-  case Mode::Others: {
-    const auto touch = ChoiceScreens::othersTouch(width_, others_, x, y);
-    rememberActionTouch(actionPress_, touch, now_);
-    if (touch && touch->what == What::Item)
-      othersChosen_ = touch->item;
-    else if (touch && touch->what == What::Back)
-      closeView();
-    return {std::nullopt, true};
-  }
-  case Mode::Log: {
-    const auto touch = ChoiceScreens::logTouch(width_, x, y);
-    rememberActionTouch(actionPress_, touch, now_);
-    if (touch && touch->what == What::Back)
-      closeView();
-    return {std::nullopt, true};
-  }
-  case Mode::Keep: {
-    const auto touch =
-        keep_ ? ChoiceScreens::keepTouch(width_, height_, keep_->cards.size(), x, y) : std::nullopt;
-    rememberActionTouch(actionPress_, touch, now_);
-    if (!touch)
-      return {std::nullopt, true};
-    if (touch->what == What::Item)
-      keepChosen_ = touch->item;
-    else if (touch->what == What::Confirm && keepChosen_ >= 0)
-      return {keep_->actions[static_cast<std::size_t>(keepChosen_)], true};
-    return {std::nullopt, true};
-  }
+  // The blockade beside more than one player: whom to steal from
+  if (yourMove_ && state_.phase == Phase::Blockade && spot) {
+    for (std::size_t p = 0; p < state_.planets.size(); ++p)
+      if (state_.planets[p].hex == spot->hex)
+        if (auto choice = Pickers::stealChoiceOf(state_, legal_, static_cast<int>(p))) {
+          players_ = std::move(choice);
+          playerChosen_ = -1;
+          cardChosen_ = -1;
+          mode_ = Mode::Players;
+          return {std::nullopt, true};
+        }
   }
   return {};
+}
+
+BottomScreen::Outcome BottomScreen::touchBuild(int x, int y) {
+  using What = ChoiceScreens::Touch::What;
+  const auto touch = ChoiceScreens::buildTouch(width_, rows_.size(), x, y);
+  rememberActionTouch(actionPress_, touch, now_);
+  if (!touch)
+    return {std::nullopt, true};
+  if (touch->what == What::Back) {
+    mode_ = Mode::Board;
+  } else if (touch->what == What::Item) {
+    buildChosen_ = touch->item;
+  } else if (buildChosen_ >= 0 && buildChosen_ < static_cast<int>(rows_.size())) {
+    const BuildRow &row = rows_[static_cast<std::size_t>(buildChosen_)];
+    if (row.canBuild)
+      return startBuilding(row);
+  }
+  return {std::nullopt, true};
+}
+
+BottomScreen::Outcome BottomScreen::touchResources(int x, int y) {
+  using What = ChoiceScreens::Touch::What;
+  const auto touch = ChoiceScreens::resourcesTouch(width_, x, y);
+  rememberActionTouch(actionPress_, touch, now_);
+  if (!touch || !resources_)
+    return {std::nullopt, true};
+  if (touch->what == What::Back && resourcesCanGoBack_) {
+    mode_ = Mode::Cards; // (opened from the cards screen: back to it)
+  } else if (touch->what == What::Item) {
+    const auto resource = static_cast<Resource>(touch->item);
+    if (resources_->offers(resource)) {
+      resourceFocus_ = touch->item;
+      if (resources_->howMany == 1 || static_cast<int>(picked_.size()) >= resources_->howMany)
+        picked_.clear();
+      picked_.push_back(resource);
+    }
+  } else if (touch->what == What::Confirm) {
+    return takePicked();
+  }
+  return {std::nullopt, true};
+}
+
+BottomScreen::Outcome BottomScreen::touchPlayers(int x, int y) {
+  using What = ChoiceScreens::Touch::What;
+  const auto touch =
+      players_ ? ChoiceScreens::playersTouch(width_, players_->options.size(), x, y) : std::nullopt;
+  rememberActionTouch(actionPress_, touch, now_);
+  if (!touch)
+    return {std::nullopt, true};
+  if (touch->what == What::Item) {
+    playerChosen_ = touch->item;
+    const int cards = players_->options[static_cast<std::size_t>(playerChosen_)].cards;
+    cardChosen_ = std::clamp(touch->card, 0, std::max(0, std::min(cards, 16) - 1));
+  } else if (touch->what == What::Confirm && playerChosen_ >= 0 && cardChosen_ >= 0) {
+    mode_ = Mode::Board;
+    return {players_->options[static_cast<std::size_t>(playerChosen_)].action, true};
+  }
+  return {std::nullopt, true};
+}
+
+BottomScreen::Outcome BottomScreen::touchCards(int x, int y) {
+  using What = ChoiceScreens::Touch::What;
+  const auto touch = ChoiceScreens::cardsTouch(width_, height_, held_.size(), x, y);
+  rememberActionTouch(actionPress_, touch, now_);
+  if (!touch)
+    return {std::nullopt, true};
+  if (touch->what == What::Item)
+    heldChosen_ = touch->item;
+  else if (touch->what == What::Back)
+    mode_ = Mode::Board;
+  else if (touch->what == What::Confirm)
+    return useChosenCard();
+  return {std::nullopt, true};
+}
+
+BottomScreen::Outcome BottomScreen::touchTrade(int x, int y) {
+  using TradeWhat = ChoiceScreens::TradeTouch::What;
+  const auto touch = ChoiceScreens::tradeTouch(width_, height_, trade_, x, y);
+  rememberActionTouch(actionPress_, touch, now_);
+  if (!touch)
+    return {std::nullopt, true};
+  switch (touch->what) {
+  case TradeWhat::Partner:
+    // (a closed one says why)
+    if (trade_.open(touch->partner))
+      trade_.choosePartner(touch->partner);
+    break;
+  case TradeWhat::Add:
+    trade_.add(touch->side, touch->resource);
+    break;
+  case TradeWhat::Remove:
+    trade_.remove(touch->side, touch->resource);
+    break;
+  case TradeWhat::Back:
+    backFromTrade();
+    break;
+  case TradeWhat::Confirm:
+    return confirmTrade();
+  case TradeWhat::Decline:
+    if (const auto decline = trade_.decline())
+      return {decline, true};
+    break;
+  case TradeWhat::Counter:
+    trade_.startCountering();
+    break;
+  }
+  return {std::nullopt, true};
+}
+
+BottomScreen::Outcome BottomScreen::touchOthers(int x, int y) {
+  using What = ChoiceScreens::Touch::What;
+  const auto touch = ChoiceScreens::othersTouch(width_, others_, x, y);
+  rememberActionTouch(actionPress_, touch, now_);
+  if (touch && touch->what == What::Item)
+    othersChosen_ = touch->item;
+  else if (touch && touch->what == What::Back)
+    closeView();
+  return {std::nullopt, true};
+}
+
+BottomScreen::Outcome BottomScreen::touchLog(int x, int y) {
+  using What = ChoiceScreens::Touch::What;
+  const auto touch = ChoiceScreens::logTouch(width_, x, y);
+  rememberActionTouch(actionPress_, touch, now_);
+  if (touch && touch->what == What::Back)
+    closeView();
+  return {std::nullopt, true};
+}
+
+BottomScreen::Outcome BottomScreen::touchKeep(int x, int y) {
+  using What = ChoiceScreens::Touch::What;
+  const auto touch =
+      keep_ ? ChoiceScreens::keepTouch(width_, height_, keep_->cards.size(), x, y) : std::nullopt;
+  rememberActionTouch(actionPress_, touch, now_);
+  if (!touch)
+    return {std::nullopt, true};
+  if (touch->what == What::Item)
+    keepChosen_ = touch->item;
+  else if (touch->what == What::Confirm && keepChosen_ >= 0)
+    return {keep_->actions[static_cast<std::size_t>(keepChosen_)], true};
+  return {std::nullopt, true};
 }
 
 BottomScreen::Outcome BottomScreen::build(const Action &action, bool endsTrading) {

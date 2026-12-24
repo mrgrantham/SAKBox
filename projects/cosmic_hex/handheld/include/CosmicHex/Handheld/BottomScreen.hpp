@@ -306,6 +306,17 @@ private:
   // A touch's work (tap's, and A's on the board: a touch where the
   // pointer is)
   Outcome touch(int x, int y, const std::optional<BoardPicture::Spot> &spot);
+  // ...in each mode (Board and Placing share the board's, a button first)
+  Outcome touchBoard(int x, int y, const std::optional<BoardPicture::Spot> &spot);
+  Outcome touchButton(int touched);
+  Outcome touchBuild(int x, int y);
+  Outcome touchResources(int x, int y);
+  Outcome touchPlayers(int x, int y);
+  Outcome touchCards(int x, int y);
+  Outcome touchTrade(int x, int y);
+  Outcome touchOthers(int x, int y);
+  Outcome touchLog(int x, int y);
+  Outcome touchKeep(int x, int y);
   // The D-pad on the board (press's, in Board and Placing)
   Outcome pressOnBoard(Key key);
   const BoardPicture *map_ = nullptr;       // (setMap)
