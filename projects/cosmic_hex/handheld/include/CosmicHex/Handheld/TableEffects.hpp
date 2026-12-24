@@ -59,15 +59,6 @@ Scene::Transform trayUnder(const Scene::Camera &camera, float width, float heigh
                            float dieSize, float scale = kTrayOnTable);
 #endif
 
-// A die on the table, at `position` in the tray and turned by `turn` (w,
-// x, y, z), shrunk away to nothing as `gone` goes from 0 to 1 (the tray's
-// pull, which on the glass slides them off the screen: goneFromTable)
-Scene::Transform dieOnTable(const Scene::Transform &table, const Scene::Vector3 &position,
-                            const std::array<float, 4> &turn, float gone);
-// How far the dice have gone from the table (0 to 1), eased in, as the
-// tray's pull has gone `offset` (DiceTray::offset)
-float goneFromTable(double offset);
-
 // A piece standing on the board where the dice roll: its foot, how far it
 // reaches out from its middle, and how tall it is (world units, a hex 1)
 struct StandingPiece {

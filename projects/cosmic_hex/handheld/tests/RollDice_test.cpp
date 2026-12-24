@@ -73,7 +73,7 @@ TEST(RollDiceTest, SkippingGoesAStageAtATime) {
   dice.skip(0); // (shown long enough: sent next frame)
   const auto faces = dice.update(1.0 / 60);
   ASSERT_TRUE(faces.has_value());
-  EXPECT_EQ(dice.stage(), RollDice::Stage::Pulling);
+  EXPECT_EQ(dice.stage(), RollDice::Stage::Leaving);
   dice.skip(0);
   EXPECT_TRUE(dice.idle());
 }

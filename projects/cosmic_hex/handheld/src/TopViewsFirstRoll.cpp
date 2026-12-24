@@ -4,6 +4,7 @@
 
 #include <CosmicHex/Dice/DiceTray.hpp>
 #include <CosmicHex/Handheld/DesignScale.hpp>
+#include <CosmicHex/Handheld/DiceExits.hpp>
 #include <CosmicHex/Handheld/DicePieces.hpp>
 #include <CosmicHex/Handheld/Hud.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
@@ -16,6 +17,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -96,30 +98,59 @@ void drawFirstRoll(const TopFrame &f, const FirstRoll &roll, const FirstRollShow
   const float sorted = show.sorted(f.now);
   const auto rankOf = [&](int p) { return (p - roll.first + players) % players; };
   // The dice of this round, each in its player's colour, in its own lane
-  // (and the last round's shrinking away in theirs as a tie's begins)
-  const auto drawDice = [&](const Dice::DiceInTurn &these, float size) {
+  // (and the last round's warping out of theirs as a tie's begins, `going`
+  // seconds in: squashing, then up as a beam of light in their colour)
+  const auto drawDice = [&](const Dice::DiceInTurn &these, std::optional<float> going) {
     const auto toFloat = [](cyclone::real r) { return static_cast<float>(static_cast<double>(r)); };
-    const float smaller = size * static_cast<float>(these.dieSize() / Dice::DiceTray::kDieSize);
+    const float smaller = static_cast<float>(these.dieSize() / Dice::DiceTray::kDieSize);
+    const float halfDie = static_cast<float>(these.dieSize() / 2) *
+                          static_cast<float>(glass.applyToDirection({1, 0, 0}).length());
     for (int p = 0; p < players; ++p) {
       if (!these.thrown(p))
         continue;
       const cyclone::Vector3 at = these.position(p);
       const cyclone::Quaternion turn = these.orientation(p);
-      f.renderer.draw(
-          f.pictures.die,
-          dieOnGlass(glass, {toFloat(at.x), toFloat(at.y), toFloat(at.z)},
+      const Scene::Vector3 position{toFloat(at.x), toFloat(at.y), toFloat(at.z)};
+      const Scene::Transform resting =
+          dieOnGlass(glass, position,
                      {toFloat(turn.r), toFloat(turn.i), toFloat(turn.j), toFloat(turn.k)}, 0) *
-              Scene::Transform::scaling({smaller, smaller, smaller}),
-          {.shading = Scene::Material::Shading::Lit,
-           .colour = Palette::player(p),
-           .alpha = static_cast<std::uint8_t>(31 * (1 - sorted)),
-           .outline = table != nullptr && sorted <= 0});
+          Scene::Transform::scaling({smaller, smaller, smaller});
+      const Scene::Material solid{.shading = Scene::Material::Shading::Lit,
+                                  .colour = Palette::player(p),
+                                  .alpha = static_cast<std::uint8_t>(31 * (1 - sorted)),
+                                  .outline = table != nullptr && sorted <= 0};
+      if (!going) {
+        f.renderer.draw(f.pictures.die, resting, solid);
+        continue;
+      }
+      const Scene::Vector3 middle = glass.apply(position);
+      const LeavingDie die = warpingOut(f.camera, resting, middle, halfDie, *going);
+      // (its beam up the screen, lit as it springs and left a moment after:
+      // in the overlay, two triangles)
+      const auto foot = onScreen(f.camera, f.width, f.height, middle);
+      const auto top =
+          onScreen(f.camera, f.width, f.height, middle + viewAxes(f.camera).up * (2 * halfDie));
+      if (const float beam = warpBeamShown(*going); beam > 0 && foot && top) {
+        const float tall = std::abs((*foot)[1] - (*top)[1]);
+        Scene::Colour light = kWarpLight;
+        light.a = static_cast<std::uint8_t>(std::lround(150 * beam));
+        overlay.line((*foot)[0], (*foot)[1], (*foot)[0], (*foot)[1] - (WarpOut::kRise + 2) * tall,
+                     light, std::max(1.0f, 0.3f * tall));
+      }
+      if (die.shown <= 0)
+        continue;
+      f.renderer.draw(f.pictures.die, die.where,
+                      die.light > 0 ? Scene::Material{.shading = Scene::Material::Shading::Unlit,
+                                                      .colour = Palette::player(p),
+                                                      .alpha = static_cast<std::uint8_t>(
+                                                          std::lround(31 * die.shown))}
+                                    : solid);
     }
   };
   if (const Dice::DiceInTurn *leaving = show.leaving(); leaving && f.pictures.die)
-    drawDice(*leaving, 1 - show.gone(f.now));
+    drawDice(*leaving, show.goingFor(f.now));
   if (dice && f.pictures.die) {
-    drawDice(*dice, 1);
+    drawDice(*dice, std::nullopt);
     // The walls between the lanes: faint lines down the glass
     for (int p = 1; p < players && sorted < 0.5f; ++p) {
       const double x = dice->laneMiddle(p) - dice->laneWidth() / 2;

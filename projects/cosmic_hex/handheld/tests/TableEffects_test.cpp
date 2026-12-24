@@ -72,24 +72,6 @@ TEST(TableEffects, TheTrayLiesUnderWhatsWrittenOverTheBoard) {
   EXPECT_FLOAT_EQ(trayUnder(kCamera, kAcross, kHigh, 10, kDie).position().z, looked);
 }
 
-TEST(TableEffects, ADieShrinksAwayAsTheTrayIsPulled) {
-  const Scene::Transform table = trayOnTable(kCamera, {}, 0.5f);
-  const std::array<float, 4> still{1, 0, 0, 0};
-  const auto sizeOf = [&](float gone) {
-    return dieOnTable(table, {1, 0.6f, 0}, still, gone).applyToDirection({1, 0, 0}).length();
-  };
-  EXPECT_NEAR(sizeOf(0), 0.5f, 1e-6f);
-  EXPECT_LT(sizeOf(0.5f), sizeOf(0));
-  EXPECT_NEAR(sizeOf(1), 0, 1e-6f);
-  // (where it is stays put)
-  const Scene::Vector3 at = dieOnTable(table, {1, 0.6f, 0}, still, 0.7f).position();
-  const Scene::Vector3 was = dieOnTable(table, {1, 0.6f, 0}, still, 0).position();
-  EXPECT_NEAR((at - was).length(), 0, 1e-6f);
-  EXPECT_FLOAT_EQ(goneFromTable(0), 0);
-  EXPECT_FLOAT_EQ(goneFromTable(1e6), 1);
-  EXPECT_LT(goneFromTable(4), goneFromTable(8));
-}
-
 TEST(TableEffects, AFallingDieHitsTheFloorOnceAsItBounces) {
   FloorHits hits;
   // Falling from 3 at 6 a second, bouncing at 0.6 and back up a little

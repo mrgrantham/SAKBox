@@ -1,8 +1,10 @@
 // RollDice.hpp - a roll's two physics dice (Dice::DiceTray) on the top
-// screen, from the throw to the glass pulled away: thrown from the table's
-// seed, stepped at a fixed rate on the game's clock until they look still
-// (DiceTray::looksStill: about 0.4 s after they stop), shown a moment (the roll popping in over
-// them), their faces handed back once to send to the table, then the glass pulled off the screen.
+// screen, from the throw to their leaving: thrown from the table's seed,
+// stepped at a fixed rate on the game's clock until they look still
+// (DiceTray::looksStill: about 0.4 s after they stop), shown a moment (the
+// roll popping in over them), their faces handed back once to send to the
+// table, then leaving: pulled under the roll's badge and warped up into it
+// (RollExit, DiceExits.hpp).
 //
 //   RollDice dice(1.0 / 30, 2);        // the step, and the most steps a frame
 //   dice.throwFrom(seed, now);
@@ -25,7 +27,7 @@ namespace CosmicHex::Handheld {
 
 class RollDice {
 public:
-  enum class Stage : std::uint8_t { Idle, Rolling, Showing, Pulling };
+  enum class Stage : std::uint8_t { Idle, Rolling, Showing, Leaving };
   static constexpr double kSecondsShowing = 1.0;   // (the pop, the words, a moment to read)
   static constexpr float kSecondsPop = 0.3f;       // (the roll's number popping in)
   static constexpr double kMostSecondsRolling = 8; // (then thrown again: a watchdog)
@@ -46,11 +48,12 @@ public:
                  std::optional<std::pair<int, int>> faces = std::nullopt,
                  std::vector<Dice::Obstacle> obstacles = {});
   // Each frame: the physics stepped to `now`; the faces, once, when they've
-  // been shown long enough (to send to the table), the glass then pulled
+  // been shown long enough (to send to the table), then leaving for
+  // RollExit::kSeconds, the physics still
   std::optional<std::pair<int, int>> update(double now);
   // A stage on (B, or Animations Off): rolling, the physics run on to
   // where they land (all at once: a moment on a DS) and the roll shown;
-  // showing, sent next frame and pulled; being pulled, gone
+  // showing, sent next frame and leaving; leaving, gone
   void skip(double now);
   void stop() { stage_ = Stage::Idle; } // (the game stopped)
 
@@ -59,6 +62,8 @@ public:
   double thrownAt() const { return thrownAt_; }
   std::pair<int, int> rolled() const { return rolled_; }
   float shownSeconds() const { return static_cast<float>(shownSeconds_); }
+  // How long they've been leaving (as of the last update)
+  float leftSeconds() const { return static_cast<float>(leftSeconds_); }
   const Dice::DiceTray &tray() const { return *tray_; }
   // The dice's hits in the last update, while they rolled (none once
   // they've settled, nor when skipped: B goes straight to the roll)
@@ -80,6 +85,7 @@ private:
   Stage stage_ = Stage::Idle;
   std::uint64_t seed_ = 0;
   double owed_ = 0, last_ = 0, thrownAt_ = 0, shownSeconds_ = 0;
+  double leftAt_ = 0, leftSeconds_ = 0;
   std::pair<int, int> rolled_{};
   std::vector<Knock> knocks_;
 };

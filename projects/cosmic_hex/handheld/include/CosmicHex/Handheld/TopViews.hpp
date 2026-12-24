@@ -19,6 +19,7 @@
 #include <CosmicHex/Art.hpp>
 #include <CosmicHex/Handheld/CardChoices.hpp>
 #include <CosmicHex/Handheld/DesignScale.hpp>
+#include <CosmicHex/Handheld/DiceExits.hpp>
 #include <CosmicHex/Handheld/OtherPlayers.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/Platform.hpp>
@@ -413,8 +414,22 @@ void drawPick(const TopFrame &f, const PickShow &show, std::string_view title,
 void drawGained(const TopFrame &f, const Resources &held, const HandShow &show);
 
 // A roll's dice on the glass and, once they settle, the roll popping in
-// over them (RollDice)
+// over them (RollDice); then leaving, pulled under it and warped up into it
+// (RollExit)
 void drawRoll(const TopFrame &f, const RollDice &dice);
+// A roll's two dice on `floor` (a console's glass, a desktop's table:
+// DiceTray's units), resting or leaving for the badge at `badge` (pulled
+// under it by a tractor beam, drawn in the overlay under it, and warped up
+// into it as streaks of light), outlined as the pieces are if `outlined`;
+// where each one's shadow goes, and its size (times its own, 0 none: a
+// desktop's table draws them)
+struct DieShadow {
+  ScratchPadd::Scene::Vector3 foot;
+  float size = 0;
+};
+std::array<DieShadow, 2> drawRollDice(const TopFrame &f, const RollDice &dice,
+                                      const ScratchPadd::Scene::Transform &floor, BadgeSpot badge,
+                                      bool outlined);
 #if defined(COSMIC_HEX_DESKTOP)
 // Where a desktop's roll pops in once its dice on the table settle, on a
 // board `width` x `height` in the desktop's own layout (StageLayout::Desktop): the middle of the
@@ -425,6 +440,7 @@ struct RollBadge {
   float x = 0, y = 0, radius = 0, grown = 1;
 };
 RollBadge rollBadgeOnTable(float width, float height);
+BadgeSpot badgeSpotOf(const RollBadge &badge);
 // ...the roll itself, drawn there once they settle (popping in)
 void drawRollWords(const TopFrame &f, const RollDice &dice);
 #endif

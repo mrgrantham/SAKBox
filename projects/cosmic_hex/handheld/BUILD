@@ -68,6 +68,7 @@ cc_library(
         "src/CardsHeld.cpp",
         "src/ChoiceScreens.cpp",
         "src/ButtonMenu.cpp",
+        "src/DiceExits.cpp",
         "src/DicePieces.cpp",
         "src/Discovery.cpp",
         "src/FootButtons.cpp",
@@ -136,6 +137,7 @@ cc_library(
         "include/CosmicHex/Handheld/ChoiceScreens.hpp",
         "include/CosmicHex/Handheld/ButtonMenu.hpp",
         "include/CosmicHex/Handheld/DesktopKeys.hpp",
+        "include/CosmicHex/Handheld/DiceExits.hpp",
         "include/CosmicHex/Handheld/DicePieces.hpp",
         "include/CosmicHex/Handheld/FootButtons.hpp",
         "include/CosmicHex/Handheld/GameWords.hpp",
@@ -1051,6 +1053,18 @@ cc_test(
         "//projects/scratchpadd/canvas",
         "//projects/scratchpadd/scene/desktop",
         "//projects/scratchpadd/scene/overlay_text",
+        "@gtest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "DiceExits_test",
+    size = "small",
+    srcs = ["tests/DiceExits_test.cpp"],
+    deps = [
+        ":handheld",
+        ":table_effects",
+        "//projects/cosmic_hex/dice",
         "@gtest//:gtest_main",
     ],
 )

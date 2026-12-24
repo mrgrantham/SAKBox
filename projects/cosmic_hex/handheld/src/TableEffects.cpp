@@ -9,7 +9,6 @@
 #include <CosmicHex/Handheld/TableEffects.hpp>
 
 #include <CosmicHex/Handheld/BoardPick.hpp>
-#include <CosmicHex/Handheld/DicePieces.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -53,12 +52,6 @@ Scene::Transform trayUnder(const Scene::Camera &camera, float width, float heigh
 }
 #endif
 
-Scene::Transform dieOnTable(const Scene::Transform &table, const Scene::Vector3 &position,
-                            const std::array<float, 4> &turn, float gone) {
-  const float size = 1 - std::clamp(gone, 0.0f, 1.0f);
-  return dieOnGlass(table, position, turn, 0) * Scene::Transform::scaling({size, size, size});
-}
-
 std::vector<Dice::Obstacle> obstaclesInTray(std::span<const StandingPiece> pieces,
                                             const Scene::Transform &table, float scale) {
   // (the table's across and toward the viewer, `scale` long each, and its
@@ -82,13 +75,6 @@ std::vector<Dice::Obstacle> obstaclesInTray(std::span<const StandingPiece> piece
                          .height = piece.height / scale});
   }
   return obstacles;
-}
-
-float goneFromTable(double offset) {
-  // (the pull's whole way, as long as it takes to leave the glass)
-  const float t =
-      std::clamp(static_cast<float>(offset / (Dice::DiceTray::kWidth * 1.2)), 0.0f, 1.0f);
-  return t * t;
 }
 
 std::array<bool, 2> FloorHits::update(std::array<float, 2> heights, double now) {

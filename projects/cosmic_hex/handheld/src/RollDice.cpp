@@ -1,3 +1,4 @@
+#include <CosmicHex/Handheld/DiceExits.hpp>
 #include <CosmicHex/Handheld/Platform.hpp>
 #include <CosmicHex/Handheld/PlatformProfile.hpp>
 #include <CosmicHex/Handheld/RollDice.hpp>
@@ -77,6 +78,14 @@ std::optional<std::pair<int, int>> RollDice::update(double now) {
   // Book 5.4): the same throw whatever the frame rate (the DS runs 41 to
   // 60), at most mostSteps a frame so a stall slows the dice rather than
   // snowballing
+  // (leaving: the physics still, the exit on the clock)
+  if (stage_ == Stage::Leaving) {
+    knocks_.clear();
+    leftSeconds_ = now - leftAt_;
+    if (leftSeconds_ >= RollExit::kSeconds)
+      stage_ = Stage::Idle;
+    return std::nullopt;
+  }
   owed_ += now - last_;
   last_ = now;
   const bool rolling = stage_ == Stage::Rolling;
@@ -111,14 +120,12 @@ std::optional<std::pair<int, int>> RollDice::update(double now) {
   if (stage_ == Stage::Showing) {
     shownSeconds_ += steps * step_;
     if (shownSeconds_ >= kSecondsShowing) {
-      tray_->startPull();
-      stage_ = Stage::Pulling;
+      stage_ = Stage::Leaving;
+      leftAt_ = now;
+      leftSeconds_ = 0;
       return tray_->faces();
     }
-    return std::nullopt;
   }
-  if (stage_ == Stage::Pulling && tray_->offScreen())
-    stage_ = Stage::Idle;
   return std::nullopt;
 }
 
@@ -137,8 +144,8 @@ void RollDice::skip(double now) {
     owed_ = 0;
     last_ = now;
   } else if (stage_ == Stage::Showing) {
-    shownSeconds_ = kSecondsShowing; // (sent and pulled next frame)
-  } else if (stage_ == Stage::Pulling) {
+    shownSeconds_ = kSecondsShowing; // (sent next frame, and leaving)
+  } else if (stage_ == Stage::Leaving) {
     stage_ = Stage::Idle;
   }
 }

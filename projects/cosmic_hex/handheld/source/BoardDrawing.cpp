@@ -6,6 +6,7 @@
 #include <CosmicHex/Handheld/BoardView.hpp>
 #include <CosmicHex/Handheld/CardPlaces.hpp>
 #include <CosmicHex/Handheld/DesignScale.hpp>
+#include <CosmicHex/Handheld/DiceExits.hpp>
 #include <CosmicHex/Handheld/DicePieces.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/Platform.hpp>
@@ -711,7 +712,7 @@ void ScreenPadd::sharpenFaces(const Scene::Camera &camera) {
 }
 
 // Who goes first's dice on the table: their soft shadows under them (the
-// last round's shrinking with them)
+// last round's going with them as they warp out: WarpOut)
 void ScreenPadd::drawFirstRollShadows() {
   const FirstRollShow &show = shows_.firstRoll();
   if (!diceTable_ || !effectsOn() || show.sorted(showsNow()) > 0)
@@ -731,39 +732,28 @@ void ScreenPadd::drawFirstRollShadows() {
     }
   };
   if (const Dice::DiceInTurn *leaving = show.leaving())
-    shadowsOf(*leaving, 1 - show.gone(showsNow()));
+    shadowsOf(*leaving, warpOutShadow(show.goingFor(showsNow())));
   if (const Dice::DiceInTurn *dice = show.dice())
     shadowsOf(*dice, 1);
 }
 
 // The roll's dice on the table, outlined as the pieces are, their shadows
-// under them, shrinking away as the glass would be pulled; once they've
-// settled, the roll in the middle of the board (rollBadgeOnTable)
+// under them; once they've settled, the roll in the middle of the board
+// (rollBadgeOnTable); then the dice pulled under it and warped up into it,
+// their shadows going with them and fading (RollExit)
 void ScreenPadd::drawDiceOnTable(const TopFrame &frame) {
   const RollDice &dice = shows_.roll();
   if (dice.idle() || !pictures_.die || !diceTable_)
     return;
-  const Scene::Transform &table = *diceTable_;
-  const Dice::DiceTray &tray = dice.tray();
-  const auto toFloat = [](cyclone::real r) { return static_cast<float>(static_cast<double>(r)); };
-  const float gone = goneFromTable(tray.offset());
-  constexpr auto kHalfDie = static_cast<float>(Dice::DiceTray::kDieSize / 2) * kTrayOnTable;
-  for (int d = 0; d < 2; ++d) {
-    const cyclone::Vector3 at = tray.position(d);
-    const cyclone::Quaternion turn = tray.orientation(d);
-    const Scene::Vector3 position{toFloat(at.x), toFloat(at.y), toFloat(at.z)};
-    const Scene::Transform where =
-        dieOnTable(table, position,
-                   {toFloat(turn.r), toFloat(turn.i), toFloat(turn.j), toFloat(turn.k)}, gone);
-    made(renderer_).draw(pictures_.die, where,
-                         {.shading = Scene::Material::Shading::Lit, .outline = kOutlinedPieces});
-    if (effectsOn()) {
-      const Scene::Vector3 centre = where.position();
-      drawShadow({centre.x, centre.y - kHalfDie * (1 - gone), centre.z}, kDieShadow * (1 - gone));
-    }
-  }
-  // (in the same place whatever the roll, not over where the dice landed:
-  // the user's)
+  // (the badge in the same place whatever the roll, not over where the
+  // dice landed: the user's)
+  const std::array<DieShadow, 2> shadows =
+      drawRollDice(frame, dice, *diceTable_,
+                   badgeSpotOf(rollBadgeOnTable(frame.width, frame.height)), kOutlinedPieces);
+  if (effectsOn())
+    for (const DieShadow &shadow : shadows)
+      if (shadow.size > 0)
+        drawShadow(shadow.foot, kDieShadow * shadow.size);
   drawRollWords(frame, dice);
 }
 #endif // COSMIC_HEX_DESKTOP

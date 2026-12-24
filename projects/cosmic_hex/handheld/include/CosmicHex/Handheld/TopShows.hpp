@@ -29,6 +29,7 @@
 #pragma once
 
 #include <CosmicHex/Dice/DiceInTurn.hpp>
+#include <CosmicHex/Handheld/DiceExits.hpp>
 #include <CosmicHex/Handheld/Discovery.hpp>
 #include <CosmicHex/Handheld/GameSounds.hpp>
 #include <CosmicHex/Handheld/TableGame.hpp>
@@ -325,7 +326,7 @@ private:
 // Who goes first (the user's): each player's die thrown into the glass in
 // turn by the physics (Dice::DiceInTurn), settling on the number the game
 // rolled for them, then the next; those tied throw again, together, in a
-// new glass, the last round's dice shrinking away first; then the order.
+// new glass, the last round's dice warping out first (WarpOut); then the order.
 // Impatient (A): the next throw at once, the moving die set down where it
 // lands; once all have landed, on to the game
 
@@ -334,11 +335,10 @@ public:
   // (the waits halved, the owner's: two players with a tie took 22 s)
   static constexpr float kSecondsBetween = 0.25f;      // (after a die settles)
   static constexpr float kSecondsBetweenRounds = 0.5f; // (then the ties' new glass)
-  static constexpr float kSecondsShrink = 0.2f; // (the last round's dice going, as a roll's do)
-  static constexpr float kSecondsRead = 3.2f;   // (the order: sorted, then read)
-  static constexpr float kSecondsSort = 0.7f;   // (a player moving into order)
-  static constexpr float kSortStagger = 0.12f;  // (each after the one before)
-  static constexpr float kSecondsIn = 0.6f;     // (fading in over the board, first)
+  static constexpr float kSecondsRead = 3.2f;          // (the order: sorted, then read)
+  static constexpr float kSecondsSort = 0.7f;          // (a player moving into order)
+  static constexpr float kSortStagger = 0.12f;         // (each after the one before)
+  static constexpr float kSecondsIn = 0.6f;            // (fading in over the board, first)
 
   // Started for `roll`, the throws from `seed`, the physics stepped
   // `stepSeconds` at a time (PlatformProfile::diceStep), `obstacles`
@@ -360,10 +360,12 @@ public:
   // throws this round, each player's numbers so far and when each came
   // (for the odometer), and whether the order's known
   const Dice::DiceInTurn *dice() const { return dice_.get(); }
-  // ...and the last round's, shrinking away as a tie's begins (none once
-  // gone), and how far (0 as they were, 1 gone)
+  // ...and the last round's, warping out as a tie's begins (none once
+  // gone), and how far (0 as they were, 1 gone: WarpOut::kSeconds on)
   const Dice::DiceInTurn *leaving() const { return leaving_.get(); }
   float gone(double now) const;
+  // ...in seconds since they began to go (for WarpOut's shapes)
+  float goingFor(double now) const { return gone(now) * WarpOut::kSeconds; }
   const std::vector<int> &throwers() const { return throwers_; }
   int round() const { return round_; }
   // Player p's settled number in round r (0: none yet, or not thrown)

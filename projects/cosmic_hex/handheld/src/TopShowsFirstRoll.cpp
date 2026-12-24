@@ -6,8 +6,6 @@
 
 namespace CosmicHex::Handheld {
 
-namespace Motion = ScratchPadd::Motion;
-
 // -------------------------------------------------------------- First roll
 
 void FirstRollShow::start(const FirstRoll &roll, std::uint64_t seed, double stepSeconds, double now,
@@ -43,8 +41,7 @@ void FirstRollShow::stop() {
 float FirstRollShow::gone(double now) const {
   if (!leaving_)
     return 1;
-  return Motion::along(Motion::Curve::EaseIn,
-                       std::clamp(static_cast<float>(now - leftAt_) / kSecondsShrink, 0.0f, 1.0f));
+  return std::clamp(static_cast<float>(now - leftAt_) / WarpOut::kSeconds, 0.0f, 1.0f);
 }
 
 std::vector<int> FirstRollShow::throwersOf(std::size_t round) const {
@@ -90,7 +87,7 @@ void FirstRollShow::beginRound(std::size_t round, double now) {
   if (round == 0) {
     dice_ = newGlass();
   } else {
-    // (the last round's dice shrink away, where they vanished; the tie's
+    // (the last round's dice warp out, where they vanished; the tie's
     // glass, its dice readied, in its place)
     leaving_ = std::move(dice_);
     leftAt_ = now;
@@ -170,7 +167,7 @@ void FirstRollShow::update(double now) {
   }
   if (round_ + 1 < roll_.rounds.size()) {
     // (the tie's dice readied while the numbers are read, one a frame, so
-    // the last round's dice shrink away smoothly after)
+    // the last round's dice warp out smoothly after)
     if (readyNextRound(false) && sinceLanded >= kSecondsBetweenRounds)
       beginRound(round_ + 1, now);
     return;

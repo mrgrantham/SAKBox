@@ -6,6 +6,7 @@
 #include <CosmicHex/Handheld/BoardPieces.hpp>
 #include <CosmicHex/Handheld/CardFace.hpp>
 #include <CosmicHex/Handheld/CardPlaces.hpp>
+#include <CosmicHex/Handheld/DiceExits.hpp>
 #include <CosmicHex/Handheld/DicePieces.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/Platform.hpp>
@@ -34,6 +35,9 @@ struct RollSizes {
 // (small enough for the words to sit well inside; bigger on the 3DS's wider
 // screen)
 constexpr RollSizes kDsRoll{42, 3, 1, 6}, kThreeDsRoll{50, 4, 1.5f, 6};
+// A die warping up as a streak of light: paler than the beam (the light's
+// brightest)
+constexpr Scene::Colour kWarpStreak{214, 255, 250};
 
 // The roll on its hexagon at the pixel `middle`, once the dice have settled,
 // as big as `sizes` says (always inlined into the consoles' drawRoll)
@@ -48,9 +52,13 @@ constexpr RollSizes kDsRoll{42, 3, 1, 6}, kThreeDsRoll{50, 4, 1.5f, 6};
   const float x = middle[0], y = middle[1];
   // Popping in as the dice settle (as the home's card does):
   // the hexagon growing a little past its size and settling; then, once
-  // it has, its words fading in (never on something still moving)
-  const float popped = Motion::along(Motion::Curve::Settle,
-                                     std::min(1.0f, dice.shownSeconds() / RollDice::kSecondsPop));
+  // it has, its words fading in (never on something still moving); and
+  // swelling again as the dice warp up into it (RollExit's pop)
+  const float swell =
+      dice.stage() == RollDice::Stage::Leaving ? badgeSwell(dice.leftSeconds()) : 1.0f;
+  const float popped =
+      swell * Motion::along(Motion::Curve::Settle,
+                            std::min(1.0f, dice.shownSeconds() / RollDice::kSecondsPop));
   // Both solid: a see-through hexagon's triangles blend twice along the
   // edges they share, showing dark lines
   constexpr Scene::Colour kInside{12, 18, 30, 255};
@@ -74,32 +82,74 @@ constexpr RollSizes kDsRoll{42, 3, 1, 6}, kThreeDsRoll{50, 4, 1.5f, 6};
 }
 } // namespace
 
+std::array<DieShadow, 2> drawRollDice(const TopFrame &f, const RollDice &dice,
+                                      const Scene::Transform &floor, BadgeSpot badge,
+                                      bool outlined) {
+  std::array<DieShadow, 2> shadows{};
+  if (dice.idle() || !f.pictures.die)
+    return shadows;
+  const Dice::DiceTray &tray = dice.tray();
+  const auto toFloat = [](cyclone::real r) { return static_cast<float>(static_cast<double>(r)); };
+  constexpr auto kHalfDie = static_cast<float>(Dice::DiceTray::kDieSize / 2);
+  std::array<Scene::Vector3, 2> resting;
+  std::array<Scene::Transform, 2> poses;
+  for (std::size_t d = 0; d < 2; ++d) {
+    const cyclone::Vector3 at = tray.position(static_cast<int>(d));
+    const cyclone::Quaternion turn = tray.orientation(static_cast<int>(d));
+    resting[d] = {toFloat(at.x), toFloat(at.y), toFloat(at.z)};
+    poses[d] = dieOnGlass(floor, resting[d],
+                          {toFloat(turn.r), toFloat(turn.i), toFloat(turn.j), toFloat(turn.k)}, 0);
+  }
+  const Scene::Material solid{.shading = Scene::Material::Shading::Lit, .outline = outlined};
+  const Scene::Vector3 floorUp = floor.applyToDirection({0, kHalfDie, 0});
+  if (dice.stage() != RollDice::Stage::Leaving) {
+    for (std::size_t d = 0; d < 2; ++d) {
+      f.renderer.draw(f.pictures.die, poses[d], solid);
+      shadows[d] = {.foot = poses[d].position() - floorUp, .size = 1};
+    }
+    return shadows;
+  }
+  // Leaving: pulled under the badge by its beam, then up into it as light
+  const float seconds = dice.leftSeconds();
+  const RollExitPlaces places =
+      rollExitPlaces(f.camera, f.width, f.height, floor, resting, kHalfDie, badge);
+  for (std::size_t d = 0; d < 2; ++d) {
+    const LeavingDie die = rollDieLeaving(f.camera, places, static_cast<int>(d), poses[d], seconds);
+    if (die.shown <= 0)
+      continue;
+    // (a streak of light: unlit, pale, see-through as it goes)
+    f.renderer.draw(f.pictures.die, die.where,
+                    die.light > 0 ? Scene::Material{.shading = Scene::Material::Shading::Unlit,
+                                                    .colour = kWarpStreak,
+                                                    .alpha = static_cast<std::uint8_t>(std::lround(
+                                                        31 * std::clamp(die.shown, 0.0f, 1.0f)))}
+                                  : solid);
+    shadows[d] = {.foot = die.foot, .size = die.shadow};
+  }
+  // (a few triangles a band: a DS's two, the others' three)
+  drawTractorBeam(f.overlay, places.beam, seconds, f.width < 300 ? 2 : 3);
+  return shadows;
+}
+
 // The dice on the glass, in front of the board; once they've settled, the
-// roll in big words in the middle of the screen on a hexagon, going with
-// the glass as it's pulled away
+// roll in big words in the middle of the screen on a hexagon; then the dice
+// pulled under it and warped up into it (RollExit)
 void drawRoll(const TopFrame &f, const RollDice &dice) {
   if (dice.idle() || !f.pictures.die)
     return;
-  const Dice::DiceTray &tray = dice.tray();
-  const auto toFloat = [](cyclone::real r) { return static_cast<float>(static_cast<double>(r)); };
   const Scene::Transform glass =
       glassFrame(f.camera, f.width / f.height, static_cast<float>(Dice::DiceTray::kWidth),
                  static_cast<float>(Dice::DiceTray::kDepth));
-  for (int d = 0; d < 2; ++d) {
-    const cyclone::Vector3 at = tray.position(d);
-    const cyclone::Quaternion turn = tray.orientation(d);
-    f.renderer.draw(f.pictures.die,
-                    dieOnGlass(glass, {toFloat(at.x), toFloat(at.y), toFloat(at.z)},
-                               {toFloat(turn.r), toFloat(turn.i), toFloat(turn.j), toFloat(turn.k)},
-                               static_cast<float>(tray.offset())),
-                    {.shading = Scene::Material::Shading::Lit});
-  }
-  // (once they've settled: its middle, wherever the glass has got to)
-  if (dice.stage() == RollDice::Stage::Rolling)
-    return;
-  if (const auto middle = onScreen(f.camera, f.width, f.height,
-                                   glass.apply({-static_cast<float>(tray.offset()), 0, 0})))
-    rollWords(f, dice, *middle, f.width >= 400 ? kThreeDsRoll : kDsRoll);
+  const RollSizes sizes = f.width >= 400 ? kThreeDsRoll : kDsRoll;
+  // (the glass's middle)
+  const auto middle = onScreen(f.camera, f.width, f.height, glass.apply({0, 0, 0}));
+  const BadgeSpot badge{.x = middle ? (*middle)[0] : f.width / 2,
+                        .y = middle ? (*middle)[1] : f.height / 2,
+                        .radius = sizes.radius};
+  drawRollDice(f, dice, glass, badge, false);
+  // (once they've settled)
+  if (dice.stage() != RollDice::Stage::Rolling && middle)
+    rollWords(f, dice, *middle, sizes);
 }
 
 #if defined(COSMIC_HEX_DESKTOP)
@@ -115,6 +165,10 @@ RollBadge rollBadgeOnTable(float width, float height) {
   const float grown = std::max(kAtLeast * area.width, grownArea.width) / kThreeDsWidth;
   return {grownArea.x + grownArea.width / 2, grownArea.y + grownArea.height / 2,
           kThreeDsRoll.radius * grown, grown};
+}
+
+BadgeSpot badgeSpotOf(const RollBadge &badge) {
+  return {.x = badge.x, .y = badge.y, .radius = badge.radius};
 }
 
 void drawRollWords(const TopFrame &f, const RollDice &dice) {
