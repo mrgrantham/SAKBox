@@ -183,6 +183,7 @@ cc_library(
         "include/CosmicHex/Handheld/TableMessages.hpp",
         "include/CosmicHex/Handheld/TableSnapshot.hpp",
         "include/CosmicHex/Handheld/Tips.hpp",
+        "include/CosmicHex/Handheld/TipsAndHint.hpp",
         "include/CosmicHex/Handheld/TopShows.hpp",
         "include/CosmicHex/Handheld/TextMeasure.hpp",
         "include/CosmicHex/Handheld/TradeArrival.hpp",

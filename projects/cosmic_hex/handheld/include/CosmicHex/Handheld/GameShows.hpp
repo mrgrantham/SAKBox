@@ -34,6 +34,7 @@
 #include <CosmicHex/Handheld/ShowTimes.hpp>
 #include <CosmicHex/Handheld/TableSnapshot.hpp>
 #include <CosmicHex/Handheld/Tips.hpp>
+#include <CosmicHex/Handheld/TipsAndHint.hpp>
 #include <CosmicHex/Handheld/TopShows.hpp>
 #include <CosmicHex/Handheld/TradeArrival.hpp>
 #include <CosmicHex/Handheld/TurnLog.hpp>
@@ -156,9 +157,9 @@ public:
   // The first-time tips (Tips): on or off, and which have been shown (the
   // card's); each shown at its moment in a game you play, once, on the touch
   // panel, the next waiting its turn
-  void setTips(Tips tips) { tips_ = tips; }
-  const Tips &tips() const { return tips_; }
-  const std::optional<Tip> &tip() const { return tip_; }
+  void setTips(Tips tips) { tips_.setTips(tips); }
+  const Tips &tips() const { return tips_.tips(); }
+  const std::optional<Tip> &tip() const { return tips_.tip(); }
   // A or a touch while a tip shows: it's closed (true), and the press does
   // nothing else
   bool closeTip();
@@ -166,7 +167,7 @@ public:
   // button, nothing playing over the board, no tip showing): a gentle hint
   // at the foot of what to do next (BottomScreen::setIdleHint), gone at the
   // next touch. Never on a bot's turn, nor watching
-  static constexpr double kIdleHintSeconds = 8;
+  static constexpr double kIdleHintSeconds = TipsAndHint::kIdleHintSeconds;
 
   // The time now (real time), before each frame and each new state
   void setNow(RealClock::time_point now) { now_ = now; }
@@ -489,13 +490,9 @@ private:
   double turnLineAt_ = 0;
   int turnsSeen_ = 0;
 
-  // The first-time tips: the card's, the one showing, those waiting
-  Tips tips_;
-  std::optional<Tip> tip_;
-  // Since when your turn after the roll has been idle (none: it isn't)
-  std::optional<RealClock::time_point> idleSince_;
+  // The first-time tips, and the idle hint's wait (TipsAndHint)
+  TipsAndHint tips_;
   void followIdleHint();
-  std::vector<Tip> tipsWaiting_;
 
   std::uint8_t holds_ = 0;
   bool youPaused_ = false;

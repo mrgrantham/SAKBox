@@ -90,8 +90,7 @@ void GameShows::stopGame() {
   celebration_.reset();
   turnLine_.reset();
   turnsSeen_ = 0;
-  tip_.reset();
-  tipsWaiting_.clear();
+  tips_.clear();
   if (bottomScreen_)
     bottomScreen_->setTip(std::nullopt);
   holds_ = 0;
@@ -145,7 +144,7 @@ std::string movesOf(const TableSnapshot &snapshot) {
 } // namespace
 
 void GameShows::arrive(const TableSnapshot &snapshot) {
-  idleSince_.reset(); // (a new state: the hint's wait starts again)
+  tips_.restartWait();
   // (moves made: a choice answered is behind the game now)
   if (!snapshot.played.empty())
     answered_.reset();
@@ -391,18 +390,15 @@ void GameShows::noteTip(Tip tip) {
   if (!playing_ || !inGame_ || !tips_.take(tip))
     return;
   if (hooks_.tipsSeen)
-    hooks_.tipsSeen(tips_);
-  tipsWaiting_.push_back(tip);
+    hooks_.tipsSeen(tips_.tips());
   showNextTip();
 }
 
 void GameShows::showNextTip() {
-  if (tip_ || tipsWaiting_.empty())
+  if (!tips_.showNext())
     return;
-  tip_ = tipsWaiting_.front();
-  tipsWaiting_.erase(tipsWaiting_.begin());
   if (bottomScreen_)
-    bottomScreen_->setTip(tip_);
+    bottomScreen_->setTip(tips_.tip());
   touchChanged_ = true;
 }
 
@@ -414,22 +410,15 @@ void GameShows::followIdleHint() {
   const bool afterYourRoll =
       latest_ && latest_->yourMove && !yourRollWaits(*latest_) &&
       (latest_->state.phase == Phase::Main || latest_->state.phase == Phase::Trading);
-  const bool idle = playing_ && inGame_ && tips_.on() && !tip_ && afterYourRoll &&
+  const bool idle = playing_ && inGame_ && tips_.tips().on() && !tips_.tip() && afterYourRoll &&
                     !showsPlaying() && !banner_.moving(gameNow());
-  if (!idle)
-    idleSince_.reset();
-  else if (!idleSince_)
-    idleSince_ = now_;
-  const bool hint =
-      idleSince_ && std::chrono::duration<double>(now_ - *idleSince_).count() >= kIdleHintSeconds;
-  if (bottomScreen_->setIdleHint(hint))
+  if (bottomScreen_->setIdleHint(tips_.idleHint(idle, now_)))
     touchChanged_ = true;
 }
 
 bool GameShows::closeTip() {
-  if (!tip_)
+  if (!tips_.close())
     return false;
-  tip_.reset();
   if (bottomScreen_)
     bottomScreen_->setTip(std::nullopt);
   touchChanged_ = true;
@@ -1248,8 +1237,7 @@ bool GameShows::takeTouchChanged() { return std::exchange(touchChanged_, false);
 
 void GameShows::answerTouch(bool refused) {
   sound(refused ? SoundMoment::No : SoundMoment::Tap);
-  if (idleSince_)
-    idleSince_ = now_; // (not idle: the hint's wait starts again)
+  tips_.touched(now_); // (not idle: the hint's wait starts again)
 }
 
 // (Animations Off: only the results, and touches, sound; a bot's turn's
