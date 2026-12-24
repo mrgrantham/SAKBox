@@ -15,7 +15,7 @@
 namespace CosmicHex::Handheld {
 
 GameShows::GameShows(float stageWidth, RealClock::time_point start)
-    : now_(start), lastFrame_(start), gameClock_(start), showClock_(start), cameraStepped_(start),
+    : now_(start), lastFrame_(start), gameClock_(start), showClock_(start), camera_(start),
       roll_(kThisPlatform.diceStep, kThisPlatform.mostDiceSteps), banner_(stageWidth) {}
 
 void GameShows::setAnimations(Animations animations) {
@@ -61,9 +61,7 @@ void GameShows::stopGame() {
   latest_.reset();
   motion_ = BoardMotion();
   motionStarted_ = -1e9;
-  camera_.rest();
-  picked_.reset();
-  heldUntil_ = -1;
+  camera_.stop();
   yourTurnAt_.reset();
   roll_.stop();
   rollAsked_ = rollPrompted_ = false;
@@ -226,7 +224,7 @@ ShipCloseUp GameShows::closeUpFor(const TableSnapshot &snapshot, const BoardMoti
     // (a bot's turn on Quick: no lead-in, so watching adds no waiting; the
     // camera catches the ship up as it flies)
     const bool leadIn = !(botsTurn_ && bots_ == Bots::Quick);
-    return ShipCloseUp::closeUp(camera_.secondsToFrame(motion.shipAt(*ship, 0), kCloseUpTilt),
+    return ShipCloseUp::closeUp(camera_.rig().secondsToFrame(motion.shipAt(*ship, 0), kCloseUpTilt),
                                 leadIn);
   }
   return ShipCloseUp::none();
@@ -234,43 +232,27 @@ ShipCloseUp GameShows::closeUpFor(const TableSnapshot &snapshot, const BoardMoti
 
 void GameShows::pickShip(std::optional<ScratchPadd::Scene::Vector3> at) {
   const bool yoursWatched = playing_ && closeUps_ != CloseUps::Off;
-  picked_ = yoursWatched ? at : std::nullopt;
+  camera_.pick(yoursWatched ? at : std::nullopt);
 }
 
-// Where the show camera is aimed now: the ship flying, if it's watched
-// close, low over the board, and there for kSecondsHeldClose after it
-// lands; else the ship you've picked, not as low (low is for watching a
-// move, not for choosing one); else nothing, the game's own camera
-std::optional<CameraRig::Close> GameShows::cameraAim() {
+// The ship flying, if it's watched close: where it is, on the board's
+// plane under it, and whether it's yet to land (the show camera stays
+// close for a moment after it lands: ShowCamera)
+std::optional<ShowCamera::Flying> GameShows::flyingClose() const {
   const auto ship = motion_.flyingShip();
-  if (latest_ && closeUp_.watched && ship && piecesMoving()) {
-    const double elapsed = gameNow() - motionStarted_;
-    heldAt_ = motion_.shipAt(*ship, std::min(1.0f, closeUp_.flightAt(elapsed)));
-    heldAt_.y = 0; // (the board's plane under it)
-    if (closeUp_.sinceLanded(elapsed) < 0)
-      heldUntil_ = cameraClock_ + kSecondsHeldClose; // (counted from its landing)
-    return CameraRig::Close{.at = heldAt_, .tilt = kCloseUpTilt};
-  }
-  if (picked_)
-    return CameraRig::Close{.at = *picked_, .tilt = 0};
-  if (cameraClock_ < heldUntil_)
-    return CameraRig::Close{.at = heldAt_, .tilt = kCloseUpTilt};
-  return std::nullopt;
+  if (!latest_ || !closeUp_.watched || !ship || !piecesMoving())
+    return std::nullopt;
+  const double elapsed = gameNow() - motionStarted_;
+  ScratchPadd::Scene::Vector3 at =
+      motion_.shipAt(*ship, std::min(1.0f, closeUp_.flightAt(elapsed)));
+  at.y = 0; // (the board's plane under it)
+  return ShowCamera::Flying{.at = at, .landing = closeUp_.sinceLanded(elapsed) < 0};
 }
 
 ScratchPadd::Scene::Camera GameShows::boardCamera(const ScratchPadd::Scene::Camera &game) {
-  const double seconds = std::min(std::chrono::duration<double>(now_ - cameraStepped_).count(),
-                                  CameraRig::kLongestStep) *
-                         rateOf(animations_);
-  cameraStepped_ = now_;
-  if (animations_ == Animations::Off) {
-    camera_.rest(); // (no shows: the camera stays the game's)
+  if (!camera_.advance(now_, rateOf(animations_), animations_ == Animations::Off))
     return game;
-  }
-  cameraClock_ += seconds;
-  camera_.aim(cameraAim());
-  camera_.step(seconds, game);
-  return camera_.over(game);
+  return camera_.over(game, flyingClose());
 }
 
 namespace {
@@ -1120,7 +1102,7 @@ void GameShows::skip(bool pressed) {
   // The board's pieces where they were going, the camera easing back, the
   // turn's banner gone
   motionStarted_ = std::min(motionStarted_, gameNow() - 2 * closeUp_.boardMoving());
-  heldUntil_ = -1;
+  camera_.release();
   banner_.hurry(gameNow()); // (a prompt waiting for you stays)
   bannerHurried();          // (those waiting still to come, each after its gap)
   tradeArrival_.skip();     // (the trade screen in place)
@@ -1143,7 +1125,7 @@ void GameShows::tradeScreenInPlace() {
 bool GameShows::closeUpPlaying() const { return latest_ && closeUp_.watched && piecesMoving(); }
 
 bool GameShows::endCloseUp() {
-  heldUntil_ = -1; // (the camera back now, unless you've picked a ship)
+  camera_.release(); // (the camera back now, unless you've picked a ship)
   if (!closeUpPlaying())
     return false;
   if (log_)
@@ -1210,7 +1192,7 @@ bool GameShows::moving() const {
   return showsPlaying() || banner_.moving(gameNow()) || cards_.moving(t) || others_.moving(t) ||
          outlineMovedAt_ || scorePops_.popping(t) || celebration_ || pick_.moving(t) ||
          hand_.moving(t) || hud_.moving(t) || (turnLine() && turnLine()->shown < 1) ||
-         camera_.away();
+         camera_.rig().away();
 }
 
 // A turn just ended (the table's count of them up since the last

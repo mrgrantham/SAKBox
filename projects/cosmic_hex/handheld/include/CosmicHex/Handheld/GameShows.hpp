@@ -28,6 +28,7 @@
 #include <CosmicHex/Handheld/RollDice.hpp>
 #include <CosmicHex/Handheld/ScorePops.hpp>
 #include <CosmicHex/Handheld/ShipCloseUp.hpp>
+#include <CosmicHex/Handheld/ShowCamera.hpp>
 #include <CosmicHex/Handheld/ShowLog.hpp>
 #include <CosmicHex/Handheld/ShowTimes.hpp>
 #include <CosmicHex/Handheld/TableSnapshot.hpp>
@@ -145,7 +146,7 @@ public:
   void pickShip(std::optional<ScratchPadd::Scene::Vector3> at);
   // How long the camera stays close after a ship lands (seconds), for a
   // next move to pan to or a ship to be picked, before it eases back
-  static constexpr double kSecondsHeldClose = 1;
+  static constexpr double kSecondsHeldClose = ShowCamera::kSecondsHeldClose;
   // The gap between one banner gone and the next waiting coming in (the
   // game's seconds): a beat to see the first has ended
   static constexpr double kSecondsBetweenBanners = 0.3;
@@ -287,7 +288,7 @@ public:
   // the ship you've picked, or `game`, the game's own camera; and `game`
   // as it has it (exactly `game` when it's back)
   ScratchPadd::Scene::Camera boardCamera(const ScratchPadd::Scene::Camera &game);
-  const CameraRig &camera() const { return camera_; }
+  const CameraRig &camera() const { return camera_.rig(); }
   const RollDice &roll() const { return roll_; }
   const ScratchPadd::Banner &banner() const { return banner_; }
   // An offer to you (or a counter to yours) arriving: the trade screen
@@ -326,7 +327,7 @@ public:
 private:
   bool startMotion(const TableSnapshot &snapshot);
   ShipCloseUp closeUpFor(const TableSnapshot &snapshot, const BoardMotion &motion) const;
-  std::optional<CameraRig::Close> cameraAim();
+  std::optional<ShowCamera::Flying> flyingClose() const;
   void startBanners(const TableSnapshot &snapshot);
   void startShows(const TableSnapshot &snapshot);
   void showGains(const TableSnapshot &snapshot);
@@ -436,15 +437,8 @@ private:
   double motionStarted_ = -1e9;
   ShipCloseUp closeUp_; // (how the latest move is shown)
   CloseUps closeUps_ = CloseUps::Everyone;
-  // The show camera: its own clock (real seconds at the Animations
-  // setting's pace, as it's stepped), when it was last stepped, a ship you
-  // picked, and the ship it stays close to after it lands until when
-  CameraRig camera_;
-  double cameraClock_ = 0;
-  RealClock::time_point cameraStepped_;
-  std::optional<ScratchPadd::Scene::Vector3> picked_;
-  ScratchPadd::Scene::Vector3 heldAt_{};
-  double heldUntil_ = -1;
+  // The show camera: close to a ship flying or picked, back to the game's
+  ShowCamera camera_;
   // The roll's physics dice, and the table's seed last thrown
   RollDice roll_;
   std::uint64_t thrownSeed_ = 0;
