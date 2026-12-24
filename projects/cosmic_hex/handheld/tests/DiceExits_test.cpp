@@ -271,8 +271,9 @@ TEST(DiceExits, ARollLeavesForItsExitsTimeThenGoes) {
   while (dice.stage() == RollDice::Stage::Leaving && now < leftAt + 5) {
     now += 1.0 / 60;
     EXPECT_FALSE(dice.update(now).has_value()); // (sent once)
-    if (dice.stage() == RollDice::Stage::Leaving)
+    if (dice.stage() == RollDice::Stage::Leaving) {
       EXPECT_NEAR(dice.leftSeconds(), now - leftAt, 1e-6);
+    }
     EXPECT_TRUE(dice.knocks().empty());
   }
   EXPECT_TRUE(dice.idle());
