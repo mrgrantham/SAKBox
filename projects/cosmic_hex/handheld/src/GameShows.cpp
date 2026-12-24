@@ -34,7 +34,7 @@ void GameShows::setBots(Bots bots) {
 void GameShows::pace(int turn) {
   pacedTurn_ = turn;
   // (the start's who goes first is everyone's: at your pace)
-  const bool starting = comingDown_ || lookingSince_.has_value() || firstRoll_.on();
+  const bool starting = game_.comingDown || game_.lookingSince.has_value() || firstRoll_.on();
   const bool botsTurn = !starting && !names_.isPerson(turn);
   botsTurn_ = botsTurn;
   const double rate = rateOf(animations_) * (botsTurn ? rateOf(bots_) : 1);
@@ -49,67 +49,37 @@ void GameShows::startGame(bool playing, PlayerNames names, bool comingDown) {
   playing_ = playing;
   names_ = std::move(names);
   you_ = names_.person();
-  comingDown_ = comingDown;
+  game_.comingDown = comingDown;
   pace(0);
-  holds_ = comingDown ? static_cast<std::uint8_t>(Hold::Start) : 0;
+  game_.holds = comingDown ? static_cast<std::uint8_t>(Hold::Start) : 0;
   if (sounds_)
     sounds_->playMusic(Tune::Game);
 }
 
 // (every show and hold of the last game gone: a new game starts clean)
 void GameShows::stopGame() {
-  latest_.reset();
-  motion_ = BoardMotion();
-  motionStarted_ = -1e9;
+  game_ = PerGame();
   camera_.stop();
-  yourTurnAt_.reset();
   roll_.stop();
-  rollAsked_ = rollPrompted_ = false;
-  hostRoll_.reset();
-  comingDown_ = false;
-  lookingSince_.reset();
   banner_.stop();
-  banners_.clear();
-  bannerFor_.reset();
-  answered_.reset();
-  tradeArrival_ = TradeArrival();
-  moveWaiting_.reset();
-  placingBannerAfterDeal_ = false;
-  outlineMovedAt_.reset();
-  hud_ = Fading(kSecondsHudFade);
-  discovery_ = DiscoveryShow();
-  dealt_ = DealtShow();
   firstRoll_.stop();
-  homePay_ = HomePayShow();
-  rollPay_ = RollPayShow();
-  scorePops_ = ScorePops();
-  cardPlay_ = CardPlayShow();
-  salvage_ = SalvageShow();
-  pick_ = PickShow();
-  hand_ = HandShow();
-  celebration_.reset();
-  turnLine_.reset();
-  turnsSeen_ = 0;
   tips_.clear();
   if (bottomScreen_)
     bottomScreen_->setTip(std::nullopt);
-  holds_ = 0;
-  youPaused_ = false;
-  taking_ = false;
 }
 
 void GameShows::boardDown() {
-  comingDown_ = false;
-  lookingSince_ = now_;
+  game_.comingDown = false;
+  game_.lookingSince = now_;
 }
 
 // After the board comes down: who goes first, fading in over it (the
 // user's: a moment to look at the board first); each player's die, those
 // tied rolling again, until A or it's done; then the game goes on
 void GameShows::startFirstRoll() {
-  lookingSince_.reset();
-  if (inGame_ && latest_)
-    firstRoll_.start(latest_->firstRoll,
+  game_.lookingSince.reset();
+  if (inGame_ && game_.latest)
+    firstRoll_.start(game_.latest->firstRoll,
                      static_cast<std::uint64_t>(now_.time_since_epoch().count()),
                      kThisPlatform.diceStep, showsNow(), diceObstacles(Thrown::WhoGoesFirst));
 }
@@ -126,8 +96,8 @@ void GameShows::endFirstRoll() {
   if (inGame_)
     holdFor(Hold::Start, false);
   // (with starting hands to deal, the placing's banner waits for the deal)
-  if (latest_ && latest_->state.phase != Phase::StartCardsDraw)
-    startPlacingBanner(latest_->state);
+  if (game_.latest && game_.latest->state.phase != Phase::StartCardsDraw)
+    startPlacingBanner(game_.latest->state);
 }
 
 // ---------------------------------------------------------- A new state
@@ -147,7 +117,7 @@ void GameShows::arrive(const TableSnapshot &snapshot) {
   tips_.restartWait();
   // (moves made: a choice answered is behind the game now)
   if (!snapshot.played.empty())
-    answered_.reset();
+    game_.answered.reset();
   if (log_)
     log_->setContext(movesOf(snapshot));
   followHolder(snapshot);
@@ -158,7 +128,7 @@ void GameShows::arrive(const TableSnapshot &snapshot) {
   if (kThisPlatform.network && snapshot.hostRolls)
     for (const TableGame::Played &move : snapshot.played)
       if (move.action.kind == Action::Kind::Roll)
-        hostRoll_ = std::pair{move.action.a, move.action.b};
+        game_.hostRoll = std::pair{move.action.a, move.action.b};
   const bool moved = startMotion(snapshot);
   startBanners(snapshot);
   startShows(snapshot);
@@ -169,10 +139,10 @@ void GameShows::arrive(const TableSnapshot &snapshot) {
   takeTurn(ShowKind::HomePay);
   takeTurn(ShowKind::CardPlay);
   if (moved)
-    motionStarted_ = gameNow();
+    game_.motionStarted = gameNow();
   showGains(snapshot);
   noteTurnEnded(snapshot);
-  latest_ = snapshot;
+  game_.latest = snapshot;
   touchChanged_ = true;
   followOnTouchPanel(snapshot);
   announceTradeAnswer();
@@ -186,22 +156,22 @@ void GameShows::arrive(const TableSnapshot &snapshot) {
 // a snapshot that moves nothing, a hold or a choice, leaves what's moving
 // going); true if anything did
 bool GameShows::startMotion(const TableSnapshot &snapshot) {
-  if (!latest_)
+  if (!game_.latest)
     return false;
   bool moved = false;
-  if (BoardMotion next(latest_->state, snapshot.state, &motion_); next.anything()) {
+  if (BoardMotion next(game_.latest->state, snapshot.state, &game_.motion); next.anything()) {
     if (log_ && piecesMoving())
       log_->replaced(ShowKind::Pieces);
     closeUp_ = closeUpFor(snapshot, next);
-    motion_ = std::move(next);
+    game_.motion = std::move(next);
     moved = true;
   }
   // Tiles turned over: each shown big on the stage, one after
   // another, once the ship's slide is done (DiscoveryShow)
   // (a person's finds in full, as a home's pay; a bot's lighter)
-  const int mover = latest_->state.turn;
-  discovery_.arrived(latest_->state, snapshot.state, showsNow() + kSecondsAnimating,
-                     names_.isPerson(mover) ? mover : you());
+  const int mover = game_.latest->state.turn;
+  game_.discovery.arrived(game_.latest->state, snapshot.state, showsNow() + kSecondsAnimating,
+                          names_.isPerson(mover) ? mover : you());
   return moved;
 }
 
@@ -237,12 +207,12 @@ void GameShows::pickShip(std::optional<ScratchPadd::Scene::Vector3> at) {
 // plane under it, and whether it's yet to land (the show camera stays
 // close for a moment after it lands: ShowCamera)
 std::optional<ShowCamera::Flying> GameShows::flyingClose() const {
-  const auto ship = motion_.flyingShip();
-  if (!latest_ || !closeUp_.watched || !ship || !piecesMoving())
+  const auto ship = game_.motion.flyingShip();
+  if (!game_.latest || !closeUp_.watched || !ship || !piecesMoving())
     return std::nullopt;
-  const double elapsed = gameNow() - motionStarted_;
+  const double elapsed = gameNow() - game_.motionStarted;
   ScratchPadd::Scene::Vector3 at =
-      motion_.shipAt(*ship, std::min(1.0f, closeUp_.flightAt(elapsed)));
+      game_.motion.shipAt(*ship, std::min(1.0f, closeUp_.flightAt(elapsed)));
   at.y = 0; // (the board's plane under it)
   return ShowCamera::Flying{.at = at, .landing = closeUp_.sinceLanded(elapsed) < 0};
 }
@@ -269,15 +239,15 @@ void GameShows::startBanners(const TableSnapshot &snapshot) {
   const Phase phase = snapshot.state.phase;
   const bool placing =
       phase == Phase::PlaceColony || phase == Phase::PlaceShip || phase == Phase::StartMove;
-  const bool newPlacer =
-      !latest_ || snapshot.state.turn != latest_->state.turn || phase != latest_->state.phase;
+  const bool newPlacer = !game_.latest || snapshot.state.turn != game_.latest->state.turn ||
+                         phase != game_.latest->state.phase;
   if (placing && newPlacer && dealsStartingHands(snapshot))
-    placingBannerAfterDeal_ = true; // (updateRollPay starts it as the deal ends)
-  else if (placing && newPlacer && !firstRoll_.on() && !comingDown_ && !lookingSince_)
+    game_.placingBannerAfterDeal = true; // (updateRollPay starts it as the deal ends)
+  else if (placing && newPlacer && !firstRoll_.on() && !game_.comingDown && !game_.lookingSince)
     startPlacingBanner(snapshot.state);
-  if (latest_ && snapshot.state.finalRound && !latest_->state.finalRound)
+  if (game_.latest && snapshot.state.finalRound && !game_.latest->state.finalRound)
     announceFinalRound(snapshot.state);
-  if (latest_ && snapshot.state.turn != latest_->state.turn && !placing &&
+  if (game_.latest && snapshot.state.turn != game_.latest->state.turn && !placing &&
       snapshot.state.winner < 0)
     startTurnBanner(snapshot.state);
 }
@@ -319,26 +289,26 @@ void GameShows::startShows(const TableSnapshot &snapshot) {
   // person's in full whoever holds the console (the next person's, the
   // console passed to them meanwhile: its pace the same throughout)
   const int turn = snapshot.state.turn;
-  homePay_.saw(snapshot.played, snapshot.state, names_.isPerson(turn) ? turn : you(),
-               showsNow() + banner_.remaining(gameNow()));
+  game_.homePay.saw(snapshot.played, snapshot.state, names_.isPerson(turn) ? turn : you(),
+                    showsNow() + banner_.remaining(gameNow()));
   // A roll's pay: once the dice are pulled away (RollPayShow)
-  if (latest_)
-    rollPay_.saw(snapshot.played, latest_->state, showsNow());
+  if (game_.latest)
+    game_.rollPay.saw(snapshot.played, game_.latest->state, showsNow());
   // An action card played, or a Charter revealed: shown big (CardPlayShow)
-  cardPlay_.saw(snapshot.played, showsNow());
+  game_.cardPlay.saw(snapshot.played, showsNow());
   // Salvage: its picks over its find's tile (SalvageShow)
-  salvage_.saw(snapshot.played, snapshot.state, you(), showsNow());
+  game_.salvage.saw(snapshot.played, snapshot.state, you(), showsNow());
   // Your two cards dealt after buying: thrown onto the stage
   const bool keeping = playing_ && snapshot.yourMove && snapshot.state.phase == Phase::KeepContract;
   const auto choice = keeping ? keepChoiceOf(snapshot.state, snapshot.moves) : std::nullopt;
   if (choice)
-    dealt_.deal(choice->cards, showsNow());
+    game_.dealt.deal(choice->cards, showsNow());
   else
-    dealt_.stop();
+    game_.dealt.stop();
   // A new turn: the points bars' outline moves to its row
-  if (latest_ && snapshot.state.turn != latest_->state.turn) {
-    outlineFrom_ = latest_->state.turn;
-    outlineMovedAt_ = showsNow();
+  if (game_.latest && snapshot.state.turn != game_.latest->state.turn) {
+    outlineFrom_ = game_.latest->state.turn;
+    game_.outlineMovedAt = showsNow();
   }
 }
 
@@ -346,24 +316,24 @@ void GameShows::startShows(const TableSnapshot &snapshot) {
 // and points and badges won (popping in: ScorePops)
 void GameShows::showGains(const TableSnapshot &snapshot) {
   // (yours: not across the console being passed, from one person's to another's)
-  if (latest_ && you() >= 0 && latest_->viewer == snapshot.viewer) {
+  if (game_.latest && you() >= 0 && game_.latest->viewer == snapshot.viewer) {
     const auto yours = static_cast<std::size_t>(you());
     Resources added{};
     bool any = false;
     for (std::size_t r = 0; r < added.size(); ++r) {
       added[r] = std::max(0, snapshot.state.player[yours].resources[r] -
-                                 latest_->state.player[yours].resources[r]);
+                                 game_.latest->state.player[yours].resources[r]);
       any = any || added[r] > 0;
     }
     if (any)
-      hand_.gained(added);
+      game_.hand.gained(added);
   }
   std::vector<int> points, badges;
   for (int p = 0; p < snapshot.state.players; ++p) {
     points.push_back(CosmicHex::points(snapshot.state, p));
     badges.push_back(snapshot.state.player[static_cast<std::size_t>(p)].badges);
   }
-  scorePops_.saw(points, badges, showsNow());
+  game_.scorePops.saw(points, badges, showsNow());
 }
 
 // The touch panel's buttons and choosing screens follow the game
@@ -408,8 +378,8 @@ void GameShows::followIdleHint() {
   if (!bottomScreen_)
     return;
   const bool afterYourRoll =
-      latest_ && latest_->yourMove && !yourRollWaits(*latest_) &&
-      (latest_->state.phase == Phase::Main || latest_->state.phase == Phase::Trading);
+      game_.latest && game_.latest->yourMove && !yourRollWaits(*game_.latest) &&
+      (game_.latest->state.phase == Phase::Main || game_.latest->state.phase == Phase::Trading);
   const bool idle = playing_ && inGame_ && tips_.tips().on() && !tips_.tip() && afterYourRoll &&
                     !showsPlaying() && !banner_.moving(gameNow());
   if (bottomScreen_->setIdleHint(tips_.idleHint(idle, now_)))
@@ -435,7 +405,7 @@ void GameShows::announceTradeAnswer() {
   if (!bottomScreen_)
     return;
   const TradeRoom &room = bottomScreen_->trade();
-  if (tradeArrival_.saw(room.answering(), gameNow()))
+  if (game_.tradeArrival.saw(room.answering(), gameNow()))
     showBanner(room.headline(), room.offerWords(), BoardColours::ofPlayer(room.from()),
                AfterWords::Trade);
 }
@@ -473,17 +443,18 @@ bool GameShows::yourRollWaits(const TableSnapshot &snapshot) const {
 // it's still up, and holds until you roll (the user's: with nothing on the
 // screen the game looked stuck); then it goes the usual way
 void GameShows::promptForYourRoll() {
-  const bool waits = latest_ && yourRollWaits(*latest_) && !rollAsked_;
+  const bool waits = game_.latest && yourRollWaits(*game_.latest) && !game_.rollAsked;
   // (not before the shows the dice wait for: a find still to show waited
   // in turn for the banner, which holds until you roll, so neither came)
-  const bool showsFirst = homePay_.current() || discovery_.waiting() || cardPlay_.current();
-  if (waits && !rollPrompted_ && !showsFirst && banners_.empty() && !stageTaken()) {
+  const bool showsFirst =
+      game_.homePay.current() || game_.discovery.waiting() || game_.cardPlay.current();
+  if (waits && !game_.rollPrompted && !showsFirst && game_.banners.empty() && !stageTaken()) {
     banner_.then(gameNow(), {"ROLL THE DICE", "touch Roll, or press A", true},
                  BoardColours::ofPlayer(you()));
-    rollPrompted_ = true;
-  } else if (!waits && rollPrompted_) {
+    game_.rollPrompted = true;
+  } else if (!waits && game_.rollPrompted) {
     banner_.release(gameNow());
-    rollPrompted_ = false;
+    game_.rollPrompted = false;
   }
 }
 
@@ -494,25 +465,27 @@ void GameShows::promptForYourRoll() {
 void GameShows::throwDice() {
   promptForYourRoll();
   if constexpr (kThisPlatform.network)
-    if (latest_ && latest_->hostRolls) {
+    if (game_.latest && game_.latest->hostRolls) {
       throwHostsDice();
       return;
     }
   // Yours when you say (Roll, or A); a bot's once its turn's banner has
   // gone (the user's)
-  const bool ready = latest_ &&
-                     (yourRollWaits(*latest_) ? rollAsked_ : !banner_.showing(gameNow())) &&
-                     !homePay_.current() && !discovery_.waiting() && !cardPlay_.current() &&
-                     !stageTaken(); // (and the shows before them first, even those still to come)
-  if (roll_.idle() && latest_ && latest_->waitingForDice && latest_->diceSeed != thrownSeed_ &&
-      ready) {
-    rollAsked_ = false;
+  const bool ready =
+      game_.latest &&
+      (yourRollWaits(*game_.latest) ? game_.rollAsked : !banner_.showing(gameNow())) &&
+      !game_.homePay.current() && !game_.discovery.waiting() && !game_.cardPlay.current() &&
+      !stageTaken(); // (and the shows before them first, even those still to come)
+  if (roll_.idle() && game_.latest && game_.latest->waitingForDice &&
+      game_.latest->diceSeed != thrownSeed_ && ready) {
+    game_.rollAsked = false;
     // (Roll's button goes once they're thrown)
     if (bottomScreen_) {
-      bottomScreen_->update(latest_->state, latest_->moves, playing_ && latest_->yourMove, false);
+      bottomScreen_->update(game_.latest->state, game_.latest->moves,
+                            playing_ && game_.latest->yourMove, false);
       touchChanged_ = true;
     }
-    thrownSeed_ = latest_->diceSeed;
+    thrownSeed_ = game_.latest->diceSeed;
     roll_.throwFrom(thrownSeed_, gameNow(), std::nullopt, diceObstacles(Thrown::Roll));
     sound(SoundMoment::DiceThrow, {.show = ShowKind::Dice});
   }
@@ -530,11 +503,11 @@ void GameShows::throwDice() {
 // land on its faces (the shows before it first, as for any roll), and its
 // pay waits for the dice to go (updateRollPay)
 void GameShows::throwHostsDice() {
-  if (!latest_)
+  if (!game_.latest)
     return;
-  const TableSnapshot &latest = *latest_;
-  if (rollAsked_ && yourRollWaits(latest)) {
-    rollAsked_ = false;
+  const TableSnapshot &latest = *game_.latest;
+  if (game_.rollAsked && yourRollWaits(latest)) {
+    game_.rollAsked = false;
     thrownSeed_ = latest.diceSeed;
     // (Roll's button goes once it's asked)
     if (bottomScreen_) {
@@ -544,15 +517,16 @@ void GameShows::throwHostsDice() {
     if (hooks_.play)
       hooks_.play({.kind = Action::Kind::Roll});
   }
-  const bool ready = !banner_.showing(gameNow()) && !homePay_.current() && !discovery_.waiting() &&
-                     !cardPlay_.current() && !stageTaken();
-  if (roll_.idle() && hostRoll_ && ready) {
+  const bool ready = !banner_.showing(gameNow()) && !game_.homePay.current() &&
+                     !game_.discovery.waiting() && !game_.cardPlay.current() && !stageTaken();
+  if (roll_.idle() && game_.hostRoll && ready) {
     // (how they fly is this device's own: a seed from where the game is)
-    const auto seed = static_cast<std::uint64_t>(latest.state.round) * 101u +
-                      static_cast<std::uint64_t>(latest.state.turn) * 7u +
-                      static_cast<std::uint64_t>(hostRoll_->first * 6 + hostRoll_->second);
-    roll_.throwFrom(seed, gameNow(), hostRoll_, diceObstacles(Thrown::Roll));
-    hostRoll_.reset();
+    const auto seed =
+        static_cast<std::uint64_t>(latest.state.round) * 101u +
+        static_cast<std::uint64_t>(latest.state.turn) * 7u +
+        static_cast<std::uint64_t>(game_.hostRoll->first * 6 + game_.hostRoll->second);
+    roll_.throwFrom(seed, gameNow(), game_.hostRoll, diceObstacles(Thrown::Roll));
+    game_.hostRoll.reset();
     sound(SoundMoment::DiceThrow, {.show = ShowKind::Dice});
   }
   const bool wasRolling = roll_.stage() == RollDice::Stage::Rolling;
@@ -598,13 +572,13 @@ void GameShows::frame() {
   updateHand();
   // (the cards dealt thrown once the stage is theirs, the dice and their
   // pay gone)
-  if (dealt_.on() && overBoard() != OverBoard::Dealt)
-    dealt_.waitFor(showsNow());
+  if (game_.dealt.on() && overBoard() != OverBoard::Dealt)
+    game_.dealt.waitFor(showsNow());
   startWaitingBanner();
   updateHolds();
-  if (outlineMovedAt_ && showsNow() - *outlineMovedAt_ >= kSecondsOutline)
-    outlineMovedAt_.reset();
-  hud_.want(hudWanted(), showsNow());
+  if (game_.outlineMovedAt && showsNow() - *game_.outlineMovedAt >= kSecondsOutline)
+    game_.outlineMovedAt.reset();
+  game_.hud.want(hudWanted(), showsNow());
   soundShows();
   log();
   lastFrame_ = now_;
@@ -636,8 +610,8 @@ void GameShows::followInfo() {
   // (another player chosen while the panel's open: their view; the next
   // player round the table comes in from the right, the one before from
   // the left)
-  if (shownInfo_ == BottomScreen::Info::Player && latest_) {
-    const int which = bottomScreen_->infoPlayer(), players = latest_->state.players;
+  if (shownInfo_ == BottomScreen::Info::Player && game_.latest) {
+    const int which = bottomScreen_->infoPlayer(), players = game_.latest->state.players;
     const int ahead = othersShown_ < 0 ? 1 : (which - othersShown_ + players) % players;
     others_.choose(which, showsNow(), ahead <= players / 2 ? 1 : -1);
     othersShown_ = which;
@@ -649,8 +623,8 @@ void GameShows::followInfo() {
 void GameShows::updateStart() {
   if (animations_ == Animations::Off && skippable())
     skip(false);
-  if (lookingSince_ &&
-      std::chrono::duration<double>(now_ - *lookingSince_).count() >= kSecondsLookingAtBoard)
+  if (game_.lookingSince &&
+      std::chrono::duration<double>(now_ - *game_.lookingSince).count() >= kSecondsLookingAtBoard)
     startFirstRoll();
   firstRoll_.update(showsNow());
   if (firstRoll_.done(showsNow()))
@@ -660,13 +634,13 @@ void GameShows::updateStart() {
 // A roll's pay started once the dice have gone
 void GameShows::updateRollPay() {
   // (once the dice have gone from the stage: not over the roll)
-  if (rollPay_.waiting() && roll_.idle() && !hostRoll_)
-    rollPay_.start(showsNow());
-  const bool landed = rollPay_.update(showsNow());
+  if (game_.rollPay.waiting() && roll_.idle() && !game_.hostRoll)
+    game_.rollPay.start(showsNow());
+  const bool landed = game_.rollPay.update(showsNow());
   // (the starting hands dealt: now whose placing it is)
-  if (landed && placingBannerAfterDeal_ && latest_) {
-    placingBannerAfterDeal_ = false;
-    startPlacingBanner(latest_->state);
+  if (landed && game_.placingBannerAfterDeal && game_.latest) {
+    game_.placingBannerAfterDeal = false;
+    startPlacingBanner(game_.latest->state);
   }
 }
 
@@ -676,62 +650,62 @@ void GameShows::updateRollPay() {
 void GameShows::updatePick() {
   // (a home's star: once the die has landed on it, not while it's still
   // to come out or spinning, as the picker's banner then swept by under it)
-  const bool dieLanded = !homePay_.choiceStillToShow(showsNow());
+  const bool dieLanded = !game_.homePay.choiceStillToShow(showsNow());
   const std::optional<Pickers::ResourceChoice> open =
       bottomScreen_ ? bottomScreen_->resourceChoice() : std::nullopt;
   // (not salvage's: its picks show over its find, SalvageShow; nor one
   // just answered, opened again by a state from before the answer)
-  const bool answered = open && answered_ && answered_->sameAs(*open);
-  const bool choosing = playing_ && latest_ && latest_->yourMove && open && !open->movePerPick &&
-                        bottomScreen_->mode() == BottomScreen::Mode::Resources && dieLanded &&
-                        !answered;
+  const bool answered = open && game_.answered && game_.answered->sameAs(*open);
+  const bool choosing =
+      playing_ && game_.latest && game_.latest->yourMove && open && !open->movePerPick &&
+      bottomScreen_->mode() == BottomScreen::Mode::Resources && dieLanded && !answered;
   if (!choosing) {
     // (your move made: the choice answered)
-    if (bannerFor_ && latest_ && !latest_->yourMove)
-      answered_ = bannerFor_;
+    if (game_.bannerFor && game_.latest && !game_.latest->yourMove)
+      game_.answered = game_.bannerFor;
     // (the choice made: its banner goes, its question answered, rather than
     // sweeping on under the card it brought)
-    if (bannerFor_ && banner_.moving(gameNow())) {
+    if (game_.bannerFor && banner_.moving(gameNow())) {
       banner_.hurry(gameNow());
       bannerHurried();
     }
-    banners_.dropChoices();
-    bannerFor_.reset();
-    pick_.show(std::nullopt, showsNow());
+    game_.banners.dropChoices();
+    game_.bannerFor.reset();
+    game_.pick.show(std::nullopt, showsNow());
     return;
   }
   const Pickers::ResourceChoice &choice = *open;
-  if (!bannerFor_ || !bannerFor_->sameAs(choice)) {
-    bannerFor_ = choice;
-    pick_.show(std::nullopt, showsNow()); // (the last choice's card gone)
+  if (!game_.bannerFor || !game_.bannerFor->sameAs(choice)) {
+    game_.bannerFor = choice;
+    game_.pick.show(std::nullopt, showsNow()); // (the last choice's card gone)
     showBanner("CHOOSE A RESOURCE", std::string(choice.title), Palette::kHighlight,
                AfterWords::Nothing, true);
   }
-  pick_.show(banner_.moving(gameNow()) ? std::nullopt : bottomScreen_->resourceInFocus(),
-             showsNow());
+  game_.pick.show(banner_.moving(gameNow()) ? std::nullopt : bottomScreen_->resourceInFocus(),
+                  showsNow());
 }
 
 // Your cards gained shown once nothing that brings them is still showing
 // (the roll's pay, the home's, choosing one, a discovery)
 void GameShows::updateHand() {
   const double t = showsNow();
-  const bool busy = showsPlaying() || rollPay_.waiting() || pick_.at(t) || bannerFor_ ||
-                    cards_.showing(t) || salvage_.on();
-  if (hand_.waiting() && !hand_.showing(t) && !busy)
-    hand_.start(t);
+  const bool busy = showsPlaying() || game_.rollPay.waiting() || game_.pick.at(t) ||
+                    game_.bannerFor || cards_.showing(t) || game_.salvage.on();
+  if (game_.hand.waiting() && !game_.hand.showing(t) && !busy)
+    game_.hand.start(t);
 }
 
-void GameShows::updateCardPlay() { cardPlay_.update(showsNow()); }
+void GameShows::updateCardPlay() { game_.cardPlay.update(showsNow()); }
 
-void GameShows::updateHomePay() { homePay_.update(showsNow()); }
+void GameShows::updateHomePay() { game_.homePay.update(showsNow()); }
 
 // A discovery's close-up drawn before it starts, the map drawn again as
 // its tile fades in
 void GameShows::updateDiscovery() {
   // (what a ship turned over waits for its close-up to end: the camera back)
   if (closeUpPlaying())
-    discovery_.waitFor(showsNow());
-  if (discovery_.update(showsNow(), hooks_.closeUpTile))
+    game_.discovery.waitFor(showsNow());
+  if (game_.discovery.update(showsNow(), hooks_.closeUpTile))
     touchChanged_ = true;
 }
 
@@ -741,14 +715,14 @@ void GameShows::updateDiscovery() {
 // let go back down
 void GameShows::updateSalvage() {
   const double t = showsNow();
-  if (!discovery_.choiceStillToShow(t))
-    salvage_.begin(t);
+  if (!game_.discovery.choiceStillToShow(t))
+    game_.salvage.begin(t);
   if (bottomScreen_ && bottomScreen_->mode() == BottomScreen::Mode::Resources &&
       bottomScreen_->resourceChoice() && bottomScreen_->resourceChoice()->movePerPick)
-    salvage_.choosing(bottomScreen_->resourcesPicked(), t);
-  salvage_.update(t);
-  if (!salvage_.on())
-    discovery_.release(t);
+    game_.salvage.choosing(bottomScreen_->resourcesPicked(), t);
+  game_.salvage.update(t);
+  if (!game_.salvage.on())
+    game_.discovery.release(t);
 }
 
 // A choice the rules ask of you opens on the touch panel only once its
@@ -762,10 +736,10 @@ void GameShows::followChoiceWaits() {
 
 bool GameShows::choiceWaits() const {
   const double t = showsNow();
-  const bool stillToShow =
-      discovery_.choiceStillToShow(t) || homePay_.choiceStillToShow(t) || dealt_.dealing(t);
+  const bool stillToShow = game_.discovery.choiceStillToShow(t) ||
+                           game_.homePay.choiceStillToShow(t) || game_.dealt.dealing(t);
   // (a banner from before: not the choice's own, CHOOSE A RESOURCE)
-  const bool bannerBefore = banner_.moving(gameNow()) && !bannerFor_;
+  const bool bannerBefore = banner_.moving(gameNow()) && !game_.bannerFor;
   return stillToShow || showsPlayingButTheDeal() || bannerBefore;
 }
 
@@ -775,32 +749,33 @@ bool GameShows::yourChoiceWaits() const {
   // the banner in the frame it came in)
   const double g = gameNow();
   if (playing_ && bottomScreen_ && bottomScreen_->trade().answering() &&
-      (tradeArrival_.moving(g) || banner_.moving(g)))
+      (game_.tradeArrival.moving(g) || banner_.moving(g)))
     return true;
   // (a choice of resources: once its banner has been read, as a person
   // answers it; answered at once, its banner went in the frame it came in)
-  if (playing_ && bannerFor_ && (banner_.moving(g) || banners_.holdsAChoice()))
+  if (playing_ && game_.bannerFor && (banner_.moving(g) || game_.banners.holdsAChoice()))
     return true;
-  if (!playing_ || !latest_ || !latest_->yourMove || !choiceWaits())
+  if (!playing_ || !game_.latest || !game_.latest->yourMove || !choiceWaits())
     return false;
-  const State &state = latest_->state;
-  return Pickers::resourceChoiceOf(state, latest_->moves).has_value() ||
-         keepChoiceOf(state, latest_->moves).has_value();
+  const State &state = game_.latest->state;
+  return Pickers::resourceChoiceOf(state, game_.latest->moves).has_value() ||
+         keepChoiceOf(state, game_.latest->moves).has_value();
 }
 
 // ------------------------------------------------------------ Holding
 
 void GameShows::holdFor(Hold why, bool on) {
   const auto bit = static_cast<std::uint8_t>(why);
-  const std::uint8_t before = holds_;
-  holds_ = on ? static_cast<std::uint8_t>(holds_ | bit) : static_cast<std::uint8_t>(holds_ & ~bit);
-  gameClock_.setPaused(youPaused_ || held(Hold::Menu) || held(Hold::Info), now_);
-  if ((before == 0) != (holds_ == 0))
+  const std::uint8_t before = game_.holds;
+  game_.holds = on ? static_cast<std::uint8_t>(game_.holds | bit)
+                   : static_cast<std::uint8_t>(game_.holds & ~bit);
+  gameClock_.setPaused(game_.youPaused || held(Hold::Menu) || held(Hold::Info), now_);
+  if ((before == 0) != (game_.holds == 0))
     sendHold();
 }
 
 void GameShows::togglePaused() {
-  youPaused_ = !youPaused_;
+  game_.youPaused = !game_.youPaused;
   sendHold();
 }
 
@@ -819,13 +794,14 @@ void GameShows::updateHolds() {
   const double t = showsNow();
   const bool toComeHolds = !stageWaitsForGame();
   holdFor(Hold::Discovery,
-          (toComeHolds && discovery_.waiting() && !discovery_.waitingForChoice(t)) ||
-              salvage_.holding());
-  holdFor(Hold::HomePay, toComeHolds && homePay_.current() && !homePay_.waitingForGame(t));
-  holdFor(Hold::RollPay, rollPay_.waiting() || rollPay_.moving(t));
-  holdFor(Hold::CardPlay, toComeHolds && cardPlay_.current() != nullptr);
-  holdFor(Hold::Stage, (latest_ && piecesMoving()) || banner_.moving(gameNow()) ||
-                           (toComeHolds && !banners_.empty()));
+          (toComeHolds && game_.discovery.waiting() && !game_.discovery.waitingForChoice(t)) ||
+              game_.salvage.holding());
+  holdFor(Hold::HomePay,
+          toComeHolds && game_.homePay.current() && !game_.homePay.waitingForGame(t));
+  holdFor(Hold::RollPay, game_.rollPay.waiting() || game_.rollPay.moving(t));
+  holdFor(Hold::CardPlay, toComeHolds && game_.cardPlay.current() != nullptr);
+  holdFor(Hold::Stage, (game_.latest && piecesMoving()) || banner_.moving(gameNow()) ||
+                           (toComeHolds && !game_.banners.empty()));
 }
 
 // Whether a show over the board has the stage, from its start until it's
@@ -839,11 +815,11 @@ bool GameShows::onStage(ShowKind kind) const {
   const double t = showsNow();
   switch (kind) {
   case ShowKind::Discovery:
-    return discovery_.moving(t) || salvage_.onStage(t);
+    return game_.discovery.moving(t) || game_.salvage.onStage(t);
   case ShowKind::HomePay:
-    return homePay_.moving(t) && homePay_.out(); // (due, not out yet: it can still wait)
+    return game_.homePay.moving(t) && game_.homePay.out(); // (due, not out yet: it can still wait)
   case ShowKind::CardPlay:
-    return cardPlay_.moving(t);
+    return game_.cardPlay.moving(t);
   default:
     return false;
   }
@@ -853,7 +829,8 @@ bool GameShows::onStage(ShowKind kind) const {
 // for the star's choice or the next roll, a find for salvage's picks
 bool GameShows::stageWaitsForGame() const {
   const double t = showsNow();
-  return homePay_.waitingForGame(t) || (discovery_.waitingForChoice(t) && !salvage_.holding());
+  return game_.homePay.waitingForGame(t) ||
+         (game_.discovery.waitingForChoice(t) && !game_.salvage.holding());
 }
 
 // Whether a banner must wait for the stage: a show has it, but for a home's
@@ -861,7 +838,7 @@ bool GameShows::stageWaitsForGame() const {
 // the turn's)
 bool GameShows::stageTaken() const {
   return onStage(ShowKind::Discovery) || onStage(ShowKind::CardPlay) ||
-         (onStage(ShowKind::HomePay) && !homePay_.waitingForGame(showsNow()));
+         (onStage(ShowKind::HomePay) && !game_.homePay.waitingForGame(showsNow()));
 }
 
 // A banner waits while a show has the stage, and while the dice are out (a
@@ -874,7 +851,7 @@ bool GameShows::bannerMustWait() const { return stageTaken() || !roll_.idle(); }
 // landed (the roll known to the table before its dice settle), they were
 // thrown over the rolling dice and the pay's cards flew across them
 bool GameShows::diceOrTheirPayOut() const {
-  return !roll_.idle() || rollPay_.waiting() || rollPay_.moving(showsNow());
+  return !roll_.idle() || game_.rollPay.waiting() || game_.rollPay.moving(showsNow());
 }
 
 // A show still to start waits while another has the stage or a banner
@@ -890,24 +867,24 @@ void GameShows::takeTurn(ShowKind kind) {
   // over the find still to show. They come in one state when one person's
   // turn ends and the next person's starts, the console passed between)
   const double now = showsNow();
-  const bool findFirst =
-      kind == ShowKind::HomePay && discovery_.waiting() && !discovery_.waitingForChoice(now);
+  const bool findFirst = kind == ShowKind::HomePay && game_.discovery.waiting() &&
+                         !game_.discovery.waitingForChoice(now);
   // (the dice too: thrown, they're seen till they've gone)
   // (and banners waiting their turn, before it: they'd have run straight
   // on, ahead of it, before they waited their gap)
-  const bool bannerFirst = banner_.moving(gameNow()) || !banners_.empty();
+  const bool bannerFirst = banner_.moving(gameNow()) || !game_.banners.empty();
   if (!another && !findFirst && !bannerFirst && roll_.idle())
     return;
   const double soon = now + 1e-6; // (not this frame)
   switch (kind) {
   case ShowKind::Discovery:
-    discovery_.waitFor(soon);
+    game_.discovery.waitFor(soon);
     break;
   case ShowKind::HomePay:
-    homePay_.waitFor(soon);
+    game_.homePay.waitFor(soon);
     break;
   case ShowKind::CardPlay:
-    cardPlay_.waitFor(soon);
+    game_.cardPlay.waitFor(soon);
     break;
   default:
     break;
@@ -923,14 +900,14 @@ void GameShows::takeTurn(ShowKind kind) {
 void GameShows::showBanner(const std::string &title, const std::string &note,
                            ScratchPadd::Scene::Colour colour, AfterWords after, bool forChoice) {
   const double g = gameNow();
-  if (banner_.moving(g) || bannerMustWait() || banners_.waits(g)) {
+  if (banner_.moving(g) || bannerMustWait() || game_.banners.waits(g)) {
     // (a waiting offer's banner replaced: its screen in place, not waiting
     // for words that won't come)
-    for (int offers = banners_.dropOffers(); offers > 0; --offers)
-      tradeArrival_.skip();
-    banners_.push({title, note, colour, after, forChoice});
+    for (int offers = game_.banners.dropOffers(); offers > 0; --offers)
+      game_.tradeArrival.skip();
+    game_.banners.push({title, note, colour, after, forChoice});
     if (after == AfterWords::Trade)
-      tradeArrival_.waitForBanner();
+      game_.tradeArrival.waitForBanner();
   } else {
     banner_.start(g, title, note, colour);
     afterWords(after);
@@ -944,17 +921,17 @@ void GameShows::showBanner(const std::string &title, const std::string &note,
 void GameShows::startWaitingBanner() {
   const double g = gameNow();
   if (banner_.moving(g)) {
-    banners_.busyUntil(g + banner_.remaining(g));
+    game_.banners.busyUntil(g + banner_.remaining(g));
     return;
   }
-  const std::optional<BannerQueue::Waiting> next = banners_.next(g, bannerMustWait());
+  const std::optional<BannerQueue::Waiting> next = game_.banners.next(g, bannerMustWait());
   if (!next)
     return;
   banner_.start(g, {{next->title, next->note}}, next->colour);
   afterWords(next->after);
 }
 
-void GameShows::bannerHurried() { banners_.hurried(gameNow()); }
+void GameShows::bannerHurried() { game_.banners.hurried(gameNow()); }
 
 void GameShows::afterWords(AfterWords after) {
   const std::optional<double> wordsIn = banner_.lastEntersAt();
@@ -963,12 +940,12 @@ void GameShows::afterWords(AfterWords after) {
     // (after a slide that waits, its words have no time yet: in place at
     // once)
     if (wordsIn)
-      tradeArrival_.after(*wordsIn - ScratchPadd::Banner::kWordsInAfter);
+      game_.tradeArrival.after(*wordsIn - ScratchPadd::Banner::kWordsInAfter);
     else
-      tradeArrival_.skip();
+      game_.tradeArrival.skip();
     break;
   case AfterWords::YourTurn:
-    yourTurnAt_ = wordsIn;
+    game_.yourTurnAt = wordsIn;
     break;
   case AfterWords::Nothing:
     break;
@@ -980,7 +957,7 @@ void GameShows::afterWords(AfterWords after) {
 // paused by every hold, a banner froze half across and sat under the show
 // that held it, and the pieces stopped mid-flight
 void GameShows::sendHold() {
-  gameClock_.setPaused(youPaused_ || held(Hold::Menu) || held(Hold::Info), now_);
+  gameClock_.setPaused(game_.youPaused || held(Hold::Menu) || held(Hold::Info), now_);
   if (hooks_.hold)
     hooks_.hold(holding());
 }
@@ -990,30 +967,30 @@ void GameShows::sendHold() {
 // (sent once the board's pieces have landed: made while the last move's
 // pieces still flew, it cut their flight and landing short)
 void GameShows::play(const Action &move) {
-  moveWaiting_ = move;
+  game_.moveWaiting = move;
   sendYourMove();
-  if (latest_)
-    latest_->yourMove = false; // (until the game says it's yours again)
+  if (game_.latest)
+    game_.latest->yourMove = false; // (until the game says it's yours again)
 }
 
 void GameShows::sendYourMove() {
-  if (!moveWaiting_ || (latest_ && piecesMoving()))
+  if (!game_.moveWaiting || (game_.latest && piecesMoving()))
     return;
   if (hooks_.play)
-    hooks_.play(*moveWaiting_);
-  moveWaiting_.reset();
+    hooks_.play(*game_.moveWaiting);
+  game_.moveWaiting.reset();
 }
 
 void GameShows::takeConsole() {
-  if (!passing() || taking_)
+  if (!passing() || game_.taking)
     return;
-  taking_ = true; // (the curtain stays till the game comes as they see it)
+  game_.taking = true; // (the curtain stays till the game comes as they see it)
   if (hooks_.takeConsole)
     hooks_.takeConsole();
 }
 
 void GameShows::followHolder(const TableSnapshot &snapshot) {
-  taking_ = false;
+  game_.taking = false;
   if (snapshot.viewer == you_)
     return;
   you_ = snapshot.viewer;
@@ -1028,7 +1005,7 @@ void GameShows::followHolder(const TableSnapshot &snapshot) {
 bool GameShows::use(const BottomScreen::Outcome &outcome) {
   if (outcome.roll && yourRollWaits())
     askRoll();
-  if (!outcome.play || !latest_ || !latest_->yourMove)
+  if (!outcome.play || !game_.latest || !game_.latest->yourMove)
     return false;
   play(*outcome.play);
   return true;
@@ -1041,18 +1018,18 @@ bool GameShows::use(const BottomScreen::Outcome &outcome) {
 // trade screen coming in, a tile turned over, salvage's cards, a home's or a
 // roll's pay, the cards dealt coming in
 bool GameShows::skippable() const {
-  if (!inGame_ || !latest_)
+  if (!inGame_ || !game_.latest)
     return false;
-  if (!roll_.idle() || firstRoll_.on() || lookingSince_ || celebration_)
+  if (!roll_.idle() || firstRoll_.on() || game_.lookingSince || game_.celebration)
     return true;
   if (piecesMoving())
     return true;
   if (banner_.moving(gameNow()) || // (not a prompt waiting for you)
-      tradeArrival_.moving(gameNow()))
+      game_.tradeArrival.moving(gameNow()))
     return true;
   const double t = showsNow();
-  return dealt_.dealing(t) || discovery_.moving(t) || salvage_.moving(t) || homePay_.moving(t) ||
-         rollPay_.moving(t) || cardPlay_.moving(t);
+  return game_.dealt.dealing(t) || game_.discovery.moving(t) || game_.salvage.moving(t) ||
+         game_.homePay.moving(t) || game_.rollPay.moving(t) || game_.cardPlay.moving(t);
 }
 
 // Every animation straight to its end frame (the user's: B, or every
@@ -1062,7 +1039,7 @@ void GameShows::skip(bool pressed) {
     log_->skipped(pressed);
   // (the cards dealt waiting for the stage are still to come: thrown
   // afresh after, not part way)
-  const bool dealtWaits = dealt_.on() && overBoard() != OverBoard::Dealt;
+  const bool dealtWaits = game_.dealt.on() && overBoard() != OverBoard::Dealt;
   // The shows: their clock on past any of their ends. Those not yet seen
   // moving in a frame (a home's pay after the banner, a discovery after the
   // ship's flight, the next card played; one due this very moment too, B
@@ -1071,11 +1048,11 @@ void GameShows::skip(bool pressed) {
   // B on the banner before it showed its die at its end, or not at all)
   static constexpr double kPastAnyShow = 30;
   showClock_.skipAhead(kPastAnyShow);
-  discovery_.waitFor(showsNow());
-  homePay_.waitFor(showsNow());
-  cardPlay_.waitFor(showsNow());
+  game_.discovery.waitFor(showsNow());
+  game_.homePay.waitFor(showsNow());
+  game_.cardPlay.waitFor(showsNow());
   // Who goes first: each die set down and the order read
-  if (lookingSince_)
+  if (game_.lookingSince)
     startFirstRoll();
   for (int i = 0; i < 16 && firstRoll_.on() && !firstRoll_.done(showsNow()); ++i)
     firstRoll_.hurry(showsNow());
@@ -1083,26 +1060,28 @@ void GameShows::skip(bool pressed) {
     endFirstRoll();
   // The board's pieces where they were going, the camera easing back, the
   // turn's banner gone
-  motionStarted_ = std::min(motionStarted_, gameNow() - 2 * closeUp_.boardMoving());
+  game_.motionStarted = std::min(game_.motionStarted, gameNow() - 2 * closeUp_.boardMoving());
   camera_.release();
-  banner_.hurry(gameNow()); // (a prompt waiting for you stays)
-  bannerHurried();          // (those waiting still to come, each after its gap)
-  tradeArrival_.skip();     // (the trade screen in place)
+  banner_.hurry(gameNow());  // (a prompt waiting for you stays)
+  bannerHurried();           // (those waiting still to come, each after its gap)
+  game_.tradeArrival.skip(); // (the trade screen in place)
   const bool wasRolling = roll_.stage() == RollDice::Stage::Rolling;
   roll_.skip(gameNow());
   // (only the ending's sound of what was cut short: the roll)
   soundDice(wasRolling);
   if (dealtWaits)
-    dealt_.waitFor(showsNow());
+    game_.dealt.waitFor(showsNow());
   showSounds_.skipped();
 }
 
 void GameShows::tradeScreenInPlace() {
-  tradeArrival_.skip();
+  game_.tradeArrival.skip();
   touchChanged_ = true;
 }
 
-bool GameShows::closeUpPlaying() const { return latest_ && closeUp_.watched && piecesMoving(); }
+bool GameShows::closeUpPlaying() const {
+  return game_.latest && closeUp_.watched && piecesMoving();
+}
 
 bool GameShows::endCloseUp() {
   camera_.release(); // (the camera back now, unless you've picked a ship)
@@ -1110,7 +1089,7 @@ bool GameShows::endCloseUp() {
     return false;
   if (log_)
     log_->skipped(true);
-  motionStarted_ = gameNow() - 2 * closeUp_.boardMoving();
+  game_.motionStarted = gameNow() - 2 * closeUp_.boardMoving();
   showSounds_.pieces.skipped();
   updateHolds();
   return true;
@@ -1126,78 +1105,80 @@ void GameShows::celebrate(const State &state) {
   for (const Station &station : state.stations)
     if (station.owner == state.winner && station.colony)
       colonies.push_back(BoardPieces::at(station.at));
-  celebration_.emplace(ships, colonies, showsNow());
+  game_.celebration.emplace(ships, colonies, showsNow());
   sound(SoundMoment::Fanfare, {.show = ShowKind::Celebration});
 }
 
-bool GameShows::celebrationOver() const { return celebration_ && celebration_->over(showsNow()); }
+bool GameShows::celebrationOver() const {
+  return game_.celebration && game_.celebration->over(showsNow());
+}
 
 // ------------------------------------------------------- What shows
 
 GameShows::OverBoard GameShows::overBoard() const {
   const double t = showsNow();
-  if (firstRoll_.on() && latest_)
+  if (firstRoll_.on() && game_.latest)
     return OverBoard::FirstRoll;
-  if (others_.showing(t) && latest_ && others_.which() >= 0)
+  if (others_.showing(t) && game_.latest && others_.which() >= 0)
     return OverBoard::OtherPlayers;
-  if (discovery_.moving(t))
+  if (game_.discovery.moving(t))
     return OverBoard::Discovery;
-  if (salvage_.moving(t) && latest_)
+  if (game_.salvage.moving(t) && game_.latest)
     return OverBoard::Salvage;
-  if (pick_.at(t) && latest_ && bottomScreen_ && bottomScreen_->resourceChoice())
+  if (game_.pick.at(t) && game_.latest && bottomScreen_ && bottomScreen_->resourceChoice())
     return OverBoard::Pick;
-  if (homePay_.moving(t) && latest_)
+  if (game_.homePay.moving(t) && game_.latest)
     return OverBoard::HomePay;
-  if (cardPlay_.moving(t) && latest_)
+  if (game_.cardPlay.moving(t) && game_.latest)
     return OverBoard::CardPlay;
-  if (dealt_.on() && !diceOrTheirPayOut())
+  if (game_.dealt.on() && !diceOrTheirPayOut())
     return OverBoard::Dealt;
   return OverBoard::Hud;
 }
 
-bool GameShows::showsPlaying() const { return showsPlayingButTheDeal() || dealt_.on(); }
+bool GameShows::showsPlaying() const { return showsPlayingButTheDeal() || game_.dealt.on(); }
 
 // (the cards dealt wait for your choice: on till it's made)
 bool GameShows::showsPlayingButTheDeal() const {
   const double t = showsNow();
-  const bool homePay = homePay_.moving(t) && !homePay_.waitingForGame(t);
+  const bool homePay = game_.homePay.moving(t) && !game_.homePay.waitingForGame(t);
   // (a find waiting for its choice: the game goes on, for it to be made)
-  const bool discovery = discovery_.moving(t) && !discovery_.waitingForChoice(t);
-  return !roll_.idle() || piecesMoving() || discovery || salvage_.moving(t) || homePay ||
-         rollPay_.moving(t) || cardPlay_.moving(t) || firstRoll_.on();
+  const bool discovery = game_.discovery.moving(t) && !game_.discovery.waitingForChoice(t);
+  return !roll_.idle() || piecesMoving() || discovery || game_.salvage.moving(t) || homePay ||
+         game_.rollPay.moving(t) || game_.cardPlay.moving(t) || firstRoll_.on();
 }
 
 bool GameShows::moving() const {
   const double t = showsNow();
   return showsPlaying() || banner_.moving(gameNow()) || cards_.moving(t) || others_.moving(t) ||
-         outlineMovedAt_ || scorePops_.popping(t) || celebration_ || pick_.moving(t) ||
-         hand_.moving(t) || hud_.moving(t) || (turnLine() && turnLine()->shown < 1) ||
-         camera_.rig().away();
+         game_.outlineMovedAt || game_.scorePops.popping(t) || game_.celebration ||
+         game_.pick.moving(t) || game_.hand.moving(t) || game_.hud.moving(t) ||
+         (turnLine() && turnLine()->shown < 1) || camera_.rig().away();
 }
 
 // A turn just ended (the table's count of them up since the last
 // snapshot): told in a line for a while, if it was a bot's. Not the
 // game's last: the win says what came of it
 void GameShows::noteTurnEnded(const TableSnapshot &snapshot) {
-  const bool ended = snapshot.turnsEnded > turnsSeen_ && !snapshot.turns.empty();
-  turnsSeen_ = snapshot.turnsEnded;
+  const bool ended = snapshot.turnsEnded > game_.turnsSeen && !snapshot.turns.empty();
+  game_.turnsSeen = snapshot.turnsEnded;
   if (!ended || Game::isOver(snapshot.state))
     return;
   const TurnLog::Turn &turn = snapshot.turns.back();
   if (you() >= 0 && turn.player == you())
     return;
-  turnLine_ = turn;
+  game_.turnLine = turn;
   turnLineAt_ = gameNow();
 }
 
 std::optional<GameShows::TurnLine> GameShows::turnLine() const {
-  if (!turnLine_)
+  if (!game_.turnLine)
     return std::nullopt;
   const double age = gameNow() - turnLineAt_;
   if (age < 0 || age >= kSecondsTurnLine)
     return std::nullopt;
   const double in = std::min(age, kSecondsTurnLine - age) / kSecondsTurnLineFade;
-  return TurnLine{&*turnLine_, static_cast<float>(std::min(1.0, in))};
+  return TurnLine{&*game_.turnLine, static_cast<float>(std::min(1.0, in))};
 }
 
 // Whether the HUD shows: over the board unless a show has taken the stage
@@ -1209,24 +1190,24 @@ bool GameShows::hudWanted() const {
   case OverBoard::Hud:
     return true;
   case OverBoard::Discovery:
-    return discovery_.goingBack(t);
+    return game_.discovery.goingBack(t);
   case OverBoard::HomePay:
-    return homePay_.goingBack(t);
+    return game_.homePay.goingBack(t);
   default:
     return false;
   }
 }
 
 std::optional<float> GameShows::outlineRow() const {
-  if (!outlineMovedAt_ || !latest_)
+  if (!game_.outlineMovedAt || !game_.latest)
     return std::nullopt;
-  const float moved = ScratchPadd::Motion::along(ScratchPadd::Motion::Curve::EaseInOut,
-                                                 static_cast<float>(showsNow() - *outlineMovedAt_) /
-                                                     kSecondsOutline);
+  const float moved = ScratchPadd::Motion::along(
+      ScratchPadd::Motion::Curve::EaseInOut,
+      static_cast<float>(showsNow() - *game_.outlineMovedAt) / kSecondsOutline);
   if (moved >= 1)
     return std::nullopt;
   const auto from = static_cast<float>(outlineFrom_);
-  return from + (static_cast<float>(latest_->state.turn) - from) * moved;
+  return from + (static_cast<float>(game_.latest->state.turn) - from) * moved;
 }
 
 bool GameShows::takeTouchChanged() { return std::exchange(touchChanged_, false); }
@@ -1265,19 +1246,23 @@ void GameShows::soundShows() {
                           const auto &addMarks) {
     showSounds_.follow(timeline, key, clock, !off, *sounds_, now, botsTurn_, addMarks);
   };
-  follow(showSounds_.flights, rollPay_.waiting() ? std::nullopt : std::optional(rollPay_.startAt()),
-         t, [&](std::vector<SoundMark> &marks) { rollPay_.soundMarks(marks, you()); });
-  follow(showSounds_.cardPlay, cardPlay_.startedAt(), t,
-         [&](std::vector<SoundMark> &marks) { cardPlay_.soundMarks(marks); });
-  follow(showSounds_.dealt, dealt_.on() ? std::optional(dealt_.thrownAt()) : std::nullopt, t,
-         [&](std::vector<SoundMark> &marks) { dealt_.soundMarks(marks); });
-  follow(showSounds_.discovery, discovery_.moving(t) ? discovery_.startsAt() : std::nullopt, t,
-         [&](std::vector<SoundMark> &marks) { discovery_.soundMarks(marks); });
-  follow(showSounds_.homePay, homePay_.moving(t) ? std::optional(homePay_.outAt()) : std::nullopt,
-         t, [&](std::vector<SoundMark> &marks) { homePay_.soundMarks(marks); });
+  follow(showSounds_.flights,
+         game_.rollPay.waiting() ? std::nullopt : std::optional(game_.rollPay.startAt()), t,
+         [&](std::vector<SoundMark> &marks) { game_.rollPay.soundMarks(marks, you()); });
+  follow(showSounds_.cardPlay, game_.cardPlay.startedAt(), t,
+         [&](std::vector<SoundMark> &marks) { game_.cardPlay.soundMarks(marks); });
+  follow(showSounds_.dealt, game_.dealt.on() ? std::optional(game_.dealt.thrownAt()) : std::nullopt,
+         t, [&](std::vector<SoundMark> &marks) { game_.dealt.soundMarks(marks); });
+  follow(showSounds_.discovery,
+         game_.discovery.moving(t) ? game_.discovery.startsAt() : std::nullopt, t,
+         [&](std::vector<SoundMark> &marks) { game_.discovery.soundMarks(marks); });
+  follow(showSounds_.homePay,
+         game_.homePay.moving(t) ? std::optional(game_.homePay.outAt()) : std::nullopt, t,
+         [&](std::vector<SoundMark> &marks) { game_.homePay.soundMarks(marks); });
   // (a point's or a badge's: whose it is says how loud, not whose turn)
-  showSounds_.follow(showSounds_.score, scorePops_.soundKey(t), t, !off, *sounds_, now, false,
-                     [&](std::vector<SoundMark> &marks) { scorePops_.soundMarks(marks, you()); });
+  showSounds_.follow(
+      showSounds_.score, game_.scorePops.soundKey(t), t, !off, *sounds_, now, false,
+      [&](std::vector<SoundMark> &marks) { game_.scorePops.soundMarks(marks, you()); });
   // (a banner as it shows: one replaced before it showed is never heard)
   const double g = gameNow();
   const std::optional<double> banner =
@@ -1285,25 +1270,25 @@ void GameShows::soundShows() {
   follow(showSounds_.banner, banner, g, [&](std::vector<SoundMark> &sweep) {
     addMark(sweep, {.at = *banner, .moment = SoundMoment::Banner});
     // (your turn's: its figure as the words ease in)
-    if (yourTurnAt_ && *yourTurnAt_ >= *banner)
+    if (game_.yourTurnAt && *game_.yourTurnAt >= *banner)
       for (std::size_t i = 0; i < kYourTurnSteps.size(); ++i)
-        addMark(sweep, {.at = *yourTurnAt_ + ScratchPadd::Banner::kWordsIn / 2 +
+        addMark(sweep, {.at = *game_.yourTurnAt + ScratchPadd::Banner::kWordsIn / 2 +
                               kYourTurnBeat * static_cast<double>(i),
                         .moment = SoundMoment::YourTurn,
                         .pitch = pitchOfSteps(kYourTurnSteps[i])});
   });
   // (heard only while its pieces move: B, or the next move's pieces in
   // their place, takes what's still to come with them)
-  follow(showSounds_.pieces, piecesMoving() ? std::optional(motionStarted_) : std::nullopt, g,
+  follow(showSounds_.pieces, piecesMoving() ? std::optional(game_.motionStarted) : std::nullopt, g,
          [&](std::vector<SoundMark> &pieces) {
            // (on its flight's time: after a close-up's way in, as long as it flies)
-           const double takeOff = motionStarted_ + closeUp_.lead;
-           if (motion_.shipsFly())
+           const double takeOff = game_.motionStarted + closeUp_.lead;
+           if (game_.motion.shipsFly())
              addMark(pieces, {.at = takeOff, .moment = SoundMoment::Flight});
-           if (motion_.blockadeFlies())
+           if (game_.motion.blockadeFlies())
              addMark(pieces,
                      {.at = takeOff, .moment = SoundMoment::Flight, .pitch = kBlockadePitch});
-           if (motion_.builds())
+           if (game_.motion.builds())
              addMark(pieces, {.at = takeOff + BoardMotion::kLanded * closeUp_.flight,
                               .moment = SoundMoment::Build});
          });

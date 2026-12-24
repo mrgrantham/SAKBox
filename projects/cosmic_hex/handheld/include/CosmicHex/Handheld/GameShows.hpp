@@ -217,10 +217,10 @@ public:
 
   // You've paused a watched game (A), or let it go on
   void togglePaused();
-  bool youPaused() const { return youPaused_; }
+  bool youPaused() const { return game_.youPaused; }
   void holdFor(Hold why, bool on);
-  bool held(Hold why) const { return (holds_ & static_cast<std::uint8_t>(why)) != 0; }
-  bool holding() const { return youPaused_ || holds_ != 0; }
+  bool held(Hold why) const { return (game_.holds & static_cast<std::uint8_t>(why)) != 0; }
+  bool holding() const { return game_.youPaused || game_.holds != 0; }
 
   // Your move made (sent to the table: it isn't yours again until the
   // table says); what a touch or a button on the touch panel asked for
@@ -228,22 +228,22 @@ public:
   void play(const Action &move);
   bool use(const BottomScreen::Outcome &outcome);
   // Your roll waits for you to throw it (when you're playing); throw it
-  bool yourRollWaits() const { return latest_ && yourRollWaits(*latest_); }
-  void askRoll() { rollAsked_ = true; }
+  bool yourRollWaits() const { return game_.latest && yourRollWaits(*game_.latest); }
+  void askRoll() { game_.rollAsked = true; }
 
   // The console being passed to another person (pass-and-play): the touch
   // panel shows no one's cards ("Pass to Lee", PassScreen) until they take
   // it (a touch, or A), then the game as they see it. Whom it's passed to
   // (-1: no one)
-  bool passing() const { return latest_ && latest_->passTo >= 0; }
-  int passingTo() const { return latest_ ? latest_->passTo : -1; }
+  bool passing() const { return game_.latest && game_.latest->passTo >= 0; }
+  int passingTo() const { return game_.latest ? game_.latest->passTo : -1; }
   void takeConsole();
 
   // Someone's won: their ships fly round above the board, until it's over
   void celebrate(const State &state);
-  bool celebrating() const { return celebration_.has_value(); }
+  bool celebrating() const { return game_.celebration.has_value(); }
   bool celebrationOver() const;
-  void endCelebration() { celebration_.reset(); }
+  void endCelebration() { game_.celebration.reset(); }
 
   // What's drawn over the board now
   OverBoard overBoard() const;
@@ -265,27 +265,27 @@ public:
   // Anything the stage shows moving (the shows, banners, the views
   // opening, the points' outline, scores popping, your hand)
   bool moving() const;
-  bool piecesMoving() const { return gameNow() - motionStarted_ < closeUp_.boardMoving(); }
+  bool piecesMoving() const { return gameNow() - game_.motionStarted < closeUp_.boardMoving(); }
   // Whether the touch panel needs drawing again since the last asked
   bool takeTouchChanged();
   // How each show stands now (ShowLog)
   std::array<ShowSeen, kShowKinds> seen() const;
 
   // For drawing
-  const std::optional<TableSnapshot> &latest() const { return latest_; }
+  const std::optional<TableSnapshot> &latest() const { return game_.latest; }
   bool playing() const { return playing_; }
   // The person holding the console, as the screens speak to them (-1: no
   // one: watching, or the console being passed)
   int you() const { return playing_ ? you_ : -1; }
   const PlayerNames &names() const { return names_; }
-  bool lookingAtBoard() const { return lookingSince_.has_value(); }
-  const BoardMotion &motion() const { return motion_; }
-  double motionStarted() const { return motionStarted_; }
+  bool lookingAtBoard() const { return game_.lookingSince.has_value(); }
+  const BoardMotion &motion() const { return game_.motion; }
+  double motionStarted() const { return game_.motionStarted; }
   // How far through its flight the latest move is (BoardMotion's t: 0 to
   // 1 as it lands, and on while what landed settles), and how long since
   // it landed (negative: still to land)
-  float motionThrough() const { return closeUp_.flightAt(gameNow() - motionStarted_); }
-  double sinceLanded() const { return closeUp_.sinceLanded(gameNow() - motionStarted_); }
+  float motionThrough() const { return closeUp_.flightAt(gameNow() - game_.motionStarted); }
+  double sinceLanded() const { return closeUp_.sinceLanded(gameNow() - game_.motionStarted); }
   // Each drawn frame: the show camera (CameraRig) moved on to now, at
   // the Animations setting's pace, toward the ship flying (watched close),
   // the ship you've picked, or `game`, the game's own camera; and `game`
@@ -297,20 +297,20 @@ public:
   // An offer to you (or a counter to yours) arriving: the trade screen
   // coming down the touch panel after its banner's words, on the banner's
   // clock (gameNow)
-  const TradeArrival &tradeArrival() const { return tradeArrival_; }
-  const DiscoveryShow &discovery() const { return discovery_; }
-  const SalvageShow &salvage() const { return salvage_; }
-  const DealtShow &dealt() const { return dealt_; }
+  const TradeArrival &tradeArrival() const { return game_.tradeArrival; }
+  const DiscoveryShow &discovery() const { return game_.discovery; }
+  const SalvageShow &salvage() const { return game_.salvage; }
+  const DealtShow &dealt() const { return game_.dealt; }
   const PanelShow &others() const { return others_; }
   const CardsShow &cards() const { return cards_; }
   const FirstRollShow &firstRoll() const { return firstRoll_; }
-  const HomePayShow &homePay() const { return homePay_; }
-  const RollPayShow &rollPay() const { return rollPay_; }
-  const ScorePops &scorePops() const { return scorePops_; }
-  const CardPlayShow &cardPlay() const { return cardPlay_; }
-  const PickShow &pick() const { return pick_; }
-  const HandShow &hand() const { return hand_; }
-  const std::optional<WinCelebration> &celebration() const { return celebration_; }
+  const HomePayShow &homePay() const { return game_.homePay; }
+  const RollPayShow &rollPay() const { return game_.rollPay; }
+  const ScorePops &scorePops() const { return game_.scorePops; }
+  const CardPlayShow &cardPlay() const { return game_.cardPlay; }
+  const PickShow &pick() const { return game_.pick; }
+  const HandShow &hand() const { return game_.hand; }
+  const std::optional<WinCelebration> &celebration() const { return game_.celebration; }
   BottomScreen::Info shownInfo() const { return shownInfo_; }
   // The turn just ended, in a line (TurnLog), a while after a bot's turn
   // ends (not your own: you made it), and how far it shows (0 to 1, fading
@@ -325,7 +325,7 @@ public:
   std::optional<float> outlineRow() const;
   // How far the HUD is shown (0 gone, 1 all there): out as a show takes the
   // stage, back as it ends or its tile or die starts back to its place
-  float hudShown() const { return hud_.shown(showsNow()); }
+  float hudShown() const { return game_.hud.shown(showsNow()); }
 
 private:
   bool startMotion(const TableSnapshot &snapshot);
@@ -402,9 +402,6 @@ private:
   GameSounds *sounds_ = nullptr;
   // The shows' sounds on their clocks (ShowSounds)
   ShowSounds showSounds_;
-  // When your turn's banner's words come in (the game's clock), for its
-  // figure on the instrument
-  std::optional<double> yourTurnAt_;
   RealClock::time_point now_, lastFrame_;
   Animations animations_ = Animations::Full;
   Bots bots_ = Bots::Normal;
@@ -415,16 +412,63 @@ private:
   int pacedTurn_ = 0;
   bool botsTurn_ = false; // (the turn paced: a bot's, its shows' sounds softer if quieter)
 
-  // The game as last sent, and how it's shown moving, on the game's own
-  // time (Gregory 8.4: it stops while the game is held)
-  std::optional<TableSnapshot> latest_;
+  // Everything of one game: what's shown of it and what holds it, gone
+  // with it (stopGame: the next starts clean, with nothing left to forget)
+  struct PerGame {
+    // The game as last sent, and how it's shown moving, on the game's own
+    // time (Gregory 8.4: it stops while the game is held)
+    std::optional<TableSnapshot> latest;
+    bool taking = false; // (the console taken, the table told: till its next state)
+    BoardMotion motion;
+    double motionStarted = -1e9;
+    // When your turn's banner's words come in (the game's clock), for its
+    // figure on the instrument
+    std::optional<double> yourTurnAt;
+    bool rollAsked = false; // (you've said to throw the dice: Roll or A)
+    // A roll the host threw (a game between devices: TableSnapshot::hostRolls),
+    // its dice still to throw here, landing on it
+    std::optional<std::pair<int, int>> hostRoll;
+    std::optional<Action> moveWaiting; // (your move, sent once the pieces have landed)
+    bool rollPrompted = false;         // (the banner says ROLL THE DICE, until you do)
+    // The start: the board coming down, then looked at a moment
+    bool comingDown = false;
+    std::optional<RealClock::time_point> lookingSince;
+    // The banners waiting their turn (BannerQueue), and the choice the
+    // banner was for
+    BannerQueue banners;
+    std::optional<Pickers::ResourceChoice> bannerFor;
+    // The choice just answered, until the game has moved on: a state the
+    // table sent before it took the answer opens it again for a frame, and
+    // its banner came back for that frame
+    std::optional<Pickers::ResourceChoice> answered;
+    bool placingBannerAfterDeal = false;  // (the start's placing: after the hands' deal)
+    TradeArrival tradeArrival;            // (an offer to you: its banner, then the trade screen)
+    std::optional<double> outlineMovedAt; // (the turn's outline moving: since)
+    Fading hud{kSecondsHudFade};          // (the HUD: out while a show has the stage)
+    // What shows over the board for a while, each on the shows' clock
+    DiscoveryShow discovery;
+    SalvageShow salvage; // (salvage's cards over its find, then off)
+    DealtShow dealt;
+    HomePayShow homePay;
+    RollPayShow rollPay;
+    ScorePops scorePops;
+    CardPlayShow cardPlay;
+    PickShow pick;
+    HandShow hand;
+    std::optional<WinCelebration> celebration;
+    // The last turn told in a line (turnLine), and the turns ended as last
+    // seen
+    std::optional<TurnLog::Turn> turnLine;
+    int turnsSeen = 0;
+    std::uint8_t holds = 0;
+    bool youPaused = false;
+  };
+  PerGame game_;
+
   bool playing_ = false;
-  int you_ = -1;        // (the snapshot's viewer: the person holding the console)
-  bool taking_ = false; // (the console taken, the table told: till its next state)
+  int you_ = -1; // (the snapshot's viewer: the person holding the console)
   PlayerNames names_;
-  BoardMotion motion_;
   ScratchPadd::GameClock gameClock_, showClock_;
-  double motionStarted_ = -1e9;
   ShipCloseUp closeUp_; // (how the latest move is shown)
   CloseUps closeUps_ = CloseUps::Everyone;
   // The show camera: close to a ship flying or picked, back to the game's
@@ -432,61 +476,24 @@ private:
   // The roll's physics dice, and the table's seed last thrown
   RollDice roll_;
   std::uint64_t thrownSeed_ = 0;
-  bool rollAsked_ = false; // (you've said to throw the dice: Roll or A)
-  // A roll the host threw (a game between devices: TableSnapshot::hostRolls),
-  // its dice still to throw here, landing on it
-  std::optional<std::pair<int, int>> hostRoll_;
-  std::optional<Action> moveWaiting_; // (your move, sent once the pieces have landed)
-  bool rollPrompted_ = false;         // (the banner says ROLL THE DICE, until you do)
-  // The start: the board coming down, then looked at a moment
-  bool comingDown_ = false;
-  std::optional<RealClock::time_point> lookingSince_;
 
-  // The turn banner, and the choice its banner was for
+  // The turn banner
   ScratchPadd::Banner banner_;
-  // The banners waiting their turn (BannerQueue)
-  BannerQueue banners_;
   void startWaitingBanner();
   void bannerHurried(); // (B or a choice made it go: the next after the gap from now)
-  std::optional<Pickers::ResourceChoice> bannerFor_;
-  // The choice just answered, until the game has moved on: a state the
-  // table sent before it took the answer opens it again for a frame, and
-  // its banner came back for that frame
-  std::optional<Pickers::ResourceChoice> answered_;
-  bool placingBannerAfterDeal_ = false; // (the start's placing: after the hands' deal)
-  TradeArrival tradeArrival_;           // (an offer to you: its banner, then the trade screen)
   // The views you open (Show resources, another player's panel)
   BottomScreen::Info shownInfo_ = BottomScreen::Info::None;
   int othersShown_ = -1; // (the other player last shown: which way the carousel turns)
   CardsShow cards_;
   PanelShow others_{kSecondsPanel};
-  std::optional<double> outlineMovedAt_; // (the turn's outline moving: since)
   int outlineFrom_ = 0;
-  Fading hud_{kSecondsHudFade}; // (the HUD: out while a show has the stage)
-  // What shows over the board for a while, each on the shows' clock
-  DiscoveryShow discovery_;
-  SalvageShow salvage_; // (salvage's cards over its find, then off)
-  DealtShow dealt_;
   FirstRollShow firstRoll_;
-  HomePayShow homePay_;
-  RollPayShow rollPay_;
-  ScorePops scorePops_;
-  CardPlayShow cardPlay_;
-  PickShow pick_;
-  HandShow hand_;
-  std::optional<WinCelebration> celebration_;
-  // The last turn told in a line (turnLine), since when (the game's clock),
-  // and the turns ended as last seen
-  std::optional<TurnLog::Turn> turnLine_;
-  double turnLineAt_ = 0;
-  int turnsSeen_ = 0;
+  double turnLineAt_ = 0; // (the turn told in a line: since when, the game's clock)
 
   // The first-time tips, and the idle hint's wait (TipsAndHint)
   TipsAndHint tips_;
   void followIdleHint();
 
-  std::uint8_t holds_ = 0;
-  bool youPaused_ = false;
   bool touchChanged_ = true;
 };
 

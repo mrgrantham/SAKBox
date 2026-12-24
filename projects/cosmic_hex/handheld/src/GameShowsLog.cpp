@@ -24,7 +24,7 @@ std::array<ShowSeen, kShowKinds> GameShows::seen() const {
     banner.on = banner_.showing(g);
     banner.moving = banner.on;
     banner.visible = top == OverBoard::Hud || top == OverBoard::Pick ||
-                     (top == OverBoard::HomePay && homePay_.waitingForGame(t));
+                     (top == OverBoard::HomePay && game_.homePay.waitingForGame(t));
     banner.key = banner_.startedAt().value_or(0);
     banner.elapsed = g - banner.key;
     banner.rate = gameRate;
@@ -40,65 +40,65 @@ std::array<ShowSeen, kShowKinds> GameShows::seen() const {
   }
   {
     ShowSeen &pieces = at(ShowKind::Pieces);
-    pieces.on = pieces.moving = latest_ && piecesMoving();
+    pieces.on = pieces.moving = game_.latest && piecesMoving();
     pieces.visible = !covered;
-    pieces.key = motionStarted_;
-    pieces.elapsed = g - motionStarted_;
+    pieces.key = game_.motionStarted;
+    pieces.elapsed = g - game_.motionStarted;
     pieces.rate = gameRate;
   }
   {
     ShowSeen &discovery = at(ShowKind::Discovery);
-    discovery.on = discovery_.waiting();
-    discovery.moving = discovery_.moving(t);
+    discovery.on = game_.discovery.waiting();
+    discovery.moving = game_.discovery.moving(t);
     discovery.visible = top == OverBoard::Discovery;
-    if (const Discovery::Found *found = discovery_.current())
+    if (const Discovery::Found *found = game_.discovery.current())
       discovery.key = (found->hex.q + 50) * 100 + (found->hex.r + 50);
-    discovery.elapsed = t - discovery_.startsAt().value_or(t);
+    discovery.elapsed = t - game_.discovery.startsAt().value_or(t);
     discovery.rate = showsRate;
   }
   {
     ShowSeen &salvage = at(ShowKind::Salvage);
-    salvage.on = salvage_.on();
-    salvage.moving = salvage_.moving(t);
+    salvage.on = game_.salvage.on();
+    salvage.moving = game_.salvage.moving(t);
     salvage.visible = top == OverBoard::Discovery || top == OverBoard::Salvage;
     salvage.key = 1; // (one at a time, each from its start to its cards landed)
     salvage.rate = showsRate;
   }
   {
     ShowSeen &home = at(ShowKind::HomePay);
-    home.on = homePay_.current() != nullptr;
-    home.moving = homePay_.moving(t) && !homePay_.waitingForGame(t);
+    home.on = game_.homePay.current() != nullptr;
+    home.moving = game_.homePay.moving(t) && !game_.homePay.waitingForGame(t);
     home.visible = top == OverBoard::HomePay;
-    home.key = homePay_.outAt();
-    home.elapsed = t - homePay_.outAt();
+    home.key = game_.homePay.outAt();
+    home.elapsed = t - game_.homePay.outAt();
     home.rate = showsRate;
   }
   {
     ShowSeen &flights = at(ShowKind::CardFlights);
-    flights.moving = rollPay_.moving(t);
-    flights.on = rollPay_.waiting() || flights.moving;
+    flights.moving = game_.rollPay.moving(t);
+    flights.on = game_.rollPay.waiting() || flights.moving;
     flights.visible = flights.moving;
-    flights.key = rollPay_.waiting() ? -1 : rollPay_.startAt();
-    flights.elapsed = t - rollPay_.startAt();
+    flights.key = game_.rollPay.waiting() ? -1 : game_.rollPay.startAt();
+    flights.elapsed = t - game_.rollPay.startAt();
     flights.rate = showsRate;
   }
   {
     ShowSeen &play = at(ShowKind::CardPlay);
-    play.on = cardPlay_.current() != nullptr;
-    play.moving = cardPlay_.moving(t);
+    play.on = game_.cardPlay.current() != nullptr;
+    play.moving = game_.cardPlay.moving(t);
     play.visible = top == OverBoard::CardPlay;
-    play.key = cardPlay_.startedAt().value_or(-1);
-    play.elapsed = t - cardPlay_.startedAt().value_or(t);
+    play.key = game_.cardPlay.startedAt().value_or(-1);
+    play.elapsed = t - game_.cardPlay.startedAt().value_or(t);
     play.rate = showsRate;
   }
   {
     ShowSeen &dealt = at(ShowKind::Dealt);
-    dealt.on = dealt_.on();
+    dealt.on = game_.dealt.on();
     // (held at its start while the stage isn't its own: DealtShow::waitFor)
-    dealt.moving = dealt_.on() && top == OverBoard::Dealt;
+    dealt.moving = game_.dealt.on() && top == OverBoard::Dealt;
     dealt.visible = dealt.moving;
-    dealt.elapsed = dealt_.seconds(t);
-    dealt.key = dealt_.thrownAt();
+    dealt.elapsed = game_.dealt.seconds(t);
+    dealt.key = game_.dealt.thrownAt();
     dealt.rate = showsRate;
   }
   {
@@ -111,16 +111,16 @@ std::array<ShowSeen, kShowKinds> GameShows::seen() const {
   }
   {
     ShowSeen &hand = at(ShowKind::Hand);
-    hand.moving = hand_.showing(t);
-    hand.on = hand_.queued() || hand.moving;
+    hand.moving = game_.hand.showing(t);
+    hand.on = game_.hand.queued() || hand.moving;
     hand.visible = hand.moving && !cards_.showing(t);
-    hand.key = hand_.startedAt().value_or(-1);
-    hand.elapsed = t - hand_.startedAt().value_or(t);
+    hand.key = game_.hand.startedAt().value_or(-1);
+    hand.elapsed = t - game_.hand.startedAt().value_or(t);
     hand.rate = showsRate;
   }
   {
     ShowSeen &party = at(ShowKind::Celebration);
-    party.on = party.moving = party.visible = celebration_.has_value();
+    party.on = party.moving = party.visible = game_.celebration.has_value();
     party.key = 1;
     party.rate = showsRate;
   }
