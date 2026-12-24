@@ -360,6 +360,79 @@ TEST(BottomScreenTest, TouchAShipThenWhereItGoes) {
   EXPECT_EQ(screen.mode(), Mode::Board);
 }
 
+// The board's pointer (the white chevron) goes where you choose; touching
+// the corner chosen again puts it down and the pointer with it, not back to
+// the ship or what was chosen before (the user's); B does the same, and the
+// next touch brings it back. A place the app took, touched again, too
+TEST(BottomScreenTest, TheChosenCornerTouchedAgainPutsThePointerAway) {
+  const State state =
+      TestTables::playedUntil([](const State &s) { return s.phase == Phase::Main; });
+  const auto legal = Game::legalActions(state);
+  const auto move = std::find_if(legal.begin(), legal.end(),
+                                 [](const Action &a) { return a.kind == Kind::Move; });
+  ASSERT_NE(move, legal.end());
+  const Corner from = state.ships[static_cast<std::size_t>(move->a)].corner;
+  const Corner to = boardCorners()[static_cast<std::size_t>(move->b)];
+  BottomScreen screen(kWidth, kHeight);
+  screen.update(state, legal, true);
+  EXPECT_FALSE(screen.pointerPlace(std::nullopt).has_value()); // (nothing to choose yet)
+  screen.tap(128, 96, BoardPicture::Spot{from.hex, from});
+  ASSERT_EQ(screen.mode(), Mode::Placing);
+  EXPECT_EQ(screen.pointerPlace(std::nullopt), from); // (the ship picked up)
+  screen.tap(128, 96, BoardPicture::Spot{to.hex, to});
+  EXPECT_EQ(screen.pointerPlace(std::nullopt), to); // (where it's to go)
+  // Touched again: put down, and no pointer (it went back to the ship)
+  screen.tap(128, 96, BoardPicture::Spot{to.hex, to});
+  EXPECT_FALSE(screen.chosenPlacement().has_value());
+  EXPECT_EQ(screen.mode(), Mode::Placing); // (its moves still marked)
+  EXPECT_FALSE(screen.pointerPlace(std::nullopt).has_value());
+  EXPECT_FALSE(screen.pointerPlace(from).has_value());
+  // Touched once more: chosen, the pointer there
+  screen.tap(128, 96, BoardPicture::Spot{to.hex, to});
+  EXPECT_EQ(screen.pointerPlace(std::nullopt), to);
+  // B: put down, the pointer too; a touch after brings it back
+  EXPECT_TRUE(screen.press(BottomScreen::Key::Back).used);
+  EXPECT_FALSE(screen.chosenPlacement().has_value());
+  EXPECT_FALSE(screen.pointerPlace(std::nullopt).has_value());
+  screen.tap(128, 96, BoardPicture::Spot{to.hex, to});
+  EXPECT_EQ(screen.pointerPlace(std::nullopt), to);
+  // A place the app took (not this screen's), touched again: put away
+  // until the next touch
+  BottomScreen board(kWidth, kHeight);
+  board.update(state, legal, true);
+  const Corner elsewhere = boardCorners().front();
+  EXPECT_EQ(board.pointerPlace(elsewhere), elsewhere);
+  board.putPointerAway();
+  EXPECT_FALSE(board.pointerPlace(elsewhere).has_value());
+  board.tap(128, 96, BoardPicture::Spot{elsewhere.hex, elsewhere});
+  EXPECT_EQ(board.pointerPlace(elsewhere), elsewhere);
+}
+
+// The start's placing: the pointer on the marked place nearest the board's
+// middle until one's touched; that one touched again, it's put away (not
+// back to the nearest)
+TEST(BottomScreenTest, TheStartsChosenPlaceTouchedAgainPutsThePointerAway) {
+  State state = newGame(4, agreedRules(boardR3(), 4));
+  SeededRandom::Generator dealer(3);
+  while (state.phase == Phase::StartCardsDraw)
+    Game::apply(state, Game::dealerAction(state, dealer));
+  ASSERT_EQ(state.phase, Phase::PlaceColony);
+  const std::vector<Action> legal = Game::legalActions(state);
+  BottomScreen screen(kWidth, kHeight);
+  screen.update(state, legal, true);
+  const std::optional<Corner> nearest = screen.pointerPlace(std::nullopt);
+  ASSERT_TRUE(nearest.has_value());
+  const auto marked = screen.placingCorners();
+  const auto other =
+      std::find_if(marked.begin(), marked.end(), [&](const Corner &c) { return c != *nearest; });
+  ASSERT_NE(other, marked.end());
+  screen.tap(128, 96, BoardPicture::Spot{other->hex, *other});
+  EXPECT_EQ(screen.pointerPlace(std::nullopt), *other);
+  screen.tap(128, 96, BoardPicture::Spot{other->hex, *other});
+  EXPECT_FALSE(screen.chosenPlacement().has_value());
+  EXPECT_FALSE(screen.pointerPlace(std::nullopt).has_value());
+}
+
 // While a ship's moves are marked, a touch elsewhere puts it down and is
 // the app's (the board's pointer goes there)
 TEST(BottomScreenTest, ATouchElsewherePutsTheShipDown) {

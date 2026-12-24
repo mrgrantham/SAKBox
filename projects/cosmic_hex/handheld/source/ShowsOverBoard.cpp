@@ -521,46 +521,13 @@ std::optional<CosmicHex::Corner> ScreenPadd::pointerCorner() const {
   if (!shows_.playing() || !shows_.latest() || !shows_.latest()->yourMove || !bottomScreen_ ||
       flow_.screen() != ScreenFlow::Screen::Game)
     return std::nullopt;
-  const std::vector<CosmicHex::Corner> places = bottomScreen_->placingCorners();
-  const std::optional<int> ship = bottomScreen_->selectedShip();
-  const std::optional<CosmicHex::Corner> pointed = bottomScreen_->focusedPlace();
-  if (places.empty() && !ship && !selected_ && !bottomScreen_->placingBlockade() && !pointed)
-    return std::nullopt; // (nothing to choose on the board, nothing touched)
   const double t = showsNow();
   const bool busy = shows_.showsPlaying() || shows_.banner().moving(gameNow()) ||
                     shows_.shownInfo() != BottomScreen::Info::None || shows_.cards().showing(t) ||
                     shows_.hand().moving(t) || shows_.pick().at(t);
   if (busy)
     return std::nullopt;
-  // (the D-pad's: where it's stepped to)
-  if (pointed)
-    return pointed;
-  // (the blockade: centred on the planet chosen, else on the first it can
-  // go to; a tile's middle is corner -1)
-  if (bottomScreen_->placingBlockade()) {
-    const auto hexes = bottomScreen_->placingHexes();
-    if (const auto chosen = bottomScreen_->chosenPlacement())
-      return CosmicHex::Corner{
-          shows_.latest()->state.planets[static_cast<std::size_t>(chosen->a)].hex, -1};
-    if (!hexes.empty())
-      return CosmicHex::Corner{hexes.front(), -1};
-  }
-  // (what you've chosen to place, or where a ship's to go: there, ahead
-  // of the ship itself)
-  if (const std::optional<CosmicHex::Action> chosen = bottomScreen_->chosenPlacement())
-    if (const MoveSpot spot = spotOf(shows_.latest()->state, *chosen); !spot.corners.empty())
-      return spot.corners.back();
-  const auto &ships = shows_.latest()->state.ships;
-  if (ship && *ship >= 0 && *ship < static_cast<int>(ships.size()))
-    return ships[static_cast<std::size_t>(*ship)].corner;
-  if (selected_) // (touched: there, marked or not)
-    return selected_->corner;
-  // (nothing touched yet: the place nearest the board's middle, in view)
-  const auto fromMiddle = [](const CosmicHex::Corner &corner) {
-    const Scene::Transform at = BoardPieces::onCorner(corner);
-    return at.m[0][3] * at.m[0][3] + at.m[2][3] * at.m[2][3];
-  };
-  return *std::ranges::min_element(places, {}, fromMiddle);
+  return bottomScreen_->pointerPlace(selected_ ? std::optional(selected_->corner) : std::nullopt);
 }
 
 // Whether anything on the stage moves now: the board coming down, the

@@ -320,6 +320,8 @@ void ScreenPadd::tapBoardAt(int x, int y, const std::optional<BoardPicture::Spot
     const bool same = selected_ && spot && selected_->corner == spot->corner;
     selected_ = same ? std::nullopt : spot;
     tapPointer_ = selected_.has_value();
+    if (same && bottomScreen_)
+      bottomScreen_->putPointerAway();
   } else if (bottomScreen_ && bottomScreen_->chosenPlacement()) {
     tapPointer_ = true; // (a marked place chosen: the pointer taps it)
   }

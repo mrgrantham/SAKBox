@@ -193,6 +193,18 @@ public:
   // nothing before a touch. Touching another marked place moves it,
   // touching it again (or B) puts it down, and Confirm (or A) places it
   std::optional<Action> chosenPlacement() const { return chosen_; }
+  // Where the board's pointer (the white chevron) points while you choose
+  // on the board, `touched` the place last touched that this screen didn't
+  // take (the app's): the D-pad's place; the blockade's planet chosen
+  // (corner -1), else the first it can go to; the place chosen; the ship
+  // whose moves are marked; what was touched; else the marked place nearest
+  // the board's middle. None with nothing to choose and nothing touched, or
+  // once the pointer's put away: a chosen place touched again (or B) puts
+  // it down and the pointer with it, not back to what was chosen before
+  // (the user's), until the next touch or press
+  std::optional<Corner> pointerPlace(const std::optional<Corner> &touched) const;
+  // ...the pointer put away (the app's: a place it took touched again)
+  void putPointerAway() { pointerAway_ = true; }
 
   // Feedback for a tap on a button (the user's: taps that did
   // nothing gave no sign they'd landed): the button flashes and a short
@@ -319,6 +331,7 @@ private:
   bool blockadeSaid_ = false;    // (nowhere to go: said once, the move queued)
   void followBlockade(const State &state, const std::vector<Action> &legal);
   std::optional<Action> chosen_; // (Placing: touched, for Confirm to place)
+  bool pointerAway_ = false;     // (pointerPlace: put away, until the next touch or press)
   Outcome confirmChosen();       // (Confirm or A: what's chosen, placed)
   BoardButtons::Fades fades_;    // (buttons coming and going)
   std::optional<Pickers::ResourceChoice> resources_;

@@ -1,3 +1,4 @@
+#include <CosmicHex/Handheld/BoardPieces.hpp>
 #include <CosmicHex/Handheld/BottomScreen.hpp>
 #include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/MoveSpots.hpp>
@@ -189,6 +190,7 @@ BottomScreen::Outcome BottomScreen::tap(int x, int y,
   // from what it chose)
   focus_.reset();
   refused_ = false;
+  pointerAway_ = false;
   Outcome outcome = touch(x, y, spot);
   outcome.refused = refused_;
   dropStaleFocus();
@@ -291,13 +293,15 @@ BottomScreen::Outcome BottomScreen::touch(int x, int y,
       return {std::nullopt, true};
     }
     // A marked corner touched while placing: chosen, for Confirm to place;
-    // it again: taken back. False if the touch wasn't on one
+    // it again: taken back, and the pointer with it. False if the touch
+    // wasn't on one
     const auto chooseMarkedCorner = [&] {
       if (spot)
         for (const Action &a : placing_) {
           const MoveSpot where = spotOf(state_, a);
           if (!where.corners.empty() && where.corners.back() == spot->corner) {
-            if (chosen_ == a)
+            pointerAway_ = chosen_ == a;
+            if (pointerAway_)
               chosen_.reset();
             else
               chosen_ = a;
@@ -321,7 +325,8 @@ BottomScreen::Outcome BottomScreen::touch(int x, int y,
       if (spot)
         for (const Action &a : placing_)
           if (state_.planets[static_cast<std::size_t>(a.a)].hex == spot->hex) {
-            if (chosen_ == a)
+            pointerAway_ = chosen_ == a;
+            if (pointerAway_)
               chosen_.reset();
             else
               chosen_ = a;
@@ -703,6 +708,7 @@ std::vector<Hex> BottomScreen::placingHexes() const {
 
 BottomScreen::Outcome BottomScreen::press(Key key) {
   refused_ = false;
+  pointerAway_ = false;
   Outcome outcome = pressKey(key);
   outcome.refused = refused_;
   return outcome;
@@ -914,6 +920,43 @@ std::optional<int> BottomScreen::selectedShip() const {
   if (mode_ != Mode::Placing || placingShip_ < 0)
     return std::nullopt;
   return placingShip_;
+}
+
+std::optional<Corner> BottomScreen::pointerPlace(const std::optional<Corner> &touched) const {
+  // (the D-pad's: where it's stepped to)
+  if (const std::optional<Corner> pointed = focusedPlace())
+    return pointed;
+  if (pointerAway_)
+    return std::nullopt;
+  const std::vector<Corner> places = placingCorners();
+  const std::optional<int> ship = selectedShip();
+  if (places.empty() && !ship && !touched && !blockadePlacing_)
+    return std::nullopt; // (nothing to choose on the board, nothing touched)
+  // (the blockade: centred on the planet chosen, else on the first it can
+  // go to; a tile's middle is corner -1)
+  if (blockadePlacing_) {
+    if (chosen_)
+      return Corner{state_.planets[static_cast<std::size_t>(chosen_->a)].hex, -1};
+    if (const std::vector<Hex> hexes = placingHexes(); !hexes.empty())
+      return Corner{hexes.front(), -1};
+  }
+  // (what you've chosen to place, or where a ship's to go: there, ahead
+  // of the ship itself)
+  if (chosen_)
+    if (const MoveSpot spot = spotOf(state_, *chosen_); !spot.corners.empty())
+      return spot.corners.back();
+  if (ship && *ship < static_cast<int>(state_.ships.size()))
+    return state_.ships[static_cast<std::size_t>(*ship)].corner;
+  if (touched) // (touched: there, marked or not)
+    return touched;
+  if (places.empty())
+    return std::nullopt;
+  // (nothing touched yet: the place nearest the board's middle, in view)
+  const auto fromMiddle = [](const Corner &corner) {
+    const ScratchPadd::Scene::Transform at = BoardPieces::onCorner(corner);
+    return at.m[0][3] * at.m[0][3] + at.m[2][3] * at.m[2][3];
+  };
+  return *std::ranges::min_element(places, {}, fromMiddle);
 }
 
 std::vector<Corner> BottomScreen::placingCorners() const {

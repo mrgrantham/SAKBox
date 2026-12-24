@@ -167,9 +167,10 @@ BottomScreen::Outcome BottomScreen::pressOnBoard(Key key) {
     if (mode_ == Mode::Placing) {
       if (focusedPlace())
         focus_.reset();
-      if (chosen_)
+      if (chosen_) {
         chosen_.reset();
-      else if (!startPlacing_ && !blockadePlacing_) // (those must be placed)
+        pointerAway_ = true;
+      } else if (!startPlacing_ && !blockadePlacing_) // (those must be placed)
         mode_ = Mode::Board;
       return {std::nullopt, true};
     }
