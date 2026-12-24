@@ -69,8 +69,7 @@ void GameShows::stopGame() {
   comingDown_ = false;
   lookingSince_.reset();
   banner_.stop();
-  bannersWaiting_.clear();
-  bannerFreeAt_ = -1e9;
+  banners_.clear();
   bannerFor_.reset();
   answered_.reset();
   tradeArrival_ = TradeArrival();
@@ -489,7 +488,7 @@ void GameShows::promptForYourRoll() {
   // (not before the shows the dice wait for: a find still to show waited
   // in turn for the banner, which holds until you roll, so neither came)
   const bool showsFirst = homePay_.current() || discovery_.waiting() || cardPlay_.current();
-  if (waits && !rollPrompted_ && !showsFirst && bannersWaiting_.empty() && !stageTaken()) {
+  if (waits && !rollPrompted_ && !showsFirst && banners_.empty() && !stageTaken()) {
     banner_.then(gameNow(), {"ROLL THE DICE", "touch Roll, or press A", true},
                  BoardColours::ofPlayer(you()));
     rollPrompted_ = true;
@@ -707,7 +706,7 @@ void GameShows::updatePick() {
       banner_.hurry(gameNow());
       bannerHurried();
     }
-    std::erase_if(bannersWaiting_, [](const WaitingBanner &waiting) { return waiting.forChoice; });
+    banners_.dropChoices();
     bannerFor_.reset();
     pick_.show(std::nullopt, showsNow());
     return;
@@ -791,8 +790,7 @@ bool GameShows::yourChoiceWaits() const {
     return true;
   // (a choice of resources: once its banner has been read, as a person
   // answers it; answered at once, its banner went in the frame it came in)
-  if (playing_ && bannerFor_ &&
-      (banner_.moving(g) || std::ranges::any_of(bannersWaiting_, &WaitingBanner::forChoice)))
+  if (playing_ && bannerFor_ && (banner_.moving(g) || banners_.holdsAChoice()))
     return true;
   if (!playing_ || !latest_ || !latest_->yourMove || !choiceWaits())
     return false;
@@ -838,7 +836,7 @@ void GameShows::updateHolds() {
   holdFor(Hold::RollPay, rollPay_.waiting() || rollPay_.moving(t));
   holdFor(Hold::CardPlay, toComeHolds && cardPlay_.current() != nullptr);
   holdFor(Hold::Stage, (latest_ && piecesMoving()) || banner_.moving(gameNow()) ||
-                           (toComeHolds && !bannersWaiting_.empty()));
+                           (toComeHolds && !banners_.empty()));
 }
 
 // Whether a show over the board has the stage, from its start until it's
@@ -908,7 +906,7 @@ void GameShows::takeTurn(ShowKind kind) {
   // (the dice too: thrown, they're seen till they've gone)
   // (and banners waiting their turn, before it: they'd have run straight
   // on, ahead of it, before they waited their gap)
-  const bool bannerFirst = banner_.moving(gameNow()) || !bannersWaiting_.empty();
+  const bool bannerFirst = banner_.moving(gameNow()) || !banners_.empty();
   if (!another && !findFirst && !bannerFirst && roll_.idle())
     return;
   const double soon = now + 1e-6; // (not this frame)
@@ -936,16 +934,12 @@ void GameShows::takeTurn(ShowKind kind) {
 void GameShows::showBanner(const std::string &title, const std::string &note,
                            ScratchPadd::Scene::Colour colour, AfterWords after, bool forChoice) {
   const double g = gameNow();
-  if (banner_.moving(g) || bannerMustWait() || g < bannerFreeAt_ || !bannersWaiting_.empty()) {
+  if (banner_.moving(g) || bannerMustWait() || banners_.waits(g)) {
     // (a waiting offer's banner replaced: its screen in place, not waiting
     // for words that won't come)
-    std::erase_if(bannersWaiting_, [&](const WaitingBanner &waiting) {
-      const bool offer = waiting.after == AfterWords::Trade;
-      if (offer)
-        tradeArrival_.skip();
-      return offer;
-    });
-    bannersWaiting_.push_back({title, note, colour, after, forChoice});
+    for (int offers = banners_.dropOffers(); offers > 0; --offers)
+      tradeArrival_.skip();
+    banners_.push({title, note, colour, after, forChoice});
     if (after == AfterWords::Trade)
       tradeArrival_.waitForBanner();
   } else {
@@ -960,19 +954,18 @@ void GameShows::showBanner(const std::string &title, const std::string &note,
 // Animation", 2.4 Staging, p. 38)
 void GameShows::startWaitingBanner() {
   const double g = gameNow();
-  if (banner_.moving(g))
-    bannerFreeAt_ = g + banner_.remaining(g) + kSecondsBetweenBanners;
-  if (bannersWaiting_.empty() || banner_.moving(g) || bannerMustWait() || g < bannerFreeAt_)
+  if (banner_.moving(g)) {
+    banners_.busyUntil(g + banner_.remaining(g));
     return;
-  const WaitingBanner next = bannersWaiting_.front();
-  bannersWaiting_.erase(bannersWaiting_.begin());
-  banner_.start(g, {{next.title, next.note}}, next.colour);
-  afterWords(next.after);
+  }
+  const std::optional<BannerQueue::Waiting> next = banners_.next(g, bannerMustWait());
+  if (!next)
+    return;
+  banner_.start(g, {{next->title, next->note}}, next->colour);
+  afterWords(next->after);
 }
 
-void GameShows::bannerHurried() {
-  bannerFreeAt_ = std::min(bannerFreeAt_, gameNow() + kSecondsBetweenBanners);
-}
+void GameShows::bannerHurried() { banners_.hurried(gameNow()); }
 
 void GameShows::afterWords(AfterWords after) {
   const std::optional<double> wordsIn = banner_.lastEntersAt();

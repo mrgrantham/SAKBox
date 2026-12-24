@@ -118,6 +118,7 @@ cc_library(
     ],
     hdrs = [
         "include/CosmicHex/Handheld/BadgeShape.hpp",
+        "include/CosmicHex/Handheld/BannerQueue.hpp",
         "include/CosmicHex/Handheld/BoardButtons.hpp",
         "include/CosmicHex/Handheld/BoardFocus.hpp",
         "include/CosmicHex/Handheld/BoardMotion.hpp",

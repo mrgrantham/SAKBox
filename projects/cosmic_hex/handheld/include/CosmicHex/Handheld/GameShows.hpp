@@ -17,6 +17,7 @@
 //   switch (shows.overBoard()) ...                // what to draw over the board
 #pragma once
 
+#include <CosmicHex/Handheld/BannerQueue.hpp>
 #include <CosmicHex/Handheld/BoardMotion.hpp>
 #include <CosmicHex/Handheld/BottomScreen.hpp>
 #include <CosmicHex/Handheld/CameraRig.hpp>
@@ -149,7 +150,7 @@ public:
   static constexpr double kSecondsHeldClose = ShowCamera::kSecondsHeldClose;
   // The gap between one banner gone and the next waiting coming in (the
   // game's seconds): a beat to see the first has ended
-  static constexpr double kSecondsBetweenBanners = 0.3;
+  static constexpr double kSecondsBetweenBanners = BannerQueue::kSecondsBetweenBanners;
   // Whether the game's screen shows (not the pause menu, the title)
   void setInGame(bool inGame) { inGame_ = inGame; }
   // The first-time tips (Tips): on or off, and which have been shown (the
@@ -376,10 +377,7 @@ private:
   // wait for them)
   bool diceOrTheirPayOut() const;
   void takeTurn(ShowKind kind);
-  // What comes in after a banner's words: nothing, the trade screen down
-  // the touch panel (an offer to you: TradeArrival), or your turn's figure
-  // on the instrument (its sound)
-  enum class AfterWords : std::uint8_t { Nothing, Trade, YourTurn };
+  using AfterWords = BannerQueue::AfterWords;
   void showBanner(const std::string &title, const std::string &note,
                   ScratchPadd::Scene::Colour colour, AfterWords after = AfterWords::Nothing,
                   bool forChoice = false);
@@ -454,19 +452,8 @@ private:
 
   // The turn banner, and the choice its banner was for
   ScratchPadd::Banner banner_;
-  // The banners waiting their turn, in order: for the stage (a show over the
-  // board has it, or the dice are out), or for the banner before to have
-  // gone and a moment after it (kSecondsBetweenBanners); whether the trade
-  // screen comes down after one, and whether it asks your choice of a
-  // resource (gone once it's made)
-  struct WaitingBanner {
-    std::string title, note;
-    ScratchPadd::Scene::Colour colour;
-    AfterWords after = AfterWords::Nothing;
-    bool forChoice = false;
-  };
-  std::vector<WaitingBanner> bannersWaiting_;
-  double bannerFreeAt_ = -1e9; // (the game's clock: the last banner gone, and the gap after)
+  // The banners waiting their turn (BannerQueue)
+  BannerQueue banners_;
   void startWaitingBanner();
   void bannerHurried(); // (B or a choice made it go: the next after the gap from now)
   std::optional<Pickers::ResourceChoice> bannerFor_;
