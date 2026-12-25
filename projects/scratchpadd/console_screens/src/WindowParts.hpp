@@ -6,6 +6,8 @@
 // only.
 #pragma once
 
+#include "FrameRecorder.hpp"
+
 #include <ScratchPadd/ConsoleScreens/DesktopScreens.hpp>
 
 #include <ScratchPadd/Scene/Desktop/Desktop.hpp>
@@ -17,15 +19,12 @@
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <optional>
 #include <string>
 #include <vector>
 
 namespace ScratchPadd::ConsoleScreens {
-
-using Clock = std::chrono::steady_clock;
 
 // The window's colours: dark round the screens, a line round each (the
 // small touch screen's lit while the mouse is over it: a click there
@@ -44,9 +43,8 @@ inline constexpr float kMargin = 8, kButtonPadding = 8, kEdge = 1;
 // The main screen's scale in a new window, in points (on a Retina screen
 // twice that in pixels)
 inline constexpr int kNewWindowScale = 2;
-// A recording's frames: one every tenth of a second; stacked, each console
-// pixel a square this many across
-inline constexpr auto kFrameEvery = std::chrono::milliseconds(100);
+// A recording of the screens stacked: each console pixel a square this many
+// across
 inline constexpr int kStackedScale = 2;
 // Every view in the window is seen by the same camera, its quad kDistance
 // away filling it
@@ -194,16 +192,17 @@ struct ScreenPicture {
 // Keeps `kept` in `placed`'s remembered file, if it has one
 void keepRemembered(const Window &placed, const RememberedWindow &kept);
 
-// A recording's frame, `width` x `height` (RGB, rows from the top), written
-// to `folder` as the PNG numbered `frame`
-void writeFrame(const std::string &folder, int frame, int width, int height,
-                const std::vector<unsigned char> &rgb);
-
-// A frame of `renderer`'s, read back whole (into `frame`) and taken a pixel
-// in each `width` x `height` points' square (a Retina screen's four: half
-// its pixels across, for smaller files), as RGB rows from the top; none if
-// it's smaller than that
-std::vector<unsigned char> framePoints(const Scene::Renderer &renderer, int width, int height,
-                                       Scene::Desktop::FramePixels &frame);
+// The frame `renderer` just drew in `display` (hidden), if one's due in its
+// recording: read back whole (into `frame`), and written at the window's size
+// in points (half a Retina screen's pixels across, for smaller files)
+inline void recordWindow(FrameRecorder &recorder, const Scene::Renderer &renderer,
+                         const Scene::Display &display, Scene::Desktop::FramePixels &frame) {
+  const auto now = FrameRecorder::Clock::now();
+  if (!recorder.due(now))
+    return;
+  Scene::Desktop::readFrame(renderer, frame);
+  recorder.take(now, {frame.width, frame.height, frame.pixels},
+                {display.width(), display.height()});
+}
 
 } // namespace ScratchPadd::ConsoleScreens

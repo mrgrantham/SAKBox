@@ -78,8 +78,7 @@ private:
   GLFWcursor *pointing_ = nullptr;
   bool pointingShown_ = false;
   Scene::Desktop::FramePixels frame_;
-  int frames_ = 0;
-  Clock::time_point nextFrame_{};
+  std::optional<FrameRecorder> recorder_;
 };
 
 } // namespace ScratchPadd::ConsoleScreens

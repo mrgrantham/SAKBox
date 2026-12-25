@@ -62,6 +62,33 @@ cc_test(
     ],
 )
 
+# What an app draws, as numbered PNGs in a folder at a steady rate
+# (FrameRecorder.hpp). It knows nothing of screens or consoles, so any desktop
+# app could record with it
+cc_library(
+    name = "frame_recorder",
+    srcs = ["src/FrameRecorder.cpp"],
+    hdrs = ["src/FrameRecorder.hpp"],
+    strip_include_prefix = "src/",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//projects/scratchpadd/scene",
+        "//projects/scratchpadd/storage",
+        "@stb",  # (stb_image_write)
+    ],
+)
+
+cc_test(
+    name = "FrameRecorder_test",
+    size = "small",
+    srcs = ["tests/FrameRecorder_test.cpp"],
+    deps = [
+        ":frame_recorder",
+        "@gtest//:gtest_main",
+        "@stb",  # (stb_image, to read them back)
+    ],
+)
+
 # The same calls on a desktop: both screens in one window, one big and the
 # other small or the two side by side, at whole-number scales, the mouse
 # the stylus on the touch screen (DesktopScreens.hpp), so a console app
@@ -83,13 +110,13 @@ cc_library(
     target_compatible_with = ["@platforms//os:macos"],
     visibility = ["//visibility:public"],
     deps = [
+        ":frame_recorder",
         ":screen_layout",
         "//projects/scratchpadd/input",
         "//projects/scratchpadd/scene",
         "//projects/scratchpadd/scene/desktop",
         "//projects/scratchpadd/storage",
         "@glfw",
-        "@stb",  # (a recording's frames: stb_image_write)
     ],
 )
 

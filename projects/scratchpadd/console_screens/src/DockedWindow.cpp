@@ -22,6 +22,8 @@ Size DockedWindow::newSize(const Window &placed) {
 
 DockedWindow::DockedWindow(const Window &placed, Scene::Display &stage)
     : placed_(placed), uiSize_(placed.uiSize.value_or(1)), stage_(stage) {
+  if (!placed.record.empty())
+    recorder_.emplace(placed.record);
   if (GLFWwindow *window = stage_.glfw()) {
     if (onADesktopScreen(placed.left, placed.top))
       glfwSetWindowPos(window, placed.left, placed.top);
@@ -204,13 +206,8 @@ void DockedWindow::drawDock(Scene::Renderer &renderer) {
 }
 
 void DockedWindow::frameEnded() {
-  if (placed_.record.empty() || !renderer_ || Clock::now() < nextFrame_)
-    return;
-  nextFrame_ = Clock::now() + kFrameEvery;
-  const int width = stage_.width(), height = stage_.height();
-  const std::vector<unsigned char> rgb = framePoints(*renderer_, width, height, frame_);
-  if (!rgb.empty())
-    writeFrame(placed_.record, frames_++, width, height, rgb);
+  if (recorder_ && renderer_)
+    recordWindow(*recorder_, *renderer_, stage_, frame_);
 }
 
 void DockedWindow::remember() const {

@@ -14,11 +14,7 @@
 
 #include <ScratchPadd/Storage/Files.hpp>
 
-#define STB_IMAGE_WRITE_IMPLEMENTATION
-#include <stb/stb_image_write.h>
-
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -44,6 +40,8 @@ public:
   OneWindow(const Window &placed, Size stage, std::unique_ptr<Scene::Display> opened)
       : placed_(placed), choice_(placed.screens), opened_(std::move(opened)), display_(*opened_),
         renderer_(display_) {
+    if (!placed.record.empty())
+      recorder_.emplace(placed.record);
     top_.make(renderer_, stage);
     touch_.make(renderer_, LayoutSizes{}.touch); // (until its first picture)
     if (GLFWwindow *window = display_.glfw()) {
@@ -128,13 +126,12 @@ public:
   void showStage(const Scene::Renderer &stage) {
     readStage(stage);
     draw();
-    if (!placed_.record.empty() && Clock::now() >= nextFrame_) {
-      nextFrame_ = Clock::now() + kFrameEvery;
-      if (placed_.recordAs == Recorded::Stacked)
-        recordStacked();
-      else
-        recordFrame();
-    }
+    if (!recorder_)
+      return;
+    if (placed_.recordAs == Recorded::Stacked)
+      recordStacked(*recorder_);
+    else
+      recordWindow(*recorder_, renderer_, display_, windowFrame_);
   }
 
 private:
@@ -276,40 +273,24 @@ private:
   }
 
   // The two screens stacked as a 3DS has them, the touch screen centred under
-  // the top one, each console pixel kStackedScale across, as a PNG
-  void recordStacked() {
+  // the top one, each console pixel kStackedScale across, when a frame's due
+  void recordStacked(FrameRecorder &recorder) const {
+    const auto now = FrameRecorder::Clock::now();
+    if (!recorder.due(now))
+      return;
     const int width = std::max(top_.size.width, touch_.size.width) * kStackedScale;
     const int height = (top_.size.height + touch_.size.height) * kStackedScale;
-    std::vector<unsigned char> rgb(static_cast<std::size_t>(width) * height * 3);
-    for (std::size_t i = 0; i < rgb.size(); i += 3) {
-      rgb[i] = kBorder.r;
-      rgb[i + 1] = kBorder.g;
-      rgb[i + 2] = kBorder.b;
-    }
+    std::vector<Scene::Colour> pixels(static_cast<std::size_t>(width) * height, kBorder);
     const auto put = [&](const ScreenPicture &picture, int left, int top) {
       for (int y = 0; y < picture.size.height * kStackedScale; ++y)
-        for (int x = 0; x < picture.size.width * kStackedScale; ++x) {
-          const Scene::Colour &c =
+        for (int x = 0; x < picture.size.width * kStackedScale; ++x)
+          pixels[static_cast<std::size_t>(top + y) * width + left + x] =
               picture.pixels[static_cast<std::size_t>(y / kStackedScale) * picture.size.width +
                              static_cast<std::size_t>(x / kStackedScale)];
-          unsigned char *at = &rgb[(static_cast<std::size_t>(top + y) * width + left + x) * 3];
-          at[0] = c.r;
-          at[1] = c.g;
-          at[2] = c.b;
-        }
     };
     put(top_, (width - top_.size.width * kStackedScale) / 2, 0);
     put(touch_, (width - touch_.size.width * kStackedScale) / 2, top_.size.height * kStackedScale);
-    writeFrame(placed_.record, frames_++, width, height, rgb);
-  }
-
-  // The window's frame, at its size in points (whole console pixels: each
-  // is a whole number of points from scale 2 on a Retina screen), as a PNG
-  void recordFrame() {
-    const int width = display_.width(), height = display_.height();
-    const std::vector<unsigned char> rgb = framePoints(renderer_, width, height, windowFrame_);
-    if (!rgb.empty())
-      writeFrame(placed_.record, frames_++, width, height, rgb);
+    recorder.take(now, {width, height, pixels}, {width, height});
   }
 
   Window placed_;
@@ -324,8 +305,7 @@ private:
   GLFWcursor *pointing_ = nullptr;
   bool pointingShown_ = false;
   Scene::Desktop::FramePixels stageFrame_, windowFrame_;
-  int frames_ = 0;
-  Clock::time_point nextFrame_{};
+  std::optional<FrameRecorder> recorder_;
 };
 
 // What the calls that aren't a window's own share (main thread only): the
@@ -356,32 +336,6 @@ void keepRemembered(const Window &placed, const RememberedWindow &kept) {
   if (!Storage::saveFile(path, {reinterpret_cast<const std::uint8_t *>(text.data()), text.size()},
                          error))
     std::fprintf(stderr, "The window's layout wasn't kept: %s\n", error.c_str());
-}
-
-void writeFrame(const std::string &folder, int frame, int width, int height,
-                const std::vector<unsigned char> &rgb) {
-  char name[32];
-  std::snprintf(name, sizeof(name), "/frame%05d.png", frame);
-  stbi_write_png((folder + name).c_str(), width, height, 3, rgb.data(), width * 3);
-}
-
-std::vector<unsigned char> framePoints(const Scene::Renderer &renderer, int width, int height,
-                                       Scene::Desktop::FramePixels &frame) {
-  Scene::Desktop::readFrame(renderer, frame);
-  if (width <= 0 || height <= 0 || frame.width < width || frame.height < height)
-    return {};
-  const int per = frame.width / width;
-  std::vector<unsigned char> rgb(static_cast<std::size_t>(width) * height * 3);
-  for (int y = 0; y < height; ++y)
-    for (int x = 0; x < width; ++x) {
-      const Scene::Colour &c = frame.pixels[static_cast<std::size_t>(y * per) * frame.width +
-                                            static_cast<std::size_t>(x * per)];
-      unsigned char *at = &rgb[(static_cast<std::size_t>(y) * width + x) * 3];
-      at[0] = c.r;
-      at[1] = c.g;
-      at[2] = c.b;
-    }
-  return rgb;
 }
 
 void placeWindow(Window window) { gPlaced = std::move(window); }

@@ -54,8 +54,8 @@ enum class Recorded { AsShown, Stacked };
 // in the app's files folder (Storage::Folders) that keeps how the screens
 // were shown and the window's size and place when it closes, for the next
 // run to open as it was (remembered(), below; none: nothing kept). Or,
-// recording (a folder), the window drawn hidden and its frames written
-// there, ten a second, as PNGs (as shown: at the window's size in points,
+// recording (a folder, made if it isn't there), the window drawn hidden and
+// its frames written there, ten a second, as PNGs (as shown: at the window's size in points,
 // half a Retina screen's pixels across, for smaller files), so a recording
 // needs nothing of the desktop's own screen; a recording keeps nothing.
 // Set before the stage opens
