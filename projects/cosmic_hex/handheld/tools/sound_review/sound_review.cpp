@@ -71,9 +71,10 @@ std::string fileNameOf(SoundMoment moment) {
 
 // A file to write (the tool stops if it can't be)
 std::FILE *openForWriting(const std::filesystem::path &path) {
-  std::FILE *file = std::fopen(path.c_str(), "w");
+  // (string(): a path's own characters are wide on Windows)
+  std::FILE *file = std::fopen(path.string().c_str(), "w");
   if (!file) {
-    std::fprintf(stderr, "can't write %s\n", path.c_str());
+    std::fprintf(stderr, "can't write %s\n", path.string().c_str());
     std::exit(1);
   }
   return file;
@@ -624,6 +625,6 @@ int main(int argc, char **argv) {
   reviewMoments(outDir, banks, games);
   reviewDice(outDir, banks, games.front());
   reviewMontage(outDir, banks, games.front());
-  std::fprintf(stderr, "written to %s\n", outDir.c_str());
+  std::fprintf(stderr, "written to %s\n", outDir.string().c_str());
   return 0;
 }

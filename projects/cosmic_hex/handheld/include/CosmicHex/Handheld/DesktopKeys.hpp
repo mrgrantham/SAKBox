@@ -50,8 +50,8 @@ inline constexpr std::array<std::pair<ScratchPadd::Input::Key, Command>, 10> kKe
 }};
 
 inline std::optional<Command> commandFor(ScratchPadd::Input::Key key) {
-  const auto *at = std::find_if(kKeys.begin(), kKeys.end(),
-                                [key](const auto &bound) { return bound.first == key; });
+  const auto at = std::find_if(kKeys.begin(), kKeys.end(),
+                               [key](const auto &bound) { return bound.first == key; });
   return at == kKeys.end() ? std::nullopt : std::optional<Command>(at->second);
 }
 
