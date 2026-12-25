@@ -61,11 +61,14 @@ void GameShows::stopGame() {
   game_ = PerGame();
   camera_.stop();
   roll_.stop();
+  thrownSeed_ = 0; // (between devices the next game's first roll can have the same)
   banner_.stop();
   firstRoll_.stop();
   tips_.clear();
-  if (bottomScreen_)
+  if (bottomScreen_) {
     bottomScreen_->setTip(std::nullopt);
+    bottomScreen_->lookAway(); // (a view left open: followInfo closes it)
+  }
 }
 
 void GameShows::boardDown() {

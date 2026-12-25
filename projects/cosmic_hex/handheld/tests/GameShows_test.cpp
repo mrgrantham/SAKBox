@@ -597,6 +597,45 @@ TEST(GameShowsTest, RestartStartsTheNextGameClean) {
   EXPECT_EQ(plays.back().cut(), ShowLog::Cut::None);
 }
 
+// A game between devices left just after your first roll, and another whose
+// first comes after as many moves, its seed the same: Roll asks for that one
+// too (taken for the last game's, thrown already, it did nothing for good)
+TEST(GameShowsTest, TheNextGamesRollIsItsOwn) {
+  Stage stage(true);
+  State yourRoll = mainPart(0);
+  yourRoll.phase = Phase::RollDraw;
+  TableSnapshot waiting = TestTables::snapshotWith(yourRoll);
+  waiting.hostRolls = waiting.waitingForDice = true;
+  waiting.diceSeed = 7;
+  for (const std::size_t game : {1u, 2u}) {
+    stage.arrive(waiting);
+    EXPECT_TRUE(stage.shows.yourRollWaits()) << "game " << game;
+    stage.shows.askRoll();
+    EXPECT_TRUE(stage.framesUntil([&] { return stage.played.size() == game; })) << "game " << game;
+    stage.shows.stopGame();
+    stage.shows.startGame(true, namesOf(true), false);
+  }
+}
+
+// A view left open (Show resources) isn't the next game's: it stayed open
+// over it, the table not held as it is for one you open
+TEST(GameShowsTest, AViewLeftOpenIsntTheNextGames) {
+  Stage stage(true);
+  BottomScreen screen(256, 192);
+  stage.shows.setBottomScreen(&screen);
+  stage.arrive(TestTables::snapshotWith(mainPart(1)));
+  stage.frame();
+  screen.tap(10, 10, std::nullopt); // (Show resources)
+  stage.frame();
+  ASSERT_TRUE(stage.shows.held(Hold::Info));
+  stage.shows.stopGame();
+  stage.shows.startGame(true, namesOf(true), false);
+  stage.arrive(TestTables::snapshotWith(mainPart(1)));
+  stage.framesFor(3);
+  EXPECT_EQ(screen.info(), BottomScreen::Info::None);
+  EXPECT_FALSE(stage.shows.cards().showing(stage.shows.showsNow()));
+}
+
 // A home's pay that comes while a card played has the stage waits its turn:
 // never two shows over the board at once, each seen whole, in the order
 // they came
