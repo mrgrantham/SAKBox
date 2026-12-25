@@ -3,8 +3,9 @@
 // a listening service and a connecting one, through two loops; a connecting
 // service waiting for its listener; letting go of a service closing its
 // connections, each time, and as the loop stops; a line too long, and lines
-// for those who've left; someone who never reads; no file handles left. A
-// connection, accepted or made, sends small writes at once (TCP_NODELAY).
+// for those who've left; someone who never reads; no file handles left; a
+// host's name that's slow to look up. A connection, accepted or made, sends
+// small writes at once (TCP_NODELAY).
 #include <ScratchPadd/Network/LineService.hpp>
 #include <ScratchPadd/Network/Loop.hpp>
 #include <ScratchPadd/Network/StreamService.hpp>
@@ -16,6 +17,7 @@
 #include <cstddef>
 #include <functional>
 #include <future>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <string_view>
@@ -305,6 +307,94 @@ TEST(LoopTest, DetachReturnsAsTheLoopStops) {
     loop.stop();
     other.join();
   }
+}
+
+// A lookup that takes as long as the test says, as one of a name nobody
+// answers to would. (The thread that looks may outlive the test: it keeps this)
+struct SlowLookUp {
+  std::atomic<int> asked = 0;
+  std::atomic<bool> answer = false;
+};
+Network::Loop::LookUp waitingFor(const std::shared_ptr<SlowLookUp> &slow) {
+  return [slow](const std::string &, std::string &) {
+    ++slow->asked;
+    while (!slow->answer)
+      std::this_thread::sleep_for(5ms);
+    return std::string("127.0.0.1");
+  };
+}
+
+std::string stateOf(const Network::Loop &loop, const std::string &name) {
+  for (const auto &state : loop.states())
+    if (state.name == name)
+      return state.state;
+  return {};
+}
+
+// A host given by name: the loop's other services go on while it's looked up,
+// and it's connected to once it's found
+TEST(LoopTest, LookingUpANameHoldsNothingUp) {
+  std::string error;
+  Network::LineService server("server", {.port = 0}, {});
+  Network::Loop there;
+  ASSERT_TRUE(there.start(error)) << error;
+  there.attach(&server);
+
+  Text log;
+  const auto slow = std::make_shared<SlowLookUp>();
+  Network::StreamService stream("log", 0, [&](std::uint64_t &p) { return log.from(p); });
+  Network::LineService client("client", {.host = "a.name", .port = portOf(there, "server")}, {});
+  Network::Loop loop(true, waitingFor(slow));
+  ASSERT_TRUE(loop.start(error)) << error;
+  loop.attach(&stream);
+  Network::Socket reader = Network::Socket::connectTcp("127.0.0.1", portOf(loop, "log"), error);
+  ASSERT_TRUE(eventually([&] { return loop.states().at(0).connections == 1; }));
+
+  loop.attach(&client);
+  ASSERT_TRUE(eventually([&] { return slow->asked == 1; }));
+  log.append("still here\n");
+  stream.wake();
+  EXPECT_EQ(readFor(reader, 500ms), "still here\n");
+  EXPECT_EQ(stateOf(loop, "client"), "looking up a.name");
+  slow->answer = true;
+  EXPECT_TRUE(eventually([&] { return stateOf(loop, "client") == "connected"; }));
+}
+
+// Neither letting go of a service nor stopping the loop waits for a lookup,
+// which can't be cut short
+TEST(LoopTest, ALookupIsntWaitedFor) {
+  const auto slow = std::make_shared<SlowLookUp>();
+  Network::LineService one("one", {.host = "a.name", .port = 1}, {});
+  Network::LineService other("other", {.host = "another.name", .port = 1}, {});
+  Network::Loop loop(true, waitingFor(slow));
+  std::string error;
+  ASSERT_TRUE(loop.start(error)) << error;
+  loop.attach(&one);
+  loop.attach(&other);
+  ASSERT_TRUE(eventually([&] { return slow->asked >= 1; }));
+  auto stopped = std::async(std::launch::async, [&] {
+    loop.detach(&one);
+    loop.stop();
+  });
+  EXPECT_EQ(stopped.wait_for(1s), std::future_status::ready);
+  slow->answer = true;
+}
+
+// A name nobody has: said, and looked up again
+TEST(LoopTest, ANameNotFoundIsLookedUpAgain) {
+  const auto asked = std::make_shared<std::atomic<int>>(0);
+  Network::LineService client("client", {.host = "a.name", .port = 1}, {});
+  Network::Loop loop(true, [asked](const std::string &host, std::string &error) {
+    ++*asked;
+    error = "can't find " + host;
+    return std::string();
+  });
+  std::string error;
+  ASSERT_TRUE(loop.start(error)) << error;
+  loop.attach(&client);
+  EXPECT_TRUE(
+      eventually([&] { return stateOf(loop, "client") == "not connected: can't find a.name"; }));
+  EXPECT_TRUE(eventually([&] { return *asked == 2; }, Network::Loop::kRetry + 2s));
 }
 
 #if !defined(_WIN32)

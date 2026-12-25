@@ -68,3 +68,13 @@ TEST(SocketsTest, ThisDevicesAddressIsOneOfItsOwn) {
     return network.starts_with(mine + ",");
   })) << mine;
 }
+
+TEST(SocketsTest, NamesAreLookedUpAndAddressesAreAsTheyAre) {
+  EXPECT_TRUE(isAddress("192.168.4.25"));
+  EXPECT_FALSE(isAddress("localhost"));
+  EXPECT_FALSE(isAddress("192.168.4"));
+  EXPECT_FALSE(isAddress(""));
+  std::string error;
+  EXPECT_EQ(lookUp("192.168.4.25", error), "192.168.4.25");
+  EXPECT_EQ(lookUp("localhost", error), "127.0.0.1") << error;
+}

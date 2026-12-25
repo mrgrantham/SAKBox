@@ -67,6 +67,14 @@ std::vector<std::string> describeNetworks();
 // Windows, or where none is found, 255.255.255.255. Empty without a network
 std::vector<std::string> broadcastAddresses();
 
+// Whether `host` is a dotted address ("192.168.4.25"), so there's no name to
+// look up
+bool isAddress(const std::string &host);
+// The dotted address of `host`, a name or a dotted address already; "", with
+// `error`, if there's none. It waits for the system's answer, which can take
+// half a minute for a name nobody answers to
+std::string lookUp(const std::string &host, std::string &error);
+
 class Socket {
 public:
 #if defined(_WIN32)

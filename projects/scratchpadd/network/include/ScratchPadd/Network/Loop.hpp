@@ -12,6 +12,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -28,7 +29,7 @@ public:
     std::string where; // "port 5005", "192.168.4.25:5006"
     std::uint16_t port =
         0;             // the port it listens on (the one it got, if asked for any) or connects to
-    std::string state; // "listening", "connecting", "connected", or why not
+    std::string state; // "listening", "looking up a.name", "connecting", "connected", or why not
     unsigned connections = 0;
     std::uint64_t sent = 0, received = 0; // bytes
   };
@@ -41,8 +42,14 @@ public:
   // How often it looks for work without a wake socket to be woken by
   static constexpr std::chrono::milliseconds kWithoutWaker{50};
 
-  // `wakeSocket` false: none, as where one can't be made (tests)
-  explicit Loop(bool wakeSocket = true);
+  // The dotted address of a host given by name, or "" with `error`. It may
+  // take its time: it's called on a thread of its own (but on a 3DS), which
+  // nothing waits for, so it may still run once the loop has gone
+  using LookUp = std::function<std::string(const std::string &host, std::string &error)>;
+
+  // For tests: `wakeSocket` false: none, as where one can't be made; and
+  // `lookUp`, instead of the system's (Network::lookUp)
+  explicit Loop(bool wakeSocket = true, LookUp lookUp = {});
   ~Loop(); // stop()
   Loop(const Loop &) = delete;
   Loop &operator=(const Loop &) = delete;
@@ -68,14 +75,19 @@ public:
 private:
   struct Attached;
   struct Open;
+  struct Lookup;
   void run();
   void wake() const;
   void applyRequests();
   void open(Attached &attached);
+  void lookUp(Attached &attached);
+  void lookedUp(Attached &attached);
+  void connect(Attached &attached, const std::string &address);
   void connected(Attached &attached, Socket socket);
   void letGo(Attached &attached);
 
   bool wakeSocket_;
+  LookUp lookUp_;
   Socket waker_;
   std::string wakerProblem_;
   std::thread thread_;

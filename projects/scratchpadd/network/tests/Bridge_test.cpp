@@ -391,7 +391,7 @@ TEST(BridgeTest, ASilentSeatIsQuietUntilHeardAgain) {
   EXPECT_TRUE(game.one().bridge().taken(seat4)); // (quiet, not left)
   EXPECT_EQ(game.one().bridge().quiet, 1u << seat4) << "only the silent one";
   EXPECT_TRUE(eventually([&] { return game.two().bridge().quiet == (1u << seat4); }));
-  EXPECT_EQ(game.three().bridge().quiet, 1u << seat4);
+  EXPECT_TRUE(eventually([&] { return game.three().bridge().quiet == (1u << seat4); }));
 
   // Heard again (a heartbeat: an empty frame)
   ASSERT_EQ(silent.send(framed("")), 4);

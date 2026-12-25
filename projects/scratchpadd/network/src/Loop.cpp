@@ -4,6 +4,9 @@
 
 #include <algorithm>
 #include <array>
+#include <utility>
+
+using namespace std::chrono_literals;
 
 namespace ScratchPadd::Network {
 
@@ -13,12 +16,20 @@ struct Loop::Open {
   Connection connection;
 };
 
+// A name being looked up. Its thread holds on to it too, as a lookup can't be
+// cut short: it may finish when the loop, or the service, has gone
+struct Loop::Lookup {
+  std::string address, error; // what it found, once it's done
+  std::atomic<bool> done = false;
+};
+
 // A service the loop runs: its listening socket or outgoing connection, its
 // connections, and what it's done
 struct Loop::Attached {
   Service *service;
   Service::Endpoint endpoint;
   Socket listening;                                 // (listening services)
+  std::shared_ptr<Lookup> lookup;                   // (connecting services: its host's name)
   Socket connecting;                                // (connecting services: on its way)
   std::vector<std::unique_ptr<Open>> open;          // its connections
   std::chrono::steady_clock::time_point retryAt{};  // (the next try, after one that failed)
@@ -27,14 +38,21 @@ struct Loop::Attached {
   std::uint64_t sent = 0, received = 0;
   bool listens() const { return endpoint.host.empty(); }
   // Neither listening, connected nor on its way to it: to be tried again
-  bool down() const { return listens() ? !listening.valid() : open.empty() && !connecting.valid(); }
+  bool down() const {
+    return listens() ? !listening.valid() : open.empty() && !connecting.valid() && !lookup;
+  }
+  void notConnected(const std::string &why) {
+    state = "not connected: " + why;
+    retryAt = std::chrono::steady_clock::now() + kRetry;
+  }
   // Whether its listening socket is asked for connections now
   bool accepts(std::chrono::steady_clock::time_point now) const {
     return listening.valid() && now >= acceptAt;
   }
 };
 
-Loop::Loop(bool wakeSocket) : wakeSocket_(wakeSocket) {}
+Loop::Loop(bool wakeSocket, LookUp lookUp)
+    : wakeSocket_(wakeSocket), lookUp_(lookUp ? std::move(lookUp) : Network::lookUp) {}
 Loop::~Loop() { stop(); }
 
 bool Loop::start(std::string &error) {
@@ -111,15 +129,46 @@ void Loop::open(Attached &attached) {
     }
     return;
   }
-  // An outgoing connection: started now, waited for with the other sockets
-  // (connected()), and tried again kRetry after it fails (the other side
-  // may not be there yet)
+  // An outgoing connection: a dotted address at once, a name once it's found
+  if (isAddress(attached.endpoint.host))
+    connect(attached, attached.endpoint.host);
+  else
+    lookUp(attached);
+}
+
+// Looks up an attached service's host on a thread of its own: the loop has
+// others to serve, and a name nobody answers to can take half a minute
+void Loop::lookUp(Attached &attached) {
+  attached.state = "looking up " + attached.endpoint.host;
+  attached.lookup = std::make_shared<Lookup>();
+  const auto look = [found = attached.lookup, host = attached.endpoint.host, lookUp = lookUp_] {
+    found->address = lookUp(host, found->error);
+    found->done = true;
+  };
+#if defined(__3DS__)
+  look(); // (here: a thread left behind as the app ends would still be using its soc)
+#else
+  std::thread(look).detach();
+#endif
+}
+
+// What a lookup found
+void Loop::lookedUp(Attached &attached) {
+  const std::shared_ptr<Lookup> found = std::exchange(attached.lookup, nullptr);
+  if (found->address.empty())
+    attached.notConnected(found->error);
+  else
+    connect(attached, found->address);
+}
+
+// Started now, waited for with the other sockets (connected()), and tried
+// again kRetry after it fails (the other side may not be there yet)
+void Loop::connect(Attached &attached, const std::string &address) {
+  std::string error;
   bool pending = false;
-  Socket socket =
-      Socket::connectTcp(attached.endpoint.host, attached.endpoint.port, error, &pending);
+  Socket socket = Socket::connectTcp(address, attached.endpoint.port, error, &pending);
   if (!socket.valid()) {
-    attached.state = "not connected: " + error;
-    attached.retryAt = std::chrono::steady_clock::now() + kRetry;
+    attached.notConnected(error);
     return;
   }
   if (pending) {
@@ -186,7 +235,9 @@ void Loop::run() {
     applyRequests();
     const auto now = std::chrono::steady_clock::now();
     for (auto &attached : attached_) {
-      if (attached->down() && now >= attached->retryAt)
+      if (attached->lookup && attached->lookup->done)
+        lookedUp(*attached);
+      else if (attached->down() && now >= attached->retryAt)
         open(*attached); // (again)
       for (auto &open : attached->open)
         attached->service->pump(open->connection); // anything new to send
@@ -197,13 +248,18 @@ void Loop::run() {
     // (the waker first, if there is one)
     std::vector<Socket::Handle> sockets;
     std::vector<bool> wantWrite;
-    bool resting = false; // a listening socket left out, for a little
+    // A second at most (outgoing connections are retried, and the states
+    // kept up to date); without a waker, kWithoutWaker, to see new work
+    std::chrono::milliseconds wait = waker_.valid() ? 1000ms : kWithoutWaker;
     if (waker_.valid()) {
       sockets.push_back(waker_.handle());
       wantWrite.push_back(false);
     }
     for (auto &attached : attached_) {
-      resting = resting || now < attached->acceptAt;
+      if (now < attached->acceptAt) // (its port left alone for a little)
+        wait = std::min(wait, kAcceptRest);
+      if (attached->lookup) // (nothing wakes the loop for it: its thread may outlive it)
+        wait = std::min(wait, kWithoutWaker);
       if (attached->accepts(now)) {
         sockets.push_back(attached->listening.handle());
         wantWrite.push_back(false);
@@ -218,16 +274,11 @@ void Loop::run() {
       }
     }
     std::vector<bool> readable, writable;
-    // A second at most (outgoing connections are retried, and the states
-    // kept up to date); without a waker, kWithoutWaker, to see new work
-    const int wait = resting          ? static_cast<int>(kAcceptRest.count())
-                     : waker_.valid() ? 1000
-                                      : static_cast<int>(kWithoutWaker.count());
     if (sockets.empty()) {
-      std::this_thread::sleep_for(std::chrono::milliseconds(wait)); // (WSAPoll takes no empty list)
+      std::this_thread::sleep_for(wait); // (WSAPoll takes no empty list)
       continue;
     }
-    if (!waitForAny(sockets, wantWrite, wait, readable, writable))
+    if (!waitForAny(sockets, wantWrite, static_cast<int>(wait.count()), readable, writable))
       continue;
     std::size_t at = 0;
     if (waker_.valid() && readable[at++])
@@ -246,8 +297,7 @@ void Loop::run() {
           if (socket.finishConnecting(error)) {
             connected(*attached, std::move(socket));
           } else {
-            attached->state = "not connected: " + error;
-            attached->retryAt = std::chrono::steady_clock::now() + kRetry;
+            attached->notConnected(error);
           }
         }
       }
@@ -343,7 +393,7 @@ void Loop::run() {
 
 namespace ScratchPadd::Network {
 struct Loop::Attached {};
-Loop::Loop(bool wakeSocket) : wakeSocket_(wakeSocket) {}
+Loop::Loop(bool wakeSocket, LookUp lookUp) : wakeSocket_(wakeSocket), lookUp_(std::move(lookUp)) {}
 Loop::~Loop() = default;
 bool Loop::start(std::string &error) {
   error = "no network on a DS or the web";

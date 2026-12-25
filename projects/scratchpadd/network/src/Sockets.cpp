@@ -253,6 +253,29 @@ std::vector<std::string> broadcastAddresses() {
 
 Socket::~Socket() { close(); }
 
+bool isAddress(const std::string &host) {
+  in_addr at{};
+  return ::inet_pton(AF_INET, host.c_str(), &at) == 1;
+}
+
+std::string lookUp(const std::string &host, std::string &error) {
+  if (isAddress(host))
+    return host;
+  if (!start(error))
+    return {};
+  addrinfo hints{};
+  hints.ai_family = AF_INET;
+  hints.ai_socktype = SOCK_STREAM;
+  addrinfo *found = nullptr;
+  if (::getaddrinfo(host.c_str(), nullptr, &hints, &found) != 0 || !found) {
+    error = "can't find " + host;
+    return {};
+  }
+  const std::string address = dotted(reinterpret_cast<sockaddr_in *>(found->ai_addr)->sin_addr);
+  ::freeaddrinfo(found);
+  return address;
+}
+
 Socket::Socket(Socket &&other) noexcept : handle_(std::exchange(other.handle_, kNone)) {}
 
 Socket &Socket::operator=(Socket &&other) noexcept {
@@ -306,19 +329,11 @@ Socket Socket::connectTcp(const std::string &host, std::uint16_t port, std::stri
                           bool *pending) {
   if (!start(error))
     return {};
+  const std::string address = lookUp(host, error);
+  if (address.empty())
+    return {};
   sockaddr_in at = addressOf(0, port);
-  if (::inet_pton(AF_INET, host.c_str(), &at.sin_addr) != 1) {
-    addrinfo hints{};
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_STREAM;
-    addrinfo *found = nullptr;
-    if (::getaddrinfo(host.c_str(), nullptr, &hints, &found) != 0 || !found) {
-      error = "can't find " + host;
-      return {};
-    }
-    at.sin_addr = reinterpret_cast<sockaddr_in *>(found->ai_addr)->sin_addr;
-    ::freeaddrinfo(found);
-  }
+  ::inet_pton(AF_INET, address.c_str(), &at.sin_addr);
   Socket socket(static_cast<Handle>(::socket(AF_INET, SOCK_STREAM, 0)));
   if (!socket.valid()) {
     error = "no socket: " + describeError(lastError());
