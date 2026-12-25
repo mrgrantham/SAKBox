@@ -10,6 +10,8 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <string_view>
 
 namespace ScratchPadd::Input {
@@ -78,12 +80,20 @@ public:
   struct Range {
     int minimum = -32768, maximum = 32767;
   };
-  // `vendor` its USB vendor (Sony, Microsoft, Nintendo), for its kind
-  explicit EvdevPad(std::uint16_t vendor);
+  // `vendor` its USB vendor (Sony, Microsoft, Nintendo), for its kind;
+  // `driver` the kernel's driver for it, by its name in sysfs ("xpad",
+  // "playstation"...), or empty if that can't be told
+  explicit EvdevPad(std::uint16_t vendor, std::string_view driver = {});
   // An axis's range, as EVIOCGABS gives it
   void setRange(int code, Range range);
-  // An event (struct input_event's type, code and value)
-  void apply(int type, int code, int value);
+  // An event (struct input_event's type, code and value). False once events
+  // have been lost, which the kernel says (SYN_DROPPED) when nobody has read
+  // them for a while: what's held can't be told from those that are left, so
+  // the pad's state must be read whole (setState)
+  bool apply(int type, int code, int value);
+  // The pad's state now, read whole: `valueOf(type, code)` gives a button's
+  // (0 or 1) or an axis's, or nothing for one it doesn't have
+  void setState(const std::function<std::optional<int>(int type, int code)> &valueOf);
   const Gamepad &pad() const { return pad_; }
 
 private:
@@ -91,6 +101,8 @@ private:
   void setStick(Stick &stick, bool isY, float value);
   Gamepad pad_;
   Range ranges_[0x20];
+  bool leftIsBtnX_ = false; // (Devices.cpp: buttonOfCode)
+  bool lostEvents_ = false; // since a SYN_DROPPED, until its report's end
 };
 
 } // namespace ScratchPadd::Input

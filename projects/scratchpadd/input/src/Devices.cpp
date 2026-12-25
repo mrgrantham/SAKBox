@@ -159,11 +159,17 @@ Gamepad fromXInput(const XInputState &s) {
 
 namespace {
 // Linux's input-event-codes.h
-constexpr int kEvKey = 1, kEvAbs = 3;
+constexpr int kEvSyn = 0, kEvKey = 1, kEvAbs = 3;
+constexpr int kSynReport = 0, kSynDropped = 3;
 constexpr int kAbsX = 0x00, kAbsY = 0x01, kAbsZ = 0x02, kAbsRx = 0x03, kAbsRy = 0x04, kAbsRz = 0x05,
               kAbsHat0X = 0x10, kAbsHat0Y = 0x11;
-// The kernel's gamepad buttons, by position (BTN_SOUTH...)
-Button buttonOfCode(int code, bool &known) {
+constexpr int kFirstButton = 0x130, kLastButton = 0x223;
+constexpr int kAxes[] = {kAbsX, kAbsY, kAbsZ, kAbsRx, kAbsRy, kAbsRz, kAbsHat0X, kAbsHat0Y};
+// The kernel's gamepad buttons, by position (BTN_SOUTH...). Two of the codes
+// have a second name, by an Xbox pad's labels, whose X is on the left:
+// BTN_NORTH is BTN_X too, and BTN_WEST BTN_Y. `leftIsBtnX` for a pad whose
+// driver means those.
+Button buttonOfCode(int code, bool leftIsBtnX, bool &known) {
   known = true;
   switch (code) {
   case 0x130:
@@ -171,9 +177,9 @@ Button buttonOfCode(int code, bool &known) {
   case 0x131:
     return Button::FaceRight; // BTN_EAST
   case 0x133:
-    return Button::FaceTop; // BTN_NORTH
+    return leftIsBtnX ? Button::FaceLeft : Button::FaceTop; // BTN_NORTH, BTN_X
   case 0x134:
-    return Button::FaceLeft; // BTN_WEST
+    return leftIsBtnX ? Button::FaceTop : Button::FaceLeft; // BTN_WEST, BTN_Y
   case 0x136:
     return Button::L; // BTN_TL
   case 0x137:
@@ -211,7 +217,13 @@ void setHeld(Gamepad &pad, Button button, bool down) {
 }
 } // namespace
 
-EvdevPad::EvdevPad(std::uint16_t vendor) {
+// xpad, the kernel's driver for Xbox pads by USB and the many made to act as
+// one, reports BTN_X and BTN_Y (xpad.c); Sony's drivers and Nintendo's go by
+// position (hid-playstation.c, hid-sony.c, hid-nintendo.c). By Bluetooth a
+// Microsoft pad has another driver, which passes on the pad's own numbers for
+// its buttons, X's being BTN_X's.
+EvdevPad::EvdevPad(std::uint16_t vendor, std::string_view driver)
+    : leftIsBtnX_(driver == "xpad" || vendor == 0x045e) {
   const Kind kind = vendor == 0x054c   ? Kind::PlayStation
                     : vendor == 0x045e ? Kind::Xbox
                     : vendor == 0x057e ? Kind::SwitchPro
@@ -236,16 +248,32 @@ void EvdevPad::setStick(Stick &stick, bool isY, float value) {
   (isY ? stick.y : stick.x) = toAxis(isY ? -value : value); // (evdev's y grows downward)
 }
 
-void EvdevPad::apply(int type, int code, int value) {
+void EvdevPad::setState(const std::function<std::optional<int>(int type, int code)> &valueOf) {
+  for (int code = kFirstButton; code <= kLastButton; ++code)
+    if (const std::optional<int> value = valueOf(kEvKey, code))
+      apply(kEvKey, code, *value);
+  for (const int code : kAxes)
+    if (const std::optional<int> value = valueOf(kEvAbs, code))
+      apply(kEvAbs, code, *value);
+}
+
+bool EvdevPad::apply(int type, int code, int value) {
+  if (type == kEvSyn && code == kSynDropped)
+    lostEvents_ = true;
+  if (lostEvents_) {
+    // The rest of the report the drop cut is part of the state to be read
+    lostEvents_ = type != kEvSyn || code != kSynReport;
+    return lostEvents_;
+  }
   if (type == kEvKey) {
     bool known = false;
-    const Button button = buttonOfCode(code, known);
+    const Button button = buttonOfCode(code, leftIsBtnX_, known);
     if (known)
       setHeld(pad_, button, value != 0);
-    return;
+    return true;
   }
   if (type != kEvAbs || code < 0 || code >= 0x20)
-    return;
+    return true;
   switch (code) {
   case kAbsX:
     setStick(pad_.left, false, normalised(code, value));
@@ -278,6 +306,7 @@ void EvdevPad::apply(int type, int code, int value) {
   default:
     break;
   }
+  return true;
 }
 
 } // namespace ScratchPadd::Input

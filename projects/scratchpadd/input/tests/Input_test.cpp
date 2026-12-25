@@ -7,12 +7,19 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <map>
+#include <optional>
 #include <string_view>
+#include <utility>
 
 using namespace ScratchPadd::Input;
 
 namespace {
-constexpr int kEvKey = 1, kEvAbs = 3;
+// Linux's input-event-codes.h
+constexpr int kEvSyn = 0, kEvKey = 1, kEvAbs = 3, kSynReport = 0, kSynDropped = 3;
+constexpr int kBtnSouth = 0x130, kBtnEast = 0x131, kBtnTr = 0x137;
+constexpr int kBtnNorthOrX = 0x133, kBtnWestOrY = 0x134; // (each two names for one code)
+constexpr int kAbsX = 0x00, kAbsZ = 0x02, kAbsHat0X = 0x10;
 
 // What the test's pad source gives the Reader
 Gamepad nextPad;
@@ -190,6 +197,80 @@ TEST(InputTest, Evdev) {
   EXPECT_FALSE(sony.pad().isHeld(Button::Up));
   EXPECT_EQ(EvdevPad(0x045e).pad().kind, Kind::Xbox);
   EXPECT_EQ(EvdevPad(0x1234).pad().kind, Kind::Other);
+}
+
+// The two face buttons whose codes have two names each. Xbox pads' driver
+// (xpad.c) reports X, on the left, as BTN_X, and Y, at the top, as BTN_Y;
+// input-event-codes.h has those as BTN_NORTH and BTN_WEST, which PlayStation's
+// and Nintendo's drivers report for the top button and the left.
+TEST(InputTest, EvdevLeftAndTopButtons) {
+  const auto heldBy = [](std::uint16_t vendor, std::string_view driver, int code) {
+    EvdevPad pad(vendor, driver);
+    pad.apply(kEvKey, code, 1);
+    return pad.pad().held;
+  };
+  constexpr std::uint16_t kSony = 0x054c, kNintendo = 0x057e, kMicrosoft = 0x045e, kHori = 0x0f0d;
+  using Pad = std::pair<std::uint16_t, std::string_view>;
+  for (const auto &[vendor, driver] :
+       {Pad{kSony, "playstation"}, Pad{kSony, "sony"}, Pad{kSony, ""}, Pad{kNintendo, "nintendo"},
+        Pad{kNintendo, ""}, Pad{kHori, "hid-generic"}, Pad{kHori, ""}}) {
+    EXPECT_EQ(heldBy(vendor, driver, kBtnNorthOrX), bitOf(Button::FaceTop)) << vendor << driver;
+    EXPECT_EQ(heldBy(vendor, driver, kBtnWestOrY), bitOf(Button::FaceLeft)) << vendor << driver;
+  }
+  // By USB, whoever made it; and by Bluetooth, where another driver passes on
+  // the pad's own numbers, the same ones
+  for (const auto &[vendor, driver] : {Pad{kMicrosoft, "xpad"}, Pad{kHori, "xpad"},
+                                       Pad{kMicrosoft, "microsoft"}, Pad{kMicrosoft, ""}}) {
+    EXPECT_EQ(heldBy(vendor, driver, kBtnNorthOrX), bitOf(Button::FaceLeft)) << vendor << driver;
+    EXPECT_EQ(heldBy(vendor, driver, kBtnWestOrY), bitOf(Button::FaceTop)) << vendor << driver;
+  }
+  // The other codes have one meaning on every pad
+  for (int code = 0x120; code < 0x230; ++code)
+    if (code != kBtnNorthOrX && code != kBtnWestOrY) {
+      EXPECT_EQ(heldBy(kMicrosoft, "xpad", code), heldBy(kSony, "playstation", code)) << code;
+    }
+}
+
+// The kernel keeps so many events for an app that isn't reading, then drops
+// them and says so. What's left of the report they were cut in is passed
+// over, and the pad's state asked for at its end, so a button let go
+// meanwhile isn't held for good.
+TEST(InputTest, EvdevStateIsReadAgainAfterLostEvents) {
+  EvdevPad pad(0x054c, "playstation");
+  pad.setRange(kAbsX, {0, 255});
+  pad.setRange(kAbsZ, {0, 255});
+  EXPECT_TRUE(pad.apply(kEvKey, kBtnSouth, 1));
+  EXPECT_TRUE(pad.apply(kEvAbs, kAbsHat0X, -1));
+  EXPECT_TRUE(pad.apply(kEvSyn, kSynReport, 0));
+
+  // Nobody reads: South and the D-pad are let go, East pressed, the stick
+  // and the trigger moved
+  EXPECT_TRUE(pad.apply(kEvSyn, kSynDropped, 0));
+  EXPECT_TRUE(pad.apply(kEvKey, kBtnTr, 1));
+  EXPECT_FALSE(pad.pad().isHeld(Button::R));
+  EXPECT_FALSE(pad.apply(kEvSyn, kSynReport, 0));
+
+  const std::map<std::pair<int, int>, int> now = {{{kEvKey, kBtnEast}, 1},
+                                                  {{kEvAbs, kAbsX}, 255},
+                                                  {{kEvAbs, kAbsZ}, 255},
+                                                  {{kEvAbs, kAbsHat0X}, 0}};
+  pad.setState([&](int type, int code) -> std::optional<int> {
+    const auto found = now.find({type, code});
+    if (found != now.end())
+      return found->second;
+    // (every button has a state; an axis the pad doesn't have, none)
+    return type == kEvKey ? std::optional(0) : std::nullopt;
+  });
+  EXPECT_EQ(pad.pad().held, bitOf(Button::FaceRight));
+  EXPECT_EQ(pad.pad().left.x, kStickFull);
+  EXPECT_EQ(pad.pad().left.y, 0);
+  EXPECT_EQ(pad.pad().leftTrigger, 65535);
+  EXPECT_EQ(pad.pad().rightTrigger, 0);
+
+  // The events after count as before
+  EXPECT_TRUE(pad.apply(kEvKey, kBtnEast, 0));
+  EXPECT_TRUE(pad.apply(kEvSyn, kSynReport, 0));
+  EXPECT_EQ(pad.pad().held, 0u);
 }
 
 // The keyboard through the standard map: keys held as buttons, WASD the

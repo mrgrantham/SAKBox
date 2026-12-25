@@ -13,7 +13,10 @@
 
 #include <cerrno>
 #include <chrono>
+#include <climits>
+#include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -26,36 +29,67 @@ struct Device {
   int fd = -1;
   EvdevPad pad;
   std::chrono::steady_clock::time_point lastEvent{};
-  Device(std::string p, int f, std::uint16_t vendor) : path(std::move(p)), fd(f), pad(vendor) {}
+  Device(std::string p, int f, std::uint16_t vendor, const std::string &driver)
+      : path(std::move(p)), fd(f), pad(vendor, driver) {}
   ~Device() {
     if (fd >= 0)
       close(fd);
   }
 };
 
-bool hasBit(const unsigned long *bits, int bit) {
-  constexpr int kBitsPerLong = sizeof(unsigned long) * 8;
+constexpr int kBitsPerLong = sizeof(unsigned long) * 8;
+using KeyBits = unsigned long[KEY_MAX / kBitsPerLong + 1]; // a bit for each key and button
+
+bool hasBit(const KeyBits &bits, int bit) {
   return (bits[bit / kBitsPerLong] >> (bit % kBitsPerLong)) & 1;
 }
 
-// A gamepad's device opened, or nullptr
-std::unique_ptr<Device> openPad(const std::string &path) {
+// The kernel's driver for an event device ("event5"), by its name in sysfs
+// ("xpad", "playstation"...), or empty if it has none there
+std::string driverOf(const std::string &event) {
+  // (the event device's input device's own device: the USB or HID one)
+  const std::string link = "/sys/class/input/" + event + "/device/device/driver";
+  char target[PATH_MAX];
+  const ssize_t length = readlink(link.c_str(), target, sizeof target);
+  if (length <= 0)
+    return {};
+  const std::string driver(target, static_cast<std::size_t>(length));
+  return driver.substr(driver.rfind('/') + 1);
+}
+
+// Where the pad is now, read whole: its events say only what changes
+void readState(Device &device) {
+  KeyBits held = {};
+  ioctl(device.fd, EVIOCGKEY(sizeof held), held); // (none held, if it can't be read)
+  device.pad.setState([&](int type, int code) -> std::optional<int> {
+    if (type == EV_KEY)
+      return hasBit(held, code);
+    input_absinfo info{};
+    if (ioctl(device.fd, EVIOCGABS(code), &info) < 0)
+      return std::nullopt;
+    return info.value;
+  });
+}
+
+// A gamepad's device opened ("event5"), or nullptr
+std::unique_ptr<Device> openPad(const std::string &event, const std::string &path) {
   const int fd = open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
   if (fd < 0)
     return nullptr;
-  unsigned long keys[(KEY_MAX + 1) / (sizeof(unsigned long) * 8) + 1] = {};
+  KeyBits keys = {};
   input_id id{};
   if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof keys), keys) < 0 || !hasBit(keys, BTN_GAMEPAD) ||
       ioctl(fd, EVIOCGID, &id) < 0) {
     close(fd);
     return nullptr;
   }
-  auto device = std::make_unique<Device>(path, fd, id.vendor);
+  auto device = std::make_unique<Device>(path, fd, id.vendor, driverOf(event));
   for (int code : {ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ}) {
     input_absinfo info{};
     if (ioctl(fd, EVIOCGABS(code), &info) == 0)
       device->pad.setRange(code, {info.minimum, info.maximum});
   }
+  readState(*device);
   return device;
 }
 
@@ -77,7 +111,7 @@ Gamepad readPlatformPad() {
         for (const auto &device : devices)
           known = known || device->path == path;
         if (!known)
-          if (auto device = openPad(path))
+          if (auto device = openPad(name, path))
             devices.push_back(std::move(device));
       }
       closedir(dir);
@@ -91,7 +125,8 @@ Gamepad readPlatformPad() {
     for (;;) {
       const ssize_t got = ::read(device.fd, &event, sizeof event);
       if (got == sizeof event) {
-        device.pad.apply(event.type, event.code, event.value);
+        if (!device.pad.apply(event.type, event.code, event.value))
+          readState(device);
         device.lastEvent = now;
         continue;
       }
