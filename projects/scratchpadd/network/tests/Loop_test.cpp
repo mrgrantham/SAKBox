@@ -2,8 +2,8 @@
 // served to readers from the start and as it grows; lines both ways between
 // a listening service and a connecting one, through two loops; a connecting
 // service waiting for its listener; letting go of a service closing its
-// connections. A connection, accepted or made, sends small writes at once
-// (TCP_NODELAY).
+// connections; a line too long, and lines for those who've left. A
+// connection, accepted or made, sends small writes at once (TCP_NODELAY).
 #include <ScratchPadd/Network/LineService.hpp>
 #include <ScratchPadd/Network/Loop.hpp>
 #include <ScratchPadd/Network/StreamService.hpp>
@@ -11,8 +11,10 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <future>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -50,6 +52,21 @@ std::string readFor(Network::Socket &socket, std::chrono::milliseconds within) {
     for (long n; (n = socket.receive(chunk)) > 0;)
       got.append(chunk, static_cast<std::size_t>(n));
   return got;
+}
+
+// Sends all of `bytes`, waiting where the other side is slow to take them;
+// false once the connection's gone
+bool sendAll(const Network::Socket &socket, std::string_view bytes) {
+  for (auto until = std::chrono::steady_clock::now() + 5s;
+       !bytes.empty() && std::chrono::steady_clock::now() < until;) {
+    const long sent = socket.send(bytes);
+    if (sent < 0)
+      return false;
+    if (sent == 0)
+      std::this_thread::sleep_for(1ms);
+    bytes.remove_prefix(static_cast<std::size_t>(sent));
+  }
+  return bytes.empty();
 }
 
 // A growing text, as a LogBuffer is
@@ -157,6 +174,117 @@ TEST(LoopTest, LinesBothWaysAndAConnectionWaitingForItsListener) {
   std::lock_guard lock(mutex);
   EXPECT_EQ(atServer, (std::vector<std::string>{"hello", "two\\tparts"}));
   EXPECT_EQ(atClient, (std::vector<std::string>{"echo hello", "echo two\\tparts"}));
+}
+
+// A line whose end never comes isn't kept for ever: its connection is closed
+// once there's more of it than any real line has, and the others go on
+TEST(LoopTest, ALineTooLongClosesItsConnection) {
+  std::mutex mutex;
+  std::vector<std::size_t> lengths;
+  Network::LineService lines("lines", {.port = 0},
+                             {.onLine = [&](std::uint32_t, const std::string &line) {
+                               std::lock_guard lock(mutex);
+                               lengths.push_back(line.size());
+                             }});
+  Network::Loop loop;
+  std::string error;
+  ASSERT_TRUE(loop.start(error)) << error;
+  loop.attach(&lines);
+  const std::uint16_t port = portOf(loop, "lines");
+  ASSERT_NE(port, 0);
+  Network::Socket endless = Network::Socket::connectTcp("127.0.0.1", port, error);
+  Network::Socket other = Network::Socket::connectTcp("127.0.0.1", port, error);
+  ASSERT_TRUE(endless.valid() && other.valid()) << error;
+
+  // One as long as a line may be arrives whole
+  constexpr std::size_t kLongest = Network::LineService::kLongestLine;
+  ASSERT_TRUE(sendAll(endless, std::string(kLongest, 'x') + "\n"));
+  EXPECT_TRUE(eventually([&] {
+    std::lock_guard lock(mutex);
+    return lengths == std::vector<std::size_t>{kLongest};
+  }));
+
+  sendAll(endless, std::string(2 * kLongest, 'x')); // (no newline)
+  char chunk[16];
+  EXPECT_TRUE(eventually([&] {
+    return endless.receive(chunk) == 0 || !Network::Socket::wouldBlock();
+  })) << "still connected";
+  ASSERT_TRUE(sendAll(other, "hello\n"));
+  EXPECT_TRUE(eventually([&] {
+    std::lock_guard lock(mutex);
+    return lengths == std::vector<std::size_t>{kLongest, 5};
+  }));
+}
+
+// A connection being closed takes no more, though it stays open while the
+// last things for it wait to be sent (here, to someone not reading them)
+TEST(LoopTest, NothingMoreComesFromAConnectionBeingClosed) {
+  std::mutex mutex;
+  std::vector<std::string> got;
+  Network::LineService lines("lines", {.port = 0},
+                             {.onLine = [&](std::uint32_t, const std::string &line) {
+                               std::lock_guard lock(mutex);
+                               got.push_back(line);
+                             }});
+  Network::Loop loop;
+  std::string error;
+  ASSERT_TRUE(loop.start(error)) << error;
+  loop.attach(&lines);
+  Network::Socket other = Network::Socket::connectTcp("127.0.0.1", portOf(loop, "lines"), error);
+  ASSERT_TRUE(other.valid()) << error;
+  ASSERT_TRUE(eventually([&] { return lines.hasConnections(); }));
+  lines.send(std::string(3 << 20, 'x')); // (more than the system takes to send)
+  sendAll(other, std::string(Network::LineService::kLongestLine + 8192, 'x'));
+  sendAll(other, "\nafter\n");
+  std::this_thread::sleep_for(200ms);
+  std::lock_guard lock(mutex);
+  EXPECT_TRUE(got.empty()) << got.size() << " lines, the last " << got.back().size() << " long";
+}
+
+// A line for everyone is for those connected then: with one of them gone
+// before it was sent to them, and the rest sent it, it's done with, not kept
+// for whoever connects next
+TEST(LoopTest, ALineForThoseWhoLeftReachesNoOneLater) {
+  std::promise<void> held, letGo;
+  Network::LineService *service = nullptr;
+  Network::LineService lines("lines", {.port = 0},
+                             {.onLine = [&](std::uint32_t, const std::string &line) {
+                               if (line == "hold") {
+                                 held.set_value();
+                                 letGo.get_future().wait();
+                               } else {
+                                 service->send("news");
+                               }
+                             }});
+  service = &lines;
+  Network::Loop loop;
+  std::string error;
+  ASSERT_TRUE(loop.start(error)) << error;
+  loop.attach(&lines);
+  const std::uint16_t port = portOf(loop, "lines");
+  ASSERT_NE(port, 0);
+  const auto connections = [&](unsigned count) {
+    return eventually([&] { return loop.states().at(0).connections == count; });
+  };
+  Network::Socket first = Network::Socket::connectTcp("127.0.0.1", port, error);
+  ASSERT_TRUE(connections(1)) << error;
+  Network::Socket second = Network::Socket::connectTcp("127.0.0.1", port, error);
+  ASSERT_TRUE(connections(2)) << error;
+
+  // While the loop's held, the first has it tell everyone and the second
+  // leaves: it then finds both at once, the first's before the second's
+  ASSERT_TRUE(sendAll(first, "hold\n"));
+  held.get_future().wait();
+  ASSERT_TRUE(sendAll(first, "tell everyone\n"));
+  second.close();
+  std::this_thread::sleep_for(100ms);
+  letGo.set_value();
+  EXPECT_EQ(readFor(first, 300ms), "news\n");
+  ASSERT_TRUE(connections(1));
+
+  Network::Socket third = Network::Socket::connectTcp("127.0.0.1", port, error);
+  ASSERT_TRUE(connections(2)) << error;
+  EXPECT_EQ(readFor(third, 300ms), "");
 }
 
 // Without a wake socket (a device where one can't be made), the loop still

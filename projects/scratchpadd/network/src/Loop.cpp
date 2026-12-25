@@ -256,8 +256,9 @@ void Loop::run() {
           const long got = open->socket.receive(chunk);
           if (got > 0) {
             attached->received += static_cast<std::uint64_t>(got);
-            service.received(open->connection,
-                             std::string_view(chunk.data(), static_cast<std::size_t>(got)));
+            if (!open->connection.closing_)
+              service.received(open->connection,
+                               std::string_view(chunk.data(), static_cast<std::size_t>(got)));
             service.pump(open->connection);
           } else if (got == 0 || !Socket::wouldBlock()) {
             gone = true;

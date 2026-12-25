@@ -2,7 +2,8 @@
 // console's remote controls) or connecting to one (the Mac's remote app).
 // Each line received is handed, without its newline, to `onLine`, on the
 // loop's thread; send() queues a line from any thread, to one connection
-// or all, and wakes the loop to send it.
+// or all, and wakes the loop to send it. Whoever connects may send anything:
+// one that sends a line with no end is dropped (kLongestLine).
 #pragma once
 
 #include <ScratchPadd/Network/Service.hpp>
@@ -25,6 +26,11 @@ public:
     std::function<void(std::uint32_t connection)> onDisconnected;
   };
   static constexpr std::uint32_t kEveryConnection = 0;
+  // The most that's kept of a line whose end hasn't come. A longer one means
+  // the other side isn't speaking lines, or means harm: it's dropped. (The
+  // longest line sent is a panel's snapshot of ActivityPadd's graphs, about
+  // 4 KB for each padd in the app)
+  static constexpr std::size_t kLongestLine = 256 * 1024;
 
   LineService(std::string name, Endpoint endpoint, Handlers handlers)
       : name_(std::move(name)), endpoint_(std::move(endpoint)), handlers_(std::move(handlers)) {}
@@ -62,14 +68,20 @@ public:
   }
   void received(Connection &connection, std::string_view bytes) override {
     std::string &partial = partial_[connection.id()];
+    std::size_t searched = partial.size(); // (no newline in what came before)
     partial.append(bytes);
-    for (std::size_t end; (end = partial.find('\n')) != std::string::npos;) {
+    for (std::size_t end; (end = partial.find('\n', searched)) != std::string::npos;) {
       std::string line = partial.substr(0, end);
       partial.erase(0, end + 1);
+      searched = 0;
       if (!line.empty() && line.back() == '\r')
         line.pop_back();
       if (handlers_.onLine)
         handlers_.onLine(connection.id(), std::move(line));
+    }
+    if (partial.size() > kLongestLine) {
+      partial = {};
+      connection.close();
     }
   }
   void pump(Connection &connection) override {
@@ -102,9 +114,11 @@ public:
       std::erase(connections_, connection.id());
       for (Queued &queued : queued_)
         std::erase(queued.sentTo, connection.id());
+      // Its own, and those for everyone that all who are left have had
       std::erase_if(queued_, [&](const Queued &queued) {
         return queued.connection == connection.id() ||
-               (queued.connection == kEveryConnection && connections_.empty());
+               (queued.connection == kEveryConnection &&
+                queued.sentTo.size() == connections_.size());
       });
     }
     partial_.erase(connection.id());

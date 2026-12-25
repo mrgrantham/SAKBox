@@ -29,7 +29,7 @@ public:
   std::uint32_t id() const { return id_; }
   // Queued; the loop sends it as the connection takes it
   void send(std::string_view bytes) { outbox_.append(bytes); }
-  // Closed once what's queued has gone
+  // Closed once what's queued has gone; what comes until then is dropped
   void close() { closing_ = true; }
 
 private:
