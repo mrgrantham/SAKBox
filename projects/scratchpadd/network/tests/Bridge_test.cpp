@@ -533,3 +533,36 @@ TEST(BridgeTest, AHostSaysItsPortIsTaken) {
   second.padd<PlayerPadd<2>>().say(Network::BridgeJoin{.address = "127.0.0.1", .code = "K7QM"});
   EXPECT_TRUE(eventually([&] { return one.bridge().players() == 2; }));
 }
+
+// A service removed as NetworkPadd stops: remove() returns only once the
+// loop's done with it, also if a callback of its own holds the loop then
+TEST(NetworkPaddTest, AServiceRemovedAsItStopsIsLetGoOfFirst) {
+  class Holding : public Network::Service {
+  public:
+    std::string name() const override { return "holding"; }
+    Endpoint endpoint() const override { return {.port = gPort}; }
+    void received(Network::Connection &, std::string_view) override {
+      inside = true;
+      std::this_thread::sleep_for(500ms);
+      inside = false;
+    }
+    std::atomic<bool> inside = false;
+  } service;
+  gPort = freshPort();
+  auto network = std::make_unique<Running<Network::NetworkPadd>>();
+  Network::services().add(&service);
+  Network::Socket client;
+  std::string error;
+  ASSERT_TRUE(eventually([&] { // (once its port is open)
+    client = Network::Socket::connectTcp("127.0.0.1", gPort, error);
+    return client.valid();
+  })) << error;
+  EXPECT_EQ(client.send(std::string_view("hello")), 5);
+  ASSERT_TRUE(eventually([&] { return service.inside.load(); }));
+
+  std::thread stopping([&] { network.reset(); });
+  std::this_thread::sleep_for(100ms); // (it's stopping, and waits for the loop)
+  Network::services().remove(&service);
+  EXPECT_FALSE(service.inside);
+  stopping.join();
+}

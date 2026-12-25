@@ -59,8 +59,10 @@ public:
       loop_.attach(service);
   }
   void finishing() override {
-    services().listen(nullptr);
+    // (the loop first: a service another padd removes meanwhile must still
+    // wait for the loop to let go of it, as it's destroyed then)
     loop_.stop();
+    services().listen(nullptr);
   }
   // Each service's line on the tab, where it's changed
   void repeat() override {

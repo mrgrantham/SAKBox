@@ -18,15 +18,20 @@ struct Loop::Open {
 struct Loop::Attached {
   Service *service;
   Service::Endpoint endpoint;
-  Socket listening;                                // (listening services)
-  Socket connecting;                               // (connecting services: on its way)
-  std::vector<std::unique_ptr<Open>> open;         // its connections
-  std::chrono::steady_clock::time_point retryAt{}; // (the next try, after one that failed)
+  Socket listening;                                 // (listening services)
+  Socket connecting;                                // (connecting services: on its way)
+  std::vector<std::unique_ptr<Open>> open;          // its connections
+  std::chrono::steady_clock::time_point retryAt{};  // (the next try, after one that failed)
+  std::chrono::steady_clock::time_point acceptAt{}; // (none accepted before: the last try failed)
   std::string state;
   std::uint64_t sent = 0, received = 0;
   bool listens() const { return endpoint.host.empty(); }
   // Neither listening, connected nor on its way to it: to be tried again
   bool down() const { return listens() ? !listening.valid() : open.empty() && !connecting.valid(); }
+  // Whether its listening socket is asked for connections now
+  bool accepts(std::chrono::steady_clock::time_point now) const {
+    return listening.valid() && now >= acceptAt;
+  }
 };
 
 Loop::Loop(bool wakeSocket) : wakeSocket_(wakeSocket) {}
@@ -40,13 +45,15 @@ bool Loop::start(std::string &error) {
   // (without a wake socket it still runs, looking for work every
   // kWithoutWaker instead of being woken)
   std::string why;
+  std::lock_guard lock(mutex_);
   if (wakeSocket_)
     waker_ = Socket::wakeUdp(why);
   else
     why = "none asked for";
   wakerProblem_ = waker_.valid() ? "" : why;
-  stopping_ = false;
+  stopping_ = stopped_ = false;
   thread_ = std::thread([this] { run(); });
+  loopThread_ = thread_.get_id();
   return true;
 }
 
@@ -56,34 +63,28 @@ void Loop::stop() {
   stopping_ = true;
   wake();
   thread_.join();
+  std::lock_guard lock(mutex_); // (attach() and detach() may be ringing it)
   waker_.close();
 }
 
 void Loop::attach(Service *service) {
-  {
-    std::lock_guard lock(mutex_);
-    std::erase(toDetach_, service);
-    toAttach_.push_back(service);
-  }
+  std::lock_guard lock(mutex_);
+  std::erase(toDetach_, service);
+  toAttach_.push_back(service);
   wake();
 }
 
 void Loop::detach(Service *service) {
   std::unique_lock lock(mutex_);
   std::erase(toAttach_, service);
-  if (!running() || std::this_thread::get_id() == thread_.get_id()) {
-    // (no loop to wait for; or called from the loop itself, in a callback,
-    // where it lets go when the callback returns)
-    toDetach_.push_back(service);
-    return;
-  }
+  if (stopped_)
+    return; // (it has let go of them all)
   toDetach_.push_back(service);
-  lock.unlock();
+  if (std::this_thread::get_id() == loopThread_)
+    return; // (in a callback: it lets go when the callback returns)
   wake();
-  lock.lock();
-  letGo_.wait(
-      lock, [&] { return std::ranges::find(detached_, service) != detached_.end() || !running(); });
-  std::erase(detached_, service);
+  letGo_.wait(lock,
+              [&] { return stopped_ || std::ranges::find(toDetach_, service) == toDetach_.end(); });
 }
 
 std::vector<Loop::ServiceState> Loop::states() const {
@@ -150,7 +151,7 @@ void Loop::applyRequests() {
   {
     std::lock_guard lock(mutex_);
     attach.swap(toAttach_);
-    detach.swap(toDetach_);
+    detach = toDetach_; // (they stay there until they're let go of)
   }
   for (Service *service : detach) {
     auto found = std::ranges::find_if(
@@ -162,7 +163,9 @@ void Loop::applyRequests() {
   }
   if (!detach.empty()) {
     std::lock_guard lock(mutex_);
-    detached_.insert(detached_.end(), detach.begin(), detach.end());
+    std::erase_if(toDetach_, [&](Service *service) {
+      return std::ranges::find(detach, service) != detach.end();
+    });
     letGo_.notify_all();
   }
   for (Service *service : attach) {
@@ -194,12 +197,14 @@ void Loop::run() {
     // (the waker first, if there is one)
     std::vector<Socket::Handle> sockets;
     std::vector<bool> wantWrite;
+    bool resting = false; // a listening socket left out, for a little
     if (waker_.valid()) {
       sockets.push_back(waker_.handle());
       wantWrite.push_back(false);
     }
     for (auto &attached : attached_) {
-      if (attached->listening.valid()) {
+      resting = resting || now < attached->acceptAt;
+      if (attached->accepts(now)) {
         sockets.push_back(attached->listening.handle());
         wantWrite.push_back(false);
       }
@@ -209,13 +214,15 @@ void Loop::run() {
       }
       for (auto &open : attached->open) {
         sockets.push_back(open->socket.handle());
-        wantWrite.push_back(!open->connection.outbox_.empty());
+        wantWrite.push_back(!open->connection.unsent().empty());
       }
     }
     std::vector<bool> readable, writable;
     // A second at most (outgoing connections are retried, and the states
     // kept up to date); without a waker, kWithoutWaker, to see new work
-    const int wait = waker_.valid() ? 1000 : static_cast<int>(kWithoutWaker.count());
+    const int wait = resting          ? static_cast<int>(kAcceptRest.count())
+                     : waker_.valid() ? 1000
+                                      : static_cast<int>(kWithoutWaker.count());
     if (sockets.empty()) {
       std::this_thread::sleep_for(std::chrono::milliseconds(wait)); // (WSAPoll takes no empty list)
       continue;
@@ -244,7 +251,7 @@ void Loop::run() {
           }
         }
       }
-      if (attached->listening.valid()) {
+      if (attached->accepts(now)) {
         if (readable[at++]) {
           for (Socket socket = attached->listening.accept(); socket.valid();
                socket = attached->listening.accept()) {
@@ -256,6 +263,10 @@ void Loop::run() {
             service.pump(open->connection);
             attached->open.push_back(std::move(open));
           }
+          // (out of handles, say: Linux keeps whoever's waiting, so asking
+          // again at once would only fail again, round and round)
+          if (!Socket::wouldBlock())
+            attached->acceptAt = std::chrono::steady_clock::now() + kAcceptRest;
         }
       }
       for (std::size_t o = 0; o < polled; ++o) {
@@ -274,19 +285,21 @@ void Loop::run() {
             gone = true;
           }
         }
-        std::string &outbox = open->connection.outbox_;
-        while (!gone && !outbox.empty()) {
-          const long sent = open->socket.send(outbox);
+        Connection &connection = open->connection;
+        while (!gone && !connection.unsent().empty()) {
+          const long sent = open->socket.send(connection.unsent());
           if (sent < 0)
             gone = true;
           else if (sent == 0)
             break; // (full: when it's writable again)
           else {
             attached->sent += static_cast<std::uint64_t>(sent);
-            outbox.erase(0, static_cast<std::size_t>(sent));
+            connection.sent(static_cast<std::size_t>(sent));
           }
         }
-        if (gone || (open->connection.closing_ && outbox.empty())) {
+        // (or its other side has stopped reading)
+        gone = gone || connection.unsent().size() > Connection::kMostUnsent;
+        if (gone || (connection.closing_ && connection.unsent().empty())) {
           service.disconnected(open->connection);
           open->socket.close();
         }
@@ -319,9 +332,8 @@ void Loop::run() {
     letGo(*attached);
   attached_.clear();
   std::lock_guard lock(mutex_);
-  for (Service *service : toDetach_)
-    detached_.push_back(service);
   toDetach_.clear();
+  stopped_ = true;
   letGo_.notify_all();
 }
 

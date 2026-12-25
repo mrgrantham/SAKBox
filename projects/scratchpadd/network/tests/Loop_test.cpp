@@ -2,7 +2,8 @@
 // served to readers from the start and as it grows; lines both ways between
 // a listening service and a connecting one, through two loops; a connecting
 // service waiting for its listener; letting go of a service closing its
-// connections; a line too long, and lines for those who've left. A
+// connections, each time, and as the loop stops; a line too long, and lines
+// for those who've left; someone who never reads; no file handles left. A
 // connection, accepted or made, sends small writes at once (TCP_NODELAY).
 #include <ScratchPadd/Network/LineService.hpp>
 #include <ScratchPadd/Network/Loop.hpp>
@@ -10,14 +11,21 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <functional>
 #include <future>
 #include <mutex>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <vector>
+
+#if !defined(_WIN32)
+#include <sys/resource.h>
+#include <unistd.h>
+#endif
 
 using namespace std::chrono_literals;
 namespace Network = ScratchPadd::Network;
@@ -198,6 +206,150 @@ TEST(LoopTest, AListenerWaitsForItsPort) {
       << state();
   EXPECT_TRUE(Network::Socket::connectTcp("127.0.0.1", port, error).valid()) << error;
 }
+
+// Someone who connects and reads nothing: what waits for them stops growing,
+// as their connection's closed, and everyone else hears all of it
+TEST(LoopTest, SomeoneWhoNeverReadsIsLeftBehind) {
+  Text log;
+  Network::StreamService stream("log", 0, [&](std::uint64_t &p) { return log.from(p); });
+  Network::Loop loop;
+  std::string error;
+  ASSERT_TRUE(loop.start(error)) << error;
+  loop.attach(&stream);
+  const std::uint16_t port = portOf(loop, "log");
+  ASSERT_NE(port, 0);
+  const auto connections = [&] { return loop.states().at(0).connections; };
+
+  Network::Socket silent = Network::Socket::connectTcp("127.0.0.1", port, error);
+  Network::Socket reader = Network::Socket::connectTcp("127.0.0.1", port, error);
+  ASSERT_TRUE(silent.valid() && reader.valid()) << error;
+  ASSERT_TRUE(eventually([&] { return connections() == 2; }));
+
+  constexpr std::size_t kPiece = 256 * 1024;
+  constexpr std::size_t kPieces = 4 * Network::Connection::kMostUnsent / kPiece;
+  std::size_t heard = 0;
+  std::string chunk(kPiece, '\0');
+  for (std::size_t piece = 1; piece <= kPieces; ++piece) {
+    log.append(std::string(kPiece, 'x'));
+    stream.wake();
+    ASSERT_TRUE(eventually([&] {
+      for (long n; (n = reader.receive(chunk)) > 0;)
+        heard += static_cast<std::size_t>(n);
+      return heard == piece * kPiece;
+    })) << heard
+        << " of " << piece * kPiece;
+  }
+  EXPECT_TRUE(eventually([&] { return connections() == 1; }));
+}
+
+// A service whose callback holds the loop for a while, as a slow one would,
+// and says whether the loop's in it
+class Holding : public Network::Service {
+public:
+  std::string name() const override { return "holding"; }
+  Endpoint endpoint() const override { return {}; }
+  void received(Network::Connection &, std::string_view) override {
+    inside = true;
+    if (onReceived)
+      onReceived();
+    std::this_thread::sleep_for(hold);
+    inside = false;
+  }
+  std::function<void()> onReceived;
+  std::chrono::milliseconds hold = 300ms;
+  std::atomic<bool> inside = false;
+};
+
+// detach() waits for the loop to let go every time, also for a service that
+// once took itself away in a callback
+TEST(LoopTest, DetachWaitsEachTime) {
+  Network::Loop loop;
+  std::string error;
+  ASSERT_TRUE(loop.start(error)) << error;
+  Holding service;
+  service.hold = 0ms;
+  std::atomic<bool> left = false;
+  service.onReceived = [&] {
+    loop.detach(&service); // (it's let go of once the callback returns)
+    left = true;
+  };
+  const auto say = [&] {
+    std::uint16_t port = portOf(loop, "holding");
+    Network::Socket socket = Network::Socket::connectTcp("127.0.0.1", port, error);
+    EXPECT_TRUE(sendAll(socket, "hello")) << error;
+    return socket;
+  };
+  loop.attach(&service);
+  const Network::Socket first = say();
+  ASSERT_TRUE(eventually([&] { return left && loop.states().empty(); }));
+
+  service.onReceived = nullptr;
+  service.hold = 300ms;
+  loop.attach(&service);
+  const Network::Socket second = say();
+  ASSERT_TRUE(eventually([&] { return service.inside.load(); }));
+  loop.detach(&service);
+  EXPECT_FALSE(service.inside);
+}
+
+// detach() from one thread as another stops the loop: it returns, however
+// they fall
+TEST(LoopTest, DetachReturnsAsTheLoopStops) {
+  for (int round = 0; round < 200; ++round) {
+    Network::Loop loop;
+    std::string error;
+    ASSERT_TRUE(loop.start(error)) << error;
+    Holding service;
+    loop.attach(&service);
+    std::thread other([&] { loop.detach(&service); });
+    loop.stop();
+    other.join();
+  }
+}
+
+#if !defined(_WIN32)
+// With no file handles left, a connection can't be accepted: the loop goes on
+// with its others, and doesn't go round as fast as it can for the one that
+// Linux keeps waiting (a Mac drops it). With handles again, it accepts again
+TEST(LoopTest, OutOfHandlesItDoesntSpin) {
+  class Counting : public Network::Service {
+  public:
+    std::string name() const override { return "counting"; }
+    Endpoint endpoint() const override { return {}; }
+    void pump(Network::Connection &) override { ++passes; }
+    std::atomic<int> passes = 0;
+  } service;
+  Network::Loop loop;
+  std::string error;
+  ASSERT_TRUE(loop.start(error)) << error;
+  loop.attach(&service);
+  const std::uint16_t port = portOf(loop, "counting");
+  const Network::Socket first = Network::Socket::connectTcp("127.0.0.1", port, error);
+  ASSERT_TRUE(eventually([&] { return loop.states().at(0).connections == 1; }));
+
+  // Room for one handle more, which the second connection's near end takes
+  rlimit before{};
+  ASSERT_EQ(getrlimit(RLIMIT_NOFILE, &before), 0);
+  const int next = dup(0);
+  ASSERT_GE(next, 0);
+  close(next);
+  rlimit full = before;
+  full.rlim_cur = static_cast<rlim_t>(next) + 1;
+  ASSERT_EQ(setrlimit(RLIMIT_NOFILE, &full), 0);
+  const Network::Socket second = Network::Socket::connectTcp("127.0.0.1", port, error);
+  const bool made = second.valid();
+  const int start = service.passes;
+  std::this_thread::sleep_for(500ms);
+  const int passes = service.passes - start;
+  const unsigned connections = loop.states().at(0).connections;
+  setrlimit(RLIMIT_NOFILE, &before);
+  ASSERT_TRUE(made) << error;
+  EXPECT_EQ(connections, 1u); // (it couldn't be accepted)
+  EXPECT_LT(passes, 100);
+  const Network::Socket third = Network::Socket::connectTcp("127.0.0.1", port, error);
+  EXPECT_TRUE(eventually([&] { return loop.states().at(0).connections >= 2; }));
+}
+#endif
 
 // A line whose end never comes isn't kept for ever: its connection is closed
 // once there's more of it than any real line has, and the others go on

@@ -35,6 +35,9 @@ public:
   // How long an outgoing connection, or a port that couldn't be opened, waits
   // before trying again
   static constexpr std::chrono::seconds kRetry{2};
+  // How long a port is left alone after a connection that couldn't be accepted
+  // (no file handles left, say)
+  static constexpr std::chrono::milliseconds kAcceptRest{100};
   // How often it looks for work without a wake socket to be woken by
   static constexpr std::chrono::milliseconds kWithoutWaker{50};
 
@@ -52,7 +55,8 @@ public:
   bool running() const { return thread_.joinable(); }
 
   // From any thread. attach() returns at once; detach() returns once the
-  // loop has let go of `service` (its connections closed), so it can go.
+  // loop has let go of `service` (its connections closed), so it can go; at
+  // once if the loop has stopped, as it let go of them all.
   void attach(Service *service);
   void detach(Service *service);
 
@@ -80,8 +84,10 @@ private:
 
   mutable std::mutex mutex_; // the requests, and the states
   std::condition_variable letGo_;
+  // (a service asked to go stays in toDetach_ until the loop has let go of it)
   std::vector<Service *> toAttach_, toDetach_;
-  std::vector<Service *> detached_;                 // let go since asked
+  bool stopped_ = true; // the loop has let go of every service (or never ran)
+  std::thread::id loopThread_;
   std::vector<std::unique_ptr<Attached>> attached_; // (the loop's thread only)
   std::vector<ServiceState> states_;
 };

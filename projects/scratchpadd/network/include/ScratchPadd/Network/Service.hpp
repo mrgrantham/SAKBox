@@ -26,17 +26,35 @@ namespace ScratchPadd::Network {
 // One TCP connection a service has, on the loop's thread
 class Connection {
 public:
+  // The most that waits for the other side to read it: past it the loop
+  // closes the connection, or someone who stops reading would have it grow
+  // for ever. (A bridge's longest frame is 1 MB, what a log keeps 64 KB)
+  static constexpr std::size_t kMostUnsent = 4 * 1024 * 1024;
+
   explicit Connection(std::uint32_t id) : id_(id) {}
   std::uint32_t id() const { return id_; }
-  // Queued; the loop sends it as the connection takes it
+  // Queued; the loop sends it as the connection takes it (kMostUnsent of it
+  // at most)
   void send(std::string_view bytes) { outbox_.append(bytes); }
   // Closed once what's queued has gone; what comes until then is dropped
   void close() { closing_ = true; }
 
 private:
   friend class Loop;
+  std::string_view unsent() const { return std::string_view(outbox_).substr(sent_); }
+  // `bytes` of it gone: dropped from the front once they're more than half,
+  // not each time (which would move all that's left with every send)
+  void sent(std::size_t bytes) {
+    sent_ += bytes;
+    if (sent_ > outbox_.size() / 2) {
+      outbox_.erase(0, sent_);
+      sent_ = 0;
+    }
+  }
+
   std::uint32_t id_;
   std::string outbox_;
+  std::size_t sent_ = 0; // (of the outbox)
   bool closing_ = false;
 };
 
