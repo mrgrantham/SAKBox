@@ -240,6 +240,8 @@ void Loop::run() {
         if (readable[at++]) {
           for (Socket socket = attached->listening.accept(); socket.valid();
                socket = attached->listening.accept()) {
+            if (attached->open.size() >= Service::kMostConnections)
+              continue; // (closed as it goes)
             auto open =
                 std::make_unique<Open>(Open{std::move(socket), Connection(nextConnection_++)});
             service.connected(open->connection);

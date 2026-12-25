@@ -19,9 +19,11 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <future>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -97,6 +99,7 @@ public:
     receive<Network::BridgeState>([this](const Network::BridgeState &state) {
       std::lock_guard lock(mutex_);
       roles_.push_back(state.role);
+      mostPlayers_ = std::max(mostPlayers_, state.players());
     });
     receive<Network::From<Move>>([this](const Network::From<Move> &from) {
       std::lock_guard lock(mutex_);
@@ -139,11 +142,17 @@ public:
     std::lock_guard lock(mutex_);
     return roles_;
   }
+  // The most seats that were ever taken at once
+  int mostPlayers() {
+    std::lock_guard lock(mutex_);
+    return mostPlayers_;
+  }
 
 private:
   std::mutex mutex_;
   std::vector<int> moves_, movesFrom_;
   std::vector<Network::BridgeState::Role> roles_;
+  int mostPlayers_ = 0;
   std::vector<std::string> chats_;
 };
 
@@ -313,6 +322,42 @@ std::string framed(const std::string &frame) {
     bytes[i] = static_cast<char>((frame.size() >> (8 * i)) & 0xff);
   return bytes + frame;
 }
+// The bridge's frames, by hand: a joiner's hello (protocol 1, no seat
+// before, the code), a carried message to every seat, the host's answers
+std::string helloWith(const std::string &code) { return framed(std::string{2, 1, 0} + code); }
+std::string messageNamed(const std::string &name, const std::string &bytes) {
+  return framed(std::string{1, 0, 0, static_cast<char>(name.size())} + name + bytes);
+}
+std::string refusal(const std::string &why) { return framed('\4' + why); }
+std::string welcomeTo(Network::Seat seat) { return framed({3, static_cast<char>(seat)}); }
+
+Network::Socket connectedTo(std::uint16_t port) {
+  std::string error;
+  Network::Socket socket = Network::Socket::connectTcp("127.0.0.1", port, error);
+  EXPECT_TRUE(socket.valid()) << error;
+  return socket;
+}
+// What's come to `socket` so far, added to `got`; false once it's closed
+bool readInto(std::string &got, const Network::Socket &socket) {
+  char chunk[1024];
+  long n = 0;
+  while ((n = socket.receive(chunk)) > 0)
+    got.append(chunk, static_cast<std::size_t>(n));
+  return n < 0 && Network::Socket::wouldBlock();
+}
+bool stillOpen(const Network::Socket &socket) {
+  std::string got;
+  return readInto(got, socket);
+}
+// The next device to connect to a host played by hand
+Network::Socket nextTo(const Network::Socket &listening) {
+  Network::Socket next;
+  EXPECT_TRUE(eventually([&] {
+    next = listening.accept();
+    return next.valid();
+  }));
+  return next;
+}
 
 } // namespace
 
@@ -357,4 +402,104 @@ TEST(BridgeTest, ASilentSeatIsQuietUntilHeardAgain) {
   silent.close();
   EXPECT_TRUE(eventually([&] { return game.one().bridge().players() == 3; }));
   EXPECT_EQ(game.one().bridge().quiet, 0u);
+}
+
+// Anyone on the network can connect to a host: until a device has brought
+// the code it gets one hello, no long frame, and 5 s, so strangers can't
+// fill the host's memory, hold its connections or try code after code
+TEST(BridgeTest, AStrangerGetsOneHelloAndLittleTime) {
+  gPort = freshPort();
+  Running<Network::NetworkPadd, GameBridge, PlayerPadd<1>> host;
+  host.padd<PlayerPadd<1>>().say(Network::BridgeHost{.code = "K7QM"});
+  Network::Socket guessing;
+  ASSERT_TRUE(eventually([&] {
+    std::string error;
+    guessing = Network::Socket::connectTcp("127.0.0.1", gPort, error);
+    return guessing.valid();
+  }));
+  const Network::Socket longWinded = connectedTo(gPort), silent = connectedTo(gPort),
+                        beating = connectedTo(gPort);
+  const auto from = std::chrono::steady_clock::now();
+  const auto since = [&] { return std::chrono::steady_clock::now() - from; };
+
+  // Two hellos at once, the second with the right code: only the first's answered
+  guessing.send(helloWith("AAAA") + helloWith("K7QM"));
+  std::string answer;
+  EXPECT_TRUE(eventually([&] { return !readInto(answer, guessing); }));
+  EXPECT_EQ(answer, refusal("wrong code"));
+  // A frame longer than any hello: closed without waiting for the rest
+  longWinded.send(framed(std::string(5000, 'x')).substr(0, 100));
+  EXPECT_TRUE(eventually([&] { return !stillOpen(longWinded); }, 2s));
+  // No hello, whether silent or keeping its link alive (empty frames)
+  EXPECT_TRUE(eventually(
+      [&] {
+        beating.send(framed(""));
+        return !stillOpen(silent) && !stillOpen(beating);
+      },
+      10s));
+  EXPECT_GE(since(), 4900ms);
+  EXPECT_LE(since(), 8s);
+  EXPECT_EQ(host.padd<PlayerPadd<1>>().mostPlayers(), 1);
+}
+
+// Traffic is counted for the types the app carries, from devices in the
+// game: names a stranger, or another build, makes up take no memory
+TEST(BridgeTest, OnlyCarriedTypesAreCounted) {
+  gPort = freshPort();
+  Running<Network::NetworkPadd, GameBridge, PlayerPadd<1>> host;
+  Running<GameBridge, PlayerPadd<2>> second;
+  host.padd<PlayerPadd<1>>().say(Network::BridgeHost{.code = "K7QM"});
+  second.padd<PlayerPadd<2>>().say(Network::BridgeJoin{.address = "127.0.0.1", .code = "K7QM"});
+  ASSERT_TRUE(eventually([&] { return host.padd<PlayerPadd<1>>().bridge().players() == 2; }));
+  std::string madeUp;
+  for (int i = 0; i < 100; ++i)
+    madeUp += messageNamed("made up " + std::to_string(i), "");
+  const Network::Socket stranger = connectedTo(gPort), seated = connectedTo(gPort);
+  stranger.send(madeUp);
+  seated.send(helloWith("K7QM"));
+  ASSERT_TRUE(eventually([&] { return host.padd<PlayerPadd<1>>().bridge().players() == 3; }));
+  seated.send(madeUp + messageNamed("move", std::string(sizeof(Move), '\0')));
+  ASSERT_TRUE(eventually([&] { return host.padd<PlayerPadd<1>>().moves().size() == 1; }));
+  const Network::BridgeTraffic traffic = ScratchPadd::onPaddThread(
+      host.padd<GameBridge>(), [](GameBridge &bridge) { return bridge.traffic(); });
+  ASSERT_EQ(traffic.byType.size(), 1u);
+  EXPECT_EQ(traffic.byType.begin()->first, "move");
+  EXPECT_EQ(traffic.byType.begin()->second.received.frames, 1u);
+  EXPECT_EQ(traffic.byType.begin()->second.sent.frames, 1u); // (passed on to the second)
+}
+
+// What a host said as this device left it for another isn't taken for the
+// other's: a refusal still on its way doesn't stop the new join
+TEST(BridgeTest, ARefusalFromAHostLeftBehindIsIgnored) {
+  gPort = freshPort();
+  Running<Network::NetworkPadd, GameBridge, PlayerPadd<1>> device;
+  std::string error;
+  const Network::Socket first = Network::Socket::listenTcp(0, error),
+                        other = Network::Socket::listenTcp(0, error);
+  ASSERT_TRUE(first.valid() && other.valid()) << error;
+  auto &player = device.padd<PlayerPadd<1>>();
+  player.say(Network::BridgeJoin{.address = "127.0.0.1", .code = "AAAA", .port = first.port()});
+  const Network::Socket atFirst = nextTo(first);
+  std::string got;
+  EXPECT_TRUE(eventually([&] { return readInto(got, atFirst) && got == helloWith("AAAA"); }));
+
+  // The bridge held a moment, so the refusal waits behind the new join
+  std::promise<void> held, letGo;
+  ScratchPadd::PaddTestAccess::push(device.padd<GameBridge>(), [&] {
+    held.set_value();
+    letGo.get_future().wait();
+  });
+  held.get_future().wait();
+  player.say(Network::BridgeJoin{.address = "127.0.0.1", .code = "BBBB", .port = other.port()});
+  atFirst.send(refusal("wrong code"));
+  std::this_thread::sleep_for(200ms);
+  letGo.set_value();
+
+  const Network::Socket atOther = nextTo(other);
+  got.clear();
+  EXPECT_TRUE(eventually([&] { return readInto(got, atOther) && got == helloWith("BBBB"); }));
+  atOther.send(welcomeTo(2));
+  EXPECT_TRUE(
+      eventually([&] { return player.bridge().role == Network::BridgeState::Role::Joined; }));
+  EXPECT_EQ(player.bridge().seat, 2);
 }

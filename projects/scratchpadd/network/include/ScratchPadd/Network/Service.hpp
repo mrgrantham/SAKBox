@@ -13,6 +13,7 @@
 // services(), where NetworkPadd finds them, as Storage's sources are.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <mutex>
@@ -41,6 +42,11 @@ private:
 
 class Service {
 public:
+  // The most connections a listening service has at once; one more is closed
+  // as it comes. Anyone on the network can connect, and each takes a socket
+  // and memory. (A game's bridge has 15 at most)
+  static constexpr std::size_t kMostConnections = 32;
+
   virtual ~Service() = default;
   // For panels and logs: "log", "remote controls"
   virtual std::string name() const = 0;

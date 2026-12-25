@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cstddef>
 #include <future>
 #include <mutex>
 #include <string>
@@ -285,6 +286,42 @@ TEST(LoopTest, ALineForThoseWhoLeftReachesNoOneLater) {
   Network::Socket third = Network::Socket::connectTcp("127.0.0.1", port, error);
   ASSERT_TRUE(connections(2)) << error;
   EXPECT_EQ(readFor(third, 300ms), "");
+}
+
+// A service has so many connections at once and no more, however many
+// connect; when one goes, there's room for another
+TEST(LoopTest, OnlySoManyConnectionsAtOnce) {
+  Network::LineService lines("lines", {.port = 0}, {});
+  Network::Loop loop;
+  std::string error;
+  ASSERT_TRUE(loop.start(error)) << error;
+  loop.attach(&lines);
+  const std::uint16_t port = portOf(loop, "lines");
+  ASSERT_NE(port, 0);
+  constexpr std::size_t kMost = Network::Service::kMostConnections;
+  const auto connections = [&](std::size_t count) {
+    return eventually([&] { return loop.states().at(0).connections == count; });
+  };
+  std::vector<Network::Socket> all;
+  for (std::size_t i = 0; i < kMost; ++i) {
+    all.push_back(Network::Socket::connectTcp("127.0.0.1", port, error));
+    ASSERT_TRUE(all.back().valid()) << error;
+    ASSERT_TRUE(connections(i + 1)); // (each taken before the next: few may wait at once)
+  }
+  for (int i = 0; i < 8; ++i) { // (closed as it's made, or a moment after)
+    const Network::Socket more = Network::Socket::connectTcp("127.0.0.1", port, error);
+    char chunk[16];
+    EXPECT_TRUE(
+        !more.valid() ||
+        eventually([&] { return more.receive(chunk) == 0 || !Network::Socket::wouldBlock(); }, 1s))
+        << i;
+  }
+  EXPECT_TRUE(connections(kMost)) << loop.states().at(0).connections;
+
+  all.erase(all.begin());
+  EXPECT_TRUE(connections(kMost - 1));
+  const Network::Socket next = Network::Socket::connectTcp("127.0.0.1", port, error);
+  EXPECT_TRUE(connections(kMost)) << error;
 }
 
 // Without a wake socket (a device where one can't be made), the loop still

@@ -37,7 +37,8 @@
 //
 // Join code: a host makes a short code (shown on its tab) and refuses a
 // device that doesn't bring it, so only the people it's shown to can join.
-// It decides who joins; the traffic itself isn't encrypted.
+// It decides who joins; the traffic itself isn't encrypted. A device that
+// has yet to bring it gets one hello a connection and 5 s to send it.
 //
 // A trivially copyable message is sent byte for byte, so it must be laid
 // out the same on every device: fixed-width types (std::int32_t, float),
@@ -146,6 +147,9 @@ public:
   // A tiny frame every 2 s without sending; quiet after 6 s without hearing
   static constexpr Heartbeat kHeartbeat{.every = std::chrono::seconds(2),
                                         .quietAfter = std::chrono::seconds(6)};
+  // What a host gives whoever connects, until they're seated: this long, and
+  // one frame, a hello (far longer than any code makes it)
+  static constexpr Admission kStrangers{.within = std::chrono::seconds(5), .longestFrame = 1024};
 
   explicit BridgePadd(System *system, std::uint16_t port = kPort, Heartbeat heartbeat = kHeartbeat)
       : Base(system), port_(port), heartbeat_(heartbeat) {
@@ -268,6 +272,7 @@ private:
     if (service_)
       services().remove(service_.get()); // (returns once NetworkPadd has let go)
     service_.reset();
+    ++session_;
     role_ = BridgeState::Role::Off;
     seat_ = kNoSeat;
     seatOf_.clear();
@@ -283,27 +288,34 @@ private:
     traffic_ = {};
     role_ = role;
     activePort_ = endpoint.port;
-    // (handed on from the network loop's thread to this padd's)
+    // (handed on from the network loop's thread to this padd's, which may
+    // have left for another host by the time it gets there: then dropped)
+    const auto handOn = [this, session = session_](auto job) {
+      push([this, session, job = std::move(job)] {
+        if (session == session_)
+          job();
+      });
+    };
     service_ = std::make_unique<FrameService>(
         "bridge", std::move(endpoint),
         FrameService::Handlers{
             .onFrame =
-                [this](std::uint32_t from, std::string frame) {
-                  push([this, from, frame = std::move(frame)] { arrived(from, frame); });
+                [this, handOn](std::uint32_t from, std::string frame) {
+                  handOn([this, from, frame = std::move(frame)] { arrived(from, frame); });
                 },
             .onConnected =
-                [this](std::uint32_t connection) {
-                  push([this, connection] { connected(connection); });
+                [this, handOn](std::uint32_t connection) {
+                  handOn([this, connection] { connected(connection); });
                 },
             .onDisconnected =
-                [this](std::uint32_t connection) {
-                  push([this, connection] { disconnected(connection); });
+                [this, handOn](std::uint32_t connection) {
+                  handOn([this, connection] { disconnected(connection); });
                 },
             .onQuiet =
-                [this](std::uint32_t connection, bool quiet) {
-                  push([this, connection, quiet] { quietChanged(connection, quiet); });
+                [this, handOn](std::uint32_t connection, bool quiet) {
+                  handOn([this, connection, quiet] { quietChanged(connection, quiet); });
                 }},
-        heartbeat_);
+        heartbeat_, role == BridgeState::Role::Hosting ? kStrangers : Admission{});
     services().add(service_.get());
     publish();
   }
@@ -419,6 +431,7 @@ private:
         seat = free;
     if (seat == kNoSeat)
       return refuse(connection, "the game is full");
+    service_->admit(connection);
     seatOf_[connection] = seat;
     connectionOf_[seat] = connection;
     logger().info("Seat {} joined", int(seat));
@@ -462,11 +475,17 @@ private:
       relay(frame, to, FrameService::kNone);
     } else {
       service_->send(frame);
-      count(traffic_.byType[name].sent, frame, 1);
+      count(name, &BridgeTraffic::Type::sent, frame, 1);
     }
   }
-  // A frame on the wire: its length (4 bytes) and it, for each device it goes to
-  static void count(BridgeTraffic::Count &count, const std::string &frame, std::size_t copies) {
+  // A frame on the wire: its length (4 bytes) and it, for each device it goes
+  // to. Of a type this app carries: any other's name is another device's word,
+  // and there could be any number of them
+  void count(const std::string &name, BridgeTraffic::Count BridgeTraffic::Type::*way,
+             const std::string &frame, std::size_t copies) {
+    if (!decoders_.contains(name))
+      return;
+    BridgeTraffic::Count &count = traffic_.byType[name].*way;
     count.frames += copies;
     count.bytes += copies * (4 + frame.size());
   }
@@ -476,18 +495,18 @@ private:
   }
   // At the host: to one seat's device, or every seated device but `except`
   void relay(const std::string &frame, Seat to, std::uint32_t except) {
-    BridgeTraffic::Count &sent = traffic_.byType[nameIn(frame)].sent;
+    const std::string name = nameIn(frame);
     if (to != kNoSeat) {
       if (const auto connection = connectionOf_.find(to); connection != connectionOf_.end()) {
         service_->send(frame, connection->second);
-        count(sent, frame, 1);
+        count(name, &BridgeTraffic::Type::sent, frame, 1);
       }
       return;
     }
     for (const auto &[seat, connection] : connectionOf_)
       if (connection != except) {
         service_->send(frame, connection);
-        count(sent, frame, 1);
+        count(name, &BridgeTraffic::Type::sent, frame, 1);
       }
   }
   void message(std::uint32_t connection, std::string frame) {
@@ -498,13 +517,13 @@ private:
     if (frame.size() < 4 + nameLength)
       return;
     const std::string name = frame.substr(4, nameLength);
-    count(traffic_.byType[name].received, frame, 1);
     Seat from = static_cast<Seat>(frame[1]);
     if (role_ == BridgeState::Role::Hosting) {
       // Only from a seated device, and as its own seat (whatever it says)
       const auto seat = seatOf_.find(connection);
       if (seat == seatOf_.end())
         return;
+      count(name, &BridgeTraffic::Type::received, frame, 1);
       from = seat->second;
       frame[1] = static_cast<char>(from);
       if (to != kHostSeat)
@@ -513,6 +532,8 @@ private:
         return; // (for another seat, not the host)
     } else if (role_ != BridgeState::Role::Joined || (to != kNoSeat && to != seat_)) {
       return;
+    } else {
+      count(name, &BridgeTraffic::Type::received, frame, 1);
     }
     const auto decoder = decoders_.find(name);
     if (decoder == decoders_.end()) {
@@ -599,6 +620,9 @@ private:
   std::uint16_t port_;
   std::uint16_t activePort_ = 0; // (hosting: port_; joining: the host's)
   Heartbeat heartbeat_;
+  // Counted on as it leaves a host, or stops being one: what's still to come
+  // from an earlier session is known by it
+  std::uint32_t session_ = 0;
   BridgeState::Role role_ = BridgeState::Role::Off;
   BridgeState published_;
   Seat seat_ = kNoSeat;
