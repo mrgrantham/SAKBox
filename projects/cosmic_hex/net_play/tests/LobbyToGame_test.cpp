@@ -162,7 +162,7 @@ TEST(LobbyToGameTest, AHostAndThreeJoinersPlayFromTheLobbyToTheEnd) {
     prepare(host->padd<SeatTablePadd>(), seed * 10);
     host->padd<ScreensPadd>().ask(Handheld::OpenTable{.name = names[0], .code = kCode});
     ASSERT_TRUE(eventually([&] { return host->padd<ScreensPadd>().news().stage == Stage::Lobby; }));
-    EXPECT_EQ(host->padd<ScreensPadd>().news().code, kCode);
+    EXPECT_TRUE(eventually([&] { return host->padd<ScreensPadd>().news().code == kCode; }));
     EXPECT_TRUE(host->padd<ScreensPadd>().news().hosting);
 
     std::vector<std::unique_ptr<JoinerDevice>> joiners;
@@ -291,4 +291,23 @@ TEST(LobbyToGameTest, TheHostClosingTheLobbyTellsTheJoiner) {
     return news.stage == Stage::Ended && news.why == "the host closed the table";
   }));
   EXPECT_TRUE(eventually([&] { return host.padd<ScreensPadd>().news().stage == Stage::Off; }));
+}
+
+// The host's code can reach its seat's table before the screens' OpenTable
+// does (the screens tell the host's table first, on a thread of its own):
+// it's the host's to show all the same. Ignored, the lobby had no code, for
+// good
+TEST(LobbyToGameTest, TheHostsCodeIsShownHoweverSoonItComes) {
+  gPort = freshPort();
+  JoinerDevice device; // (no host's table: the test is that part)
+  ScreensPadd &screens = device.padd<ScreensPadd>();
+  screens.ask(Network::BridgeHost{.code = kCode});
+  screens.ask(Handheld::OpenTable{.name = "James"});
+  EXPECT_TRUE(eventually([&] { return screens.news().hosting && screens.news().code == kCode; }));
+  // (left, and another hosted: never the last one's)
+  screens.ask(Handheld::LeaveTable{});
+  ASSERT_TRUE(eventually([&] { return !screens.news().hosting; }));
+  screens.ask(Handheld::OpenTable{.name = "James"});
+  ASSERT_TRUE(eventually([&] { return screens.news().hosting; }));
+  EXPECT_EQ(screens.news().code, "");
 }

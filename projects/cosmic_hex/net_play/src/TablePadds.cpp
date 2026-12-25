@@ -165,11 +165,11 @@ SeatTablePadd::SeatTablePadd(ScratchPadd::System *system)
       [this](const Handheld::LookForTables &look) { send(Network::BeaconListen{.on = look.on}); });
   receive<Network::BeaconsHeard>(
       [this](const Network::BeaconsHeard &heard) { send(tablesNearby(heard)); });
-  // (the bridge's: the code this device's host made, and a refusal)
-  receive<Network::BridgeHost>([this](const Network::BridgeHost &host) {
-    if (hosting_)
-      joinCode_ = host.code.value_or("");
-  });
+  // (the bridge's: the code this device's host made, and a refusal. The code
+  // can come before the screens' OpenTable does: the host's table was told
+  // first, on its own thread)
+  receive<Network::BridgeHost>(
+      [this](const Network::BridgeHost &host) { hostCode_ = host.code.value_or(""); });
   receive<Network::BridgeRefused>(
       [this](const Network::BridgeRefused &refused) { refused_ = refused.why; });
   receive<Handheld::PlayMove>([this](const Handheld::PlayMove &move) {
@@ -207,6 +207,7 @@ void SeatTablePadd::leaveTable() {
   const Chooser chooser = chooser_;
   configure({}, chooser);
   opened_ = hosting_ = false;
+  hostCode_.clear();
   tellScreens();
 }
 
@@ -216,7 +217,7 @@ Handheld::TableNews SeatTablePadd::news() const {
   if (!opened_)
     return news;
   news.hosting = hosting_;
-  news.code = joinCode_;
+  news.code = hosting_ ? hostCode_ : joinCode_;
   news.address = address_;
   const SeatTable::End end = table_.end();
   if (end == SeatTable::End::NotSeated || end == SeatTable::End::HostLeft) {

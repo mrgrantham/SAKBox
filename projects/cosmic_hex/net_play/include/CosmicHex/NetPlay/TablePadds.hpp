@@ -171,6 +171,7 @@ private:
   std::chrono::milliseconds showFor_ = showingAMove();
   bool screens_ = false, opened_ = false, hosting_ = false;
   std::string address_, joinCode_, refused_;
+  std::string hostCode_; // (its host's table's here, if it's hosting: news)
   Handheld::TableNews toldNews_;
 };
 
