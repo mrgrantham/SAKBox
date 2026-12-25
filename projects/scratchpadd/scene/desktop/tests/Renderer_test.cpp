@@ -485,6 +485,42 @@ TEST_F(RendererTest, TexturesAndMeshesCanGoMidFrame) {
   renderer->unload(blue);
 }
 
+// Pictures that come and go one after another never run out of textures,
+// between frames or in the middle of one (Vulkan gave none from the 257th),
+// and the handle of one unloaded is none of theirs: it draws as no texture
+TEST_F(RendererTest, TexturesCanComeAndGoForEver) {
+  const std::vector<Colour> red(64, Colour{255, 0, 0}), green(64, Colour{0, 255, 0});
+  const Texture gone = renderer->load(TextureImage{8, 8, red});
+  ASSERT_TRUE(gone);
+  renderer->unload(gone);
+  const auto drawn = [&](Texture texture) {
+    renderer->draw(box, Transform::identity(),
+                   {.shading = Material::Shading::Unlit, .texture = texture});
+  };
+  for (int i = 0; i < 300; ++i) {
+    const Texture texture = renderer->load(TextureImage{8, 8, green});
+    ASSERT_TRUE(texture) << "between frames, texture " << i;
+    ASSERT_NE(texture.id, gone.id);
+    renderer->unload(texture);
+  }
+  for (int i = 0; i < 300; ++i) {
+    const auto shown = frame(
+        [&] {
+          const Texture texture = renderer->load(TextureImage{8, 8, green});
+          ASSERT_TRUE(texture) << "in a frame, texture " << i;
+          drawn(texture);
+          renderer->unload(texture);
+        },
+        {{centreX(), centreY()}});
+    ASSERT_EQ(shown[0], (Pixel{0, 255, 0})) << "frame " << i;
+  }
+  const Texture last = renderer->load(TextureImage{8, 8, green});
+  ASSERT_TRUE(last);
+  EXPECT_FALSE(renderer->replace(gone, TextureImage{8, 8, red}));
+  expectNear(frame([&] { drawn(gone); }, {{centreX(), centreY()}})[0], {255, 255, 255});
+  expectNear(frame([&] { drawn(last); }, {{centreX(), centreY()}})[0], {0, 255, 0});
+}
+
 // A texture sampled nearest-neighbour (pixel art scaled up): two texels,
 // black then white, across a square; two fifths of the way across is all
 // black and three fifths all white, where smooth sampling blends them

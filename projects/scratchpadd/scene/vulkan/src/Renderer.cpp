@@ -326,6 +326,7 @@ Renderer::Backend::LoadedTexture Renderer::Backend::makeLoadedTexture(int width,
     Vulkan::destroy(loaded.image);
     return {};
   }
+  ++textureSets;
   const VkDescriptorImageInfo info{sampler, loaded.image.view,
                                    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
   const VkWriteDescriptorSet write{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
@@ -421,11 +422,11 @@ Renderer::Backend::Backend(Display &display)
   // Textures' sets (one each, kMostTextures at most), their sampler, the
   // blank one for materials without a texture, and the overlay font's
   const VkDescriptorPoolSize texturePoolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                                             kMostTextures + 2};
+                                             kMostTextureSets};
   const VkDescriptorPoolCreateInfo texturePoolInfo{
       .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
       .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
-      .maxSets = kMostTextures + 2,
+      .maxSets = kMostTextureSets,
       .poolSizeCount = 1,
       .pPoolSizes = &texturePoolSize};
   vkCreateDescriptorPool(device(), &texturePoolInfo, nullptr, &texturePool);
@@ -820,8 +821,7 @@ Texture Renderer::load(const TextureImage &image) {
     return {};
   const std::size_t count =
       static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height);
-  if (image.width <= 0 || image.height <= 0 ||
-      backend_->textures.size() >= Backend::kMostTextures ||
+  if (image.width <= 0 || image.height <= 0 || backend_->textureSets >= Backend::kMostTextureSets ||
       (!image.pixels.empty() && image.pixels.size() < count))
     return {};
   // (a blank one: see-through, filled later by replace)
@@ -854,31 +854,33 @@ bool Renderer::replace(Texture texture, const TextureImage &image, int firstRow)
   std::copy(image.pixels.begin(),
             image.pixels.begin() + static_cast<std::ptrdiff_t>(image.width) * image.height,
             kept.pixels.begin() + static_cast<std::ptrdiff_t>(firstRow) * kept.width);
-  unload(texture);
+  backend_->letGo(backend_->textures[texture.id - 1]);
   backend_->textures[texture.id - 1] = backend_->makeLoadedTexture(
       kept.width, kept.height, kept.pixels.data(), backend_->samplerFor(texture.id));
   return backend_->textures[texture.id - 1].set;
 }
 
 void Renderer::unload(Texture texture) {
-  if (!texture || texture.id > backend_->textures.size())
+  if (!texture || texture.id > backend_->textures.size() || !backend_->textures[texture.id - 1].set)
     return;
-  Backend::LoadedTexture &loaded = backend_->textures[texture.id - 1];
-  if (!loaded.set)
-    return;
-  // (a frame being drawn may use it: destroyed once it's drawn, if it's
-  // still being recorded)
-  if (backend_->recording) {
-    backend_->texturesUnloaded.push_back(loaded);
+  backend_->letGo(backend_->textures[texture.id - 1]);
+  backend_->kept[texture.id - 1] = {};
+  backend_->sampledNearest.erase(texture.id);
+}
+
+void Renderer::Backend::letGo(LoadedTexture &texture) {
+  if (recording) {
+    texturesUnloaded.push_back(texture);
   } else {
     vkQueueWaitIdle(Vulkan::context()->queue);
-    backend_->destroy(loaded);
+    destroy(texture);
   }
-  loaded = {};
+  texture = {};
 }
 
 void Renderer::Backend::destroy(LoadedTexture &texture) {
   vkFreeDescriptorSets(device(), texturePool, 1, &texture.set);
+  --textureSets;
   Vulkan::destroy(texture.image);
 }
 

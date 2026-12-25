@@ -117,6 +117,10 @@ struct Renderer::Backend {
     Vulkan::Image image;
     VkDescriptorSet set = VK_NULL_HANDLE;
   };
+  // The sets there's room for: the textures', the white one's and the
+  // font's; and those taken, by one unloaded too until it's destroyed
+  static constexpr std::uint32_t kMostTextureSets = kMostTextures + 2;
+  std::uint32_t textureSets = 0;
   // (sampled by `sampler`: textureSampler, or nearestSampler)
   LoadedTexture makeLoadedTexture(int width, int height, const Colour *pixels, VkSampler sampler);
   VkDescriptorSetLayout textureLayout = VK_NULL_HANDLE;
@@ -129,8 +133,8 @@ struct Renderer::Backend {
     return sampledNearest.contains(textureId) ? nearestSampler : textureSampler;
   }
   std::vector<LoadedTexture> textures;
-  // Each texture's pixels, kept (by Texture::id - 1): replace sends a band
-  // into them and makes the texture again from them
+  // Each texture's pixels, kept (by Texture::id - 1) until it's unloaded:
+  // replace sends a band into them and makes the texture again from them
   struct KeptPixels {
     int width = 0, height = 0;
     std::vector<Colour> pixels;
@@ -157,6 +161,9 @@ struct Renderer::Backend {
   std::vector<LoadedMesh> meshesUnloaded;
   void destroy(LoadedTexture &texture);
   void destroy(LoadedMesh &mesh);
+  // Destroys a texture once nothing draws it: the frame being recorded, if
+  // there's one, may
+  void letGo(LoadedTexture &texture);
   Environment environment; // (toon bands, outlines)
   glm::vec3 eye{0.0f};
   glm::mat4 viewProj{1.0f};
