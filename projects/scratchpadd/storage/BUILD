@@ -63,7 +63,10 @@ cc_test(
 cc_test(
     name = "Files_test",
     size = "small",
-    srcs = ["tests/Files_test.cpp"],
+    srcs = [
+        "tests/Files_test.cpp",
+        "tests/FullDisk.hpp",
+    ],
     deps = [
         ":storage",
         "@gtest//:gtest_main",
@@ -73,7 +76,10 @@ cc_test(
 cc_test(
     name = "AppendFile_test",
     size = "small",
-    srcs = ["tests/AppendFile_test.cpp"],
+    srcs = [
+        "tests/AppendFile_test.cpp",
+        "tests/FullDisk.hpp",
+    ],
     deps = [
         ":storage",
         "@gtest//:gtest_main",

@@ -36,7 +36,9 @@ Folders are made when they're first written to. A `SaveFile` path is relative to
 
 ## Saving whole files
 
-`saveFile(path, bytes, error)` writes `path.tmp`, syncs it, and only then puts it in place of `path`. On desktops that's a rename, which replaces the old file in one step. A DS's or 3DS's rename won't replace a file, so the old one is removed first. If the power goes between the two steps, the new file is left whole as `path.tmp`, and `loadFile()` takes that when `path` is gone. Either way a power-off never leaves half a file.
+`saveFile(path, bytes, error)` writes `path.part`, syncs it, and only then puts it in place of `path`. On desktops that's a rename, which replaces the old file in one step. A DS's or 3DS's rename won't replace a file, so the finished file is first named `path.tmp`, the old one removed, and `path.tmp` renamed. If the power goes in between, the new file is left whole as `path.tmp`: `loadFile()` takes that when `path` is gone, and the next save puts it in place before it writes anything. A `.part` may be half a file, so nothing loads it. Either way a power-off never leaves half a file.
+
+If not every byte reaches the card or disk (it's full, say), `saveFile` removes the `.part`, says why and returns false, and the file before is still there. `loadFile()` gives nothing for a file it can't read to its end, never the part it could.
 
 ## Files that grow: `AppendFile`
 
@@ -47,6 +49,7 @@ A log or a recording: pieces are added from any thread and kept in memory, then 
 - **With nothing attached** (before the padds start, after they stop), the thread adding a piece writes each batch.
 - **Opening it keeps the runs before:** `app.log` becomes `app.1.log`, `app.1.log` becomes `app.2.log`, and so on, `keepRuns` of them (5 by default).
 - Every 16 syncs, and when it closes, it adds a line of its figures: what the syncs cost, how long StoragePadd's writes waited to run, and how many pieces were written at once instead.
+- **A write that fails** (a full card) is counted (`Figures::failed`), and the count goes first in its line of figures, on StoragePadd's tab too: a log can't log that it couldn't be written.
 
 ## StoragePadd's tab
 
@@ -54,7 +57,7 @@ On a controls panel (a handheld's SELECT, or a desktop's panels), StoragePadd's 
 - **Files:** where the app's files go.
 - **For each source** (the log is `log`):
   - its file (`log`);
-  - what its writing costs (`log writes`), updated each second;
+  - what its writing costs (`log writes`), updated each second, and first how many writes failed, if any did;
   - a control for the pieces it writes together (`log batch`, 1 to 256).
 
 These are `Info` controls, shown and not edited, apart from the batch control. On a DS, a path too long for its row wraps onto the rows below.
@@ -72,8 +75,8 @@ StoragePadd uses a source only while holding the registry's lock (`Sources::forE
 | Test | Covers |
 | --- | --- |
 | `Folders_test` | Each platform's places named after the app, with no other name in them; Linux following `XDG_DATA_HOME` and `XDG_STATE_HOME`; folders under a root, made as needed |
-| `Files_test` | A save replacing a file whole, with no `.tmp` left behind; an unfinished save loaded from its `.tmp`; nothing loading as nothing; a save that can't be written saying why |
-| `AppendFile_test` | Batches written with nothing attached; the doorbell rung (once until written) when attached; urgent pieces written at once by the thread adding them; a piece written when the oldest has waited too long; the runs before kept; the figures written on closing; its `Source` side |
+| `Files_test` | A save replacing a file whole, with nothing else left behind; a save not yet in place loaded from its `.tmp`; nothing loading as nothing, nor what can't be read; a save that can't be written saying why; on a full disk, the save before kept (a limit on file sizes stands in for the disk; not on Windows); a first save cut off midway not loaded |
+| `AppendFile_test` | Batches written with nothing attached; the doorbell rung (once until written) when attached; urgent pieces written at once by the thread adding them; a piece written when the oldest has waited too long; the runs before kept; the figures written on closing; the writes that failed on a full disk counted and said (not on Windows); its `Source` side |
 | `StoragePadd_test` | In a running system: a source registered before it starts written when it rings, with its controls; sources registered while it runs attached and shown, and let go when removed; files saved for a padd and answered; a path out of the folder refused; sources writing for themselves again once it stops |
 
 All of them also ran 10 times each under ThreadSanitizer.

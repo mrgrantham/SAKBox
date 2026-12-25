@@ -23,6 +23,11 @@ double milliseconds(std::chrono::steady_clock::duration duration) {
   return std::chrono::duration<double, std::milli>(duration).count();
 }
 
+// How many writes failed, before the rest of a line of figures (none: nothing)
+std::string failedWrites(std::uint32_t failed) {
+  return failed == 0 ? "" : std::to_string(failed) + " writes failed (is the card full?); ";
+}
+
 } // namespace
 
 std::string AppendFile::runPath(const std::string &path, unsigned run) {
@@ -134,10 +139,7 @@ void AppendFile::writeWaiting(bool byAdder) {
   }
   if (pieces.empty())
     return;
-  std::fwrite(pieces.data(), 1, pieces.size(), file_);
-  const Clock::time_point started = Clock::now();
-  sync(file_);
-  const Clock::duration took = Clock::now() - started;
+  const Clock::duration took = writeAndSync(pieces);
   ++syncs_;
   if (byAdder && attached)
     ++writtenByAdder_; // (urgent, or waited too long for StoragePadd)
@@ -145,6 +147,15 @@ void AppendFile::writeWaiting(bool byAdder) {
   worstSync_ = std::max(worstSync_, took);
   if (syncs_ % kSyncsPerReport == 0)
     report();
+}
+
+AppendFile::Clock::duration AppendFile::writeAndSync(const std::string &text) {
+  const bool written = std::fwrite(text.data(), 1, text.size(), file_) == text.size();
+  const Clock::time_point started = Clock::now();
+  const bool synced = sync(file_);
+  if (!written || !synced)
+    ++failed_;
+  return Clock::now() - started;
 }
 
 std::string AppendFile::figuresLine() const {
@@ -155,7 +166,7 @@ std::string AppendFile::figuresLine() const {
       "%u syncs: %.1f ms each, %.1f at worst; waited %.0f ms at worst; %u written at once",
       static_cast<unsigned>(f.syncs), f.meanSyncMilliseconds, f.worstSyncMilliseconds,
       f.worstWaitMilliseconds, static_cast<unsigned>(f.written));
-  return text;
+  return failedWrites(f.failed) + text;
 }
 
 void AppendFile::report() {
@@ -168,9 +179,8 @@ void AppendFile::report() {
                 static_cast<unsigned>(syncs_), milliseconds(totalSync_) / syncs_,
                 milliseconds(worstSync_), milliseconds(worstWait_),
                 static_cast<unsigned>(writtenByAdder_));
-  const std::string line = formatLine_ ? formatLine_(text) : std::string(text) + "\n";
-  std::fwrite(line.data(), 1, line.size(), file_);
-  sync(file_);
+  const std::string figures = failedWrites(failed_) + text;
+  writeAndSync(formatLine_ ? formatLine_(figures) : figures + "\n");
 }
 
 std::optional<unsigned> AppendFile::writeEvery() const {
@@ -193,6 +203,7 @@ AppendFile::Figures AppendFile::figures() const {
     figures.worstSyncMilliseconds = static_cast<float>(milliseconds(worstSync_));
     figures.worstWaitMilliseconds = static_cast<float>(milliseconds(worstWait_));
     figures.written = writtenByAdder_;
+    figures.failed = failed_;
   }
   std::lock_guard lock(mutex_);
   figures.waiting = piecesWaiting_;

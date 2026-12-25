@@ -13,7 +13,9 @@
 // Opening it starts the file afresh and keeps the runs before: name.log
 // becomes name.1.log, name.1.log name.2.log, and so on, keepRuns of them.
 // Every kSyncsPerReport syncs, and when it closes, it adds a line of its
-// figures (formatLine makes it look like the rest, a log's line).
+// figures (formatLine makes it look like the rest, a log's line). A write
+// that fails (a full card) is counted, and said there and in figuresLine():
+// a log can't log its own.
 #pragma once
 
 #include <ScratchPadd/Storage/Source.hpp>
@@ -46,6 +48,7 @@ public:
     float meanSyncMilliseconds = 0, worstSyncMilliseconds = 0;
     float worstWaitMilliseconds = 0; // from the doorbell to the write
     std::uint32_t written = 0;       // pieces written by the thread adding them
+    std::uint32_t failed = 0;        // writes that didn't all reach the card or disk
     std::uint32_t waiting = 0;
   };
   static constexpr unsigned kSyncsPerReport = 16;
@@ -82,8 +85,9 @@ public:
 private:
   using Clock = std::chrono::steady_clock;
   AppendFile(std::FILE *file, std::string path, Options options);
-  void writeWaiting(bool byAdder); // under fileMutex_
-  void report();                   // under fileMutex_
+  void writeWaiting(bool byAdder);                       // under fileMutex_
+  void report();                                         // under fileMutex_
+  Clock::duration writeAndSync(const std::string &text); // under fileMutex_; the sync's time
 
   // What's waiting, the doorbell and when to ring it
   mutable std::mutex mutex_;
@@ -100,7 +104,7 @@ private:
   std::FILE *file_;
   const std::string path_, name_;
   std::function<std::string(std::string_view)> formatLine_;
-  std::uint32_t syncs_ = 0, writtenByAdder_ = 0;
+  std::uint32_t syncs_ = 0, writtenByAdder_ = 0, failed_ = 0;
   Clock::duration totalSync_{}, worstSync_{}, worstWait_{};
 };
 

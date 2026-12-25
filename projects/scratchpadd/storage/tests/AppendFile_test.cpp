@@ -4,6 +4,8 @@
 // figures in the file.
 #include <ScratchPadd/Storage/AppendFile.hpp>
 
+#include "FullDisk.hpp"
+
 #include <gtest/gtest.h>
 
 #include <filesystem>
@@ -140,3 +142,25 @@ TEST_F(AppendFileTest, IsASource) {
   file->add("one\n");
   EXPECT_EQ(source.figuresLine().rfind("1 syncs: ", 0), 0u) << source.figuresLine();
 }
+
+#if !defined(_WIN32) // (FullDisk)
+// On a full disk, the writes that failed are counted and said in its line of
+// figures (StoragePadd's tab shows it), and still said once there's room
+TEST_F(AppendFileTest, SaysItsWritesFailed) {
+  auto file = open(1);
+  file->add("one\n");
+  EXPECT_EQ(file->figures().failed, 0u);
+  {
+    const FullDisk full(100);
+    file->add(std::string(200, 'x') + "\n");
+  }
+  EXPECT_EQ(file->figures().failed, 1u);
+  EXPECT_EQ(file->figuresLine().rfind("1 writes failed (is the card full?); ", 0), 0u)
+      << file->figuresLine();
+  file->add("after\n");
+  EXPECT_EQ(file->figures().failed, 1u);
+  EXPECT_NE(written().find("after\n"), std::string::npos);
+  file.reset();
+  EXPECT_NE(written().find("1 writes failed"), std::string::npos) << written();
+}
+#endif
