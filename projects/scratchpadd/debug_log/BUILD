@@ -48,6 +48,7 @@ cc_test(
     deps = [
         ":debug_log",
         "//projects/scratchpadd/network",  # (reading the served log)
+        "//projects/scratchpadd/network:network_padd",  # (its padds' ports)
         "//projects/scratchpadd/storage",
         "@gtest//:gtest_main",
     ],

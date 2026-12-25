@@ -120,6 +120,10 @@ struct BridgeState {
   // say), bit n for seat n. A joiner whose own link to the host is quiet
   // has the host's seat here.
   std::uint32_t quiet = 0;
+  // Hosting: whether its port is open, so others can join. Failed: it can't
+  // be (another app has it, say): its tab says why, and it tries again every 2 s
+  enum class Listening : std::uint8_t { NotYet, Yes, Failed };
+  Listening listening = Listening::NotYet;
 
   bool taken(Seat which) const { return which < 32 && (seats & (1u << which)) != 0; }
   bool isQuiet(Seat which) const { return which < 32 && (quiet & (1u << which)) != 0; }
@@ -280,6 +284,8 @@ private:
     joinerSeats_ = 0;
     quietSeats_ = 0;
     hostQuiet_ = false;
+    listening_ = BridgeState::Listening::NotYet;
+    problem_.clear();
     publish();
   }
   void start(BridgeState::Role role, Service::Endpoint endpoint) {
@@ -299,6 +305,10 @@ private:
     service_ = std::make_unique<FrameService>(
         "bridge", std::move(endpoint),
         FrameService::Handlers{
+            .onListening =
+                [this, handOn](std::string problem) {
+                  handOn([this, problem = std::move(problem)] { listening(problem); });
+                },
             .onFrame =
                 [this, handOn](std::uint32_t from, std::string frame) {
                   handOn([this, from, frame = std::move(frame)] { arrived(from, frame); });
@@ -320,6 +330,17 @@ private:
     publish();
   }
 
+  // (hosting) its port is open, or why it can't be
+  void listening(const std::string &problem) {
+    using Listening = BridgeState::Listening;
+    if (!problem.empty())
+      logger().warn("Can't host yet: {} (trying again every 2 s)", problem);
+    else if (listening_ == Listening::Failed)
+      logger().info("Hosting now: port {} is open", port_);
+    listening_ = problem.empty() ? Listening::Yes : Listening::Failed;
+    problem_ = problem;
+    publish();
+  }
   void connected(std::uint32_t) {
     if (role_ == BridgeState::Role::Joining && service_) {
       std::string hello;
@@ -587,7 +608,8 @@ private:
                             .port =
                                 role_ == BridgeState::Role::Off ? std::uint16_t(0) : activePort_,
                             .seats = takenSeats(),
-                            .quiet = quietSeats()};
+                            .quiet = quietSeats(),
+                            .listening = listening_};
     publishState(state);
     if (state != published_) {
       published_ = state;
@@ -596,6 +618,10 @@ private:
     std::string status;
     switch (role_) {
     case BridgeState::Role::Hosting:
+      if (!problem_.empty()) {
+        status = "can't host yet: " + problem_ + " (trying again every 2 s)";
+        break;
+      }
       status = "hosting on port " + std::to_string(port_) +
                (code_.empty() ? std::string(", no code") : ", code " + code_) + ", " +
                std::to_string(state.players()) + " seated" +
@@ -628,7 +654,9 @@ private:
   Seat seat_ = kNoSeat;
   Seat lastSeat_ = kNoSeat; // (a joiner asks for it back when it reconnects)
   std::string code_;
-  std::string refused_;           // why the host refused this device, while it's off
+  std::string refused_; // why the host refused this device, while it's off
+  BridgeState::Listening listening_ = BridgeState::Listening::NotYet; // (the host) its port
+  std::string problem_;                                               // ...and why it can't be open
   std::uint32_t joinerSeats_ = 0; // (a joiner: the seats the host last sent)
   std::uint32_t quietSeats_ = 0;  // (the host: seats gone quiet; a joiner: as the host last sent)
   bool hostQuiet_ = false;        // (a joiner) its link to the host gone quiet

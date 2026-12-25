@@ -32,7 +32,8 @@ public:
     unsigned connections = 0;
     std::uint64_t sent = 0, received = 0; // bytes
   };
-  // How long an outgoing connection waits before trying again
+  // How long an outgoing connection, or a port that couldn't be opened, waits
+  // before trying again
   static constexpr std::chrono::seconds kRetry{2};
   // How often it looks for work without a wake socket to be woken by
   static constexpr std::chrono::milliseconds kWithoutWaker{50};

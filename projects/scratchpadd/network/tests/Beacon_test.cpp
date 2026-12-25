@@ -27,20 +27,15 @@
 using namespace ScratchPadd::Network;
 using namespace std::chrono_literals;
 using ScratchPadd::Testing::eventually;
+using ScratchPadd::Testing::freshUdpPort;
 
 namespace {
 
 const Announcement kTable{.app = "CosmicHex", .id = 0x12345678, .port = 5007, .details = "Lee 2/4"};
 
-// A UDP port nothing on this computer has now
-std::uint16_t freshUdpPort() {
-  std::string error;
-  return Socket::udp(std::uint16_t{0}, error).port();
-}
-
 // Passes `beacons` until `done` comes true (or `within` goes by)
 template <typename Done>
-bool passUntil(std::vector<Beacon *> beacons, Done done,
+bool passUntil(const std::vector<Beacon *> &beacons, Done done,
                std::chrono::milliseconds within = 3000ms) {
   return eventually(
       [&] {
@@ -70,8 +65,8 @@ TEST(BeaconTest, AnAnnouncementAndBack) {
   EXPECT_EQ(decodeAnnouncement(fullBytes), full);
   // (too long to send: cut to fit)
   Announcement over = full;
-  over.app += "b";
-  over.details += "c";
+  over.app += 'b';
+  over.details += 'c';
   EXPECT_EQ(decodeAnnouncement(encodeAnnouncement(over)), full);
 }
 

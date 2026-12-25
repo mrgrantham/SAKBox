@@ -2,16 +2,20 @@
 // app's log folder (named after the app), as well as the terminal; the file
 // registered as a Storage source while the session lasts; the runs before
 // kept; and in a debug build, the log served over the network on the first
-// free port from 5005, as a 3DS's is.
+// free one of its ports, as a 3DS's is.
 #include <ScratchPadd/DebugLog/Session.hpp>
 #include <ScratchPadd/Logger.hpp>
+#include <ScratchPadd/Network/Beacon.hpp>
+#include <ScratchPadd/Network/BridgePadd.hpp>
 #include <ScratchPadd/Network/Loop.hpp>
+#include <ScratchPadd/Network/RemoteControlsPadd.hpp>
 #include <ScratchPadd/Network/Service.hpp>
 #include <ScratchPadd/Network/Sockets.hpp>
 #include <ScratchPadd/Storage/Source.hpp>
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -94,15 +98,24 @@ TEST(SessionTest, ServedOnTheFirstFreePort) {
   ScratchPadd::DebugLog::Session log(servedFromTestFolder());
   ASSERT_NE(log.servedAt(), "") << log.where();
   const std::uint16_t port = portIn(log.servedAt());
-  EXPECT_GE(port, ScratchPadd::DebugLog::Session::kLogPort);
-  EXPECT_LE(port,
-            ScratchPadd::DebugLog::Session::kLogPort + ScratchPadd::DebugLog::Session::kLogPorts);
-  EXPECT_NE(port, ScratchPadd::DebugLog::Session::kSkippedPort); // RemoteControlsPadd's
+  EXPECT_NE(std::ranges::find(ScratchPadd::DebugLog::Session::kLogPorts, port),
+            ScratchPadd::DebugLog::Session::kLogPorts.end())
+      << port;
   if (taken.valid()) {
     EXPECT_NE(port, ScratchPadd::DebugLog::Session::kLogPort);
   }
   EXPECT_NE(log.where().find(log.servedAt()), std::string::npos);
   EXPECT_EQ(ScratchPadd::Network::services().all().size(), 1u); // for NetworkPadd
+}
+
+// None of the ports a log may take is one an app's other parts use: a second
+// app's log would keep a game on this computer from hosting
+TEST(SessionTest, ItsPortsAreItsOwn) {
+  for (const std::uint16_t port : ScratchPadd::DebugLog::Session::kLogPorts) {
+    EXPECT_NE(port, ScratchPadd::Network::RemoteControlsPadd::kPort);
+    EXPECT_NE(port, ScratchPadd::Network::BridgePadd::kPort);
+    EXPECT_NE(port, ScratchPadd::Network::Beacon::kPort);
+  }
 }
 
 // What NetworkPadd runs serves the log: what came before, then each line

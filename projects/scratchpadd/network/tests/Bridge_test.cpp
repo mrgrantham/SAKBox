@@ -503,3 +503,33 @@ TEST(BridgeTest, ARefusalFromAHostLeftBehindIsIgnored) {
       eventually([&] { return player.bridge().role == Network::BridgeState::Role::Joined; }));
   EXPECT_EQ(player.bridge().seat, 2);
 }
+
+// A host whose port another app has says so, in its state and on its tab,
+// rather than that it's hosting; it hosts once the port's free
+TEST(BridgeTest, AHostSaysItsPortIsTaken) {
+  std::string error;
+  Network::Socket holding = Network::Socket::listenTcp(0, error);
+  ASSERT_TRUE(holding.valid()) << error;
+  gPort = holding.port();
+  Running<Network::NetworkPadd, GameBridge, PlayerPadd<1>> host;
+  Running<GameBridge, PlayerPadd<2>> second;
+  auto &one = host.padd<PlayerPadd<1>>();
+  const auto tab = [&] {
+    return ScratchPadd::onPaddThread(host.padd<GameBridge>(), [](GameBridge &bridge) {
+      return ScratchPadd::PaddTestAccess::control<ScratchPadd::ControlType::Info>(bridge, "Linked")
+          .value;
+    });
+  };
+  using Listening = Network::BridgeState::Listening;
+  one.say(Network::BridgeHost{.code = "K7QM"});
+  EXPECT_TRUE(eventually([&] { return one.bridge().listening == Listening::Failed; }, 2s));
+  EXPECT_EQ(one.bridge().role, Network::BridgeState::Role::Hosting); // (still means to)
+  EXPECT_EQ(tab().find("hosting on port"), std::string::npos) << tab();
+  EXPECT_NE(tab().find("port " + std::to_string(gPort) + ": "), std::string::npos) << tab();
+
+  holding.close();
+  EXPECT_TRUE(eventually([&] { return one.bridge().listening == Listening::Yes; }));
+  EXPECT_NE(tab().find("hosting on port"), std::string::npos) << tab();
+  second.padd<PlayerPadd<2>>().say(Network::BridgeJoin{.address = "127.0.0.1", .code = "K7QM"});
+  EXPECT_TRUE(eventually([&] { return one.bridge().players() == 2; }));
+}

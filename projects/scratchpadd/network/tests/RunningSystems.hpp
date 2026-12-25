@@ -37,6 +37,12 @@ inline std::uint16_t freshPort() {
   return Network::Socket::listenTcp(0, error).port();
 }
 
+// A UDP port nothing on this computer has now (one free for TCP may not be)
+inline std::uint16_t freshUdpPort() {
+  std::string error;
+  return Network::Socket::udp(std::uint16_t{0}, error).port();
+}
+
 // A system of these padds, started on its own thread, stopped when it goes
 template <typename... Padds> class Running {
 public:

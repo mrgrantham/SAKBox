@@ -53,6 +53,8 @@ struct Admission {
 class FrameService final : public Service {
 public:
   struct Handlers {
+    // (listening) its port is open (no problem), or why it can't be yet
+    std::function<void(std::string problem)> onListening;
     std::function<void(std::uint32_t connection, std::string frame)> onFrame;
     std::function<void(std::uint32_t connection)> onConnected;
     std::function<void(std::uint32_t connection)> onDisconnected;
@@ -90,6 +92,10 @@ public:
     return connections_.size();
   }
 
+  void listening(const std::string &problem) override {
+    if (handlers_.onListening)
+      handlers_.onListening(problem);
+  }
   void connected(Connection &connection) override {
     {
       std::lock_guard lock(mutex_);

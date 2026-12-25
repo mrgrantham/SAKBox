@@ -27,13 +27,14 @@ std::string upper(std::string text) {
 
 LobbyScreen::LobbyScreen(int width, int /*height*/) : width_(width) { setButtons(); }
 
-void LobbyScreen::show(const TableLobby &lobby, bool hosting, std::string code,
-                       std::string address) {
+void LobbyScreen::show(const TableLobby &lobby, bool hosting, std::string code, std::string address,
+                       std::string problem) {
   const bool fresh = hosting != hosting_ || lobby_.people.empty();
   lobby_ = chosen_ = lobby;
   hosting_ = hosting;
   code_ = std::move(code);
   address_ = std::move(address);
+  problem_ = std::move(problem);
   const auto focus = buttons_.focus();
   setButtons();
   buttons_.setFocus(fresh || !focus ? (hosting_ ? IdStart : IdLeave) : *focus);
@@ -140,7 +141,10 @@ void LobbyScreen::draw(ScratchPadd::Canvas &canvas, double now) {
   // The host's code, big, for the others to type; or whose table this is
   if (hosting_) {
     canvas.textCentred(middle, 10 * k, "YOUR TABLE", Palette::kWords, big);
-    canvas.textCentred(middle, 25 * k, "Others join with this code", Palette::kDimWords);
+    if (problem_.empty())
+      canvas.textCentred(middle, 25 * k, "Others join with this code", Palette::kDimWords);
+    else
+      canvas.textCentred(middle, 25 * k, "No one can join yet: " + problem_, Palette::kHighlight);
     canvas.textCentred(middle, 39 * k, code_, Palette::kHighlight, big + 0.5f);
     canvas.textCentred(middle, 54 * k, "at " + address_, Palette::kSoftWords);
   } else {

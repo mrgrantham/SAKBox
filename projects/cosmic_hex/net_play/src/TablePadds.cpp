@@ -121,8 +121,9 @@ void HostTablePadd::repeat() {
 void HostTablePadd::announce(const Network::BridgeState &bridge) {
   std::optional<std::string> details;
   const Lobby &lobby = table_.lobby();
-  if (bridge.role == Network::BridgeState::Role::Hosting && !table_.started() && !closingSince_ &&
-      !lobby.people().empty())
+  if (bridge.role == Network::BridgeState::Role::Hosting &&
+      bridge.listening == Network::BridgeState::Listening::Yes && !table_.started() &&
+      !closingSince_ && !lobby.people().empty())
     details = encode(TableAnnouncement{.host = lobby.people().front().name,
                                        .people = static_cast<std::uint8_t>(lobby.people().size()),
                                        .players = static_cast<std::uint8_t>(lobby.players()),
@@ -203,6 +204,7 @@ void SeatTablePadd::open(const std::string &name, bool hosting, std::uint64_t to
   address_ = hosting ? Network::deviceAddress() : std::string();
   joinCode_.clear();
   refused_.clear();
+  problem_.clear();
   tellScreens();
 }
 
@@ -224,6 +226,8 @@ Handheld::TableNews SeatTablePadd::news() const {
   news.hosting = hosting_;
   news.code = hosting_ ? hostCode_ : joinCode_;
   news.address = address_;
+  if (hosting_ && !table_.started())
+    news.problem = problem_;
   const SeatTable::End end = table_.end();
   if (end == SeatTable::End::NotSeated || end == SeatTable::End::HostLeft) {
     news.stage = Stage::Ended;
@@ -321,6 +325,9 @@ void SeatTablePadd::repeat() {
       bridge.seat != Network::kNoSeat && (bridge.role == Network::BridgeState::Role::Joined ||
                                           bridge.role == Network::BridgeState::Role::Hosting);
   table_.linked(seated, Clock::now());
+  problem_ = bridge.listening == Network::BridgeState::Listening::Failed
+                 ? "port " + std::to_string(bridge.port) + " is in use"
+                 : std::string();
   onward();
 }
 

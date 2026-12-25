@@ -16,7 +16,7 @@
 // And besides the file:
 // - desktops: the terminal, as always; and in a debug build (or with
 //   `serve`), served over the network as the 3DS's is, on the first free
-//   port from 5005, when the app lists a NetworkPadd;
+//   one of kLogPorts, when the app lists a NetworkPadd;
 // - 3DS: kept in memory (the last 64 KB) and served over Wi-Fi on port 5005
 //   by NetworkPadd (a Network::StreamService), for tools/console_log to
 //   read, with what came before it connected; the app lists a NetworkPadd;
@@ -28,6 +28,7 @@
 
 #include <spdlog/common.h>
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -67,11 +68,12 @@ inline constexpr bool kServeByDefault = false;
 class Session {
 public:
   // The log's port (FBI and ftpd use 5000); a desktop takes the first free
-  // one of kLogPorts from it, so several apps can serve at once: 5005, then
-  // 5007 to 5015, skipping 5006, RemoteControlsPadd's (network's kPort)
+  // one of kLogPorts, so several apps can serve at once. None is a port an
+  // app's other parts use (5006 to 5008: remote controls, the bridge and the
+  // beacon), or a second app's log would keep a game here from hosting
   static constexpr std::uint16_t kLogPort = 5005;
-  static constexpr std::uint16_t kLogPorts = 10;
-  static constexpr std::uint16_t kSkippedPort = 5006;
+  static constexpr std::array<std::uint16_t, 10> kLogPorts{kLogPort, 5009, 5010, 5011, 5012,
+                                                           5013,     5014, 5015, 5016, 5017};
 
   // e.g. Session({.level = spdlog::level::debug, .writeEvery = 8})
   explicit Session(const SessionOptions &options = {});
@@ -82,7 +84,7 @@ public:
   // Where the log is going: its file, and where it's served (a 3DS, or a
   // desktop's debug build); or why not ("off: no SD card")
   const std::string &where() const { return where_; }
-  // Where it's served ("192.168.4.25:5007"), or "" if it isn't
+  // Where it's served ("192.168.4.25:5009"), or "" if it isn't
   const std::string &servedAt() const { return servedAt_; }
   // The log file's path ("" without one)
   std::string file() const;

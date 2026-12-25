@@ -13,7 +13,7 @@
 //   If one drops   < Wait >        wait for them, or a bot after a while
 //
 //   LobbyScreen lobby(320, 240);
-//   lobby.show(news.lobby, news.hosting, news.code, news.address);
+//   lobby.show(news.lobby, news.hosting, news.code, news.address, news.problem);
 //   if (lobby.press(Key::Confirm, now) == LobbyScreen::Outcome::Chose) send(lobby.choices());
 //   lobby.draw(canvas, now);
 #pragma once
@@ -38,8 +38,10 @@ public:
   LobbyScreen(int width, int height);
 
   // What it shows: the lobby as this device sees it, whether this device
-  // hosts it, and the code and address others join with
-  void show(const TableLobby &lobby, bool hosting, std::string code, std::string address);
+  // hosts it, the code and address others join with, and, hosting, why no
+  // one can yet ("port 5007 is in use": said over the code)
+  void show(const TableLobby &lobby, bool hosting, std::string code, std::string address,
+            std::string problem = {});
   const TableLobby &lobby() const { return lobby_; }
   bool hosting() const { return hosting_; }
 
@@ -70,7 +72,7 @@ private:
   int width_; // (laid out by it: a DS's pixels, scaled)
   TableLobby lobby_, chosen_;
   bool hosting_ = false;
-  std::string code_, address_;
+  std::string code_, address_, problem_;
   ScratchPadd::Buttons::Panel buttons_;
 };
 

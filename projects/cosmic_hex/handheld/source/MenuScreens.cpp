@@ -123,7 +123,7 @@ void MenuScreens::followTable(const TableNews &news) {
   }
   if (flow_.screen() == Screen::Lobby &&
       (news.stage == Stage::Lobby || news.stage == Stage::Joining)) {
-    together.lobby.show(news.lobby, news.hosting, news.code, news.address);
+    together.lobby.show(news.lobby, news.hosting, news.code, news.address, news.problem);
     // (the lobby's board on the stage)
     if (!news.lobby.board.empty())
       for (const NamedBoard &board : boardChoices(news.lobby.players))

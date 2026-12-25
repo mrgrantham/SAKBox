@@ -106,7 +106,7 @@ public:
 private:
   void sendDown(DeviceSeat to, const ToSeat &message);
   // Its open lobby announced (again, when it changes); quiet once it
-  // starts, closes, or isn't hosted
+  // starts, closes, or isn't hosted, and while its port can't be opened
   void announce(const ScratchPadd::Network::BridgeState &bridge);
 
   HostTable table_;
@@ -175,7 +175,7 @@ private:
   std::chrono::milliseconds showFor_ = showingAMove();
   std::chrono::milliseconds hostGoneAfter_ = SeatSettings{}.hostGoneAfter;
   bool screens_ = false, opened_ = false, hosting_ = false;
-  std::string address_, joinCode_, refused_;
+  std::string address_, joinCode_, refused_, problem_;
   std::string hostCode_; // (its host's table's here, if it's hosting: news)
   Handheld::TableNews toldNews_;
 };

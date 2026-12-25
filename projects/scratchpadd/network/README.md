@@ -14,7 +14,7 @@ What uses it now:
 
 | What | Port | Service | Read with |
 | --- | --- | --- | --- |
-| A 3DS app's debug log | 5005 | `StreamService`, registered by the log's `Session` | `tools/console_log --3ds ADDRESS`, or `nc ADDRESS 5005` |
+| A 3DS app's debug log, or a desktop app's | 5005 (a second desktop app on one computer: 5009 to 5017, clear of the ports below) | `StreamService`, registered by the log's `Session` | `tools/console_log --3ds ADDRESS`, or `nc ADDRESS 5005` |
 | An app's controls from another device | 5006 | `LineService`, in `RemoteControlsPadd` | [`remote_controls`](../remote_controls/README.md) on the Mac |
 | Messages between devices (the bridge) | 5007 | `FrameService`, in an app's `BridgePadd` | the same app on the other devices (Cosmic Hex's game between devices: its `TableBridge`) |
 | Finding each other on the local network | 5008 (UDP) | `Beacon`, in an app's `BeaconPadd` | the same app on the other devices (Cosmic Hex's tables nearby: its `TableBeacon`) |
@@ -33,8 +33,9 @@ It's built in layers, so the uses still to come fit (see the [roadmap](#roadmap)
 
    A service has 32 connections at most (`Service::kMostConnections`); one more is closed as it comes, as anyone on the network can connect and each takes a socket and memory.
 
-   Waking that way, the loop never polls on a timer for work. It still wakes once a second, to retry outgoing connections and update its figures. An outgoing connection is started without waiting and waited for with the other sockets, so the loop never stalls on one. Windows takes 2 s to give up on a refused connection, and an unreachable address takes longer anywhere. One that fails (the other side isn't there yet) is tried again 2 s after it fails. `detach()` returns once the loop has let go of a service, so the service can then be destroyed. The loop is plain C++, tested without padds.
+   Waking that way, the loop never polls on a timer for work. It still wakes once a second, to retry outgoing connections and update its figures. An outgoing connection is started without waiting and waited for with the other sockets, so the loop never stalls on one. Windows takes 2 s to give up on a refused connection, and an unreachable address takes longer anywhere. One that fails (the other side isn't there yet) is tried again 2 s after it fails, and so is a port that can't be opened (another app has it). `detach()` returns once the loop has let go of a service, so the service can then be destroyed. The loop is plain C++, tested without padds.
 3. **Services** (`Service.hpp`) are what an app does over the network. Each says where it listens or connects (`endpoint()`) and reacts on the loop's thread:
+   - `listening()`, when its port is open, or can't be and why;
    - `connected()` and `disconnected()`;
    - `received()`, for each connection's bytes;
    - `pump()`, each pass, to queue anything new.
@@ -77,6 +78,7 @@ bridge.seat;  bridge.taken(2);  bridge.players();             // this device's s
 ```
 
 - **One device hosts and the others join it** (a star, on port 5007). The host passes each joiner's messages on to the others, so every device gets every carried message, and none gets its own back. A joiner joins on its bridge's own port, or on the one the host's beacon announced (`BridgeJoin::port`); `BridgeState::port` says where it hosts or joins.
+- **A host whose port is taken** (another app on the computer has it) keeps trying, every 2 s. Until it's open, `BridgeState::listening` is `Failed`, and its tab and log say why ("can't host yet: port 5007: Address already in use"), so an app can tell its person and not announce a table no one can reach, as Cosmic Hex does.
 - **Seats:** the host gives each device a seat. The host is seat 1, and the others get 2 to 16 in the order they join. A device that drops out and comes back asks for its old seat, and gets it if it's still free.
   - **Who sent it:** every carried message also arrives as `From<T>`, with the seat it came from. The sender gets `From<T>` for its own messages too, so a host's rules padd hears every player the same way, its own player included. Off a game, the seat is `kNoSeat`.
   - **Send to one:** `To<T>` sends a carried message to one seat only: private cards, or one player's turn. From a joiner to another joiner, it goes through the host. A device's own seat sends it to its own padds.
@@ -110,6 +112,7 @@ bridge.seat;  bridge.taken(2);  bridge.players();             // this device's s
   - a device that leaves and rejoins getting its seat back;
   - strangers: one hello answered however many are sent, a frame too long closing the connection, and no hello, silent or not, closed after 5 s; made-up types neither counted nor kept;
   - a late refusal from a host left for another, ignored;
+  - a host whose port is taken saying so, and hosting once it's free;
   - a device gone silent without closing its connection: not quiet at 4 s, quiet by 6 s at the host and every joiner and still seated, while the devices with nothing to say keep theirs alive; heard again when it sends; left when it closes.
 
   It ran 10 times normally and 10 times under ThreadSanitizer; the heartbeat's test 5 more times under ThreadSanitizer. Not yet on consoles.
@@ -171,8 +174,8 @@ These are the next branches, each built on the layers above:
 | --- | --- |
 | `Sockets_test` | The address a device shows those nearby: the route's when it's on a network that broadcasts, the Wi-Fi's (not a VPN's) when it isn't, and falling back; this computer's one of its own |
 | `Beacon_test` | The network check on this computer; an announcement's bytes and back, and what's ignored; the list of those heard (refreshed, changed, forgotten, bounded, one announcer once); over UDP on this computer, straight to 127.0.0.1 and by broadcast (skipped, saying why, where it can't be); `BeaconPadd` telling its padds |
-| `Loop_test` | On localhost, without padds: a stream served to readers from the start and as it grows, two readers at once, and letting go of it closing its connections; lines both ways between two loops, a connecting service waiting for its listener and connecting on its next try; no more than 32 connections at once; a line too long closing its connection, nothing more taken from one being closed, and a line for everyone never reaching someone who connects later; both ends of a connection sending small writes at once (`TCP_NODELAY`) |
-| `Bridge_test` | Three systems linked on localhost (one NetworkPadd running the network for all): carried messages from the host to those that joined, from one that joined to the host and on to the other, never back to the sender; a message with its own encoding; one of another size dropped; seats given out and seen the same everywhere; `From<T>` with the sender's seat; `To<T>` to one seat, through the host between joiners; a wrong join code refused; strangers given one hello and 5 s; only carried types counted; a late refusal from another host ignored; a returning device getting its seat back; a silent seat quiet after 6 s, heard again, and left |
+| `Loop_test` | On localhost, without padds: a stream served to readers from the start and as it grows, two readers at once, and letting go of it closing its connections; lines both ways between two loops, a connecting service waiting for its listener and connecting on its next try; a port in use opened once it's free; no more than 32 connections at once; a line too long closing its connection, nothing more taken from one being closed, and a line for everyone never reaching someone who connects later; both ends of a connection sending small writes at once (`TCP_NODELAY`) |
+| `Bridge_test` | Three systems linked on localhost (one NetworkPadd running the network for all): carried messages from the host to those that joined, from one that joined to the host and on to the other, never back to the sender; a message with its own encoding; one of another size dropped; seats given out and seen the same everywhere; `From<T>` with the sender's seat; `To<T>` to one seat, through the host between joiners; a wrong join code refused; strangers given one hello and 5 s; only carried types counted; a late refusal from another host ignored; a host whose port is taken saying so, and hosting once it's free; a returning device getting its seat back; a silent seat quiet after 6 s, heard again, and left |
 | `RemoteControls_test` | In a running system, with a client on localhost: connecting bringing every padd's controls, a change sent from afar made by its padd and its new snapshot sent back, and NetworkPadd's tab showing the service and its client |
 | `messages:ControlsText_test` | Every kind of control through a snapshot line and back exactly (ranges, choices, text with tabs, newlines and backslashes, graphs with their values, style, scale and unit); a change and a request; lines that aren't messages refused |
 

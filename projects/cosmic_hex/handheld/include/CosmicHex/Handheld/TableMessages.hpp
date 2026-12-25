@@ -102,6 +102,8 @@ struct TableNews {
   bool hosting = false;
   std::string code, address;
   std::string why; // (Ended: "wrong code", "the host left", ...)
+  // (hosting: why no one can join yet, "port 5007 is in use"; none: they can)
+  std::string problem;
   TableLobby lobby;
   int players = 0, you = -1;
   std::array<std::string, kMaxPlayers> names{};

@@ -177,6 +177,28 @@ TEST(LoopTest, LinesBothWaysAndAConnectionWaitingForItsListener) {
   EXPECT_EQ(atClient, (std::vector<std::string>{"echo hello", "echo two\\tparts"}));
 }
 
+// A port in use is tried again until it's free
+TEST(LoopTest, AListenerWaitsForItsPort) {
+  std::string error;
+  Network::Socket holding = Network::Socket::listenTcp(0, error);
+  ASSERT_TRUE(holding.valid()) << error;
+  const std::uint16_t port = holding.port();
+  Network::LineService lines("lines", {.port = port}, {});
+  Network::Loop loop;
+  ASSERT_TRUE(loop.start(error)) << error;
+  loop.attach(&lines);
+  const auto state = [&] {
+    const auto states = loop.states();
+    return states.empty() ? std::string() : states[0].state;
+  };
+  EXPECT_TRUE(eventually([&] { return state().find(std::to_string(port)) != std::string::npos; }))
+      << state(); // (why not)
+  holding.close();
+  EXPECT_TRUE(eventually([&] { return state() == "listening"; }, Network::Loop::kRetry + 2s))
+      << state();
+  EXPECT_TRUE(Network::Socket::connectTcp("127.0.0.1", port, error).valid()) << error;
+}
+
 // A line whose end never comes isn't kept for ever: its connection is closed
 // once there's more of it than any real line has, and the others go on
 TEST(LoopTest, ALineTooLongClosesItsConnection) {

@@ -324,6 +324,9 @@ TEST(LobbyScreenTest, Pictures) {
     lobby.show(kTwoIn, true, "K7QM", "192.168.4.45");
     lobby.draw(canvas, 0);
     TestPictures::writeOut(canvas, "lobby_host_" + size + ".ppm");
+    lobby.show(kTwoIn, true, "K7QM", "192.168.4.45", "port 5007 is in use");
+    lobby.draw(canvas, 0);
+    TestPictures::writeOut(canvas, "lobby_host_port_in_use_" + size + ".ppm");
     TableLobby seen = kTwoIn;
     seen.you = 1;
     seen.botAfterSeconds = 60;

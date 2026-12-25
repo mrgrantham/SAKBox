@@ -3,8 +3,8 @@ desktop app's.
 
 A debug build (bazel build -c dbg) of a 3DS app with a DebugLog::Session
 and a NetworkPadd serves its log on port 5005; a desktop app's debug build
-(any build without NDEBUG) does too, on the first free port from 5005, so
-several can serve at once (//projects/scratchpadd/debug_log,
+(any build without NDEBUG) does too, on 5005 or the first free port from
+5009, so several can serve at once (//projects/scratchpadd/debug_log,
 //projects/scratchpadd/network). This connects, prints what the app kept
 from before, then each line as it comes, and saves it all with --save. It
 waits for the app to start, and for it again when it quits (Ctrl-C to
@@ -17,7 +17,7 @@ Usage:
 ADDRESS is the 3DS's IP address (the app shows it, "Log: ADDRESS:5005"),
 or set SAKBOX_3DS, as tools/fbi_install takes it. For a desktop app, HOST
 is the machine it runs on (127.0.0.1 on this one) and PORT the one its
-log's first line names ("logging to 192.168.4.20:5007, ..."), 5005 for the
+log's first line names ("logging to 192.168.4.20:5009, ..."), 5005 for the
 first app.
 """
 

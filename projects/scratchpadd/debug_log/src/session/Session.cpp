@@ -60,16 +60,12 @@ std::string storageLine(std::string_view text) {
 }
 
 #if !defined(__NDS__) && !defined(__3DS__) && !defined(__EMSCRIPTEN__)
-// A desktop's port: the first free one from kLogPort, so several apps can
-// each serve their log at once, skipping RemoteControlsPadd's 5006 (0 if
-// none of the kLogPorts is free). It's
-// checked by listening and closing again, so another program could take it
-// in between; the log then says so, as NetworkPadd reports the port in use.
+// A desktop's port: the first free one of the kLogPorts, so several apps can
+// each serve their log at once (0 if none is). It's checked by listening
+// and closing again, so another program could take it in between; the log
+// then says so, as NetworkPadd reports the port in use.
 std::uint16_t freeLogPort() {
-  for (std::uint16_t port = Session::kLogPort; port <= Session::kLogPort + Session::kLogPorts;
-       ++port) {
-    if (port == Session::kSkippedPort)
-      continue;
+  for (const std::uint16_t port : Session::kLogPorts) {
     std::string error;
     Network::Socket probe = Network::Socket::listenTcp(port, error);
     if (probe.valid())

@@ -32,8 +32,10 @@ LogServer::LogServer(LogBuffer &buffer, std::uint16_t port)
         continue;
       if (state.state == "listening")
         port_ = state.port;
-      else
+      else {
         error_ = "port " + std::to_string(port) + ": " + state.state;
+        loop_.detach(&stream_); // (or it would try again, and serve after all)
+      }
       return;
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(5));

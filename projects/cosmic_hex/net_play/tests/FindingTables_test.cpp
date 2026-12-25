@@ -34,6 +34,7 @@ namespace Network = ScratchPadd::Network;
 using ScratchPadd::onPaddThread;
 using ScratchPadd::Testing::eventually;
 using ScratchPadd::Testing::freshPort;
+using ScratchPadd::Testing::freshUdpPort;
 using ScratchPadd::Testing::Running;
 
 namespace {
@@ -99,7 +100,7 @@ using Stage = Handheld::TableNews::Stage;
 
 TEST(FindingTablesTest, AJoinerFindsTheHostNearbyAndJoinsIt) {
   gPort = freshPort();
-  gBeaconPort = freshPort();
+  gBeaconPort = freshUdpPort();
   HostDevice host;
   JoinerDevice joiner;
   ScreensPadd &hostScreens = host.padd<ScreensPadd>();
@@ -159,7 +160,7 @@ TEST(FindingTablesTest, AJoinerFindsTheHostNearbyAndJoinsIt) {
 // so (its device switched off) is forgotten once it's silent
 TEST(FindingTablesTest, AClosedTableIsForgotten) {
   gPort = freshPort();
-  gBeaconPort = freshPort();
+  gBeaconPort = freshUdpPort();
   JoinerDevice joiner;
   ScreensPadd &joinerScreens = joiner.padd<ScreensPadd>();
   joinerScreens.ask(Handheld::LookForTables{.on = true});
@@ -174,4 +175,31 @@ TEST(FindingTablesTest, AClosedTableIsForgotten) {
     ASSERT_TRUE(eventually([&] { return joinerScreens.nearby().size() == 1; }));
   } // (the host's device gone, mid-announcement)
   EXPECT_TRUE(eventually([&] { return joinerScreens.nearby().empty(); }));
+}
+
+// A table whose port another app has isn't announced, as joining there
+// wouldn't reach it, and its host's screen says why; once the port's free,
+// both put themselves right
+TEST(FindingTablesTest, ATableNoOneCanReachIsntAnnounced) {
+  std::string error;
+  Network::Socket holding = Network::Socket::listenTcp(0, error);
+  ASSERT_TRUE(holding.valid()) << error;
+  gPort = holding.port();
+  gBeaconPort = freshUdpPort();
+  JoinerDevice joiner;
+  HostDevice host;
+  ScreensPadd &hostScreens = host.padd<ScreensPadd>();
+  ScreensPadd &joinerScreens = joiner.padd<ScreensPadd>();
+  joinerScreens.ask(Handheld::LookForTables{.on = true});
+  onPaddThread(host.padd<HostTablePadd>(), [](HostTablePadd &p) { p.openWith({}); });
+  hostScreens.ask(Handheld::OpenTable{.name = "James", .code = kCode});
+  EXPECT_TRUE(eventually([&] {
+    const Handheld::TableNews news = hostScreens.news();
+    return news.stage == Stage::Lobby && !news.problem.empty();
+  }));
+  EXPECT_FALSE(eventually([&] { return !joinerScreens.nearby().empty(); }, 1s));
+
+  holding.close();
+  EXPECT_TRUE(eventually([&] { return joinerScreens.nearby().size() == 1; }));
+  EXPECT_EQ(hostScreens.news().problem, "");
 }

@@ -21,10 +21,12 @@ struct Loop::Attached {
   Socket listening;                                // (listening services)
   Socket connecting;                               // (connecting services: on its way)
   std::vector<std::unique_ptr<Open>> open;         // its connections
-  std::chrono::steady_clock::time_point retryAt{}; // (connecting services)
+  std::chrono::steady_clock::time_point retryAt{}; // (the next try, after one that failed)
   std::string state;
   std::uint64_t sent = 0, received = 0;
   bool listens() const { return endpoint.host.empty(); }
+  // Neither listening, connected nor on its way to it: to be tried again
+  bool down() const { return listens() ? !listening.valid() : open.empty() && !connecting.valid(); }
 };
 
 Loop::Loop(bool wakeSocket) : wakeSocket_(wakeSocket) {}
@@ -97,8 +99,15 @@ void Loop::wake() const {
 void Loop::open(Attached &attached) {
   std::string error;
   if (attached.listens()) {
+    // (a port in use may be let go: another app's, quit since)
     attached.listening = Socket::listenTcp(attached.endpoint.port, error);
-    attached.state = attached.listening.valid() ? "listening" : error;
+    const bool open = attached.listening.valid();
+    if (!open)
+      attached.retryAt = std::chrono::steady_clock::now() + kRetry;
+    if (const std::string state = open ? "listening" : error; state != attached.state) {
+      attached.state = state;
+      attached.service->listening(open ? "" : error);
+    }
     return;
   }
   // An outgoing connection: started now, waited for with the other sockets
@@ -174,9 +183,8 @@ void Loop::run() {
     applyRequests();
     const auto now = std::chrono::steady_clock::now();
     for (auto &attached : attached_) {
-      if (!attached->listens() && attached->open.empty() && !attached->connecting.valid() &&
-          now >= attached->retryAt)
-        open(*attached); // (connecting again)
+      if (attached->down() && now >= attached->retryAt)
+        open(*attached); // (again)
       for (auto &open : attached->open)
         attached->service->pump(open->connection); // anything new to send
     }
