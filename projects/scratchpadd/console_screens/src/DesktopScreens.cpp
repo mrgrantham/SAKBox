@@ -10,6 +10,7 @@
 #include <ScratchPadd/ConsoleScreens/DesktopScreens.hpp>
 
 #include "DockedWindow.hpp"
+#include "ShrunkFrame.hpp"
 #include "WindowParts.hpp"
 
 #include <ScratchPadd/Storage/Files.hpp>
@@ -182,32 +183,11 @@ private:
     pointingShown_ = pointing;
   }
 
-  // The stage's last frame at its own size, each pixel the average of the
-  // window pixels under it (a Retina screen's four)
+  // The stage's last frame at its own size
   void readStage(const Scene::Renderer &stage) {
     Scene::Desktop::readFrame(stage, stageFrame_);
-    const Size size = top_.size;
-    if (stageFrame_.width < size.width || stageFrame_.height < size.height)
-      return;
-    const int per = stageFrame_.width / size.width;
-    for (int y = 0; y < size.height; ++y)
-      for (int x = 0; x < size.width; ++x) {
-        int r = 0, g = 0, b = 0;
-        for (int dy = 0; dy < per; ++dy)
-          for (int dx = 0; dx < per; ++dx) {
-            const Scene::Colour &c =
-                stageFrame_.pixels[static_cast<std::size_t>(y * per + dy) * stageFrame_.width +
-                                   static_cast<std::size_t>(x * per + dx)];
-            r += c.r;
-            g += c.g;
-            b += c.b;
-          }
-        const int n = per * per;
-        top_.pixels[static_cast<std::size_t>(y) * size.width + x] = {
-            static_cast<std::uint8_t>(r / n), static_cast<std::uint8_t>(g / n),
-            static_cast<std::uint8_t>(b / n)};
-      }
-    top_.changed = true;
+    if (shrink(stageFrame_.pixels, {stageFrame_.width, stageFrame_.height}, top_.size, top_.pixels))
+      top_.changed = true;
   }
 
   void draw() {

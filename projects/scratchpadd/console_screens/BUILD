@@ -89,6 +89,29 @@ cc_test(
     ],
 )
 
+# A frame a window's pixels big, made the size it was drawn for
+# (ShrunkFrame.hpp), whatever the screen's scale
+cc_library(
+    name = "shrunk_frame",
+    hdrs = ["src/ShrunkFrame.hpp"],
+    strip_include_prefix = "src/",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":screen_layout",
+        "//projects/scratchpadd/scene",
+    ],
+)
+
+cc_test(
+    name = "ShrunkFrame_test",
+    size = "small",
+    srcs = ["tests/ShrunkFrame_test.cpp"],
+    deps = [
+        ":shrunk_frame",
+        "@gtest//:gtest_main",
+    ],
+)
+
 # The same calls on a desktop: both screens in one window, one big and the
 # other small or the two side by side, at whole-number scales, the mouse
 # the stylus on the touch screen (DesktopScreens.hpp), so a console app
@@ -112,6 +135,7 @@ cc_library(
     deps = [
         ":frame_recorder",
         ":screen_layout",
+        ":shrunk_frame",
         "//projects/scratchpadd/input",
         "//projects/scratchpadd/scene",
         "//projects/scratchpadd/scene/desktop",
