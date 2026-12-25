@@ -52,9 +52,11 @@ void SeatTable::receive(const ToSeat &message, Clock::time_point now) {
         } else if constexpr (std::is_same_v<T, NotSeated>) {
           end_ = End::NotSeated;
           why_ = m.why;
-        } else if constexpr (std::is_same_v<T, Status>)
+        } else if constexpr (std::is_same_v<T, Status>) {
           status_ = m;
-        else if constexpr (std::is_same_v<T, GameOver>)
+          if (comingIn_)
+            gameHere(now); // (the last of what a hello brings)
+        } else if constexpr (std::is_same_v<T, GameOver>)
           finish(m);
       },
       message);
@@ -73,6 +75,12 @@ void SeatTable::begin(const Start &start) {
     ++mismatches_;
   if (start != start_)
     playedTold_ = 0; // (another game: its screens have had none of it)
+  // (no lobby before it: a game under way, joined. Back in one its screens
+  // have been in all along, it's here at once, whatever they show)
+  if (!started_ && !lobby_)
+    comingIn_ = underWay_ = true;
+  else if (started_ && !screensToCome_)
+    send_(Shown{.upTo = 0});
   start_ = start;
   end_ = End::Playing; // (back after the host seemed gone: it's still there)
   why_.clear();
@@ -85,6 +93,15 @@ void SeatTable::begin(const Start &start) {
   catchingUp_ = false;
   if (pending_)
     moveNotTaken(); // (or made, and in the stream to follow)
+}
+
+// A game under way joined, and all of it here: its screens told it as it is
+// (none of the moves so far as new), and let in before anything's shown
+void SeatTable::gameHere(Clock::time_point now) {
+  comingIn_ = false;
+  screensToCome_ = settings_.screens;
+  playedTold_ = played_.size();
+  shownBy(now);
 }
 
 void SeatTable::follow(const NumberedMove &move, Clock::time_point now) {
@@ -150,7 +167,7 @@ void SeatTable::shownBy(Clock::time_point now) {
 }
 
 void SeatTable::advance(Clock::time_point now) {
-  if (showDue_ && now >= *showDue_ && linked_ && !held_) {
+  if (showDue_ && now >= *showDue_ && linked_ && !held_ && !comingIn_ && !screensToCome_) {
     showDue_.reset();
     send_(Shown{.upTo = applied()});
   }
@@ -163,6 +180,8 @@ void SeatTable::advance(Clock::time_point now) {
 
 void SeatTable::holdShown(bool on, Clock::time_point now) {
   held_ = on;
+  if (!on && std::exchange(screensToCome_, false))
+    send_(Shown{.upTo = 0}); // (in the game: the host needn't wait for a show)
   advance(now);
 }
 
@@ -185,7 +204,9 @@ void SeatTable::finish(const GameOver &over) {
 }
 
 bool SeatTable::canMove() const {
-  return started_ && end_ == End::Playing && linked_ && !pending_ && !paused() && !catchingUp_ &&
+  // (nor while a bot still plays for them)
+  const bool botMoves = (status_.botsFor & (1u << you())) != 0;
+  return started() && end_ == End::Playing && linked_ && !pending_ && !botMoves && !catchingUp_ &&
          !Game::isOver(view_);
 }
 
@@ -236,8 +257,7 @@ Handheld::TableSnapshot SeatTable::snapshot() const {
   snapshot.viewer = you();
   snapshot.yourMove = yourMove();
   snapshot.moves = moves();
-  // (your roll, while the host can take it: not while it's on its way, nor
-  // the game paused)
+  // (your roll, while the host can take it: not while it's on its way)
   snapshot.waitingForDice = yourRollWaits();
   // (a roll waiting is told apart from the last by the moves before it, and
   // from itself asked for and not taken)
@@ -248,9 +268,15 @@ Handheld::TableSnapshot SeatTable::snapshot() const {
   snapshot.firstRoll = {.first = start_.first, .rounds = {}, .ordersEveryone = true};
   for (const std::vector<std::uint8_t> &round : start_.orderRolls)
     snapshot.firstRoll.rounds.emplace_back(round.begin(), round.end());
+  snapshot.underWay = underWay_;
   snapshot.played = played_;
   snapshot.turns = turnLog_.turns();
   snapshot.turnsEnded = turnLog_.ended();
+  if (!Game::isOver(view_)) {
+    snapshot.waitingFor = static_cast<std::uint8_t>(status_.waitingFor & ~(1u << you()));
+    snapshot.botsFor = status_.botsFor;
+  }
+  snapshot.botAfterSeconds = lobby_ ? lobby_->botAfterSeconds : 0;
   return snapshot;
 }
 
@@ -262,9 +288,11 @@ SeatTable::Told SeatTable::toTell() const {
           .end = end_};
 }
 
-// (caught up from the start, not till it has the moves they've had)
+// (caught up from the start, not till it has the moves they've had; nor, a
+// checksum wrong, the board that was: they'd keep it, put right with nothing
+// else changed)
 bool SeatTable::screensBehind() const {
-  return started_ && played_.size() >= playedTold_ && told_ != toTell();
+  return started() && !catchingUp_ && played_.size() >= playedTold_ && told_ != toTell();
 }
 
 Handheld::TableSnapshot SeatTable::takeSnapshot() {

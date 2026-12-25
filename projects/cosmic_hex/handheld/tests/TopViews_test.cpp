@@ -993,6 +993,45 @@ TEST_F(TopViewsTest, AHomePayFromStartToEnd) {
   }
 }
 
+// A player choosing what a star or salvage gives: the screen says so where
+// the card will be, but not under a banner (CHOOSE A RESOURCE, or whom the
+// game waits for), whose band is over the same place
+TEST_F(TopViewsTest, ChoosingIsntSaidUnderABanner) {
+  pictures.homeDie = pictures.column = pictures.hexRing = pictures.hexTile;
+  HomePayShow pay;
+  pay.saw({{2, Action{Action::Kind::RollHomeDie, kResources}}}, state, 0, 0);
+  State finding = state;
+  finding.turn = 2;
+  finding.phase = Phase::Salvage;
+  finding.salvageLeft = 2;
+  SalvageShow salvage;
+  salvage.saw({}, finding, 0, 0);
+  salvage.begin(0);
+  double now = 0;
+  for (; now < 9 && !(pay.waitingForChoice(now) && salvage.waitingForChoice(now)); now += 0.05) {
+    pay.update(now);
+    salvage.update(now);
+  }
+  ASSERT_LT(now, 9);
+  const auto says = [&](bool bannerOver, const std::function<void(const TopFrame &)> &draw) {
+    renderer->beginFrame(camera, {});
+    TopFrame f{*renderer, renderer->overlay(),  camera,   400,
+               240,       StageLayout::Console, pictures, names,
+               now};
+    f.bannerOver = bannerOver;
+    draw(f);
+    const bool said = hasText(f.overlay, "Choosing...");
+    renderer->endFrame();
+    return said;
+  };
+  const auto drawPay = [&](const TopFrame &f) { drawHomePay(f, pay, state, false); };
+  const auto drawPicks = [&](const TopFrame &f) { drawSalvage(f, salvage, finding, 0); };
+  EXPECT_TRUE(says(false, drawPay));
+  EXPECT_TRUE(says(false, drawPicks));
+  EXPECT_FALSE(says(true, drawPay));
+  EXPECT_FALSE(says(true, drawPicks));
+}
+
 // What a home's card gives ("+1 Food") over a desktop's board: white, on a
 // dark band just round its letters, darker than the last move's, so it reads
 // over the board's tiles (it was a grey that faded into them); on a

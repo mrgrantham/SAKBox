@@ -52,18 +52,30 @@ public:
         }) {
     for (int person = 1; person <= options.people; ++person) {
       const auto device = static_cast<DeviceSeat>(person);
-      seats_.push_back(
-          std::make_unique<SeatTable>(SeatSettings{.name = "Person " + std::to_string(person),
-                                                   .rulesVersion = Game::kRulesVersion,
-                                                   .showFor = options.showFor,
-                                                   .hostGoneAfter = 5s},
-                                      [this, device](const ToHost &m) {
-                                        if (linked_[device])
-                                          up_.emplace_back(device, m);
-                                      }));
-      players_.push_back(std::make_unique<ScriptedSeat>(options.seed * 10 + device));
+      open(device, "Person " + std::to_string(person));
       linked_[device] = true;
     }
+  }
+
+  // An app opened (again) on the device in a seat, by name: it knows nothing
+  // of any game before. `screens`: it has them, and they say when they're in
+  // the game (SeatSettings)
+  void open(DeviceSeat device, const std::string &name, bool screens = false) {
+    while (seats_.size() < device) {
+      seats_.push_back(nullptr);
+      players_.push_back(nullptr);
+    }
+    seats_[device - 1u] =
+        std::make_unique<SeatTable>(SeatSettings{.name = name,
+                                                 .rulesVersion = Game::kRulesVersion,
+                                                 .showFor = options_.showFor,
+                                                 .screens = screens,
+                                                 .hostGoneAfter = 5s},
+                                    [this, device](const ToHost &m) {
+                                      if (linked_[device])
+                                        up_.emplace_back(device, m);
+                                    });
+    players_[device - 1u] = std::make_unique<ScriptedSeat>(options_.seed * 10 + device);
   }
 
   static HostSettings hostSettings(const Options &options) {
@@ -131,6 +143,14 @@ public:
     }
     host_.advance(now_);
     deliver();
+  }
+  // Ticks until a person's roll, or their move, waits for them: whose device's
+  // (0: none came)
+  DeviceSeat untilARollWaits() {
+    return untilOne([](const SeatTable &table) { return table.yourRollWaits(); });
+  }
+  DeviceSeat untilAMoveWaits() {
+    return untilOne([](const SeatTable &table) { return table.yourMove(); });
   }
   // Ticks until the game's over (and every device has its end), or
   // `mostMoves` are made (a game stuck: a failure)
@@ -209,6 +229,16 @@ public:
   }
 
 private:
+  DeviceSeat untilOne(bool (*is)(const SeatTable &table)) {
+    for (int i = 0; i < 20000; ++i) {
+      for (int d = 1; d <= devices(); ++d)
+        if (is(seat(static_cast<DeviceSeat>(d))))
+          return static_cast<DeviceSeat>(d);
+      tick();
+    }
+    return 0;
+  }
+
   Options options_;
   Clock::time_point now_ = Clock::time_point{} + 1h;
   std::map<DeviceSeat, bool> linked_, quiet_;
@@ -365,43 +395,19 @@ TEST(HostTableTest, ADeviceAwayPausesTheGameUntilItsBack) {
   expectAllInStep(table, "after a device away");
 }
 
-// A roll asked for and never taken (the link gone with it on its way, or the
-// game paused as it was asked) waits to be asked for again: the screens tell
-// it from the one they asked for (diceSeed), or Roll never came back. It
-// waits only while the host can take it
-TEST(HostTableTest, ARollNeverTakenIsAskedForAgain) {
+// A roll asked for and lost with the link waits to be asked for again: the
+// screens tell it from the one they asked for (diceSeed), or Roll never came
+// back. It waits only while the host can take it
+TEST(HostTableTest, ARollLostWithItsLinkIsAskedForAgain) {
   DirectTable table({.seed = 9});
   table.start();
-  DeviceSeat roller = 0;
-  for (int i = 0; i < 20000 && roller == 0; ++i) {
-    for (DeviceSeat d = 1; d <= 4 && roller == 0; ++d)
-      if (table.seat(d).yourRollWaits())
-        roller = d;
-    if (roller == 0)
-      table.tick();
-  }
+  const DeviceSeat roller = table.untilARollWaits();
   ASSERT_NE(roller, 0);
-  const DeviceSeat other = roller == 1 ? 2 : 1;
   SeatTable &seat = table.seat(roller);
   table.play = false;
   const std::uint32_t made = table.host().moves();
   const std::uint64_t first = seat.takeSnapshot().diceSeed;
   const Action roll{.kind = Action::Kind::Roll};
-  // Another device away: no roll to ask for till it's back, and one asked
-  // for all the same isn't taken
-  table.quiet(other, true);
-  table.tick();
-  ASSERT_TRUE(seat.paused());
-  ASSERT_TRUE(seat.screensBehind());
-  EXPECT_FALSE(seat.takeSnapshot().waitingForDice);
-  EXPECT_FALSE(seat.play(roll));
-  table.quiet(other, false);
-  table.tick();
-  ASSERT_TRUE(seat.screensBehind());
-  const Handheld::TableSnapshot again = seat.takeSnapshot();
-  EXPECT_TRUE(again.waitingForDice);
-  EXPECT_NE(again.diceSeed, first);
-  // Its own link gone with the roll on its way
   EXPECT_TRUE(seat.play(roll));
   ASSERT_TRUE(seat.screensBehind());
   EXPECT_FALSE(seat.takeSnapshot().waitingForDice);
@@ -411,11 +417,117 @@ TEST(HostTableTest, ARollNeverTakenIsAskedForAgain) {
   ASSERT_TRUE(seat.screensBehind());
   const Handheld::TableSnapshot back = seat.takeSnapshot();
   EXPECT_TRUE(back.waitingForDice);
-  EXPECT_NE(back.diceSeed, again.diceSeed);
+  EXPECT_NE(back.diceSeed, first);
   // (and taken, it's made)
   EXPECT_TRUE(seat.play(roll));
   table.deliver();
   EXPECT_EQ(table.host().moves(), made + 1);
+}
+
+// The game waits for someone away, on another's turn: their screens are told
+// for whom, and the turn stays theirs, its roll or its move still to choose.
+// Chosen meanwhile, it's never lost: the host makes it once the game goes on
+// (it was refused, and what they'd chosen gone from their screens)
+TEST(HostTableTest, AMoveMadeWhileTheGameWaitsIsMadeOnceItGoesOn) {
+  for (const bool rolls : {true, false}) {
+    DirectTable table({.seed = 9});
+    table.start();
+    const DeviceSeat mover = rolls ? table.untilARollWaits() : table.untilAMoveWaits();
+    ASSERT_NE(mover, 0);
+    const DeviceSeat other = mover == 1 ? 2 : 1;
+    SeatTable &seat = table.seat(mover);
+    table.play = false;
+    const std::uint32_t made = table.host().moves();
+    const Handheld::TableSnapshot before = seat.takeSnapshot();
+    EXPECT_EQ(before.waitingFor, 0);
+    table.quiet(other, true);
+    table.tick();
+    ASSERT_TRUE(seat.screensBehind());
+    const Handheld::TableSnapshot waiting = seat.takeSnapshot();
+    EXPECT_EQ(waiting.waitingFor, 1u << table.seat(other).you());
+    EXPECT_EQ(waiting.waitingForDice, rolls);
+    EXPECT_EQ(waiting.diceSeed, before.diceSeed);
+    EXPECT_EQ(waiting.yourMove, !rolls);
+    EXPECT_EQ(waiting.moves, before.moves);
+    // Theirs is sent, and kept
+    const Action move = rolls ? Action{.kind = Action::Kind::Roll} : waiting.moves.front();
+    EXPECT_TRUE(seat.play(move));
+    EXPECT_FALSE(seat.play(move)); // (once)
+    for (int i = 0; i < 20; ++i)
+      table.tick();
+    EXPECT_EQ(table.host().moves(), made);
+    EXPECT_TRUE(table.host().refusals().empty());
+    table.quiet(other, false);
+    table.tick();
+    EXPECT_GT(table.host().moves(), made);
+    EXPECT_EQ(table.host().game()->played()[made].action.kind, move.kind);
+    EXPECT_EQ(table.host().game()->played()[made].player, seat.you());
+    EXPECT_TRUE(table.host().refusals().empty());
+    EXPECT_EQ(seat.takeSnapshot().waitingFor, 0);
+    table.play = true;
+    ASSERT_TRUE(table.playToTheEnd()) << table.said();
+    expectAllInStep(table, "after a move kept");
+  }
+}
+
+// ...and only its player's, for the game as it is: another's is refused at
+// once; and lost with their own link meanwhile, it's theirs to make again
+TEST(HostTableTest, AMoveKeptIsItsPlayersOwn) {
+  DirectTable table({.seed = 9});
+  table.start();
+  const DeviceSeat roller = table.untilARollWaits();
+  ASSERT_NE(roller, 0);
+  const DeviceSeat away = roller == 1 ? 2 : 1;
+  const DeviceSeat other = roller <= 2 ? 3 : 2;
+  table.play = false;
+  table.quiet(away, true);
+  table.tick();
+  const std::uint32_t made = table.host().moves();
+  const Action roll{.kind = Action::Kind::Roll};
+  EXPECT_TRUE(table.seat(roller).play(roll));
+  table.deliver();
+  table.sendUp(other, Intent{.after = made, .action = roll});
+  table.sendUp(roller, Intent{.after = made - 1, .action = roll});
+  EXPECT_EQ(table.host().refusals(),
+            (std::vector<std::string>{"not your move", "the game has moved on"}));
+  table.link(roller, false);
+  table.link(roller, true);
+  table.quiet(away, false);
+  table.tick();
+  EXPECT_FALSE(table.host().paused());
+  EXPECT_EQ(table.host().moves(), made);
+  EXPECT_TRUE(table.seat(roller).takeSnapshot().waitingForDice);
+  EXPECT_TRUE(table.seat(roller).play(roll));
+  table.deliver();
+  EXPECT_EQ(table.host().moves(), made + 1);
+}
+
+// The screens are told whom a bot plays for, and how long the game waits
+// before one does (the lobby's choice), but never that it waits for their own
+// player: a device back hears so for a moment, of itself
+TEST(HostTableTest, TheScreensAreToldWhomItWaitsFor) {
+  DirectTable table({.people = 3, .players = 4, .seed = 6});
+  for (DeviceSeat d = 1; d <= 3; ++d)
+    table.seat(d).linked(true, table.now());
+  table.deliver();
+  ASSERT_TRUE(table.host().choose({.players = 4, .board = "", .botAfterSeconds = 30}));
+  table.deliver();
+  ASSERT_TRUE(table.host().start(table.now()));
+  table.deliver();
+  table.tick();
+  const auto bit = [&](DeviceSeat d) { return 1u << table.seat(d).you(); };
+  table.quiet(2, true);
+  table.quiet(3, true);
+  table.tick();
+  const Handheld::TableSnapshot one = table.seat(1).snapshot();
+  EXPECT_EQ(one.waitingFor, bit(2) | bit(3));
+  EXPECT_EQ(one.botsFor, 0);
+  EXPECT_EQ(one.botAfterSeconds, 30);
+  EXPECT_EQ(table.seat(2).snapshot().waitingFor, bit(3));
+  table.quiet(3, false);
+  table.tick(31s);
+  EXPECT_EQ(table.seat(1).snapshot().waitingFor, 0);
+  EXPECT_EQ(table.seat(1).snapshot().botsFor, bit(2));
 }
 
 // The screens of a device back in the game, told as each message comes
@@ -448,6 +560,164 @@ TEST(HostTableTest, ADeviceBackIsToldOnlyWhatItMissed) {
   tellScreens();
   EXPECT_GT(seat.applied(), had);
   EXPECT_EQ(told, seat.applied());
+}
+
+// An app closed and opened again, joining its game (a new seat, which knows
+// nothing of the game so far): its screens are told the game as it is once
+// it's all here, none of the moves before as just made, and every one after
+TEST(HostTableTest, AnAppOpenedAgainIsToldTheGameAsItIs) {
+  DirectTable table({.seed = 9, .botTakesOverAfter = 1s});
+  table.start();
+  for (int i = 0; i < 60; ++i)
+    table.tick();
+  const int player = table.seat(3).you();
+  table.link(3, false);
+  for (int i = 0; i < 150; ++i)
+    table.tick();
+  table.open(3, "Person 3");
+  const std::uint32_t moves = table.host().moves();
+  std::vector<Handheld::TableSnapshot> told;
+  const auto tellScreens = [&] {
+    if (table.seat(3).screensBehind())
+      told.push_back(table.seat(3).takeSnapshot());
+  };
+  table.tamper = [&](DeviceSeat, ToSeat &) { // (as each message comes: SeatTablePadd)
+    tellScreens();
+    EXPECT_EQ(table.seat(3).started(), !told.empty()); // (not till it's all here)
+    return true;
+  };
+  table.link(3, true);
+  tellScreens();
+  ASSERT_FALSE(told.empty());
+  EXPECT_TRUE(told.front().underWay);
+  EXPECT_TRUE(told.front().played.empty()) << told.front().played.size() << " moves told as new";
+  EXPECT_EQ(told.front().viewer, player);
+  EXPECT_EQ(told.front().state.round, table.host().game()->state().round);
+  EXPECT_EQ(told.front().turnsEnded, table.seat(3).snapshot().turnsEnded);
+  EXPECT_GE(table.seat(3).applied(), moves);
+  for (int i = 0; i < 40; ++i) {
+    table.tick();
+    tellScreens();
+  }
+  ASSERT_GT(table.host().moves(), moves + 10);
+  std::size_t since = 0;
+  for (const Handheld::TableSnapshot &snapshot : told)
+    since += snapshot.played.size();
+  EXPECT_EQ(moves + since, table.seat(3).applied());
+  table.tamper = nullptr;
+  ASSERT_TRUE(table.playToTheEnd()) << table.said();
+  expectAllInStep(table, "after an app opened again");
+}
+
+// A person's back once their screens are in the game, not their device alone:
+// till then a bot goes on playing for them, or the game waits (one whose
+// screens never got there stopped the game for everyone, its bot stood down)
+TEST(HostTableTest, APersonIsBackOnceTheirScreensAre) {
+  for (const bool bot : {true, false}) {
+    DirectTable table(
+        {.seed = 11,
+         .botTakesOverAfter = bot ? std::optional<std::chrono::milliseconds>(1s) : std::nullopt});
+    table.start();
+    for (int i = 0; i < 60; ++i)
+      table.tick();
+    const int player = table.seat(2).you();
+    const auto bit = static_cast<std::uint8_t>(1u << player);
+    table.link(2, false);
+    for (int i = 0; i < 120; ++i)
+      table.tick();
+    ASSERT_EQ(table.host().status(),
+              (bot ? Status{.waitingFor = 0, .botsFor = bit} : Status{.waitingFor = bit}));
+    table.open(2, "Person 2", true);
+    table.link(2, true);
+    const std::uint32_t moves = table.host().moves();
+    for (int i = 0; i < 200; ++i)
+      table.tick();
+    if (bot) {
+      EXPECT_GT(table.host().moves(), moves + 20) << "the game didn't go on";
+      EXPECT_EQ(table.host().status().botsFor, bit);
+    } else {
+      EXPECT_EQ(table.host().status().waitingFor, bit);
+    }
+    // (nor is it theirs to move while a bot plays for them)
+    EXPECT_FALSE(table.seat(2).yourMove() || table.seat(2).yourRollWaits());
+    EXPECT_EQ(table.seat(2).applied(), table.host().moves());
+    table.seat(2).holdShown(false, table.now()); // (the board down, and looked at)
+    table.deliver();
+    EXPECT_EQ(table.host().status(), Status{}) << bot;
+    EXPECT_EQ(table.host().game()->settings().seats[static_cast<std::size_t>(player)],
+              Handheld::Seat::Remote);
+    ASSERT_TRUE(table.playToTheEnd()) << table.said();
+    expectAllInStep(table, "after its screens were back");
+  }
+}
+
+// A device back with its app still in the game is back at once, whatever its
+// screens are showing (a menu left open doesn't keep the others waiting)
+TEST(HostTableTest, ADeviceBackIsBackWhateverItsScreensShow) {
+  DirectTable table({.seed = 11});
+  table.start();
+  for (int i = 0; i < 60; ++i)
+    table.tick();
+  table.seat(2).holdShown(true, table.now());
+  table.link(2, false);
+  table.tick();
+  ASSERT_TRUE(table.host().paused());
+  table.link(2, true);
+  EXPECT_FALSE(table.host().paused());
+}
+
+// Two people away, the bridge gives the first back whichever seat is free: the
+// app is its person's by the name it says, never the other's (whose cards it
+// would show); and the other's, back in the seat that's left, is theirs
+TEST(HostTableTest, AnAppOpenedAgainIsItsOwnPersons) {
+  DirectTable table({.seed = 13});
+  table.open(2, "Ada");
+  table.open(3, "Lee");
+  table.open(4, "Ada"); // (told apart in the lobby: "Ada 2")
+  table.start();
+  for (int i = 0; i < 60; ++i)
+    table.tick();
+  const int lee = table.seat(3).you(), secondAda = table.seat(4).you();
+  ASSERT_EQ(table.seat(4).start().names[static_cast<std::size_t>(secondAda)], "Ada 2");
+  table.link(3, false);
+  table.link(4, false);
+  table.tick();
+  table.open(3, "Ada");
+  table.open(4, "Lee");
+  table.link(3, true);
+  EXPECT_EQ(table.host().playerOf(3), secondAda);
+  EXPECT_EQ(table.seat(3).you(), secondAda);
+  EXPECT_TRUE(table.host().paused());
+  table.link(4, true);
+  EXPECT_EQ(table.host().playerOf(4), lee);
+  EXPECT_EQ(table.seat(4).you(), lee);
+  EXPECT_FALSE(table.host().paused());
+  ASSERT_TRUE(table.playToTheEnd()) << table.said();
+  expectAllInStep(table, "after two apps opened again");
+}
+
+// A device that went without a goodbye (its power gone) stays seated at the
+// bridge a while, quiet: its app opened again gets another seat there, and is
+// let into the game all the same
+TEST(HostTableTest, AnAppOpenedAgainWhileItsOldLinkIsQuietIsLetIn) {
+  DirectTable table({.seed = 13});
+  table.start();
+  for (int i = 0; i < 60; ++i)
+    table.tick();
+  const int player = table.seat(3).you();
+  table.quiet(3, true);
+  table.tick();
+  ASSERT_TRUE(table.host().paused());
+  table.open(5, "Person 3");
+  table.link(5, true);
+  EXPECT_EQ(table.seat(5).end(), SeatTable::End::Playing) << table.seat(5).why();
+  EXPECT_EQ(table.host().playerOf(5), player);
+  EXPECT_FALSE(table.host().paused());
+  // (but nobody whose name isn't missing)
+  table.open(6, "Person 2");
+  table.link(6, true);
+  EXPECT_EQ(table.seat(6).end(), SeatTable::End::NotSeated);
+  EXPECT_EQ(table.host().playerOf(6), -1);
 }
 
 // Another game sent to the same seat (its host heard again, a new table
@@ -570,6 +840,44 @@ TEST(HostTableTest, ACheckSumOutOfStepIsCaughtUp) {
   EXPECT_EQ(table.seat(2).catchUps(), 1);
   EXPECT_EQ(publicChecksum(table.seat(2).view()), publicChecksum(table.host().game()->state()));
   EXPECT_EQ(table.seat(2).logAgrees(), std::optional<bool>(true));
+}
+
+// ...and its screens, told as each message comes, never show the board that
+// was wrong: told it, and it another player's move, they kept it until the
+// next, as nothing they're told had changed once it was put right
+TEST(HostTableTest, ABoardOutOfStepIsNeverShown) {
+  DirectTable table({.seed = 8});
+  std::uint32_t wrongAt = 0;
+  std::optional<Handheld::TableSnapshot> told;
+  const auto tellScreens = [&] {
+    if (table.seat(2).screensBehind())
+      told = table.seat(2).takeSnapshot();
+  };
+  table.tamper = [&](DeviceSeat to, ToSeat &message) {
+    if (to != 2)
+      return true;
+    tellScreens();
+    // (another's roll, heard wrong: other homes paid)
+    Move *move = std::get_if<Move>(&message);
+    if (move && !wrongAt && move->number > 40 && move->action.kind == Action::Kind::Roll &&
+        table.seat(2).view().turn != table.seat(2).you()) {
+      move->action.a = move->action.a % 6 + 1;
+      wrongAt = move->number;
+      table.play = false;
+    }
+    return true;
+  };
+  table.start();
+  for (int i = 0; i < 400 && !wrongAt; ++i)
+    table.tick();
+  ASSERT_GT(wrongAt, 0u);
+  tellScreens();
+  table.tick(100ms);
+  tellScreens();
+  EXPECT_EQ(table.seat(2).catchUps(), 1);
+  ASSERT_EQ(table.seat(2).applied(), table.host().moves());
+  ASSERT_TRUE(told.has_value());
+  EXPECT_EQ(publicChecksum(told->state), publicChecksum(table.host().game()->state()));
 }
 
 // The host gone: after a while the game's over for each device, its stream kept

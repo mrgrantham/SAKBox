@@ -27,6 +27,15 @@ std::string Lobby::uniqueName(DeviceSeat device, std::string_view name) const {
   return unique;
 }
 
+bool Lobby::isNameOf(std::string_view name, std::string_view seated) {
+  if (seated.size() <= name.size())
+    return PlayerNames::sameName(name, seated);
+  // ("Ada 2": uniqueName's)
+  const std::string_view apart = seated.substr(name.size());
+  return !name.empty() && PlayerNames::sameName(name, seated.substr(0, name.size())) &&
+         apart.size() == 2 && apart[0] == ' ' && apart[1] >= '2' && apart[1] <= '9';
+}
+
 std::optional<std::string> Lobby::join(DeviceSeat device, std::string_view name) {
   const auto known = std::ranges::find(people_, device, &Joined::device);
   if (known != people_.end()) {

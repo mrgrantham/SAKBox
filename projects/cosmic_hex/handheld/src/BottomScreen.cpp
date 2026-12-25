@@ -5,6 +5,8 @@
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/PlayersPanel.hpp>
 #include <CosmicHex/Handheld/RecipePixels.hpp>
+#include <CosmicHex/Handheld/TextMeasure.hpp>
+#include <CosmicHex/Handheld/WaitingWords.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -1099,7 +1101,9 @@ void BottomScreen::drawOverBoard(Canvas &canvas) {
     canvas.textCentred(band.x + band.width / 2, bandMiddle, trade_.names()[*turn] + "'s turn",
                        Palette::player(*turn));
   }
-  if (mode_ == Mode::Placing) {
+  if (waitingShown()) {
+    drawWaiting(canvas);
+  } else if (mode_ == Mode::Placing) {
     canvas.fillRect(band.x, band.y, band.width, band.height, kHintBand);
     // (one word for putting it there, the start's too: Confirm, the
     // green check, or A)
@@ -1129,7 +1133,57 @@ bool BottomScreen::setIdleHint(bool shown) {
 }
 
 bool BottomScreen::idleHintShown() const {
-  return idleHint_ && yourMove_ && mode_ == Mode::Board && buttons_.message().empty() && !tip_;
+  return idleHint_ && yourMove_ && mode_ == Mode::Board && buttons_.message().empty() && !tip_ &&
+         !waitingShown();
+}
+
+bool BottomScreen::waitingShown() const {
+  return waitingFor_ != 0 && (mode_ == Mode::Board || mode_ == Mode::Placing) &&
+         buttons_.message().empty();
+}
+
+// Whom the game waits for, in the band at the foot: each name in its colour,
+// or how many when they don't fit, under a line in their colours (as the
+// pass-and-play curtain's band is edged: drawPassScreen)
+void BottomScreen::drawWaiting(Canvas &canvas) const {
+  struct Piece {
+    std::string words;
+    Colour colour;
+  };
+  const std::vector<int> players = playersIn(waitingFor_);
+  std::vector<Piece> pieces{{"Waiting for ", Palette::kSoftWords}};
+  for (std::size_t i = 0; i < players.size(); ++i) {
+    if (i > 0)
+      pieces.push_back({i + 1 == players.size() ? " and " : ", ", Palette::kSoftWords});
+    pieces.push_back({trade_.names()[players[i]], Palette::player(players[i])});
+  }
+  const TextMeasure measure;
+  const auto wide = [&] {
+    float width = 0;
+    for (const Piece &piece : pieces)
+      width += measure.width(piece.words, 1);
+    return width;
+  };
+  const ScratchPadd::Buttons::Area band = footBand();
+  const float pad = 2 * designScale(width_);
+  if (wide() > band.width - 2 * pad && players.size() == 1)
+    pieces.back().words = trade_.names().shortOf(players.front());
+  else if (wide() > band.width - 2 * pad)
+    pieces = {{"Waiting for " + std::to_string(players.size()) + " players", Palette::kSoftWords}};
+  canvas.fillRect(band.x, band.y, band.width, band.height, kHintBand);
+  const float line = 2 * designScale(width_),
+              each = band.width / static_cast<float>(players.size());
+  for (std::size_t i = 0; i < players.size(); ++i)
+    canvas.fillRect(band.x + each * static_cast<float>(i), band.y, each, line,
+                    Palette::player(players[i]));
+  // (all on one line: centred each on its own letters, "Ada" sat lower than
+  // "Waiting", whose g hangs below)
+  float x = band.x + (band.width - wide()) / 2;
+  const float y = band.y + line + (band.height - line - measure.lineHeight(1)) / 2;
+  for (const Piece &piece : pieces) {
+    canvas.text(x, y, piece.words, piece.colour);
+    x += measure.width(piece.words, 1);
+  }
 }
 
 std::string_view BottomScreen::idleHintWords() const {
@@ -1158,8 +1212,9 @@ ScratchPadd::Buttons::Area BottomScreen::footBand() const {
 
 std::optional<int> BottomScreen::turnShown() const {
   const int turn = state_.turn;
-  if (mode_ != Mode::Board || !buttons_.message().empty() || state_.phase == Phase::Over ||
-      turn < 0 || turn >= state_.players || turn == trade_.names().person())
+  if (mode_ != Mode::Board || !buttons_.message().empty() || waitingShown() ||
+      state_.phase == Phase::Over || turn < 0 || turn >= state_.players ||
+      turn == trade_.names().person())
     return std::nullopt;
   return turn;
 }
@@ -1179,7 +1234,7 @@ std::vector<BoardPicture::Area> BottomScreen::overBoardAreas() const {
   if (!buttons_.message().empty() && mode_ == Mode::Board)
     out.push_back(area(30 * k, static_cast<float>(height_) - 18 * k,
                        static_cast<float>(width_) - 60 * k, 14 * k));
-  if (mode_ == Mode::Placing || turnShown() || idleHintShown()) {
+  if (mode_ == Mode::Placing || waitingShown() || turnShown() || idleHintShown()) {
     const ScratchPadd::Buttons::Area band = footBand();
     out.push_back(area(band.x, band.y, band.width, band.height));
   }

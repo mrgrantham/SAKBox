@@ -112,7 +112,8 @@ struct TableNews {
 // Driving the screens from outside (a demo, a run on a desktop): a tap on
 // the touch panel, a button pressed, the scripted player taking this
 // console's person's moves, and this run's own (not kept): the person's
-// name, and the code a table hosted here is joined with
+// name, the code a table hosted here is joined with, and the address the
+// join screen opens with (none: the last one joined)
 
 struct TapScreen {
   int x = 0, y = 0; // (the touch panel's pixels)
@@ -126,6 +127,7 @@ struct PlayByScript {
 struct ThisRun {
   std::string name;
   std::string code;
+  std::string address;
 };
 
 } // namespace CosmicHex::Handheld

@@ -48,6 +48,9 @@ public:
   // another has is told apart ("Alex 2"), and an empty one is by its place
   // ("Player 3": a seat's colour comes with the roll)
   std::optional<std::string> join(DeviceSeat device, std::string_view name);
+  // Whether a player `seated` as this is who says they're `name`: the same, or
+  // it told apart
+  static bool isNameOf(std::string_view name, std::string_view seated);
   // A device gone from the lobby (left, or its link lost): true if it was in it
   bool leave(DeviceSeat device);
 

@@ -4,10 +4,12 @@
 // before them, banners queuing on one band, and B ending what animates but
 // not what's still to come (the README's "Every show is seen whole"); and
 // their sounds, each with its picture (the README's Sound)
+#include <CosmicHex/Handheld/BoardPieces.hpp>
 #include <CosmicHex/Handheld/BoardView.hpp>
 #include <CosmicHex/Handheld/BottomScreen.hpp>
 #include <CosmicHex/Handheld/GameShows.hpp>
 #include <CosmicHex/Handheld/Tips.hpp>
+#include <CosmicHex/Handheld/WaitingWords.hpp>
 
 #include "TestTables.hpp"
 
@@ -636,6 +638,95 @@ TEST(GameShowsTest, AViewLeftOpenIsntTheNextGames) {
   EXPECT_FALSE(stage.shows.cards().showing(stage.shows.showsNow()));
 }
 
+// A game under way joined again (TableSnapshot::underWay): the board comes
+// down and is looked at as at any start, nothing else shown under it, and
+// what comes meanwhile waits; then whose turn it is, never who goes first, nor
+// the last turn before they came as one just ended
+TEST(GameShowsTest, AGameUnderWayGoesOnFromHowItIs) {
+  Stage stage(true);
+  stage.shows.startGame(true, namesOf(true), true);
+  TableSnapshot asItIs = TestTables::snapshotWith(mainPart(1));
+  asItIs.underWay = true;
+  asItIs.firstRoll = {.first = 0, .rounds = {{6, 5, 4, 3}}, .ordersEveryone = true};
+  asItIs.turnsEnded = 40;
+  asItIs.turns = {{.player = 0}};
+  stage.arrive(asItIs);
+  const auto quiet = [&] {
+    const GameShows &shows = stage.shows;
+    EXPECT_FALSE(shows.firstRoll().on());
+    EXPECT_FALSE(shows.banner().showing(shows.gameNow()));
+    EXPECT_FALSE(shows.turnLine().has_value());
+    EXPECT_EQ(shows.overBoard(), GameShows::OverBoard::Hud);
+  };
+  stage.framesFor(0.5);
+  quiet();
+  // (their home pays as the board still comes down)
+  TableSnapshot next = asItIs;
+  next.state.turn = 2;
+  next.turnsEnded = 41;
+  next.turns = {{.player = 1}};
+  next.played = {{1, {Kind::EndTurn}}, {2, kHomePaysMinerals.action}};
+  stage.arrive(next);
+  for (int i = 0; i < 40; ++i) {
+    stage.frame();
+    EXPECT_FALSE(stage.shows.banner().showing(stage.shows.gameNow()));
+    EXPECT_EQ(stage.shows.overBoard(), GameShows::OverBoard::Hud);
+  }
+  EXPECT_TRUE(stage.shows.held(Hold::Start));
+  stage.shows.boardDown();
+  const double downAt = stage.now;
+  ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.held(Hold::Start); }, 5));
+  EXPECT_NEAR(stage.now - downAt, kSecondsLookingAtBoard, 0.1);
+  stage.frame();
+  EXPECT_FALSE(stage.shows.firstRoll().on());
+  ASSERT_TRUE(stage.shows.banner().showing(stage.shows.gameNow()));
+  EXPECT_EQ(stage.shows.banner().at(stage.shows.gameNow())->title,
+            namesOf(true).upperOf(2) + "'S TURN");
+  // (then the pay, whole, and the table let go: told so, it counts them in)
+  ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
+  const auto pays = stage.entries(ShowKind::HomePay);
+  ASSERT_EQ(pays.size(), 1u);
+  EXPECT_NEAR(pays[0].seenSeconds, HomePayShow::kBots.seconds(1), 3 * kFrame);
+  ASSERT_FALSE(stage.holds.empty());
+  EXPECT_FALSE(stage.holds.back());
+}
+
+// ...in the placing, whose place it is; in the final round, its music; and
+// the pause menu opened as the board's looked at only puts it off
+TEST(GameShowsTest, AGameUnderWayIsInWhateverItsPart) {
+  const auto joined = [](State state) {
+    TableSnapshot snapshot = TestTables::snapshotWith(std::move(state));
+    snapshot.underWay = true;
+    snapshot.firstRoll = {.first = 0, .rounds = {{6, 5, 4, 3}}, .ordersEveryone = true};
+    return snapshot;
+  };
+  const auto titleOnceIn = [](Stage &stage) {
+    stage.shows.boardDown();
+    stage.framesFor(0.5);
+    stage.shows.setInGame(false); // (the pause menu)
+    stage.shows.holdFor(Hold::Menu, true);
+    stage.framesFor(kSecondsLookingAtBoard);
+    stage.shows.setInGame(true);
+    stage.shows.holdFor(Hold::Menu, false);
+    EXPECT_TRUE(stage.framesUntil([&] { return !stage.shows.held(Hold::Start); }, 3));
+    stage.frame();
+    const auto look = stage.shows.banner().at(stage.shows.gameNow());
+    return look ? look->title : std::string("(no banner)");
+  };
+  State placing = mainPart(3);
+  placing.phase = Phase::PlaceShip;
+  State last = mainPart(1);
+  last.finalRound = true;
+  const std::string three = namesOf(true).upperOf(3), one = namesOf(true).upperOf(1);
+  for (const auto &[state, title] :
+       {std::pair{placing, three + " PLACES A SHIP"}, std::pair{last, one + "'S LAST TURN"}}) {
+    Stage stage(true);
+    stage.shows.startGame(true, namesOf(true), true);
+    stage.arrive(joined(state));
+    EXPECT_EQ(titleOnceIn(stage), title);
+  }
+}
+
 // A home's pay that comes while a card played has the stage waits its turn:
 // never two shows over the board at once, each seen whole, in the order
 // they came
@@ -815,6 +906,168 @@ TEST(GameShowsTest, BetweenDevicesAPressIsForTheRollThatWaited) {
   EXPECT_TRUE(stage.shows.banner().waiting(stage.shows.gameNow())); // (ROLL THE DICE)
   stage.shows.askRoll();
   EXPECT_TRUE(stage.framesUntil([&] { return !stage.played.empty(); }, 1));
+}
+
+namespace {
+// A table between devices, you in seat 0: Ada and Lee on devices of their own,
+// and a bot
+PlayerNames namesAcrossDevices() {
+  return PlayerNames::ofTable(4, {"James", "Vega", "Ada", "Lee"}, {true, false, true, true}, 0);
+}
+constexpr int kAda = 2, kLee = 3;
+constexpr std::uint8_t bitOf(int player) { return static_cast<std::uint8_t>(1u << player); }
+// ...waiting for `players`
+TableSnapshot waitingFor(TableSnapshot snapshot, std::uint8_t players) {
+  snapshot.waitingFor = players;
+  snapshot.played.clear();
+  return snapshot;
+}
+bool sameColour(ScratchPadd::Scene::Colour a, ScratchPadd::Scene::Colour b) {
+  return a.r == b.r && a.g == b.g && a.b == b.b;
+}
+} // namespace
+
+// The game waiting for someone away says so, in their colour, and goes on
+// saying it till they're back, however long: your Roll's prompt gives way to
+// it, and comes back after. (Nothing said so: on your turn ROLL THE DICE went
+// and the board sat bare)
+TEST(GameShowsTest, TheGameSaysWhomItWaitsFor) {
+  Stage stage(true);
+  stage.shows.startGame(true, namesAcrossDevices(), false);
+  const auto look = [&] { return stage.shows.banner().at(stage.shows.gameNow()); };
+  const TableSnapshot yourRoll = yourRollFromTheHost();
+  stage.arrive(yourRoll);
+  ASSERT_TRUE(stage.framesUntil([&] { return look() && look()->title == "ROLL THE DICE"; }));
+  stage.framesFor(1);
+  stage.arrive(waitingFor(yourRoll, bitOf(kAda)));
+  ASSERT_TRUE(stage.framesUntil([&] { return look() && look()->title == "WAITING FOR ADA"; }, 2));
+  EXPECT_TRUE(sameColour(look()->colour, BoardColours::ofPlayer(kAda)));
+  EXPECT_EQ(look()->note, "the game goes on once they're back");
+  for (int i = 0; i < 60 * 60; ++i) {
+    stage.frame();
+    ASSERT_TRUE(look()) << "at " << stage.now;
+    ASSERT_EQ(look()->title, "WAITING FOR ADA") << "at " << stage.now;
+  }
+  EXPECT_FALSE(stage.shows.moving()); // (nothing to draw again meanwhile)
+  EXPECT_FALSE(stage.shows.holding());
+  stage.arrive(yourRoll);
+  ASSERT_TRUE(stage.framesUntil([&] { return look() && look()->title == "ROLL THE DICE"; }, 2));
+  EXPECT_TRUE(sameColour(look()->colour, BoardColours::ofPlayer(0)));
+  EXPECT_TRUE(stage.shows.yourRollWaits());
+}
+
+// ...and a Roll pressed while it waits isn't lost: thrown once they're back,
+// without another press
+TEST(GameShowsTest, ARollPressedWhileTheGameWaitsIsThrownAfter) {
+  Stage stage(true);
+  stage.shows.startGame(true, namesAcrossDevices(), false);
+  const TableSnapshot yourRoll = yourRollFromTheHost();
+  stage.arrive(waitingFor(yourRoll, bitOf(kAda)));
+  stage.framesFor(3);
+  ASSERT_TRUE(stage.shows.yourRollWaits());
+  stage.shows.askRoll();
+  stage.framesFor(10);
+  EXPECT_TRUE(stage.played.empty());
+  ASSERT_TRUE(stage.shows.banner().waiting(stage.shows.gameNow()));
+  EXPECT_EQ(stage.shows.banner().at(stage.shows.gameNow())->title, "WAITING FOR ADA");
+  stage.arrive(yourRoll);
+  EXPECT_TRUE(stage.framesUntil([&] { return !stage.played.empty(); }, 2));
+  stage.framesFor(5);
+  ASSERT_EQ(stage.played.size(), 1u);
+  EXPECT_EQ(stage.played[0].kind, Kind::Roll);
+}
+
+// Several away at once: how many, their names under it, on a grey band; said
+// afresh as one comes back or a bot takes over
+TEST(GameShowsTest, SeveralAwayAreNamedTogether) {
+  Stage stage(true);
+  stage.shows.startGame(true, namesAcrossDevices(), false);
+  const auto look = [&] { return stage.shows.banner().at(stage.shows.gameNow()); };
+  TableSnapshot theirs = TestTables::snapshotWith(mainPart(1));
+  theirs.botAfterSeconds = 60;
+  stage.arrive(waitingFor(theirs, static_cast<std::uint8_t>(bitOf(kAda) | bitOf(kLee))));
+  ASSERT_TRUE(
+      stage.framesUntil([&] { return look() && look()->title == "WAITING FOR 2 PLAYERS"; }));
+  EXPECT_EQ(look()->note, "Ada and Lee");
+  EXPECT_FALSE(sameColour(look()->colour, BoardColours::ofPlayer(kAda)));
+  EXPECT_FALSE(sameColour(look()->colour, BoardColours::ofPlayer(kLee)));
+  stage.framesFor(2);
+  stage.arrive(waitingFor(theirs, bitOf(kLee)));
+  ASSERT_TRUE(stage.framesUntil([&] { return look() && look()->title == "WAITING FOR LEE"; }, 2));
+  EXPECT_EQ(look()->note, "a bot plays for them after 1 min");
+  EXPECT_TRUE(sameColour(look()->colour, BoardColours::ofPlayer(kLee)));
+  theirs.botsFor = bitOf(kLee);
+  stage.arrive(theirs);
+  EXPECT_TRUE(stage.framesUntil([&] { return !look(); }, 2));
+  stage.framesFor(3);
+  EXPECT_FALSE(look());
+}
+
+// The words wait for what's still to show, as every banner does: the shows of
+// the moves before they went, whole
+TEST(GameShowsTest, WhomItWaitsForIsSaidOnceTheShowsHaveShown) {
+  Stage stage(true);
+  stage.shows.startGame(true, namesAcrossDevices(), false);
+  stage.arrive(TestTables::snapshotWith(mainPart(1)));
+  stage.frame();
+  TableSnapshot playedACard = TestTables::snapshotWith(mainPart(1), {kEnforcerPlayed});
+  playedACard.waitingFor = bitOf(kAda);
+  stage.arrive(playedACard);
+  ASSERT_TRUE(stage.framesUntil([&] {
+    const bool said = stage.shows.banner().showing(stage.shows.gameNow());
+    if (said) {
+      EXPECT_FALSE(stage.shows.showsPlaying()) << "at " << stage.now;
+    }
+    return said;
+  }));
+  EXPECT_EQ(stage.shows.banner().at(stage.shows.gameNow())->title, "WAITING FOR ADA");
+  const auto plays = stage.entries(ShowKind::CardPlay);
+  ASSERT_EQ(plays.size(), 1u);
+  EXPECT_EQ(plays[0].cut(), ShowLog::Cut::None);
+  EXPECT_NEAR(plays[0].seenSeconds, CardPlayShow::kSeconds, 3 * kFrame);
+}
+
+// What comes as they're back waits for the words to go, then shows whole: the
+// next turn's banner, on a band of its own; and it says a bot plays for them,
+// when one does
+TEST(GameShowsTest, TheNextTurnsBannerFollowsTheWords) {
+  Stage stage(true);
+  stage.shows.startGame(true, namesAcrossDevices(), false);
+  const auto look = [&] { return stage.shows.banner().at(stage.shows.gameNow()); };
+  stage.arrive(waitingFor(TestTables::snapshotWith(mainPart(1)), bitOf(kAda)));
+  ASSERT_TRUE(stage.framesUntil([&] { return look().has_value(); }));
+  stage.framesFor(3);
+  TableSnapshot next = TestTables::snapshotWith(mainPart(kAda), {{1, {Kind::EndTurn}}});
+  next.botsFor = bitOf(kAda);
+  stage.arrive(next);
+  bool leaving = false;
+  ASSERT_TRUE(stage.framesUntil(
+      [&] {
+        leaving = leaving || (look() && look()->title == "WAITING FOR ADA" && look()->wordsX < 100);
+        return look() && look()->title == "ADA'S TURN";
+      },
+      3));
+  EXPECT_TRUE(leaving); // (off to the side, not cut)
+  EXPECT_EQ(look()->note, "a bot plays for them");
+  const double from = stage.now;
+  ASSERT_TRUE(stage.framesUntil([&] { return !look(); }));
+  EXPECT_GT(stage.now - from, ScratchPadd::Banner::kWordsIn + ScratchPadd::Banner::kHold);
+}
+
+// The words fit a 3DS's top screen, its 400 pixels, whoever's away and however
+// long their names (a 3DS's owner's has 10 letters at most, and one more
+// called the same is told apart: Lobby)
+TEST(GameShowsTest, WhomItWaitsForFitsA3dssScreen) {
+  using ScratchPadd::Scene::Overlay;
+  const PlayerNames names = PlayerNames::ofTable(
+      4, {"Maximilian", "Christophe", "Wilhelmina", "WWilhelmin 2"}, {true, true, true, true}, 0);
+  for (std::uint8_t away = 2; away < 16; away = static_cast<std::uint8_t>(away + 2))
+    for (const int botAfter : {0, 30, 120}) {
+      const WaitingWords words = waitingWords(away, botAfter, names);
+      EXPECT_LE(Overlay::textWidth(words.title, 2), 396) << words.title;
+      EXPECT_LE(Overlay::textWidth(words.note, 1), 396) << words.note;
+      EXPECT_FALSE(words.title.empty());
+    }
 }
 
 // A card played while the dice are out waits for them to go: thrown, they're
@@ -1447,6 +1700,40 @@ TEST(GameShowsTest, TheCardsToKeepOpenOnceDealt) {
   }));
   stage.frame();
   EXPECT_EQ(screen.mode(), BottomScreen::Mode::Keep);
+}
+
+// A choice still to make stays open while the game waits for someone away
+// (WaitingWords), on both screens as it was, the words over it: the cards to
+// keep, and a home's star's. Made then, it's sent, for the host to make once
+// they're back
+TEST(GameShowsTest, AChoiceStaysOpenWhileTheGameWaits) {
+  for (const Phase phase : {Phase::KeepContract, Phase::HomeIncome}) {
+    const bool keeps = phase == Phase::KeepContract;
+    Stage stage(true);
+    BottomScreen screen(256, 192);
+    stage.shows.setBottomScreen(&screen);
+    stage.shows.startGame(true, namesAcrossDevices(), false);
+    TableSnapshot choosing = yourChoiceAt(phase);
+    if (!keeps)
+      choosing.played = {{choosing.state.turn, {Kind::RollHomeDie, kResources}}};
+    stage.arrive(choosing);
+    const auto mode = keeps ? BottomScreen::Mode::Keep : BottomScreen::Mode::Resources;
+    ASSERT_TRUE(stage.framesUntil([&] { return screen.mode() == mode; }));
+    ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.yourChoiceWaits(); }));
+    screen.press(BottomScreen::Key::Right);
+    const auto chosen = std::pair{screen.keepChosen(), screen.resourceInFocus()};
+    const auto over = stage.shows.overBoard();
+    stage.arrive(waitingFor(choosing, bitOf(kAda)));
+    ASSERT_TRUE(stage.framesUntil([&] { return stage.shows.saysWhomItWaitsFor(); }, 3)) << keeps;
+    stage.framesFor(20);
+    EXPECT_TRUE(stage.shows.saysWhomItWaitsFor());
+    EXPECT_EQ(stage.shows.overBoard(), over) << keeps;
+    EXPECT_EQ(screen.mode(), mode) << keeps;
+    EXPECT_EQ((std::pair{screen.keepChosen(), screen.resourceInFocus()}), chosen);
+    EXPECT_TRUE(stage.shows.use(screen.press(BottomScreen::Key::Confirm))) << keeps;
+    stage.frame();
+    EXPECT_EQ(stage.played.size(), 1u) << keeps;
+  }
 }
 
 // The cards dealt after buying wait for the stage: thrown from when it's

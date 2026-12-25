@@ -192,7 +192,7 @@ std::chrono::milliseconds SeatTablePadd::showingAMove() {
 
 void SeatTablePadd::open(const std::string &name, bool hosting) {
   const Chooser chooser = chooser_; // (a scripted person's, if it has one)
-  configure({.name = name, .showFor = showFor_}, chooser);
+  configure({.name = name, .showFor = showFor_, .screens = true}, chooser);
   screens_ = opened_ = true;
   hosting_ = hosting;
   address_ = hosting ? Network::deviceAddress() : std::string();

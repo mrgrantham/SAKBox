@@ -191,6 +191,9 @@ struct TopFrame {
   // The screen's points to a pixel: a desktop's UI size, its overlay drawn
   // in pixels and scaled to it as the frame ends (Overlay::scaleSince)
   float uiScale = 1;
+  // A banner's band is over the shows, across the middle: what they'd say
+  // there ("Choosing...") waits, or the two are read through each other
+  bool bannerOver = false;
   // Sizes are for a DS's screen, scaled: up to a 3DS's on wider screens, so
   // a desktop's board keeps the 3DS's proportions, its sizes in whole
   // steps of the UI size

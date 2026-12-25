@@ -77,7 +77,7 @@ void ScreenPadd::driveFromOutside() {
       ++scriptedPresses_[static_cast<std::size_t>(press.button)];
   });
   receive<PlayByScript>([this](const PlayByScript &play) { playByScript_ = play.on; });
-  receive<ThisRun>([this](const ThisRun &run) { menus_.thisRun(run.name, run.code); });
+  receive<ThisRun>([this](const ThisRun &run) { menus_.thisRun(run); });
 }
 
 // The game's sounds, made in code (GameSoundSamples), given to AudioPadd:

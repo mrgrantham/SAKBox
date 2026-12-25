@@ -299,7 +299,7 @@ void drawSalvage(const TopFrame &f, const SalvageShow &show, const State &state,
   const std::vector<ScreenPoint> middles =
       salvageCardMiddles(f.stage, f.width, f.height, show.howMany());
   const bool yours = you >= 0 && show.player() == you;
-  if (show.waitingForChoice(f.now))
+  if (show.waitingForChoice(f.now) && !f.bannerOver)
     f.overlay.textCentred(f.width / 2, middles.front().y, choiceWords(yours), Palette::kHighlight,
                           showWords(f.stage).label * k);
   const float w = salvageCardWidth(f.stage, f.width, f.height), h = CardFace::heightOf(w);

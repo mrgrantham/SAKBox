@@ -58,7 +58,8 @@ public:
   Device(std::uint64_t seed, const Options &options, Clock::duration frame, SeatTable::Send send)
       : seat({.name = "Person",
               .showFor = std::chrono::duration_cast<std::chrono::milliseconds>(
-                  std::chrono::duration<double>(Handheld::kSecondsAMove))},
+                  std::chrono::duration<double>(Handheld::kSecondsAMove)),
+              .screens = true},
              std::move(send)),
         shows(static_cast<float>(kWidth), Time{}), frame_(frame), screen_(kWidth, kHeight),
         map_(kWidth, kHeight, ScratchPadd::TextureRecipe::Smoothing::Coarse), player_(seed),
@@ -71,19 +72,20 @@ public:
     Handheld::Tips tips;
     tips.setOn(true);
     shows.setTips(tips);
-    shows.setHooks({.hold =
-                        [this](bool on) {
-                          toTable_.push_back(
-                              {now_ + kMessage, [this, on] { seat.holdShown(on, now_); }});
-                        },
-                    .play =
-                        [this](const Action &move) {
-                          toTable_.push_back({now_ + kMessage, [this, move] { seat.play(move); }});
-                        },
-                    .diceRolled = {},
-                    .closeUpTile = {},
-                    .tipsSeen = {},
-                    .takeConsole = {}});
+    shows.setHooks(
+        {.hold =
+             [this](bool on) {
+               toTable_.push_back({now_ + kMessage, [this, on] { seat.holdShown(on, now_); }});
+             },
+         .play =
+             [this](const Action &move) {
+               toTable_.push_back(
+                   {now_ + kMessage, [this, move] { movesNotTaken += seat.play(move) ? 0 : 1; }});
+             },
+         .diceRolled = {},
+         .closeUpTile = {},
+         .tipsSeen = {},
+         .takeConsole = {}});
   }
   // (its hooks hold on to it: it stays where it's made)
   Device(const Device &) = delete;
@@ -130,6 +132,8 @@ public:
   // People's rolls as they came, its own and the other's, and those whose
   // dice it never showed (the next roll come first)
   int peoplesRolls = 0, peoplesRollsUnseen = 0;
+  // Its person's moves its table wouldn't take
+  int movesNotTaken = 0;
 
 private:
   struct Later {
@@ -204,24 +208,26 @@ private:
 class Table {
 public:
   explicit Table(const Options &options)
-      : host(hostSettings(options), [this](DeviceSeat to, const ToSeat &message) {
-          if (linked(to))
-            down_.emplace_back(to, message);
-        }) {
-    // (one drawing slowly, as while it's recorded; the other a DS's half)
-    constexpr std::array<Clock::duration, 2> kFrames{100ms, 33ms};
+      : host(hostSettings(options),
+             [this](DeviceSeat to, const ToSeat &message) {
+               if (linked(to))
+                 down_.emplace_back(to, message);
+             }),
+        options_(options) {
     for (DeviceSeat device = 1; device <= 2; ++device) {
-      devices.push_back(std::make_unique<Device>(options.seed * 10 + device, options,
-                                                 kFrames[device - 1u],
-                                                 [this, device](const ToHost &message) {
-                                                   if (linked(device))
-                                                     up_.emplace_back(device, message);
-                                                 }));
+      devices.push_back(opened(device));
       devices.back()->seat.linked(true, now_);
     }
     deliver();
     EXPECT_TRUE(host.start(3, now_));
     deliver();
+  }
+  // A device's app closed, and opened again `later`, joining the game
+  void reopen(DeviceSeat device, Clock::duration later) {
+    link(device, false);
+    playFor(later);
+    devices[device - 1u] = opened(device);
+    link(device, true);
   }
 
   // Played till `done`, or no move comes for `longest`: whether it got there
@@ -238,6 +244,7 @@ public:
   bool playPast(int round) {
     return playUntil([&] { return host.over() || host.game()->state().round > round; });
   }
+  Time now() const { return now_; }
   void playFor(Clock::duration time) {
     for (const Time end = now_ + time; now_ < end;)
       tick();
@@ -261,6 +268,15 @@ private:
     settings.table.botIterations = 4;
     settings.botTakesOverAfter = options.botTakesOverAfter;
     return settings;
+  }
+  std::unique_ptr<Device> opened(DeviceSeat device) {
+    // (one drawing slowly, as while it's recorded; the other a DS's half)
+    constexpr std::array<Clock::duration, 2> kFrames{100ms, 33ms};
+    return std::make_unique<Device>(options_.seed * 10 + device, options_, kFrames[device - 1u],
+                                    [this, device](const ToHost &message) {
+                                      if (linked(device))
+                                        up_.emplace_back(device, message);
+                                    });
   }
   bool linked(DeviceSeat device) const { return links_[device - 1u]; }
   void tick() {
@@ -294,6 +310,7 @@ private:
   void heard(DeviceSeat from, const Shown &shown) { host.shown(from, shown, now_); }
   void heard(DeviceSeat from, const CatchUp &) { host.catchUp(from); }
 
+  Options options_;
   Time now_{1s};
   std::array<bool, 2> links_{true, true};
   std::deque<std::pair<DeviceSeat, ToHost>> up_;
@@ -379,6 +396,80 @@ TEST(ScreensBetweenDevicesTest, ARollWaitsOutAPause) {
     EXPECT_TRUE(table.playUntil([&] { return table.host.moves() > moves; }, 5s)) << int{rolling};
     EXPECT_TRUE(table.playPast(5)) << "stopped at move " << table.host.moves();
   }
+}
+
+// A device in and out of reach all through a game: the other's screens say
+// whom the game waits for each time, once what's to show has shown, and stop as
+// they're back; and nothing its person chose is lost, a move made while the
+// game waited or on its way as it paused, and never asked for again
+TEST(ScreensBetweenDevicesTest, NothingChosenIsLostToAPause) {
+  int said = 0;
+  for (std::uint64_t seed = 1; seed <= 8; ++seed) {
+    Table table({.seed = seed});
+    Device &here = *table.devices[0];
+    for (int pause = 0; pause < 12; ++pause) {
+      const auto step = static_cast<int>((seed * 7 + static_cast<std::uint64_t>(pause) * 5) % 11);
+      table.playFor(std::chrono::milliseconds(1500 + 700 * step));
+      table.link(2, false);
+      const Time until = table.now() + std::chrono::milliseconds(300 + 1100 * step);
+      bool told = false;
+      table.playUntil([&] {
+        told = told || here.shows.saysWhomItWaitsFor();
+        return table.now() >= until;
+      });
+      said += told ? 1 : 0;
+      table.link(2, true);
+      table.playUntil([&] { return !table.host.paused(); }, 5s);
+      table.playFor(300ms);
+      EXPECT_FALSE(here.shows.saysWhomItWaitsFor()) << "seed " << seed << ", pause " << pause;
+    }
+    EXPECT_TRUE(here.seat.refusals().empty()) << "seed " << seed;
+    EXPECT_EQ(here.movesNotTaken, 0) << "seed " << seed;
+    EXPECT_TRUE(table.playPast(table.host.game()->state().round + 2))
+        << "seed " << seed << " stopped at move " << table.host.moves();
+    EXPECT_EQ(here.peoplesRollsUnseen, 0) << "seed " << seed;
+  }
+  EXPECT_GT(said, 48); // (half of them at least: the rest shorter than the shows)
+}
+
+// An app closed in mid game, wherever it had got, and opened again: its
+// screens go on from the board as it is, with no show of what came before
+// (who goes first, every home's pay since the start), its person plays on and
+// so does everyone, whether a bot played for them meanwhile or the game waited
+TEST(ScreensBetweenDevicesTest, AnAppOpenedAgainGoesOnFromTheBoardAsItIs) {
+  int waited = 0;
+  for (std::uint64_t seed = 1; seed <= 12; ++seed) {
+    const auto gone = static_cast<DeviceSeat>(1 + seed % 2);
+    const bool bot = seed % 3 != 0;
+    Table table(
+        {.seed = seed,
+         .botTakesOverAfter = bot ? std::optional<std::chrono::milliseconds>(2s) : std::nullopt});
+    // (from the placing on, at some move or other)
+    const auto till = static_cast<std::uint32_t>(6 + 17 * (seed - 1));
+    ASSERT_TRUE(table.playUntil([&] { return table.host.moves() >= till; }));
+    table.reopen(gone, bot ? 20s : 5s);
+    waited += table.host.paused() ? 1 : 0;
+    const std::uint32_t before = table.host.moves();
+    Device &device = *table.devices[gone - 1u];
+    int startShows = 0, oldPays = 0;
+    ASSERT_TRUE(table.playUntil(
+        [&] {
+          startShows += device.shows.firstRoll().on() ? 1 : 0;
+          oldPays += device.shows.homePay().current() && table.host.moves() == before ? 1 : 0;
+          return table.host.status() == Status{};
+        },
+        8s))
+        << "seed " << seed << ": not back in the game";
+    EXPECT_EQ(startShows, 0) << "seed " << seed;
+    EXPECT_EQ(oldPays, 0) << "seed " << seed;
+    EXPECT_TRUE(table.playPast(table.host.game()->state().round + 2))
+        << "seed " << seed << " stopped at move " << table.host.moves();
+    EXPECT_GE(device.peoplesRolls, 3) << "seed " << seed;
+    EXPECT_EQ(device.peoplesRollsUnseen, 0) << "seed " << seed;
+    EXPECT_EQ(device.seat.mismatches(), 0) << "seed " << seed;
+    EXPECT_TRUE(device.seat.secrets().empty()) << "seed " << seed;
+  }
+  EXPECT_GT(waited, 0);
 }
 
 // A bot stands in for a person gone while their Roll waited, for a few

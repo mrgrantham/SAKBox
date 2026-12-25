@@ -169,8 +169,8 @@ void ScreenPadd::drawBoard(const State *shown) {
   if (down >= 1 && descentStarted_) {
     descentStarted_.reset();
     // (down: a moment to look at the board, the game still held, then who
-    // goes first; A goes on at once)
-    if (flow_.screen() == ScreenFlow::Screen::Game)
+    // goes first; A goes on at once; under the pause menu, once it closes)
+    if (flow_.screen() == ScreenFlow::Screen::Game || flow_.screen() == ScreenFlow::Screen::Paused)
       shows_.boardDown();
   }
   // (the game's camera, following the corner you've chosen: CameraFollow;
@@ -210,7 +210,7 @@ void ScreenPadd::drawBoard(const State *shown) {
   drawShowsOverBoard(TopFrame{made(renderer_), made(renderer_).overlay(), camera,
                               static_cast<float>(stage_.width), static_cast<float>(stage_.height),
                               stageLayout_, pictures_, shows_.names(), showsNow(),
-                              static_cast<float>(stage_.scale)});
+                              static_cast<float>(stage_.scale), bannerOverShow()});
   // The blockade's chosen hex, ringed on the 3D board too (a touched
   // corner has the pointer over it instead of a ring: the user's)
   if (selected_ && choosingAHex())

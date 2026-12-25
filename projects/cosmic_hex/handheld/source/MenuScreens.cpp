@@ -46,10 +46,11 @@ void MenuScreens::offerTogether() {
   }
 }
 
-void MenuScreens::thisRun(std::string name, std::string code) {
-  if (!name.empty())
-    yourName_ = std::move(name);
-  code_ = std::move(code);
+void MenuScreens::thisRun(ThisRun run) {
+  if (!run.name.empty())
+    yourName_ = std::move(run.name);
+  code_ = std::move(run.code);
+  address_ = std::move(run.address);
 }
 
 MenuScreens::Together::Together() = default;
@@ -107,7 +108,8 @@ void MenuScreens::followTable(const TableNews &news) {
   }
   if (screen == Screen::Join && news.stage == Stage::Joining)
     join.setLooking(true);
-  if (screen == Screen::Join && news.stage == Stage::Lobby) {
+  // (in: its lobby, or the game, joined again as it goes on)
+  if (screen == Screen::Join && (news.stage == Stage::Lobby || news.stage == Stage::Playing)) {
     ask(LookForTables{.on = false});
     hooks_.step(Event::Joined);
   }
@@ -346,8 +348,9 @@ void MenuScreens::togetherChosen(std::size_t button) {
     together.lobby.show({}, true, "", "");
     hooks_.step(ScreenFlow::Event::Host);
   } else if (button == 1) {
-    join.open(join.code(),
-              join.address().empty() ? savedWord(kHostAddressFile).value_or("") : join.address());
+    const std::string atFirst =
+        address_.empty() ? savedWord(kHostAddressFile).value_or("") : address_;
+    join.open(join.code(), join.address().empty() ? atFirst : join.address());
     ask(LookForTables{.on = true});
     hooks_.step(ScreenFlow::Event::Join);
   } else {

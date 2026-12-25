@@ -43,7 +43,9 @@ DemoRunPadd::DemoRunPadd(ScratchPadd::System *system) : Base(system), run_(asked
 }
 
 void DemoRunPadd::starting() {
-  send(ThisRun{.name = run_.name, .code = run_.demo == DemoRun::Demo::Host ? run_.code : ""});
+  send(ThisRun{.name = run_.name,
+               .code = run_.demo == DemoRun::Demo::Host ? run_.code : "",
+               .address = run_.address});
   if (run_.demo == DemoRun::Demo::Host)
     planHost();
   else if (run_.demo == DemoRun::Demo::Join)
@@ -139,7 +141,7 @@ void DemoRunPadd::planHost() {
 }
 
 // A joiner: Play together, Join a game; the host picked from the tables
-// nearby once it's heard (or its address typed on the keyboard), the code
+// nearby once it's heard (or its address there already: ThisRun), the code
 // typed, Join; once it plays, the scripted player
 void DemoRunPadd::planJoin() {
   constexpr std::size_t kTitle = 5, kTogether = 3;
@@ -154,10 +156,6 @@ void DemoRunPadd::planJoin() {
                       .ready = [this] { return joinableRow().has_value(); }});
   steps_.push_back({.wait = 1.0, .act = [this] { tapJoin(Join::IdCode); }});
   type(run_.code, Join::kCodeLetters, 0.3);
-  if (!run_.address.empty()) {
-    steps_.push_back({.wait = 0.6, .act = [this] { tapJoin(Join::IdAddress); }});
-    type(run_.address, Join::kLongestAddress, 0.2);
-  }
   steps_.push_back({.wait = 0.8, .act = [this] { tapJoin(Join::IdJoin); }});
   steps_.push_back({.wait = 0,
                     .act = [this] { send(PlayByScript{.on = true}); },

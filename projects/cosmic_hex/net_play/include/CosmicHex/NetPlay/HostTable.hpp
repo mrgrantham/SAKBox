@@ -31,9 +31,14 @@
 //   the result, as a move.
 // - Pacing: before the dealer or a bot moves after a move, the host waits
 //   for every seat's device to have shown it (Shown), a few seconds at most.
-// - A device gone quiet or left pauses the game ("waiting for"); back, it
-//   catches up from the start (its whole stream). A bot can stand in for it
-//   after a while, if the host says so (botTakesOverAfter), until it's back.
+// - A device gone quiet or left pauses the game ("waiting for"), a move made
+//   meanwhile kept for when it goes on; back, it catches up from the start
+//   (its whole stream). A bot can stand in for it after a while, if the host
+//   says so (botTakesOverAfter), until it's back.
+// - Its app closed and opened again, it's its person's by the name it says
+//   (its seat at the bridge can be another's), even while its old link is
+//   only quiet. They're back once it has shown something (Shown): a device
+//   linked whose screens never get into the game doesn't stop the others.
 // - At the end every device gets the whole log, which replays to the result.
 #pragma once
 
@@ -47,6 +52,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace CosmicHex::NetPlay {
@@ -120,19 +126,21 @@ public:
 
 private:
   // A seat: a person's on a device (remote; else a bot's), the device they
-  // play on, whether it's said hello since it last linked, whether it's
-  // linked now and since when it's been away, a bot playing for them, and
-  // how far its screens have shown
+  // play on, whether it's said hello since it last linked and shown anything
+  // since (its screens in the game), whether it's linked now and since when
+  // it's been away, a bot playing for them, and how far its screens have shown
   struct Person {
     bool remote = false;
     DeviceSeat device = 0;
-    bool greeted = false, linked = false, botStandsIn = false;
+    bool greeted = false, inGame = false, linked = false, botStandsIn = false;
     std::optional<Clock::time_point> awaySince;
     std::uint32_t shown = 0;
   };
 
   static Person joinedFrom(DeviceSeat device);
   Person *personAt(int player);
+  // Whose device says hello in the game (-1: nobody's here), its seat theirs
+  int playerBack(DeviceSeat from, std::string_view name);
   // The newest move, to each device as its player may see it
   void announce(Clock::time_point now);
   void sendGame(int player);
@@ -151,6 +159,13 @@ private:
   std::vector<Person> people_;           // (by player)
   std::vector<std::uint32_t> checksums_; // (after each move)
   Status status_;
+  // The move of the person whose turn it is, made while the game waits for
+  // someone else
+  struct Kept {
+    int player = -1;
+    Intent intent;
+  };
+  std::optional<Kept> kept_;
   Clock::time_point lastMove_{};
   bool overSent_ = false;
   std::vector<std::string> refusals_;

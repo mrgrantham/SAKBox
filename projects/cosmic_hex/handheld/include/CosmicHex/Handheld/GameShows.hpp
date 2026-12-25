@@ -185,7 +185,8 @@ public:
   // (holding the game till who goes first is done)
   void startGame(bool playing, PlayerNames names, bool comingDown);
   void stopGame();
-  // The board has come down: a moment to look at it, then who goes first
+  // The board has come down: a moment to look at it, then who goes first (a
+  // game under way, joined again: whose turn it is)
   void boardDown();
   // Who goes first, now (A while looking at the board)
   void startFirstRoll();
@@ -299,6 +300,10 @@ public:
   const CameraRig &camera() const { return camera_.rig(); }
   const RollDice &roll() const { return roll_; }
   const ScratchPadd::Banner &banner() const { return banner_; }
+  // Whether the banner is the one that says whom the game waits for (their
+  // device away: WaitingWords), up till they're back, over whatever choice
+  // waits on the stage for you
+  bool saysWhomItWaitsFor() const { return game_.waitingSaid != 0; }
   // An offer to you (or a counter to yours) arriving: the trade screen
   // coming down the touch panel after its banner's words, on the banner's
   // clock (gameNow)
@@ -344,11 +349,12 @@ private:
   void noteTip(Tip tip);
   void showNextTip();
   void startPlacingBanner(const State &state);
-  void startTurnBanner(const State &state);
+  void startTurnBanner(const TableSnapshot &snapshot);
   void noteTurnEnded(const TableSnapshot &snapshot);
   void announceFinalRound(const State &state);
   bool hudWanted() const;
   void endFirstRoll();
+  bool comingIn() const;
   // What stands in the glass of dice about to be thrown (Hooks::diceObstacles)
   std::vector<Dice::Obstacle> diceObstacles([[maybe_unused]] Thrown thrown) const {
 #if defined(COSMIC_HEX_CONSOLE)
@@ -361,6 +367,8 @@ private:
   bool rollAsked() const { return game_.latest && game_.rollAsked == game_.latest->diceSeed; }
   bool shownBeforeRoll() const;
   void promptForYourRoll();
+  void sayWhomItWaitsFor();
+  void endWaitingWords();
   void throwDice();
   void throwHostsDice();
   void followInfo();
@@ -439,6 +447,11 @@ private:
     std::optional<std::pair<int, int>> hostRoll;
     std::optional<Action> moveWaiting; // (your move, sent once the pieces have landed)
     bool rollPrompted = false;         // (the banner says ROLL THE DICE, until you do)
+    // Whom the banner says the game waits for (TableSnapshot::waitingFor; 0:
+    // it doesn't)
+    std::uint8_t waitingSaid = 0;
+    // ...when it may next say so, and when its band has gone (gameNow)
+    double waitingWordsAt = 0, waitingGoneAt = 0;
     // The start: the board coming down, then looked at a moment
     bool comingDown = false;
     std::optional<RealClock::time_point> lookingSince;

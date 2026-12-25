@@ -115,9 +115,25 @@ void ScreenPadd::drawShowsOverBoard(const TopFrame &frame) {
     drawText(frame);
     break;
   }
+  // (whom the game waits for, over a find or the cards dealt that wait
+  // themselves for a choice: the others draw the banner already)
+  if (shows_.saysWhomItWaitsFor() && (shows_.overBoard() == GameShows::OverBoard::Discovery ||
+                                      shows_.overBoard() == GameShows::OverBoard::Salvage ||
+                                      shows_.overBoard() == GameShows::OverBoard::Dealt))
+    drawBanner(made(renderer_).overlay());
   // (a desktop's results over the board's middle: the board dimmed)
   if (resultsOverBoard())
     drawDimmedBoard(frame);
+}
+
+// Whether a banner is over the show on the stage this frame: a home's pay
+// that waits for the game, or any that waits for a choice while the game
+// waits for a player (TopFrame::bannerOver)
+bool ScreenPadd::bannerOverShow() const {
+  const bool drawn =
+      shows_.saysWhomItWaitsFor() || (shows_.overBoard() == GameShows::OverBoard::HomePay &&
+                                      shows_.homePay().waitingForGame(showsNow()));
+  return drawn && shows_.banner().at(gameNow()).has_value();
 }
 
 // How big the home die looked on the board as it left (homeDieAcrossOnBoard),

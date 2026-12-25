@@ -41,6 +41,10 @@ struct TableSnapshot {
   // the roll as a move, and throw the dice to land on the faces it brings
   bool hostRolls = false;
   FirstRoll firstRoll; // (the dice that chose who goes first)
+  // The game was under way before these screens came to it (a device joining
+  // it again): none of the moves before then come as `played`, and nothing
+  // of its start is shown
+  bool underWay = false;
   // The moves made since the last snapshot, as made (the home die's face),
   // as the viewer may see them (redactFor)
   std::vector<TableGame::Played> played;
@@ -48,6 +52,11 @@ struct TableSnapshot {
   // in all (one more than the last snapshot's: a turn just ended)
   std::vector<TurnLog::Turn> turns;
   int turnsEnded = 0;
+  // A game between devices, bit n for player n: whom it waits for, their
+  // device away (never the viewer), and whom a bot plays for meanwhile; and
+  // after how long it plays (0: never, or this device wasn't told)
+  std::uint8_t waitingFor = 0, botsFor = 0;
+  int botAfterSeconds = 0;
   int botGames = 0;                // (the last bot move's simulated games, for measuring)
   GameBots::SearchTimes botSearch; // (and where its time went)
 };

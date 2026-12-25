@@ -24,7 +24,8 @@ std::array<ShowSeen, kShowKinds> GameShows::seen() const {
     banner.on = banner_.showing(g);
     banner.moving = banner.on;
     banner.visible = top == OverBoard::Hud || top == OverBoard::Pick ||
-                     (top == OverBoard::HomePay && game_.homePay.waitingForGame(t));
+                     (top == OverBoard::HomePay && game_.homePay.waitingForGame(t)) ||
+                     (saysWhomItWaitsFor() && top != OverBoard::OtherPlayers);
     banner.key = banner_.startedAt().value_or(0);
     banner.elapsed = g - banner.key;
     banner.rate = gameRate;

@@ -177,6 +177,29 @@ cc_test(
     ],
 )
 
+# A game that's going on joined again by the app's own screens (its join
+# screen, its shows, the demo that taps as a person does: handheld's
+# app_parts), over the bridge on localhost
+cc_test(
+    name = "JoiningAgain_test",
+    size = "medium",
+    srcs = ["tests/JoiningAgain_test.cpp"],
+    deps = [
+        ":net_play",
+        ":scripted_seat",
+        "//projects/cosmic_hex/handheld",
+        "//projects/cosmic_hex/handheld:app_parts",
+        "//projects/cosmic_hex/rules",
+        "//projects/scratchpadd/basis",
+        "//projects/scratchpadd/network",
+        "//projects/scratchpadd/network:network_padd",
+        "//projects/scratchpadd/network:running_systems",
+        "//projects/scratchpadd/on_screen_keyboard",
+        "//projects/scratchpadd/storage",
+        "@gtest//:gtest_main",
+    ],
+)
+
 # The sources, for a 3DS's Makefile build (with rules', handheld's and the
 # network's)
 filegroup(

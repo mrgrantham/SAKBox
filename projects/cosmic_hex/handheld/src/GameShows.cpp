@@ -4,6 +4,7 @@
 #include <CosmicHex/Handheld/CardChoices.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/PlatformProfile.hpp>
+#include <CosmicHex/Handheld/WaitingWords.hpp>
 #include <ScratchPadd/Motion/Motion.hpp>
 
 #include <algorithm>
@@ -68,6 +69,7 @@ void GameShows::stopGame() {
   if (bottomScreen_) {
     bottomScreen_->setTip(std::nullopt);
     bottomScreen_->lookAway(); // (a view left open: followInfo closes it)
+    bottomScreen_->setWaitingFor(0);
   }
 }
 
@@ -78,9 +80,14 @@ void GameShows::boardDown() {
 
 // After the board comes down: who goes first, fading in over it (the
 // user's: a moment to look at the board first); each player's die, those
-// tied rolling again, until A or it's done; then the game goes on
+// tied rolling again, until A or it's done; then the game goes on. (One
+// under way, joined again: that was long ago, so straight on)
 void GameShows::startFirstRoll() {
   game_.lookingSince.reset();
+  if (game_.latest && game_.latest->underWay) {
+    endFirstRoll();
+    return;
+  }
   if (inGame_ && game_.latest)
     firstRoll_.start(game_.latest->firstRoll,
                      static_cast<std::uint64_t>(now_.time_since_epoch().count()),
@@ -93,14 +100,38 @@ void GameShows::hurryFirstRoll() {
     endFirstRoll();
 }
 
+namespace {
+// Whether the start's placing is on (a home, a ship, the ship's first move)
+bool placing(Phase phase) {
+  return phase == Phase::PlaceColony || phase == Phase::PlaceShip || phase == Phase::StartMove;
+}
+} // namespace
+
 void GameShows::endFirstRoll() {
   firstRoll_.stop();
   pace(pacedTurn_); // (the start over: the turn's own pace)
   if (inGame_)
     holdFor(Hold::Start, false);
+  if (!game_.latest)
+    return;
+  const State &state = game_.latest->state;
   // (with starting hands to deal, the placing's banner waits for the deal)
-  if (game_.latest && game_.latest->state.phase != Phase::StartCardsDraw)
-    startPlacingBanner(game_.latest->state);
+  if (placing(state.phase) || !game_.latest->underWay) {
+    if (state.phase != Phase::StartCardsDraw)
+      startPlacingBanner(state);
+    return;
+  }
+  // (a game under way, joined: whose turn it is)
+  if (state.finalRound && sounds_)
+    sounds_->playMusic(Tune::FinalRound);
+  if (state.winner < 0)
+    startTurnBanner(*game_.latest);
+}
+
+// A game under way joined, its screens not in it yet: its board coming down,
+// then looked at. What comes meanwhile waits
+bool GameShows::comingIn() const {
+  return held(Hold::Start) && game_.latest && game_.latest->underWay;
 }
 
 // ---------------------------------------------------------- A new state
@@ -133,6 +164,9 @@ void GameShows::arrive(const TableSnapshot &snapshot) {
       if (move.action.kind == Action::Kind::Roll)
         game_.hostRoll = std::pair{move.action.a, move.action.b};
   const bool moved = startMotion(snapshot);
+  // (back: the words that waited for them off before what they bring)
+  if (game_.waitingSaid != 0 && snapshot.waitingFor != game_.waitingSaid)
+    endWaitingWords();
   startBanners(snapshot);
   startShows(snapshot);
   // (a show this brings waits at once while another has the stage: a find
@@ -243,9 +277,10 @@ bool dealsStartingHands(const TableSnapshot &snapshot) {
 // shown, and the starting hands once they're dealt), the final round
 // begun, or a new turn: its banner
 void GameShows::startBanners(const TableSnapshot &snapshot) {
+  if (comingIn())
+    return; // (whose turn it is by then: endFirstRoll)
   const Phase phase = snapshot.state.phase;
-  const bool placing =
-      phase == Phase::PlaceColony || phase == Phase::PlaceShip || phase == Phase::StartMove;
+  const bool placing = CosmicHex::Handheld::placing(phase);
   const bool newPlacer = !game_.latest || snapshot.state.turn != game_.latest->state.turn ||
                          phase != game_.latest->state.phase;
   if (placing && newPlacer && dealsStartingHands(snapshot))
@@ -256,19 +291,23 @@ void GameShows::startBanners(const TableSnapshot &snapshot) {
     announceFinalRound(snapshot.state);
   if (game_.latest && snapshot.state.turn != game_.latest->state.turn && !placing &&
       snapshot.state.winner < 0)
-    startTurnBanner(snapshot.state);
+    startTurnBanner(snapshot);
 }
 
 // A new turn: whose (in the final round, their last; yours: the roll's
 // prompt follows on the same band when the roll waits for you:
 // promptForYourRoll)
-void GameShows::startTurnBanner(const State &state) {
+void GameShows::startTurnBanner(const TableSnapshot &snapshot) {
+  const State &state = snapshot.state;
   const int turn = state.turn;
   const bool yours = you() >= 0 && turn == you();
   const std::string turnWords = state.finalRound ? "LAST TURN" : "TURN";
-  // (another person's: the console passed to them, not thought over)
+  // (another person's: the console passed to them, not thought over; unless
+  // a bot stands in for them, their device away)
+  const bool standsIn = (snapshot.botsFor & (1u << turn)) != 0;
+  const char *note = standsIn ? "a bot plays for them" : names_.isPerson(turn) ? "" : "thinking...";
   showBanner(yours ? "YOUR " + turnWords : names_.upperOf(turn) + "'S " + turnWords,
-             yours || names_.isPerson(turn) ? "" : "thinking...", BoardColours::ofPlayer(turn),
+             yours ? "" : note, BoardColours::ofPlayer(turn),
              yours ? AfterWords::YourTurn : AfterWords::Nothing);
 }
 
@@ -352,6 +391,7 @@ void GameShows::followOnTouchPanel(const TableSnapshot &snapshot) {
   // followChoiceWaits)
   bottomScreen_->setChoiceWaits(choiceWaits());
   bottomScreen_->setTurns(snapshot.turns, snapshot.turnsEnded);
+  bottomScreen_->setWaitingFor(snapshot.waitingFor);
   bottomScreen_->update(snapshot.state, snapshot.moves, playing_ && snapshot.yourMove,
                         yourRollWaits(snapshot));
   // (a move the touch panel queued, once the rules allow it: a bank
@@ -388,7 +428,7 @@ void GameShows::followIdleHint() {
       game_.latest && game_.latest->yourMove && !yourRollWaits(*game_.latest) &&
       (game_.latest->state.phase == Phase::Main || game_.latest->state.phase == Phase::Trading);
   const bool idle = playing_ && inGame_ && tips_.tips().on() && !tips_.tip() && afterYourRoll &&
-                    !showsPlaying() && !banner_.moving(gameNow());
+                    !showsPlaying() && !banner_.moving(gameNow()) && game_.latest->waitingFor == 0;
   if (bottomScreen_->setIdleHint(tips_.idleHint(idle, now_)))
     touchChanged_ = true;
 }
@@ -450,10 +490,13 @@ bool GameShows::yourRollWaits(const TableSnapshot &snapshot) const {
 // it's still up, and holds until you roll (the user's: with nothing on the
 // screen the game looked stuck); then it goes the usual way
 void GameShows::promptForYourRoll() {
-  const bool waits = game_.latest && yourRollWaits(*game_.latest) && !rollAsked();
+  const bool waits =
+      game_.latest && yourRollWaits(*game_.latest) && !rollAsked() && game_.latest->waitingFor == 0;
   // (not before the shows the dice wait for: a find still to show waited
-  // in turn for the banner, which holds until you roll, so neither came)
-  if (waits && !game_.rollPrompted && shownBeforeRoll() && game_.banners.empty()) {
+  // in turn for the banner, which holds until you roll, so neither came; nor
+  // on the band of the words for someone away, going)
+  if (waits && !game_.rollPrompted && shownBeforeRoll() && game_.banners.empty() &&
+      gameNow() >= game_.waitingGoneAt) {
     banner_.then(gameNow(), {"ROLL THE DICE", "touch Roll, or press A", true},
                  BoardColours::ofPlayer(you()));
     game_.rollPrompted = true;
@@ -463,12 +506,47 @@ void GameShows::promptForYourRoll() {
   }
 }
 
+// The game waiting for someone whose device is away (between devices): the
+// banner says for whom (WaitingWords), and holds until they're back or a bot
+// plays for them, as ROLL THE DICE holds until you roll. It comes once the
+// moves before have shown, a moment after the last, as a banner's gap; a show
+// that itself waits for your choice needn't be done, as that's still yours to
+// make (the host keeps it: HostTable)
+void GameShows::sayWhomItWaitsFor() {
+  if (game_.waitingSaid != 0 || !game_.latest)
+    return; // (said; or gone as they came back: arrive)
+  const double t = showsNow(), g = gameNow();
+  const bool toCome = stageTaken() || game_.homePay.current() || game_.discovery.waiting() ||
+                      game_.cardPlay.current();
+  const bool stillToShow = comingIn() || held(Hold::Start) || banner_.showing(g) ||
+                           !game_.banners.empty() || game_.hostRoll || diceOrTheirPayOut() ||
+                           piecesMoving() || game_.dealt.dealing(t) || game_.hand.showing(t) ||
+                           (toCome && !stageWaitsForGame());
+  if (game_.latest->waitingFor == 0 || stillToShow) {
+    game_.waitingWordsAt = g + kSecondsBetweenBanners;
+    return;
+  }
+  if (g < game_.waitingWordsAt)
+    return;
+  WaitingWords words =
+      waitingWords(game_.latest->waitingFor, game_.latest->botAfterSeconds, names_);
+  banner_.start(g, {{std::move(words.title), std::move(words.note), true}}, words.colour);
+  game_.waitingSaid = game_.latest->waitingFor;
+}
+
+void GameShows::endWaitingWords() {
+  const double g = gameNow();
+  banner_.release(g);
+  game_.waitingSaid = 0;
+  game_.waitingGoneAt = g + banner_.remaining(g);
+}
+
 // Whether what shows before a roll has been: a home's pay, what a ship
 // turned over and a card played, those still to come too, and the stage
 // free. Every roll's dice wait for it, on one device and between devices
 bool GameShows::shownBeforeRoll() const {
   return !game_.homePay.current() && !game_.discovery.waiting() && !game_.cardPlay.current() &&
-         !stageTaken();
+         !stageTaken() && !comingIn();
 }
 
 // The dice: when the game waits for them, they're thrown into the glass
@@ -476,6 +554,8 @@ bool GameShows::shownBeforeRoll() const {
 // a moment, their faces sent to the table, and the container pulled off
 // the stage
 void GameShows::throwDice() {
+  if constexpr (kThisPlatform.network)
+    sayWhomItWaitsFor();
   promptForYourRoll();
   if constexpr (kThisPlatform.network)
     if (game_.latest && game_.latest->hostRolls) {
@@ -637,10 +717,12 @@ void GameShows::followInfo() {
 void GameShows::updateStart() {
   if (animations_ == Animations::Off && skippable())
     skip(false);
+  firstRoll_.update(showsNow());
+  if (!inGame_)
+    return; // (the pause menu: on from here once it closes, never past it)
   if (game_.lookingSince &&
       std::chrono::duration<double>(now_ - *game_.lookingSince).count() >= kSecondsLookingAtBoard)
     startFirstRoll();
-  firstRoll_.update(showsNow());
   if (firstRoll_.done(showsNow()))
     endFirstRoll();
 }
@@ -648,7 +730,7 @@ void GameShows::updateStart() {
 // A roll's pay started once the dice have gone
 void GameShows::updateRollPay() {
   // (once the dice have gone from the stage: not over the roll)
-  if (game_.rollPay.waiting() && roll_.idle() && !game_.hostRoll)
+  if (game_.rollPay.waiting() && roll_.idle() && !game_.hostRoll && !comingIn())
     game_.rollPay.start(showsNow());
   const bool landed = game_.rollPay.update(showsNow());
   // (the starting hands dealt: now whose placing it is)
@@ -808,6 +890,10 @@ void GameShows::togglePaused() {
 // doesn't hold the table: the move must be made for the stage to come free
 // (held, a bot's choice was never made and the game stalled)
 void GameShows::updateHolds() {
+  // (a game under way still coming in: held by that alone, so the table hears
+  // it's let go the moment these screens are in it, whatever's then to show)
+  if (comingIn())
+    return;
   const double t = showsNow();
   const bool toComeHolds = !stageWaitsForGame();
   holdFor(Hold::Discovery,
@@ -863,7 +949,7 @@ bool GameShows::stageTaken() const {
 // bot's roll lands on its known faces, so the table can bring the next
 // turn before they've settled: that turn's banner swept in over them and
 // hid the roll as it came up)
-bool GameShows::bannerMustWait() const { return stageTaken() || !roll_.idle(); }
+bool GameShows::bannerMustWait() const { return stageTaken() || !roll_.idle() || comingIn(); }
 
 // The cards dealt wait for the dice and their pay too: bought as a roll
 // landed (the roll known to the table before its dice settle), they were
@@ -895,7 +981,7 @@ void GameShows::takeTurn(ShowKind kind) {
   // (and banners waiting their turn, before it: they'd have run straight
   // on, ahead of it, before they waited their gap)
   const bool bannerFirst = banner_.moving(gameNow()) || !game_.banners.empty();
-  if (!another && !findFirst && !bannerFirst && roll_.idle())
+  if (!another && !findFirst && !bannerFirst && roll_.idle() && !comingIn())
     return;
   const double soon = now + 1e-6; // (not this frame)
   switch (kind) {
@@ -932,6 +1018,7 @@ void GameShows::showBanner(const std::string &title, const std::string &note,
       game_.tradeArrival.waitForBanner();
   } else {
     banner_.start(g, title, note, colour);
+    game_.waitingSaid = 0; // (in its place: said again once this has gone)
     afterWords(after);
   }
 }
@@ -950,6 +1037,7 @@ void GameShows::startWaitingBanner() {
   if (!next)
     return;
   banner_.start(g, {{next->title, next->note}}, next->colour);
+  game_.waitingSaid = 0; // (as in showBanner)
   afterWords(next->after);
 }
 
@@ -1191,7 +1279,9 @@ bool GameShows::moving() const {
 // snapshot): told in a line for a while, if it was a bot's. Not the
 // game's last: the win says what came of it
 void GameShows::noteTurnEnded(const TableSnapshot &snapshot) {
-  const bool ended = snapshot.turnsEnded > game_.turnsSeen && !snapshot.turns.empty();
+  // (not one from before these screens came: a game under way)
+  const bool ended =
+      game_.latest && snapshot.turnsEnded > game_.turnsSeen && !snapshot.turns.empty();
   game_.turnsSeen = snapshot.turnsEnded;
   if (!ended || Game::isOver(snapshot.state))
     return;

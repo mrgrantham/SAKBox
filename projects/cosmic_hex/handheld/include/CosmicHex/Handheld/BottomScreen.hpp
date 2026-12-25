@@ -39,6 +39,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -66,6 +67,11 @@ public:
   // which: Tips), or none
   void setTip(std::optional<Tip> tip) { tip_ = tip; }
   const std::optional<Tip> &tip() const { return tip_; }
+  // Whom a game between devices waits for (bit n for player n; 0: no one),
+  // said in the band at the foot over the board, in place of whose turn it is
+  // or a hint: each name in its colour, or how many when they don't fit
+  void setWaitingFor(std::uint8_t players) { waitingFor_ = players; }
+  bool waitingShown() const;
   // A gentle hint in the band at the foot when your turn has sat idle a
   // while after the roll (GameShows says when: the polish review's,
   // nothing said what could be done next), drawn while the board shows
@@ -255,7 +261,7 @@ public:
   // Whose turn the band at the foot says it is, over the board while it
   // isn't yours (the user's review: the touch screen looked the same whoever's
   // turn it was): theirs; nothing on yours, or while the band says something
-  // else
+  // else (whom the game waits for, say)
   std::optional<int> turnShown() const;
   // The areas drawOverBoard draws on now: the map under them is drawn
   // again before they are (BoardPicture::redrawNext), now and after they
@@ -287,9 +293,11 @@ private:
 
   int width_, height_;
   Mode mode_ = Mode::Board;
-  std::optional<Tip> tip_; // (setTip)
-  bool idleHint_ = false;  // (setIdleHint)
+  std::optional<Tip> tip_;      // (setTip)
+  std::uint8_t waitingFor_ = 0; // (setWaitingFor)
+  bool idleHint_ = false;       // (setIdleHint)
   void drawChoosing(Canvas &canvas);
+  void drawWaiting(Canvas &canvas) const;
   State state_;
   std::vector<Action> legal_;
   bool yourMove_ = false;

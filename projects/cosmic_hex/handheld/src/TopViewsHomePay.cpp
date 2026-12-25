@@ -395,7 +395,7 @@ void drawHomePay(const TopFrame &f, const HomePayShow &show, const State &state,
     f.overlay.textCentred(f.width / 2, layout.titleY, whose + " pays",
                           BoardColours::ofPlayer(pay->player), layout.headingScale);
   }
-  if (show.waitingForChoice(f.now))
+  if (show.waitingForChoice(f.now) && !f.bannerOver)
     f.overlay.textCentred( // (where its card will be)
         f.width / 2,
         layout.card.y + kCardGap * homePayScale(grownShowArea(f.stage, f.width, f.height)),

@@ -210,6 +210,7 @@ private:
 
   // ShowsOverBoard.cpp: what shows over the board for a while
   void drawShowsOverBoard(const TopFrame &frame);
+  bool bannerOverShow() const;
   // Whether the results are over the board's middle, the board dimmed behind
   // them (a desktop's own layout, once a game's won: ConsoleScreens::
   // touchOverStage), rather than on the touch panel under the title scene

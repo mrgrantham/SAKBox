@@ -268,6 +268,93 @@ TEST(BottomScreenTest, TheFootSaysWhoseTurnItIs) {
   EXPECT_FALSE(screen.turnShown().has_value());
 }
 
+// A game between devices waiting for someone away says for whom in the band at
+// the foot, in their colour, in place of whose turn it is or what to do next,
+// and over the board's marks while you place something; several each in their
+// own, or how many when their names don't fit. A tapped button still says why.
+// On a DS's width and a 3DS's
+TEST(BottomScreenTest, WhomTheGameWaitsForIsAtTheFoot) {
+  for (const int width : {256, 320}) {
+    const TestPictures::AsConsole asConsole(width);
+    const int height = width * 3 / 4;
+    const State state =
+        TestTables::playedUntil([](const State &s) { return s.phase == Phase::Main; });
+    const int you = state.turn, ada = (you + 1) % 4, lee = (you + 2) % 4, long1 = (you + 3) % 4;
+    std::array<std::string, kMaxPlayers> names;
+    names[static_cast<std::size_t>(you)] = "James";
+    names[static_cast<std::size_t>(ada)] = "Ada";
+    names[static_cast<std::size_t>(lee)] = "Christophe";
+    names[static_cast<std::size_t>(long1)] = "Maximilian";
+    BottomScreen screen(width, height);
+    screen.setNames(PlayerNames::ofTable(4, names, {true, true, true, true}, you));
+    const auto bit = [](int player) { return 1u << player; };
+    const float k = static_cast<float>(width) / 256;
+    const Canvas::Colour ground{24, 32, 48, 255};
+    std::vector<Canvas::Colour> board(static_cast<std::size_t>(width * height), ground);
+    const auto within = [&](const std::string &picture) {
+      std::ranges::fill(board, ground);
+      Canvas canvas = Canvas::over(board, width, height);
+      screen.drawOverBoard(canvas);
+      if (!picture.empty())
+        TestPictures::writeOut(canvas, picture + "_" + std::to_string(width) + ".ppm");
+      std::vector<Canvas::Colour> found; // (the band's colours)
+      for (int y = height - static_cast<int>(16 * k); y < height; ++y)
+        for (int x = static_cast<int>(28 * k); x < width - static_cast<int>(28 * k); ++x)
+          if (std::ranges::find(found, canvas.at(x, y)) == found.end())
+            found.push_back(canvas.at(x, y));
+      return found;
+    };
+    const auto has = [](const std::vector<Canvas::Colour> &colours, const Canvas::Colour &colour) {
+      return std::ranges::find(colours, colour) != colours.end();
+    };
+    screen.update(state, Game::legalActions(state), true);
+    EXPECT_FALSE(screen.waitingShown());
+    screen.setIdleHint(true);
+    // One, on your turn
+    screen.setWaitingFor(static_cast<std::uint8_t>(bit(ada)));
+    ASSERT_TRUE(screen.waitingShown());
+    EXPECT_FALSE(screen.idleHintShown());
+    EXPECT_TRUE(has(within("waiting_for_one"), Palette::player(ada)));
+    EXPECT_TRUE(std::ranges::any_of(screen.overBoardAreas(), [&](const BoardPicture::Area &a) {
+      return a.y + a.height >= height && a.width > width / 2;
+    }));
+    // Two, each in their colour; three, too long for the band
+    screen.setWaitingFor(static_cast<std::uint8_t>(bit(ada) | bit(lee)));
+    const auto two = within("waiting_for_two");
+    EXPECT_TRUE(has(two, Palette::player(ada)));
+    EXPECT_TRUE(has(two, Palette::player(lee)));
+    screen.setWaitingFor(static_cast<std::uint8_t>(bit(ada) | bit(lee) | bit(long1)));
+    const auto three = within("waiting_for_three");
+    EXPECT_TRUE(has(three, Palette::player(long1))); // (the line over them: whose)
+    EXPECT_TRUE(has(three, Palette::kSoftWords));
+    // On another's turn, in place of whose
+    State theirs = state;
+    theirs.turn = lee;
+    screen.update(theirs, {}, false);
+    screen.setWaitingFor(static_cast<std::uint8_t>(bit(ada)));
+    EXPECT_FALSE(screen.turnShown().has_value());
+    EXPECT_FALSE(has(within(""), Palette::player(lee)));
+    // Placing: in place of its hint, what's marked still to choose
+    const State placing =
+        TestTables::playedUntil([](const State &s) { return s.phase == Phase::PlaceShip; });
+    screen.update(placing, Game::legalActions(placing), true);
+    ASSERT_EQ(screen.mode(), BottomScreen::Mode::Placing);
+    ASSERT_TRUE(screen.waitingShown());
+    const auto marked = within("waiting_placing");
+    EXPECT_TRUE(has(marked, Palette::player(ada)));
+    EXPECT_FALSE(has(marked, Palette::kHighlight));
+    // A button that can't do that now says why there, as ever
+    screen.update(theirs, {}, false);
+    EXPECT_TRUE(screen.tap(static_cast<int>(240 * k), static_cast<int>(10 * k), std::nullopt)
+                    .refused); // (Build)
+    EXPECT_FALSE(screen.waitingShown());
+    screen.clearFeedback();
+    EXPECT_TRUE(screen.waitingShown());
+    screen.setWaitingFor(0);
+    EXPECT_FALSE(screen.waitingShown());
+  }
+}
+
 // Your turn left idle after the roll (GameShows says when): a gentle hint
 // in the band at the foot of what to do next, in soft words, fitting the
 // band on a DS; not on another's turn, nor over a tip or a choosing screen

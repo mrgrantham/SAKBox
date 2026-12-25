@@ -25,6 +25,10 @@
 //   `lobbyHostGoneAfter`, or at once when the host says it closed the table.
 // - Its screens holding the game (a show playing: holdShown), its "shown"
 //   waits until they let it go.
+// - Joining a game under way (its app closed and opened again, say), its
+//   screens are told the game as it is, once it's all here, and none of the
+//   moves before as new; and it says nothing's shown till they're in the
+//   game, which is when the host counts its person back.
 // - At the end it replays the host's whole log, every card in it, and checks
 //   it comes to the same result as its view.
 #pragma once
@@ -51,6 +55,9 @@ struct SeatSettings {
   std::int32_t rulesVersion = Game::kRulesVersion;
   // How long its screens take to show a move before it says so (headless: none)
   std::chrono::milliseconds showFor{0};
+  // Whether it has screens, which let the game go (holdShown) once they're in
+  // it: joining a game under way, it says nothing's shown till they have
+  bool screens = false;
   // Its link to the host gone this long: the game's over for it (in the
   // lobby: the bridge's quiet time)
   std::chrono::milliseconds hostGoneAfter{30000};
@@ -72,13 +79,15 @@ public:
   // "shown" waits meanwhile
   void holdShown(bool on, Clock::time_point now);
   // Its person's move (Action::Kind::Roll when its roll waits), up to the
-  // host: false if it isn't theirs to make now, or one is on its way
+  // host, which keeps it while the game waits for someone else: false if it
+  // isn't theirs to make now, or one is on its way
   bool play(const Action &move);
 
   enum class End : std::uint8_t { Playing, Over, HostLeft, NotSeated };
   End end() const { return end_; }
   const std::string &why() const { return why_; } // (NotSeated: the host's reason)
-  bool started() const { return started_; }
+  // The game started, and here (joining one under way: all of it so far)
+  bool started() const { return started_ && !comingIn_; }
   // The lobby as the host last sent it (none: nothing yet)
   const std::optional<Handheld::TableLobby> &lobby() const { return lobby_; }
   const Start &start() const { return start_; }
@@ -96,8 +105,9 @@ public:
   const Status &status() const { return status_; }
   bool paused() const { return status_.waitingFor != 0; }
 
-  // Whether its person may move now (nothing on its way, the game not
-  // paused or catching up), and their moves; whether their roll waits
+  // Whether its person may move now (nothing on its way, nor the game
+  // catching up; though it waits for someone else: a move is kept till it
+  // goes on), and their moves; whether their roll waits
   bool yourMove() const;
   bool yourRollWaits() const;
   std::vector<Action> moves() const;
@@ -126,6 +136,7 @@ public:
 private:
   bool canMove() const;
   void begin(const Start &start);
+  void gameHere(Clock::time_point now);
   void follow(const NumberedMove &move, Clock::time_point now);
   void replay(const MovesLog &log, Clock::time_point now);
   bool apply(const NumberedMove &move);
@@ -138,6 +149,9 @@ private:
   End end_ = End::Playing;
   std::string why_;
   bool started_ = false, linked_ = false, catchingUp_ = false, held_ = false;
+  // Joining a game under way: the game so far still to come, whether it was
+  // one, and its screens not in it yet (they've still to let it go)
+  bool comingIn_ = false, underWay_ = false, screensToCome_ = false;
   std::optional<Handheld::TableLobby> lobby_;
   Start start_;
   State startView_, view_;
@@ -162,7 +176,7 @@ private:
   };
   Told toTell() const;
   // Its person's move that won't be made: refused, lost with the link, or
-  // never sent (the game paused). A roll is to be asked for again
+  // never sent. A roll is to be asked for again
   void moveNotTaken();
   std::uint32_t notTaken_ = 0; // (how many weren't)
   std::optional<Told> told_;

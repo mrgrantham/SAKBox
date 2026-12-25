@@ -40,7 +40,7 @@ HostTable::Person *HostTable::personAt(int player) {
 
 HostTable::Person HostTable::joinedFrom(DeviceSeat device) {
   Person person;
-  person.remote = person.greeted = person.linked = true;
+  person.remote = person.greeted = person.inGame = person.linked = true;
   person.device = device;
   return person;
 }
@@ -53,25 +53,46 @@ void HostTable::hello(DeviceSeat from, const Hello &hello, Clock::time_point now
       return send_(from, NotSeated{.why = *why});
     return sendLobby();
   }
-  // Back in the game: by its seat at the bridge (which it gets back if it's
-  // free), else by its name, for a person whose device is away
-  int player = playerOf(from);
-  for (std::size_t p = 0; player < 0 && p < people_.size(); ++p)
-    if (people_[p].remote && !people_[p].greeted &&
-        Handheld::PlayerNames::sameName(start_.names.at(p), hello.name)) {
-      player = static_cast<int>(p);
-      people_[p].device = from;
-    }
+  const int player = playerBack(from, hello.name);
   Person *person = personAt(player);
   if (!person)
     return send_(from, NotSeated{.why = "the game has started"});
+  if (kept_ && kept_->player == player)
+    kept_.reset(); // (it's theirs to make again: SeatTable::begin)
   person->greeted = person->linked = true;
+  person->inGame = false; // (till its screens are: shown)
   person->shown = 0;
   sendGame(player);
   updateStatus(now);
   sendStatus();
   if (overSent_)
     send_(from, gameOver());
+}
+
+// Back in the game: in its own seat at the bridge, which it gets back if it's
+// free; else, its app opened again and given another, by its name, for a
+// person whose device is away (left, or quiet: gone without a goodbye, it
+// stays at the bridge a while); else, a name nobody has, whoever's that seat was
+int HostTable::playerBack(DeviceSeat from, std::string_view name) {
+  const int seated = playerOf(from);
+  const auto called = [&](int player) {
+    return Lobby::isNameOf(name, start_.names[static_cast<std::size_t>(player)]);
+  };
+  if (seated >= 0 && called(seated))
+    return seated;
+  const auto missing = std::ranges::find_if(people_, [&](const Person &person) {
+    return person.remote && !(person.greeted && person.linked) &&
+           called(static_cast<int>(&person - people_.data()));
+  });
+  if (missing == people_.end())
+    return seated;
+  // (whose seat it was: away still, and with none till they're back)
+  if (Person *other = personAt(seated)) {
+    other->device = 0;
+    other->greeted = other->linked = false;
+  }
+  missing->device = from;
+  return static_cast<int>(missing - people_.begin());
 }
 
 // Every device in the lobby told it, as it sees it
@@ -200,18 +221,21 @@ void HostTable::intent(DeviceSeat from, const Intent &intent, Clock::time_point 
     return refuse(from, intent, "not seated at the game");
   if (game_->over())
     return refuse(from, intent, "the game is over");
-  if (paused())
-    return refuse(from, intent, "the game is waiting for a player");
   if (intent.after != moves())
     return refuse(from, intent, "the game has moved on");
-  if (game_->waitingForDice()) {
-    const bool theirs = game_->state().turn == player &&
-                        game_->settings().seats[static_cast<std::size_t>(player)] == Seat::Remote;
-    if (!theirs || intent.action.kind != Action::Kind::Roll)
-      return refuse(from, intent, "not your move");
-    game_->dealDice();
-  } else if (game_->personToMove() != player) {
+  const bool dice = game_->waitingForDice();
+  const bool theirs =
+      dice ? intent.action.kind == Action::Kind::Roll && game_->state().turn == player &&
+                 game_->settings().seats[static_cast<std::size_t>(player)] == Seat::Remote
+           : game_->personToMove() == player;
+  if (!theirs)
     return refuse(from, intent, "not your move");
+  if (paused()) {
+    kept_ = Kept{.player = player, .intent = intent}; // (made once the game goes on: advance)
+    return;
+  }
+  if (dice) {
+    game_->dealDice();
   } else if (!game_->play(intent.action)) {
     return refuse(from, intent, "not a move you can make");
   }
@@ -225,8 +249,10 @@ void HostTable::refuse(DeviceSeat to, const Intent &intent, std::string why) {
 }
 
 void HostTable::shown(DeviceSeat from, const Shown &shown, Clock::time_point now) {
-  if (Person *person = personAt(playerOf(from)))
+  if (Person *person = personAt(playerOf(from))) {
     person->shown = std::max(person->shown, shown.upTo);
+    person->inGame = person->inGame || person->greeted; // (its screens in it)
+  }
   advance(now);
 }
 
@@ -268,7 +294,7 @@ void HostTable::updateStatus(Clock::time_point now) {
     Person &person = people_[p];
     if (!person.remote)
       continue;
-    const bool away = !person.linked || !person.greeted;
+    const bool away = !person.linked || !person.greeted || !person.inGame;
     if (!away)
       person.awaySince.reset();
     else if (!person.awaySince)
@@ -315,6 +341,11 @@ void HostTable::advance(Clock::time_point now) {
   if (!game_)
     return;
   updateStatus(now);
+  if (kept_ && !paused()) {
+    const Kept kept = *kept_;
+    kept_.reset();
+    intent(people_[static_cast<std::size_t>(kept.player)].device, kept.intent, now);
+  }
   while (!game_->over() && !paused()) {
     const bool dealer = Game::currentPlayer(game_->state()) == GameBots::kDealer;
     if (game_->waitingForDice()) {

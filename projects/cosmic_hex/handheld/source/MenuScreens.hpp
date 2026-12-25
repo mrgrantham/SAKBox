@@ -108,9 +108,9 @@ public:
   // The tables heard nearby, as they change (the join screen lists them)
   void tablesNearby(const TablesNearby &nearby);
   // This run's own, not kept: your name (several on one desktop, each its
-  // own person), and the code a table you host is joined with (none: one
-  // made up)
-  void thisRun(std::string name, std::string code);
+  // own person), the code a table you host is joined with (none: one made
+  // up), and the address the join screen opens with (none: the last joined)
+  void thisRun(ThisRun run);
   const TableNews &news() const;
 
   // The game as the setup has it, and who sits where: the people (you
@@ -217,7 +217,8 @@ private:
     std::string note;
   };
   std::optional<Together> together_;
-  std::string code_; // (this run's, for a table hosted here)
+  std::string code_;    // (this run's, for a table hosted here)
+  std::string address_; // (this run's, to join one at)
   StartMenu setup_;
   // Who's playing (the other people's names as they were last typed)
   PeopleScreen people_{kTouchWidth, kTouchHeight};

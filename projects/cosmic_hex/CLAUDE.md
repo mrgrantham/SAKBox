@@ -29,7 +29,7 @@ bazel-bin/projects/cosmic_hex/desktop/cosmic_hex --size 1440,900 --record /tmp/f
 ```
 
 - Without `--demo` it stays on the title, as nothing clicks. `--after 20` waits for the title: the default 5 seconds can be too early on a busy machine, and the demo then never starts.
-- `--record-as stacked` gives a 3DS's two screens.
+- `--layout two-screens --record-as stacked` gives a 3DS's two screens.
 
 ## Check it
 

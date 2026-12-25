@@ -116,6 +116,7 @@ cc_library(
         "src/TradeArrival.cpp",
         "src/TradeRoom.cpp",
         "src/TurnLog.cpp",
+        "src/WaitingWords.cpp",
         "src/WinCelebration.cpp",
     ],
     hdrs = [
@@ -194,6 +195,7 @@ cc_library(
         "include/CosmicHex/Handheld/TradeArrival.hpp",
         "include/CosmicHex/Handheld/TradeRoom.hpp",
         "include/CosmicHex/Handheld/TurnLog.hpp",
+        "include/CosmicHex/Handheld/WaitingWords.hpp",
         "include/CosmicHex/Handheld/WinCelebration.hpp",
     ],
     strip_include_prefix = "include/",
