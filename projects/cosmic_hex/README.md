@@ -874,6 +874,10 @@ Found, measured and left for now, each with what might fix it. Take one out when
 - **A bot's dice sometimes never show, in a game between devices with two or more bots.** The game itself is right: only the roll isn't seen on a screen that has fallen behind. Never seen in the simulated games: 24 of 3,816 bots' rolls with two people and two bots, 40 of 2,856 with one person and three, none with one bot, and no person's roll in any.
   - **Why:** the host waits 3 s at most for the screens before a bot goes on (`HostSettings::paceCap`), and a device keeps one roll still to show (`hostRoll` in `GameShows`), so the next takes its place.
   - **What might fix it:** a queue of rolls on each device (none lost, but a screen that's behind stays behind), or a longer wait for a bot's roll.
+- **Joining again a game that's going on stops it for everyone.** Seen by closing a joiner in round 6 and joining again by address and code: its window stays on "Looking for the table", while the host counts it back, stands its bot down and waits. It goes on about 35 s after that window is closed. Away more than 30 s without closing it, a device should end up the same way (read in the code, not seen).
+  - **Why:** the join screen goes on only for the lobby, never for a game being played (`MenuScreens.cpp`).
+  - **What might fix it:** going on for a game too, its screens then told only where the game is, not every move since the start.
+- **A game paused for someone doesn't say so.** On your turn Roll goes and the board sits bare, as if the game had stopped. The table knows whom it waits for (`Status`): the screens should say.
 
 ## Tests
 
