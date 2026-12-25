@@ -59,6 +59,7 @@ void readFrame(const Renderer &renderer, FramePixels &into) {
 
 struct ShaderPanel::State {
   ~State() {
+    const Metal::Pool pool;
     for (NS::Object *object :
          {static_cast<NS::Object *>(texture), static_cast<NS::Object *>(depth),
           static_cast<NS::Object *>(pipeline), static_cast<NS::Object *>(depthState),
@@ -77,7 +78,7 @@ struct ShaderPanel::State {
 ShaderPanel::ShaderPanel(int width, int height, const std::string &vertexSource,
                          const std::string &fragmentSource, const MeshData &mesh)
     : width_(width), height_(height), state_(std::make_unique<State>()) {
-  NS::AutoreleasePool *pool = NS::AutoreleasePool::alloc()->init();
+  const Metal::Pool pool;
   State &s = *state_;
   MTL::Device *device = Metal::device();
 
@@ -149,7 +150,6 @@ ShaderPanel::ShaderPanel(int width, int height, const std::string &vertexSource,
   depth->setDepthWriteEnabled(true);
   s.depthState = device->newDepthStencilState(depth);
   depth->release();
-  pool->release();
 }
 
 ShaderPanel::~ShaderPanel() = default;
@@ -159,7 +159,7 @@ std::uint64_t ShaderPanel::imageId() const {
 }
 
 void ShaderPanel::render(float seconds, float mouseX, float mouseY, bool mouseDown, Colour colour) {
-  NS::AutoreleasePool *pool = NS::AutoreleasePool::alloc()->init();
+  const Metal::Pool pool;
   const State &s = *state_;
   // On the queue the frame is drawn through, so it's drawn before the frame
   // that shows it
@@ -209,7 +209,6 @@ void ShaderPanel::render(float seconds, float mouseX, float mouseY, bool mouseDo
   }
   encoder->endEncoding();
   commands->commit();
-  pool->release();
 }
 
 } // namespace ScratchPadd::Scene::Desktop

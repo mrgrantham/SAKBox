@@ -60,6 +60,25 @@ cc_library(
     ],
 )
 
+# Nothing the backend makes is left for its caller's autorelease pool, which a
+# C++ app hasn't got: the runtime says of each such object that it's leaked,
+# and the test reads that. It opens a hidden window
+cc_test(
+    name = "AutoreleasePools_test",
+    size = "small",
+    srcs = ["tests/AutoreleasePools_test.cpp"],
+    env = {"OBJC_DEBUG_MISSING_POOLS": "YES"},
+    tags = ["display"],
+    target_compatible_with = ["@platforms//os:macos"],
+    deps = [
+        ":metal",
+        "//projects/expected_capabilities",
+        "//projects/scratchpadd/scene",
+        "@gtest//:gtest_main",
+        "@metal-cpp",
+    ],
+)
+
 # Every shader of the shader playground translated, and the result compiled
 # by Metal; and a shader's uniforms found where it put them
 cc_test(

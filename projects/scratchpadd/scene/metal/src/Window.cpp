@@ -27,6 +27,7 @@ MTL::CommandQueue *queue() {
 }
 
 Surface::~Surface() {
+  const Pool pool;
   for (NS::Object *object : {static_cast<NS::Object *>(samples), static_cast<NS::Object *>(depth),
                              static_cast<NS::Object *>(frame), static_cast<NS::Object *>(readback),
                              static_cast<NS::Object *>(overFrame)})
@@ -83,6 +84,7 @@ MTL::RenderPassDescriptor *framePass(const Display &display) {
   auto *surface = static_cast<Surface *>(display.surface());
   if (!surface)
     return nullptr;
+  const Pool pool;
   surface->resize(display.pixelWidth(), display.pixelHeight());
   return surface->overFrame;
 }
@@ -101,6 +103,7 @@ std::string attach(Display &display) {
   MTL::Device *device = Metal::device();
   if (!device || !Metal::queue())
     return "no Metal device";
+  const Metal::Pool pool; // (the layer is the view's from then on)
   CA::MetalLayer *layer = Metal::attachLayer(display.glfw(), device, display.visible());
   auto surface = std::make_shared<Metal::Surface>(layer);
   surface->resize(display.pixelWidth(), display.pixelHeight());

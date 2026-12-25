@@ -370,7 +370,7 @@ MTL::Texture *textureOf(const TextureImage &image) {
 
 Renderer::Backend::Backend(Display &display)
     : display(display), surface(*static_cast<Metal::Surface *>(display.surface())) {
-  NS::AutoreleasePool *pool = NS::AutoreleasePool::alloc()->init();
+  const Metal::Pool pool;
   if (Metal::device()) {
     const Colour white;
     blank = textureOf(TextureImage{1, 1, std::span<const Colour>(&white, 1)});
@@ -413,10 +413,10 @@ Renderer::Backend::Backend(Display &display)
   depthWrite = makeDepthState(MTL::CompareFunctionLess, true);
   depthTest = makeDepthState(MTL::CompareFunctionLess, false);
   noDepth = makeDepthState(MTL::CompareFunctionAlways, false);
-  pool->release();
 }
 
 Renderer::Backend::~Backend() {
+  const Metal::Pool pool;
   if (commands) {
     waitForTheGpu();
     commands->release();
@@ -623,6 +623,7 @@ Renderer::Renderer(Display &display) : backend_(std::make_unique<Backend>(displa
 Renderer::~Renderer() = default;
 
 Mesh Renderer::load(const MeshData &mesh) {
+  const Metal::Pool pool;
   Backend::LoadedMesh loaded;
   const std::vector<std::uint32_t> indices = triangleList(mesh);
   if (!mesh.vertices.empty() && !indices.empty()) {
@@ -653,6 +654,7 @@ Texture Renderer::load(const TextureImage &image) {
       (!image.pixels.empty() && image.pixels.size() < static_cast<std::size_t>(image.width) *
                                                           static_cast<std::size_t>(image.height)))
     return {};
+  const Metal::Pool pool;
   backend_->textures.push_back(textureOf(image));
   return {static_cast<std::uint32_t>(backend_->textures.size())};
 }
@@ -668,6 +670,7 @@ bool Renderer::replace(Texture texture, const TextureImage &image, int firstRow)
       static_cast<NS::UInteger>(firstRow) + static_cast<NS::UInteger>(image.height) >
           loaded->height())
     return false;
+  const Metal::Pool pool;
   backend_->waitForTheGpu(); // (a frame still being drawn may use it)
   // (its rows, from firstRow: the whole picture, or a band of it)
   loaded->replaceRegion(MTL::Region(0, static_cast<NS::UInteger>(firstRow),
@@ -679,6 +682,7 @@ bool Renderer::replace(Texture texture, const TextureImage &image, int firstRow)
 }
 
 void Renderer::unload(Texture texture) {
+  const Metal::Pool pool;
   if (!texture || texture.id > backend_->textures.size())
     return;
   MTL::Texture *&loaded = backend_->textures[texture.id - 1];
@@ -696,6 +700,7 @@ void Renderer::unload(Texture texture) {
 }
 
 void Renderer::unload(Mesh mesh) {
+  const Metal::Pool pool;
   if (!mesh || mesh.id > backend_->meshes.size())
     return;
   Backend::LoadedMesh &loaded = backend_->meshes[mesh.id - 1];
@@ -721,6 +726,7 @@ void Renderer::Backend::waitForTheGpu() {
 }
 
 void Renderer::beginFrame(const Camera &camera, const Environment &environment) {
+  const Metal::Pool pool;
   Backend &b = *backend_;
   // One frame drawn at a time: the last one's buffers go once it's done
   if (b.commands) {
@@ -894,7 +900,7 @@ void Renderer::endFrame() {
   Backend &b = *backend_;
   if (!b.encoder)
     return;
-  NS::AutoreleasePool *pool = NS::AutoreleasePool::alloc()->init();
+  std::optional<Metal::Pool> pool(std::in_place);
   b.drawLater();
   // (the overlay and the outlines: the whole screen again)
   b.encoder->setViewport(MTL::Viewport{0.0, 0.0, static_cast<double>(b.surface.width),
@@ -943,7 +949,7 @@ void Renderer::endFrame() {
   if (!b.display.visible())
     b.commands->waitUntilCompleted();
   b.last = std::exchange(b.counting, {});
-  pool->release();
+  pool.reset(); // (this frame's go before whatever follows it)
   b.display.frameEnded();
 }
 
