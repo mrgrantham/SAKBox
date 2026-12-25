@@ -13,6 +13,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <functional>
@@ -281,6 +282,74 @@ TEST(GameShowsTest, AShipsMoveIsShownCloseUp) {
   const ShipMoveSeen yours = watchMove(off, 0, CloseUps::Off);
   EXPECT_FLOAT_EQ(yours.nearest, 1);
   EXPECT_NEAR(yours.seconds, ShipCloseUp::none().boardMoving(), 2 * kFrame);
+}
+
+namespace {
+// The game with a planet turned over
+State withAGasGiant(State state) {
+  const auto hidden = std::ranges::find_if(
+      state.planets, [](const Planet &planet) { return !planet.flipped && planet.homeOf < 0; });
+  hidden->flipped = true;
+  hidden->kind = PlanetKind::GasGiant;
+  hidden->number = 6;
+  return state;
+}
+} // namespace
+
+// What a ship turned over waits for it to land, however it was moved and at
+// every pace: a find never moves, nor has its close-up drawn, while the
+// ship's own close-up plays, and starts as that ends, the table held right
+// through; seen whole
+TEST(GameShowsTest, AFindWaitsForItsShipToLand) {
+  const Corner from{{0, 0}, 0}, to{{1, 0}, 1};
+  for (const int player : {0, 1})
+    for (const Animations pace : {Animations::Full, Animations::Quick})
+      for (const Bots bots : {Bots::Normal, Bots::Quick}) {
+        Stage stage(true);
+        stage.shows.setCloseUps(CloseUps::Everyone);
+        stage.shows.setAnimations(pace);
+        stage.shows.setBots(bots);
+        stage.arrive(TestTables::snapshotWith(shipAt(player, player, from)));
+        stage.frame();
+        const State found = withAGasGiant(shipAt(player, player, to));
+        stage.arrive(TestTables::snapshotWith(found, {{player, {Kind::Move, 0, 1}}}));
+        ASSERT_TRUE(stage.shows.closeUpPlaying());
+        double landed = 0;
+        ASSERT_TRUE(stage.framesUntil([&] {
+          const bool moving = stage.shows.discovery().moving(stage.shows.showsNow());
+          if (stage.shows.closeUpPlaying()) {
+            EXPECT_FALSE(moving) << player << " at " << stage.now;
+            landed = stage.now;
+          }
+          EXPECT_TRUE(stage.shows.holding()) << player << " at " << stage.now;
+          return moving;
+        }));
+        EXPECT_LE(stage.now - landed, 3 * kFrame);
+        ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
+        const auto finds = stage.entries(ShowKind::Discovery);
+        ASSERT_EQ(finds.size(), 1u);
+        EXPECT_EQ(finds[0].cut(), ShowLog::Cut::None);
+      }
+}
+
+// Between devices the host may go on before a find is done (paceCap): a
+// ship moved under it flies the board's usual half second, no close-up
+// coming in under the find
+TEST(GameShowsTest, NoCloseUpUnderAFind) {
+  Stage stage(true);
+  stage.shows.setCloseUps(CloseUps::Everyone);
+  const Corner from{{0, 0}, 0}, to{{1, 0}, 1};
+  State state = shipAt(1, 1, from);
+  stage.arrive(TestTables::snapshotWith(state));
+  stage.frame();
+  state = withAGasGiant(state);
+  stage.arrive(TestTables::snapshotWith(state));
+  ASSERT_TRUE(
+      stage.framesUntil([&] { return stage.shows.discovery().moving(stage.shows.showsNow()); }));
+  state.ships[0].corner = to;
+  stage.arrive(TestTables::snapshotWith(state, {{1, {Kind::Move, 0, 1}}}));
+  EXPECT_TRUE(stage.shows.piecesMoving());
+  EXPECT_FALSE(stage.shows.closeUpPlaying());
 }
 
 // After the ship lands the camera stays close for about a second (for the

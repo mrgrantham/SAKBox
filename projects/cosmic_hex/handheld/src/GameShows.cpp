@@ -183,6 +183,10 @@ ShipCloseUp GameShows::closeUpFor(const TableSnapshot &snapshot, const BoardMoti
   const auto ship = motion.flyingShip();
   if (closeUps_ == CloseUps::Off || animations_ == Animations::Off || !ship)
     return ShipCloseUp::none();
+  // (a move come while a find shows, as between devices the host goes on
+  // after 3 s: the camera doesn't come in under it)
+  if (game_.discovery.moving(showsNow()))
+    return ShipCloseUp::none();
   for (const TableGame::Played &move : snapshot.played) {
     if (move.action.kind != Action::Kind::Move)
       continue;
@@ -704,9 +708,10 @@ void GameShows::updateHomePay() { game_.homePay.update(showsNow()); }
 // A discovery's close-up drawn before it starts, the map drawn again as
 // its tile fades in
 void GameShows::updateDiscovery() {
-  // (what a ship turned over waits for its close-up to end: the camera back)
+  // (what a ship turned over waits for its close-up to end, the ship landed:
+  // not this frame, as one due now starts)
   if (closeUpPlaying())
-    game_.discovery.waitFor(showsNow());
+    game_.discovery.waitFor(showsNow() + 1e-6);
   if (game_.discovery.update(showsNow(), hooks_.closeUpTile))
     touchChanged_ = true;
 }
