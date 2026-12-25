@@ -2,6 +2,8 @@
 // the backend)
 #pragma once
 
+#include "Unloaded.hpp"
+
 #include <ScratchPadd/Scene/3DS/Debug.hpp>
 #include <ScratchPadd/Scene/3DS/Display.hpp>
 #include <ScratchPadd/Scene/Culling.hpp>
@@ -36,10 +38,12 @@ struct Renderer::Backend {
     float side;
   };
 
-  // Materials' textures, by Texture::id - 1 (unloaded ones empty)
+  // Materials' textures, by Texture::id - 1 (unloaded ones empty, once no
+  // frame draws them)
   std::vector<std::optional<C3D_Tex>> textures;
-  // Each texture's pixels, kept (by Texture::id - 1): replace sends a band
-  // into them and makes the texture again from them
+  // Each texture's pixels, kept (by Texture::id - 1; an unloaded one's have
+  // no width): replace sends a band into them and makes the texture again
+  // from them
   struct KeptPixels {
     int width = 0, height = 0;
     std::vector<Colour> pixels;
@@ -72,7 +76,9 @@ struct Renderer::Backend {
     FrameCounts cost;
     Bounds bounds; // for frustum culling (Culling.hpp)
     bool doubleSided = false;
+    bool unloaded = false; // (not drawn again; here until its draws are done)
   };
+  static void destroy(LoadedMesh &mesh);
   // A draw, kept until the end of the frame: each eye draws them all
   struct Draw {
     Mesh mesh;
@@ -94,6 +100,21 @@ struct Renderer::Backend {
     std::size_t size = 0, used = 0;
     void *take(std::size_t bytes);
   };
+
+  // What's been unloaded, freed once the GPU has finished what draws it
+  Unloaded unloaded;
+  // Waits until the GPU has finished every frame it was sent
+  static void waitForTheGpu();
+  // Tries `allocate` (true: it had room) and, if there wasn't room, once
+  // more without what's been unloaded and only waits to be freed
+  template <typename Allocate> bool allocated(Allocate allocate) {
+    if (allocate())
+      return true;
+    waitForTheGpu();
+    return unloaded.freeDrawn() && allocate();
+  }
+  // Linear memory, or null if there's no room
+  void *linear(std::size_t bytes);
 
   void copyFrameVertices();
   // One eye's frame: each view in its part of the screen, `separation` apart

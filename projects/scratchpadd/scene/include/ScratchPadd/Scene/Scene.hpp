@@ -60,7 +60,8 @@ public:
   Renderer(const Renderer &) = delete;
   Renderer &operator=(const Renderer &) = delete;
 
-  // Uploads a mesh to draw by handle; `mesh`'s data can go afterwards
+  // Uploads a mesh to draw by handle; `mesh`'s data can go afterwards. No
+  // mesh if there's no memory for it (a 3DS's)
   Mesh load(const MeshData &mesh);
   void unload(Mesh mesh);
   // Uploads an image for materials to show (Material::texture); its pixels

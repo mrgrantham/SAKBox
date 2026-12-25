@@ -23,6 +23,24 @@ cc_library(
     strip_include_prefix = "include/",
 )
 
+# What's unloaded, kept until the GPU has drawn it (Unloaded.hpp): no
+# citro3d, so when it's freed is tested on desktops
+cc_library(
+    name = "unloaded",
+    hdrs = ["src/Unloaded.hpp"],
+    strip_include_prefix = "src/",
+)
+
+cc_test(
+    name = "Unloaded_test",
+    size = "small",
+    srcs = ["tests/Unloaded_test.cpp"],
+    deps = [
+        ":unloaded",
+        "@gtest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "TextureTiles_test",
     size = "small",

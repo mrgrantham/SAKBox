@@ -266,17 +266,16 @@ Renderer::Backend::Backend(Display &display) : display(display) {
 }
 
 Renderer::Backend::~Backend() {
+  waitForTheGpu();
+  unloaded.frameSent(); // (one that was never ended won't be)
+  unloaded.freeDrawn();
   for (std::optional<C3D_Tex> &texture : textures)
     if (texture)
       C3D_TexDelete(&*texture);
   if (fontAtlas)
     C3D_TexDelete(&*fontAtlas);
-  for (LoadedMesh &mesh : meshes) {
-    linearFree(mesh.vertices);
-    linearFree(mesh.indices);
-    linearFree(mesh.wireframe);
-    linearFree(mesh.hull);
-  }
+  for (LoadedMesh &mesh : meshes)
+    destroy(mesh);
   linearFree(arena.memory);
   shaderProgramFree(&sceneProgram);
   shaderProgramFree(&lineProgram);
@@ -286,6 +285,29 @@ Renderer::Backend::~Backend() {
   DVLB_Free(lineShaders);
   DVLB_Free(overlayShaders);
   DVLB_Free(toonShaders);
+}
+
+void Renderer::Backend::destroy(LoadedMesh &mesh) {
+  linearFree(mesh.vertices);
+  linearFree(mesh.indices);
+  linearFree(mesh.wireframe);
+  linearFree(mesh.hull);
+  mesh = {};
+}
+
+// An empty frame, which begins once the GPU has finished the last one
+// (C3D_FrameSync waits for the screens' refresh, which a slow frame
+// outlasts). While a frame's being drawn it can't begin, but the last one
+// was waited for as that began
+void Renderer::Backend::waitForTheGpu() {
+  if (C3D_FrameBegin(0))
+    C3D_FrameEnd(GX_CMDLIST_FLUSH); // (nothing in it to flush)
+}
+
+void *Renderer::Backend::linear(std::size_t bytes) {
+  void *memory = nullptr;
+  allocated([&] { return (memory = linearAlloc(bytes)) != nullptr; });
+  return memory;
 }
 
 // The scene's program, its vertices, the combiner passing the vertex
@@ -492,7 +514,7 @@ void Renderer::Backend::drawOutline(LoadedMesh &mesh, const Draw &draw, const C3
   if (!mesh.hull) {
     const std::vector<Vertex> hull =
         outlineHullVertices({mesh.vertices, static_cast<std::size_t>(mesh.vertexCount)});
-    mesh.hull = static_cast<Vertex *>(linearAlloc(hull.size() * sizeof(Vertex)));
+    mesh.hull = static_cast<Vertex *>(linear(hull.size() * sizeof(Vertex)));
     if (!mesh.hull)
       return;
     std::memcpy(mesh.hull, hull.data(), hull.size() * sizeof(Vertex));
@@ -603,7 +625,7 @@ void Renderer::Backend::drawWireframe(LoadedMesh &mesh, const C3D_Mtx &mvp,
       }
     }
     mesh.wireframeVertices = static_cast<int>(edges.size() * 6);
-    mesh.wireframe = static_cast<LineVertex *>(linearAlloc(edges.size() * 6 * sizeof(LineVertex)));
+    mesh.wireframe = static_cast<LineVertex *>(linear(edges.size() * 6 * sizeof(LineVertex)));
     if (!mesh.wireframe)
       return;
     LineVertex *out = mesh.wireframe;
@@ -792,15 +814,25 @@ Renderer::Renderer(Display &display) : backend_(std::make_unique<Backend>(displa
 Renderer::~Renderer() = default;
 
 Mesh Renderer::load(const MeshData &mesh) {
+  Backend &b = *backend_;
   Backend::LoadedMesh loaded;
   std::vector<std::uint32_t> indices = triangleList(mesh);
   const std::size_t vertexCount = mesh.vertices.size();
+  if (mesh.vertices.empty() || indices.empty()) {
+    // Nothing to draw: no memory taken (libctru gives 0 bytes the address
+    // of what's allocated next, and one is then freed for the other)
+    b.meshes.push_back(std::move(loaded));
+    return Mesh{static_cast<std::uint32_t>(b.meshes.size())};
+  }
   if (vertexCount <= 65536) {
-    loaded.vertices = static_cast<Vertex *>(linearAlloc(mesh.vertices.size_bytes()));
+    loaded.vertices = static_cast<Vertex *>(b.linear(mesh.vertices.size_bytes()));
+    loaded.indices = static_cast<std::uint16_t *>(b.linear(indices.size() * sizeof(std::uint16_t)));
+    if (!loaded.vertices || !loaded.indices) { // (no room for both: no mesh)
+      Backend::destroy(loaded);
+      return {};
+    }
     std::memcpy(loaded.vertices, mesh.vertices.data(), mesh.vertices.size_bytes());
     GSPGPU_FlushDataCache(loaded.vertices, mesh.vertices.size_bytes());
-    loaded.indices =
-        static_cast<std::uint16_t *>(linearAlloc(indices.size() * sizeof(std::uint16_t)));
     for (std::size_t i = 0; i < indices.size(); ++i)
       loaded.indices[i] = static_cast<std::uint16_t>(indices[i]);
     GSPGPU_FlushDataCache(loaded.indices, indices.size() * sizeof(std::uint16_t));
@@ -809,7 +841,9 @@ Mesh Renderer::load(const MeshData &mesh) {
     loaded.vertexCount = static_cast<int>(vertexCount);
   } else {
     // Too many for 16-bit indices: each triangle's vertices in turn
-    loaded.vertices = static_cast<Vertex *>(linearAlloc(indices.size() * sizeof(Vertex)));
+    loaded.vertices = static_cast<Vertex *>(b.linear(indices.size() * sizeof(Vertex)));
+    if (!loaded.vertices)
+      return {};
     for (std::size_t i = 0; i < indices.size(); ++i)
       loaded.vertices[i] = mesh.vertices[indices[i]];
     GSPGPU_FlushDataCache(loaded.vertices, indices.size() * sizeof(Vertex));
@@ -823,8 +857,8 @@ Mesh Renderer::load(const MeshData &mesh) {
   loaded.doubleSided = mesh.doubleSided;
   const unsigned triangles = static_cast<unsigned>(loaded.count / 3);
   loaded.cost = {triangles, triangles * 3, 0};
-  backend_->meshes.push_back(std::move(loaded));
-  return Mesh{static_cast<std::uint32_t>(backend_->meshes.size())};
+  b.meshes.push_back(std::move(loaded));
+  return Mesh{static_cast<std::uint32_t>(b.meshes.size())};
 }
 
 Texture Renderer::load(const TextureImage &image) {
@@ -841,11 +875,13 @@ Texture Renderer::load(const TextureImage &image) {
   while ((image.width >> levels) >= 8 && (image.height >> levels) >= 8)
     ++levels;
   C3D_Tex texture;
-  const bool made = levels > 1 ? C3D_TexInitMipmap(&texture, static_cast<u16>(image.width),
-                                                   static_cast<u16>(image.height), GPU_RGBA8)
-                               : C3D_TexInit(&texture, static_cast<u16>(image.width),
-                                             static_cast<u16>(image.height), GPU_RGBA8);
-  if (!made)
+  const auto make = [&] {
+    return levels > 1 ? C3D_TexInitMipmap(&texture, static_cast<u16>(image.width),
+                                          static_cast<u16>(image.height), GPU_RGBA8)
+                      : C3D_TexInit(&texture, static_cast<u16>(image.width),
+                                    static_cast<u16>(image.height), GPU_RGBA8);
+  };
+  if (!backend_->allocated(make))
     return {};
   texture.maxLevel = static_cast<u8>(levels - 1);
   // (a blank one: see-through, filled later by replace)
@@ -893,7 +929,9 @@ bool Renderer::replace(Texture texture, const TextureImage &image, int firstRow)
   const Texture made = load({kept.width, kept.height, whole});
   if (!made)
     return false;
-  unload(texture);
+  // (the frame being drawn may use the old one)
+  backend_->unloaded.add(
+      [old = *backend_->textures[texture.id - 1]]() mutable { C3D_TexDelete(&old); });
   backend_->textures[texture.id - 1] = backend_->textures[made.id - 1];
   backend_->kept[texture.id - 1] = std::move(backend_->kept[made.id - 1]);
   backend_->textures.pop_back(); // (made was the last)
@@ -902,26 +940,28 @@ bool Renderer::replace(Texture texture, const TextureImage &image, int firstRow)
 }
 
 void Renderer::unload(Texture texture) {
-  if (!texture || texture.id > backend_->textures.size() || !backend_->textures[texture.id - 1])
+  Backend &b = *backend_;
+  if (!texture || texture.id > b.textures.size() || b.kept[texture.id - 1].width == 0)
     return;
-  C3D_FrameSync(); // (a frame being drawn may use it)
-  C3D_TexDelete(&*backend_->textures[texture.id - 1]);
-  backend_->textures[texture.id - 1].reset();
+  b.kept[texture.id - 1] = {}; // (the CPU's copy: no frame draws it)
+  b.unloaded.add([&b, id = texture.id] {
+    C3D_TexDelete(&*b.textures[id - 1]);
+    b.textures[id - 1].reset();
+  });
 }
 
 void Renderer::unload(Mesh mesh) {
   if (!mesh || mesh.id > backend_->meshes.size())
     return;
-  Backend::LoadedMesh &loaded = backend_->meshes[mesh.id - 1];
-  linearFree(loaded.vertices);
-  linearFree(loaded.indices);
-  linearFree(loaded.wireframe);
-  linearFree(loaded.hull);
-  loaded = {};
+  Backend &b = *backend_;
+  if (std::exchange(b.meshes[mesh.id - 1].unloaded, true))
+    return;
+  b.unloaded.add([&b, id = mesh.id] { Backend::destroy(b.meshes[id - 1]); });
 }
 
 void Renderer::beginFrame(const Camera &camera, const Environment &environment) {
   Backend &b = *backend_;
+  b.unloaded.frameBegins();
   b.environment = environment;
   b.views.clear();
   beginView(camera, {});
@@ -950,9 +990,11 @@ void Renderer::beginView(const Camera &camera, const Viewport &viewport) {
 
 void Renderer::draw(Mesh mesh, const Transform &where, const Material &material) {
   Backend &b = *backend_;
-  if (!mesh || mesh.id > b.meshes.size() || !b.meshes[mesh.id - 1].vertices)
+  if (!mesh || mesh.id > b.meshes.size())
     return;
   const Backend::LoadedMesh &loaded = b.meshes[mesh.id - 1];
+  if (!loaded.vertices || loaded.unloaded)
+    return;
   // Wholly out of view: not drawn (Culling.hpp)
   if (b.debug.settings.culling && b.frustum->outside(loaded.bounds, where)) {
     ++b.counting.culled;
@@ -1036,7 +1078,8 @@ void Renderer::endFrame() {
   // Each eye apart by the slider (a third of it, as devkitPro's examples
   // have it), or one with it down
   const float separation = debug.stereo ? osGet3DSliderState() / 3 : 0;
-  C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+  C3D_FrameBegin(C3D_FRAME_SYNCDRAW); // (the GPU's done with the last frame)
+  b.unloaded.freeDrawn();
   b.copyFrameVertices();
   b.bound = nullptr;
   b.eye = 1;
@@ -1046,6 +1089,7 @@ void Renderer::endFrame() {
     b.drawEye(b.display.right(), separation);
   }
   C3D_FrameEnd(0);
+  b.unloaded.frameSent();
 
   // The probe: the pixel under the cross, from the frame the screen shows
   // now or the one before (the top screen's framebuffer is turned: 240
