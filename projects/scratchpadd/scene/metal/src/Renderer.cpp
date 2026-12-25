@@ -232,7 +232,9 @@ struct DrawUniforms {
   float outlined;
   int textured;
   int nearest;
+  int pad[3]; // (the shaders' is a multiple of its float4s' 16 bytes, and Metal wants it all)
 };
+static_assert(sizeof(DrawUniforms) == 176);
 
 // The edge pass's uniforms (the shaders' Edges)
 struct EdgeUniforms {

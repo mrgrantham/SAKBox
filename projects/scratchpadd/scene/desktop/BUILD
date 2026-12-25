@@ -117,11 +117,13 @@ cc_library(
 
 # Each backend drawing scenes into a hidden window, its pixels read back, so
 # it needs a display: it runs on desktops, not in the headless Linux check
-# (tagged "display"; see tools/linux_check)
+# (tagged "display"; see tools/linux_check). Metal's checks every call as it's
+# made (its API validation): a GPU can take a wrong one and draw it right
 [cc_test(
     name = "Renderer_" + backend + "_test",
     size = "small",
     srcs = ["tests/Renderer_test.cpp"],
+    env = env,
     tags = ["display"],
     target_compatible_with = compatible,
     deps = [
@@ -130,8 +132,8 @@ cc_library(
         "@glfw",
         "@gtest//:gtest_main",
     ],
-) for backend, package, compatible in [
-    ("opengl", "gl", []),
-    ("metal", "metal", ["@platforms//os:macos"]),
-    ("vulkan", "vulkan", []),
+) for backend, package, compatible, env in [
+    ("opengl", "gl", [], {}),
+    ("metal", "metal", ["@platforms//os:macos"], {"MTL_DEBUG_LAYER": "1"}),
+    ("vulkan", "vulkan", [], {}),
 ]]
