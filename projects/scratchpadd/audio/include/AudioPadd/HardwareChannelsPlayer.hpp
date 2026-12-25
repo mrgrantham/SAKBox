@@ -99,12 +99,18 @@ public:
     if (sound == sounds_.end()) {
       return {.error = "no sound named " + play.name};
     }
+    if (!playable(play.settings)) {
+      return {.error = kNotPlayable};
+    }
     const std::optional<VoiceId> voice =
         start(sound->second, play.name, play.settings, Group::Sounds, from, now);
     return {voice, voice ? "" : "every sound channel is in use by sounds that matter more"};
   }
   // A music file: loaded whole (there's no streaming), so short, or IMA-ADPCM
   Started play(const PlayMusic &play, PaddAddress from, Clock::time_point now) {
+    if (!playable(play.settings)) {
+      return {.error = kNotPlayable};
+    }
     std::string error;
     std::optional<Sound> sound = loadWav(play.path, error);
     if (!sound) {
@@ -168,7 +174,7 @@ public:
   }
   void set(const SetVoice &set) {
     auto voice = voices_.find(set.voice);
-    if (voice != voices_.end()) {
+    if (voice != voices_.end() && playable(set.settings)) {
       voice->second.settings = set.settings;
       apply(voice->second);
     }
@@ -501,6 +507,9 @@ private:
   Started startSequence(std::shared_ptr<const MidiSequence> midi, std::uint32_t rate,
                         const std::string &name, const VoiceSettings &settings, PaddAddress from,
                         Clock::time_point now) {
+    if (!playable(settings)) {
+      return {.error = kNotPlayable};
+    }
     stopSequence(); // one at a time
     sequence_ = Sequence{.midi = std::move(midi),
                          .rate = rate,

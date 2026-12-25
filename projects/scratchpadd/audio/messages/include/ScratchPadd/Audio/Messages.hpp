@@ -110,7 +110,8 @@ struct StopVoice {
   VoiceId voice = 0;
 };
 
-// Changes how a voice plays (volume and pan ramp to the new values)
+// Changes how a voice plays (volume and pan ramp to the new values). It
+// plays on as it was if one isn't a number (playable(), Voice.hpp)
 struct SetVoice {
   VoiceId voice = 0;
   VoiceSettings settings;

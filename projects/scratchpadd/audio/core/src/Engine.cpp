@@ -54,6 +54,7 @@ bool Engine::start(std::string &error) {
     return true;
   }
   started_ = output_.start(mixer_, error);
+  outputFailed_ = !started_;
   return started_;
 }
 
@@ -148,7 +149,7 @@ bool Engine::unload(const std::string &name) {
 
 std::optional<VoiceId> Engine::play(const std::string &name, const VoiceSettings &settings) {
   auto found = sounds_.find(name);
-  if (found == sounds_.end() ||
+  if (found == sounds_.end() || !playable(settings) ||
       !makeRoom({.priority = settings.priority, .volume = settings.volume})) {
     return std::nullopt;
   }
@@ -164,6 +165,10 @@ std::optional<VoiceId> Engine::play(const std::string &name, const VoiceSettings
 
 std::optional<VoiceId> Engine::playMusic(const std::string &path, const VoiceSettings &settings,
                                          std::string &error) {
+  if (!playable(settings)) {
+    error = kNotPlayable;
+    return std::nullopt;
+  }
   // (Music takes over any sound, however loud)
   if (!makeRoom(kMusicContender)) {
     error = "every voice is in use";
@@ -202,7 +207,7 @@ bool Engine::stop(VoiceId voice) {
 
 bool Engine::set(VoiceId voice, const VoiceSettings &settings) {
   auto found = voices_.find(voice);
-  if (found == voices_.end()) {
+  if (found == voices_.end() || !playable(settings)) {
     return false;
   }
   found->second.volume = settings.volume;
@@ -290,6 +295,10 @@ std::optional<VoiceId> Engine::playMidi(const std::string &path, const VoiceSett
 
 std::optional<VoiceId> Engine::playMidi(std::shared_ptr<const MidiSequence> sequence,
                                         const VoiceSettings &settings, std::string &error) {
+  if (!playable(settings)) {
+    error = kNotPlayable;
+    return std::nullopt;
+  }
   stop(midiVoice_);
   if (!makeRoom(kMusicContender)) {
     error = "every voice is in use";
@@ -316,6 +325,11 @@ void Engine::setMasterVolume(float volume) {
 
 std::vector<VoiceId> Engine::update() {
   flushPending();
+  if (outputFailed_) {
+    // No audio thread takes the commands, so they're done here, mixing
+    // nothing: otherwise they'd pile up, and what's unloaded never be freed
+    mixer_.render(nullptr, 0);
+  }
   for (auto &[voice, info] : voices_) {
     if (info.music) {
       decodeAhead(*info.music);

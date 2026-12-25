@@ -107,8 +107,9 @@ public:
       if (error.empty()) {
         voice = engine_.play(play.name, play.settings);
         if (!voice) {
-          error =
-              engine_.hasSound(play.name) ? "every voice is in use" : "no sound named " + play.name;
+          error = !engine_.hasSound(play.name) ? "no sound named " + play.name
+                  : !playable(play.settings)   ? kNotPlayable
+                                               : "every voice is in use";
         }
       }
       answerPlay(from, play.name, voice, error);

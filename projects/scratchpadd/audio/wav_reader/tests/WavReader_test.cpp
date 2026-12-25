@@ -76,6 +76,62 @@ TEST(WavReaderTest, SkipsOtherChunks) {
   EXPECT_EQ(readBack(bytes).samples16, (std::vector<std::int16_t>{1, 2, 3}));
 }
 
+// A chunk's length is taken no further than the file's end, whatever it
+// says: past it there are no more chunks, and a cut "data" gives what's
+// there. A length near 2^32 used to wrap round, so the reader stayed at the
+// same chunk for good.
+TEST(WavReaderTest, LengthsPastTheFilesEnd) {
+  const std::vector<std::int16_t> samples = {1, 2, 3};
+  const auto whole = Wav::write16(samples, 8000, 1);
+  constexpr std::size_t kFormat = 12, kData = 36; // (where its two chunks start)
+  const auto withLength = [&](std::size_t chunk, std::uint32_t length) {
+    auto bytes = whole;
+    for (int i = 0; i < 4; ++i)
+      bytes[chunk + 4 + i] = static_cast<std::uint8_t>(length >> (8 * i));
+    return bytes;
+  };
+  std::vector<std::uint32_t> lengths = {0x7FFFFFFF, 0x80000000, 1000, 1001};
+  for (std::uint32_t length = 0xFFFFFFF0; length != 0; ++length)
+    lengths.push_back(length);
+  for (const std::uint32_t length : lengths) {
+    Wav::Sound sound;
+    std::string error;
+    EXPECT_EQ(readBack(withLength(kData, length)).samples16, samples) << length;
+    auto bytes = withLength(kFormat, length);
+    EXPECT_FALSE(Wav::read(bytes.data(), bytes.size(), sound, error)) << length;
+    EXPECT_EQ(error, "WAV file has no samples") << length;
+    bytes = withLength(kFormat, length); // a chunk it skips
+    bytes[kFormat] = 'x';
+    EXPECT_FALSE(Wav::read(bytes.data(), bytes.size(), sound, error)) << length;
+    EXPECT_EQ(error, "WAV file has no samples") << length;
+  }
+}
+
+// Files cut at each byte, and with each byte of their headers changed: read
+// or refused, but nothing past their end touched (AddressSanitizer says if
+// so: --config=asan-ubsan)
+TEST(WavReaderTest, CutAndCorruptFiles) {
+  const std::vector<std::int16_t> samples = sine(600); // (over one block of IMA-ADPCM)
+  for (const auto &whole :
+       {Wav::write16(samples, 8000, 2), Wav::write8(std::vector<std::int8_t>(9, 5), 8000, 1),
+        Wav::writeImaAdpcm(samples, 8000)}) {
+    Wav::Sound sound;
+    std::string error;
+    for (std::size_t size = 0; size < whole.size(); ++size) {
+      const std::vector<std::uint8_t> cut(whole.begin(), whole.begin() + size);
+      Wav::read(cut.data(), cut.size(), sound, error);
+      EXPECT_LE(sound.samples8.size() + sound.samples16.size(), 2 * size);
+    }
+    for (std::size_t at = 0; at < 64 && at < whole.size(); ++at)
+      for (const int value : {0x00, 0x01, 0x04, 0x05, 0x7F, 0x80, 0xF7, 0xF8, 0xFF}) {
+        std::vector<std::uint8_t> bytes = whole;
+        bytes[at] = static_cast<std::uint8_t>(value);
+        Wav::read(bytes.data(), bytes.size(), sound, error);
+        EXPECT_LE(sound.samples8.size() + sound.samples16.size(), 2 * bytes.size());
+      }
+  }
+}
+
 TEST(WavReaderTest, RefusesWhatItCantRead) {
   Wav::Sound sound;
   std::string error;

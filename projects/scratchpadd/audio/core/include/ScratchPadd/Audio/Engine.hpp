@@ -82,8 +82,8 @@ public:
   bool hasSound(const std::string &name) const { return sounds_.contains(name); }
 
   // Plays sound `name`. Returns its voice, or nothing if there's no such
-  // sound or every voice is in use by sounds that matter more (settings'
-  // priority and volume: WhenVoicesFull).
+  // sound, every voice is in use by sounds that matter more (settings'
+  // priority and volume: WhenVoicesFull), or the settings aren't playable().
   std::optional<VoiceId> play(const std::string &name, const VoiceSettings &settings = {});
 
   // Streams a music file (in the Music group), decoded as it plays. Returns
@@ -94,7 +94,7 @@ public:
   // Fades a voice out and stops it. False if it isn't playing.
   bool stop(VoiceId voice);
   // Changes how a voice plays (gains ramp to the new values). False if it
-  // isn't playing.
+  // isn't playing, or the settings aren't playable().
   bool set(VoiceId voice, const VoiceSettings &settings);
   void stopAll();
 
@@ -125,11 +125,14 @@ public:
 
   // Call often (every few tens of milliseconds): decodes music ahead, sends
   // commands that didn't fit the queue, and collects what the audio thread
-  // reported. Returns the voices that finished since the last call.
+  // reported (doing its part here, but for the mixing, if the output
+  // couldn't start). Returns the voices that finished since the last call.
   std::vector<VoiceId> update();
 
   bool isPlaying(VoiceId voice) const { return voices_.contains(voice); }
   std::size_t voicesPlaying() const { return voices_.size(); }
+  // Commands the queue to the audio thread has had no room for yet
+  std::size_t commandsWaiting() const { return pending_.size(); }
   const MixerStats &stats() const { return mixer_.stats(); }
 
 private:
@@ -160,6 +163,7 @@ private:
   std::uint32_t sampleRate_;
   Mixer mixer_;
   bool started_ = false;
+  bool outputFailed_ = false; // it couldn't start, so nothing calls the mixer (update())
   VoiceId nextVoice_ = 1;
   std::map<std::string, std::shared_ptr<Sound>> sounds_;
   // Sounds unloaded or replaced, kept until the audio thread forgets them

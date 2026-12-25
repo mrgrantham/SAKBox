@@ -30,19 +30,19 @@ void put32(std::vector<std::uint8_t> &out, std::uint32_t value) {
   put16(out, value >> 16);
 }
 
-bool readImaAdpcm(const std::uint8_t *data, std::uint32_t size, std::uint16_t channels,
+bool readImaAdpcm(const std::uint8_t *data, std::size_t size, std::uint16_t channels,
                   std::uint16_t blockAlign, Sound &sound, std::string &error) {
   if (channels != 1 || blockAlign < 5) {
     error = "IMA-ADPCM WAV: only mono is read";
     return false;
   }
   sound.bits = 16;
-  for (std::uint32_t block = 0; block + 4 <= size; block += blockAlign) {
-    const std::uint32_t end = std::min<std::uint32_t>(block + blockAlign, size);
+  for (std::size_t block = 0; block + 4 <= size; block += blockAlign) {
+    const std::size_t end = std::min(block + blockAlign, size);
     ImaAdpcm::State state{.predicted = static_cast<std::int16_t>(u16(data + block)),
                           .index = std::min<int>(data[block + 2], 88)};
     sound.samples16.push_back(static_cast<std::int16_t>(state.predicted));
-    for (std::uint32_t i = block + 4; i < end; ++i) {
+    for (std::size_t i = block + 4; i < end; ++i) {
       sound.samples16.push_back(state.decode(data[i] & 0x0F));
       sound.samples16.push_back(state.decode(data[i] >> 4));
     }
@@ -86,10 +86,11 @@ bool read(const std::uint8_t *data, std::size_t size, Sound &sound, std::string 
   bool haveFormat = false;
   // The chunks: "fmt " says what the samples are, "data" holds them
   for (std::size_t at = 12; at + 8 <= size;) {
-    const std::uint32_t length = u32(data + at + 4);
+    // Its length, but no further than the file goes: a cut or corrupt file's
+    // can say anything, and near 2^32 would wrap round
     const std::uint8_t *body = data + at + 8;
-    const std::size_t available = std::min<std::size_t>(length, size - at - 8);
-    if (std::memcmp(data + at, "fmt ", 4) == 0 && available >= 16) {
+    const std::size_t length = std::min<std::size_t>(u32(data + at + 4), size - at - 8);
+    if (std::memcmp(data + at, "fmt ", 4) == 0 && length >= 16) {
       format = u16(body);
       sound.channels = u16(body + 2);
       sound.rate = u32(body + 4);
@@ -101,9 +102,8 @@ bool read(const std::uint8_t *data, std::size_t size, Sound &sound, std::string 
         error = "WAV file has no format before its samples";
         return false;
       }
-      const auto bytes = static_cast<std::uint32_t>(available);
       if (format == kImaAdpcm) {
-        return readImaAdpcm(body, bytes, sound.channels, blockAlign, sound, error);
+        return readImaAdpcm(body, length, sound.channels, blockAlign, sound, error);
       }
       if (format != kPcm || (sound.bits != 8 && sound.bits != 16)) {
         error = "WAV file isn't 8- or 16-bit PCM or IMA-ADPCM";
@@ -111,13 +111,13 @@ bool read(const std::uint8_t *data, std::size_t size, Sound &sound, std::string 
       }
       if (sound.bits == 8) {
         // WAV's 8-bit samples are unsigned, around 128
-        sound.samples8.resize(bytes);
-        for (std::uint32_t i = 0; i < bytes; ++i) {
+        sound.samples8.resize(length);
+        for (std::size_t i = 0; i < length; ++i) {
           sound.samples8[i] = static_cast<std::int8_t>(body[i] - 128);
         }
       } else {
-        sound.samples16.resize(bytes / 2);
-        for (std::uint32_t i = 0; i < bytes / 2; ++i) {
+        sound.samples16.resize(length / 2);
+        for (std::size_t i = 0; i < length / 2; ++i) {
           sound.samples16[i] = static_cast<std::int16_t>(u16(body + 2 * i));
         }
       }

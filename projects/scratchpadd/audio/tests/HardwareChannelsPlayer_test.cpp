@@ -18,6 +18,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -77,6 +78,31 @@ TEST(HardwareChannelsPlayerTest, AVoiceEndsAtItsLength) {
   EXPECT_EQ(played.finished[0].voice, *started.voice);
   EXPECT_EQ(played.player.play(PlaySound{.name = "nothing"}, {}, played.now()).error,
             "no sound named nothing");
+}
+
+// A volume, pan or pitch that isn't a number is refused, as the mixing
+// AudioPadd refuses it, and a voice told one plays on as it was
+TEST(HardwareChannelsPlayerTest, SettingsThatArentNumbersAreRefused) {
+  Played played;
+  ASSERT_EQ(played.player.load(aTenthOf("tap")), "");
+  const auto tap = played.player.play(PlaySound{.name = "tap"}, {}, played.now());
+  ASSERT_TRUE(tap.voice);
+  const std::size_t before = played.channels.calls().size();
+  auto sequence = std::make_shared<MidiSequence>();
+  sequence->frames = 1000;
+  const VoiceSettings bad{.pitch = std::numeric_limits<float>::quiet_NaN()};
+  EXPECT_EQ(played.player.play(PlaySound{.name = "tap", .settings = bad}, {}, played.now()).error,
+            kNotPlayable);
+  EXPECT_EQ(
+      played.player.play(PlayMusic{.path = "any.wav", .settings = bad}, {}, played.now()).error,
+      kNotPlayable);
+  EXPECT_EQ(played.player
+                .play(PlayMidiSequence{.name = "tune", .sequence = sequence, .settings = bad}, {},
+                      played.now())
+                .error,
+            kNotPlayable);
+  played.player.set({.voice = *tap.voice, .settings = bad});
+  EXPECT_EQ(played.channels.calls().size(), before);
 }
 
 TEST(HardwareChannelsPlayerTest, ASequencePlaysItsNotesAtTheirTimes) {

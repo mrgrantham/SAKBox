@@ -13,6 +13,8 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <limits>
+#include <memory>
 #include <optional>
 #include <string>
 #include <thread>
@@ -310,6 +312,35 @@ TEST(MixerTest, StealingSparesMusic) {
   EXPECT_TRUE(offline.engine.isPlaying(music));
 }
 
+// A volume, pan or pitch that isn't a number is refused where it comes in,
+// and a voice told one plays on as it was. The mixer works out which sample
+// is next from the pitch, so one voice's NaN made the whole mix NaN, for
+// good (it never came to its end), and a looping MIDI sequence held the audio
+// thread for ever.
+TEST(MixerTest, SettingsThatArentNumbersAreRefused) {
+  Offline offline;
+  offline.load("hum", constant(64, 0.25f));
+  const VoiceId hum = started(offline.engine.play("hum", {.loop = true}));
+  auto sequence = std::make_shared<MidiSequence>();
+  sequence->events = {{.frame = 0, .event = MidiEvent::noteOn(0, 60, 100)}};
+  sequence->frames = 100;
+  constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
+  constexpr float kInfinity = std::numeric_limits<float>::infinity();
+  for (const float bad : {kNaN, kInfinity, -kInfinity})
+    for (const VoiceSettings &settings :
+         {VoiceSettings{.pitch = bad, .loop = true}, VoiceSettings{.pan = bad},
+          VoiceSettings{.volume = bad}}) {
+      std::string error;
+      ASSERT_FALSE(offline.engine.play("hum", settings));
+      ASSERT_FALSE(offline.engine.playMidi(sequence, settings, error));
+      EXPECT_EQ(error, kNotPlayable);
+      ASSERT_FALSE(offline.engine.playMusic("any.wav", settings, error));
+      EXPECT_EQ(error, kNotPlayable);
+      ASSERT_FALSE(offline.engine.set(hum, settings));
+    }
+  EXPECT_EQ(offline.render(256), constant(256, 0.25f));
+}
+
 // Volume changes ramp across a block rather than jump
 TEST(MixerTest, VolumeChangesRamp) {
   Offline offline;
@@ -447,6 +478,43 @@ TEST(MusicTest, MissingFileIsAnError) {
   std::string error;
   EXPECT_FALSE(offline.engine.playMusic(testing::TempDir() + "missing.mp3", {}, error));
   EXPECT_NE(error.find("can't open"), std::string::npos) << error;
+}
+
+// ---------------------------------------------------------------------------
+// No output
+
+// With an output that can't start (a 3DS without its DSP's firmware), there's
+// no audio thread to take the commands: update() does, so they don't pile up
+// (MIDI events did, for as long as someone played), and what's changed
+// meanwhile is as it was set if the output starts later
+TEST(NoOutputTest, NothingPilesUp) {
+  struct : OfflineOutput {
+    bool works = false;
+    bool start(Renderer &renderer, std::string &error) override {
+      error = "no sound here";
+      return works && OfflineOutput::start(renderer, error);
+    }
+  } output;
+  Engine engine(output);
+  std::string error;
+  EXPECT_FALSE(engine.start(error));
+  for (int i = 0; i < 50; ++i) {
+    for (int event = 0; event < 1000; ++event)
+      engine.midi(MidiEvent::noteOff(0, 60));
+    engine.update();
+  }
+  EXPECT_EQ(engine.commandsWaiting(), 0u);
+
+  engine.setMasterVolume(0.5f);
+  const std::vector<float> sound = constant(100, 0.5f);
+  ASSERT_TRUE(engine.loadSamples("hum", sound.data(), sound.size(), output.sampleRate(), 2).ok);
+  engine.update();
+  output.works = true;
+  ASSERT_TRUE(engine.start(error));
+  started(engine.play("hum"));
+  std::vector<float> out(2 * 100);
+  output.render(out.data(), 100);
+  EXPECT_EQ(out, constant(100, 0.25f));
 }
 
 // ---------------------------------------------------------------------------

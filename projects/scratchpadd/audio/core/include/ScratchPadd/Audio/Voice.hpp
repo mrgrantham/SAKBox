@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -25,6 +26,15 @@ struct VoiceSettings {
   bool loop = false;
   std::uint8_t priority = kNormalPriority;
 };
+
+// Whether `settings` can be played. A volume, pan or pitch that isn't a
+// number (a caller's division by zero, say) is refused where it comes in:
+// mixed, one voice's would silence every sound
+inline bool playable(const VoiceSettings &settings) {
+  return std::isfinite(settings.volume) && std::isfinite(settings.pan) &&
+         std::isfinite(settings.pitch);
+}
+inline constexpr const char *kNotPlayable = "its volume, pan or pitch isn't a number";
 
 using VoiceId = std::uint32_t; // 0 is never a voice
 
