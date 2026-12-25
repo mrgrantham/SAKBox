@@ -5,6 +5,7 @@
 #include <CosmicHex/Handheld/BoardView.hpp>
 #include <CosmicHex/Handheld/Hud.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
+#include <CosmicHex/Handheld/PlanetFlourish.hpp>
 #include <CosmicHex/Handheld/PointsBars.hpp>
 #include <CosmicHex/Handheld/ScreenPictures.hpp>
 #include <CosmicHex/Handheld/TopViews.hpp>
@@ -1126,6 +1127,46 @@ TEST_F(TopViewsTest, ADiscoveryFromStartToEnd) {
     show.update(f.now, nullptr);
     drawDiscovery(f, show, noCloseUp, noCloseUp);
   });
+}
+
+// A planet's flourish as it shows its face and a 6's glints as its token
+// lands (PlanetFlourish), each drawn once its time comes; a moon has neither
+TEST_F(TopViewsTest, ADiscoveredPlanetHasItsFlourishes) {
+  const Scene::Colour water =
+      Flourish::ofPlanet(Art::Face::PlanetWater, Flourish::kSecondsPlanet / 2).motes[0].colour;
+  const auto drawnIn = [](const Scene::Overlay &overlay, Scene::Colour colour) {
+    return std::ranges::any_of(overlay.triangles(),
+                               [&](const Scene::Overlay::Vertex &v) { return v.colour == colour; });
+  };
+  for (const PlanetKind kind : {PlanetKind::IceMoon, PlanetKind::Moon}) {
+    const bool flourishes = kind == PlanetKind::IceMoon;
+    State after = state;
+    const auto planet = std::ranges::find_if(
+        after.planets, [](const Planet &p) { return !p.flipped && p.homeOf < 0; });
+    ASSERT_NE(planet, after.planets.end());
+    planet->flipped = true;
+    planet->kind = kind;
+    planet->number = flourishes ? 6 : 0;
+    DiscoveryShow show;
+    show.arrived(state, after, 0);
+    bool watered = false, glinted = false;
+    frames(every(0, Discovery::kSeconds + 0.5), [&](const TopFrame &f) {
+      show.update(f.now, nullptr);
+      drawDiscovery(f, show, noCloseUp, noCloseUp);
+      const auto moment = show.moment(f.now);
+      const float faceUp = moment ? moment->sinceFaceUp : -1;
+      const float numberDown = moment ? moment->sinceNumber : -1;
+      const bool wet = drawnIn(f.overlay, water);
+      const bool gold = drawnIn(f.overlay, Palette::kHighlight);
+      EXPECT_TRUE(!wet || (flourishes && faceUp > 0)) << f.now;
+      EXPECT_TRUE(!gold || (flourishes && numberDown > 0)) << f.now;
+      // (soon after, not only at its end)
+      watered = watered || (wet && faceUp < 0.3f);
+      glinted = glinted || (gold && numberDown < 0.3f);
+    });
+    EXPECT_EQ(watered, flourishes);
+    EXPECT_EQ(glinted, flourishes);
+  }
 }
 
 // Salvage over its find, yours and a bot's: the find turning over, its

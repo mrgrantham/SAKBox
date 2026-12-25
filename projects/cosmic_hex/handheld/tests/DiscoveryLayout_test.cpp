@@ -1,6 +1,7 @@
 // The top screen's words, laid out on each handheld's screen in its own
 // font: the discovery's words and tile (no two may overlap, and all stay
 // on the screen), and the resource cards' names
+#include <CosmicHex/Art.hpp>
 #include <CosmicHex/Handheld/BoardPieces.hpp>
 #include <CosmicHex/Handheld/BoardView.hpp>
 #include <CosmicHex/Handheld/CameraRig.hpp>
@@ -9,6 +10,7 @@
 #include <CosmicHex/Handheld/Discovery.hpp>
 #include <CosmicHex/Handheld/GameWords.hpp>
 #include <CosmicHex/Handheld/Hud.hpp>
+#include <CosmicHex/Handheld/PlanetFlourish.hpp>
 #include <CosmicHex/Handheld/TopViews.hpp>
 #include <CosmicHex/Rules.hpp>
 
@@ -24,6 +26,7 @@
 #include <vector>
 
 using namespace CosmicHex::Handheld;
+using CosmicHex::Art::Face;
 namespace Scene = ScratchPadd::Scene;
 
 namespace {
@@ -38,6 +41,7 @@ struct Screen {
 
 float silkscreenLine(float scale) { return Scene::Font::silkscreen().lineHeight(scale); }
 float orbitronLine(float scale) { return Scene::Font::orbitron().lineHeight(scale); }
+float desktopLine(float scale) { return Scene::Font::orbitronDesktop().lineHeight(scale); }
 
 const Screen kDs{"DS", 256, 192, Scene::Font::silkscreen(), silkscreenLine};
 const Screen k3ds{"3DS", 400, 240, Scene::Font::orbitron(), orbitronLine};
@@ -183,6 +187,48 @@ TEST(DiscoveryLayoutTest, OnADesktopTheBackdropStaysInFrontOfTheBoard) {
     EXPECT_GT(depths.backdrop, depths.piece + shrink) << width;
     constexpr float kBoardNearest = 9;
     EXPECT_LT(depths.backdrop, kBoardNearest) << width;
+  }
+}
+
+// Your find's tile fills the room its words leave it: nothing that comes off
+// it reaches the lines of its name above or of what it gives below, on any
+// screen
+TEST(DiscoveryLayoutTest, APlanetsFlourishesKeepOffTheWords) {
+  struct Stage {
+    std::string_view name;
+    StageLayout stage;
+    float width, height;
+    Scene::LineHeight lineHeight;
+  };
+  for (const Stage &screen :
+       {Stage{"DS", StageLayout::Console, 256, 192, silkscreenLine},
+        Stage{"3DS", StageLayout::Console, 400, 240, orbitronLine},
+        Stage{"desktop", StageLayout::Desktop, 1104, 900, desktopLine},
+        Stage{"small desktop", StageLayout::Desktop, 800, 500, desktopLine},
+        Stage{"large desktop", StageLayout::Desktop, 2224, 1440, desktopLine}}) {
+    const DiscoveryLayout layout =
+        discoveryLayout(screen.stage, screen.width, screen.height, screen.lineHeight);
+    const ShowArea area = grownShowArea(screen.stage, screen.width, screen.height);
+    const float x = screen.width / 2, y = area.y + area.height / 2;
+    const float radius = layout.tileHeight / 2;
+    const auto keepsOff = [&](const Flourish::Motes &motes, float middleY, float reach) {
+      Scene::Overlay overlay;
+      Flourish::draw(overlay, motes, x, middleY, reach);
+      for (const Scene::Overlay::Vertex &corner : overlay.triangles()) {
+        ASSERT_GE(corner.y, layout.title.bottom);
+        ASSERT_LE(corner.y, layout.gives.top);
+      }
+    };
+    for (float s = 0; s < Flourish::kSecondsPlanet; s += 0.01f) {
+      for (const Face face : {Face::PlanetMinerals, Face::PlanetFood, Face::PlanetFuel,
+                              Face::PlanetWater, Face::PlanetCrystals}) {
+        SCOPED_TRACE(testing::Message()
+                     << screen.name << " face " << static_cast<int>(face) << " at " << s);
+        keepsOff(Flourish::ofPlanet(face, s), y, radius);
+      }
+      SCOPED_TRACE(testing::Message() << screen.name << " number at " << s);
+      keepsOff(Flourish::ofNumber(8, s), y + kChipDown * radius, kChipRadius * radius);
+    }
   }
 }
 

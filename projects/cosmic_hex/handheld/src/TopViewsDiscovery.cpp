@@ -9,6 +9,7 @@
 #include <CosmicHex/Handheld/CardPlaces.hpp>
 #include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
+#include <CosmicHex/Handheld/PlanetFlourish.hpp>
 #include <CosmicHex/Handheld/ScreenPictures.hpp>
 
 #include <ScratchPadd/Motion/Motion.hpp>
@@ -33,6 +34,22 @@ namespace {
 constexpr float kCream = 0.88f, kDigitsUp = 0.33f, kDigitsTall = 0.72f;
 constexpr float kDotsDown = 0.44f, kDotSize = 0.16f, kDotSpacing = 0.28f;
 constexpr Scene::Colour kChip{242, 234, 216}, kInk{30, 30, 36}; // (make_number_chips.py's)
+
+// A planet's flourish round its tile at `pose` facing you, `radius` its own,
+// and its number's round its token
+void flourish(const TopFrame &f, const Scene::Transform &pose, float radius,
+              const Discovery::Found &found, const Discovery::Moment &moment) {
+  // (motes round `middle`, `reach` from it their 1)
+  const auto drawn = [&](const Flourish::Motes &motes, const Scene::Vector3 &middle, float reach) {
+    float x = 0, y = 0, edgeX = 0, edgeY = 0;
+    if (motes.count > 0 && f.toScreen(pose.apply(middle), x, y) &&
+        f.toScreen(pose.apply(middle + Scene::Vector3{reach, 0, 0}), edgeX, edgeY))
+      Flourish::draw(f.overlay, motes, x, y, std::hypot(edgeX - x, edgeY - y));
+  };
+  drawn(Flourish::ofPlanet(found.face, moment.sinceFaceUp), {0, 0, 0}, radius);
+  drawn(Flourish::ofNumber(found.number, moment.sinceNumber), {0, kChipLift, kChipDown},
+        kChipRadius);
+}
 
 // A number token's marks over its chip, on a tile at `pose` facing you
 // (tokenMarks), the digits and dots fading in by `shown`
@@ -227,8 +244,10 @@ void drawDiscovery(const TopFrame &f, const DiscoveryShow &show,
     f.renderer.draw(f.pictures.numberChip, pose * Scene::Transform::translation({0, 0, -drop}),
                     Scene::Material{.shading = Scene::Material::Shading::Toon, .texture = chip});
   }
-  // Its words, while it faces you (dimmed under salvage's cards)
+  // Its flourishes and its words, while it faces you (the words dimmed under
+  // salvage's cards; the flourishes under the words)
   if (lifted > 0.98f) {
+    flourish(f, pose, radius, *found, *moment);
     const float shown = 1 - std::clamp(wordsDim, 0.0f, 1.0f);
     f.overlay.textCentred(f.width / 2, layout.heading.middle(), f.names[found->by] + " discovers",
                           fadedIn(BoardColours::ofPlayer(found->by), shown), layout.headingScale);

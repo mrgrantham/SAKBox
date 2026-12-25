@@ -96,6 +96,8 @@ Moment at(float seconds, const Beats &b) {
           .fade = part(seconds, fadeFrom, b.fade),
           .named = part(seconds, chipFrom, b.wordsIn),
           .numbered = part(seconds, chipFrom + b.chip, b.wordsIn),
+          .sinceFaceUp = seconds - (turnFrom + b.turn / 2),
+          .sinceNumber = seconds - (chipFrom + b.chip),
           .back = seconds >= fadeFrom,
           .done = seconds >= b.seconds()};
 }

@@ -84,6 +84,7 @@ cc_library(
         "src/MenuPicture.cpp",
         "src/MoveSpots.cpp",
         "src/OtherPlayers.cpp",
+        "src/PlanetFlourish.cpp",
         "src/PlayersPanel.cpp",
         "src/PassAndPlay.cpp",
         "src/PassScreen.cpp",
@@ -158,6 +159,7 @@ cc_library(
         "include/CosmicHex/Handheld/PassAndPlay.hpp",
         "include/CosmicHex/Handheld/PassScreen.hpp",
         "include/CosmicHex/Handheld/PeopleScreen.hpp",
+        "include/CosmicHex/Handheld/PlanetFlourish.hpp",
         "include/CosmicHex/Handheld/PlayerNames.hpp",
         "include/CosmicHex/Handheld/PlayersPanel.hpp",
         "include/CosmicHex/Handheld/Palette.hpp",
@@ -801,6 +803,18 @@ cc_test(
     srcs = ["tests/Discovery_test.cpp"],
     deps = [
         ":handheld",
+        "@gtest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "PlanetFlourish_test",
+    size = "small",
+    srcs = ["tests/PlanetFlourish_test.cpp"],
+    deps = [
+        ":handheld",
+        "//projects/cosmic_hex/art",
+        "//projects/scratchpadd/scene",
         "@gtest//:gtest_main",
     ],
 )

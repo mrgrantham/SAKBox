@@ -113,6 +113,10 @@ struct Moment {
   // name and what it gives once it's turned over, the token's number once
   // the token's down (0 none yet, 1 all there)
   float named = 0, numbered = 0;
+  // Seconds since its face showed (halfway through its turn) and since its
+  // number token was down: its flourishes' clocks (PlanetFlourish); below 0
+  // before
+  float sinceFaceUp = -1, sinceNumber = -1;
   bool back = false; // (down's time is up: it lies on the board again)
   bool done = false;
   // How far off the board it is: 0 on it, 1 facing you
