@@ -105,6 +105,11 @@ public:
   // roll that ordered everyone as the first roll's show, and the dice the
   // host's to throw (TableSnapshot::hostRolls)
   Handheld::TableSnapshot snapshot() const;
+  // Whether there's something to tell the screens since the snapshot they
+  // last took: a move, their person's turn come or gone, whom the game waits
+  // for, its end; and the game as it is, with the moves made since
+  bool screensBehind() const;
+  Handheld::TableSnapshot takeSnapshot();
 
   // Its checks: moves whose checksum didn't match its view's (or that its
   // view refused), the times it caught up, anything it was sent that its
@@ -147,6 +152,21 @@ private:
   Handheld::TurnLog turnLog_; // (each turn in a line, for the screens)
   std::string fullLog_;
   std::optional<bool> logAgrees_;
+  // What the screens were last told, and how many moves they've had
+  struct Told {
+    std::uint32_t applied = 0, notTaken = 0;
+    Status status;
+    bool moving = false;
+    End end = End::Playing;
+    bool operator==(const Told &) const = default;
+  };
+  Told toTell() const;
+  // Its person's move that won't be made: refused, lost with the link, or
+  // never sent (the game paused). A roll is to be asked for again
+  void moveNotTaken();
+  std::uint32_t notTaken_ = 0; // (how many weren't)
+  std::optional<Told> told_;
+  std::size_t playedTold_ = 0;
 };
 
 } // namespace CosmicHex::NetPlay

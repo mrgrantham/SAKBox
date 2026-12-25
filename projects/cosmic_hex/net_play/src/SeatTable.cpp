@@ -26,7 +26,8 @@ void SeatTable::linked(bool seated, Clock::time_point now) {
     return;
   }
   lostSince_.reset();
-  pending_.reset(); // (lost with the link, if it was on its way)
+  if (pending_)
+    moveNotTaken(); // (lost with the link)
   send_(Hello{.rulesVersion = settings_.rulesVersion, .name = settings_.name});
 }
 
@@ -47,7 +48,7 @@ void SeatTable::receive(const ToSeat &message, Clock::time_point now) {
         else if constexpr (std::is_same_v<T, Refused>) {
           refusals_.push_back(m);
           if (pending_ && pending_->after == m.after && pending_->action == m.action)
-            pending_.reset();
+            moveNotTaken();
         } else if constexpr (std::is_same_v<T, NotSeated>) {
           end_ = End::NotSeated;
           why_ = m.why;
@@ -70,6 +71,8 @@ void SeatTable::begin(const Start &start) {
   const State whole = newGame(start.players, *settings, start.first);
   if (publicChecksum(whole) != start.checksum)
     ++mismatches_;
+  if (start != start_)
+    playedTold_ = 0; // (another game: its screens have had none of it)
   start_ = start;
   end_ = End::Playing; // (back after the host seemed gone: it's still there)
   why_.clear();
@@ -80,7 +83,8 @@ void SeatTable::begin(const Start &start) {
       Handheld::PlayerNames::ofTable(start.players, start.names, people(), you()).cast());
   started_ = true;
   catchingUp_ = false;
-  pending_.reset();
+  if (pending_)
+    moveNotTaken(); // (or made, and in the stream to follow)
 }
 
 void SeatTable::follow(const NumberedMove &move, Clock::time_point now) {
@@ -197,10 +201,18 @@ std::vector<Action> SeatTable::moves() const {
   return yourMove() ? Handheld::personMovesIn(view_) : std::vector<Action>{};
 }
 
+void SeatTable::moveNotTaken() {
+  pending_.reset();
+  ++notTaken_;
+}
+
 bool SeatTable::play(const Action &move) {
   const bool roll = move.kind == Action::Kind::Roll;
-  if (roll ? !yourRollWaits() : !yourMove())
+  if (roll ? !yourRollWaits() : !yourMove()) {
+    if (!pending_)
+      moveNotTaken();
     return false;
+  }
   pending_ = Intent{.after = applied(), .action = move};
   send_(*pending_);
   return true;
@@ -224,9 +236,14 @@ Handheld::TableSnapshot SeatTable::snapshot() const {
   snapshot.viewer = you();
   snapshot.yourMove = yourMove();
   snapshot.moves = moves();
-  snapshot.waitingForDice = view_.phase == Phase::RollDraw && !Game::isOver(view_);
-  // (a roll waiting is told apart from the last by the moves before it)
-  snapshot.diceSeed = snapshot.waitingForDice ? applied() + 1u : 0;
+  // (your roll, while the host can take it: not while it's on its way, nor
+  // the game paused)
+  snapshot.waitingForDice = yourRollWaits();
+  // (a roll waiting is told apart from the last by the moves before it, and
+  // from itself asked for and not taken)
+  snapshot.diceSeed = view_.phase == Phase::RollDraw && !Game::isOver(view_)
+                          ? (std::uint64_t{notTaken_} << 32) + applied() + 1u
+                          : 0;
   snapshot.hostRolls = true;
   snapshot.firstRoll = {.first = start_.first, .rounds = {}, .ordersEveryone = true};
   for (const std::vector<std::uint8_t> &round : start_.orderRolls)
@@ -235,6 +252,28 @@ Handheld::TableSnapshot SeatTable::snapshot() const {
   snapshot.turns = turnLog_.turns();
   snapshot.turnsEnded = turnLog_.ended();
   return snapshot;
+}
+
+SeatTable::Told SeatTable::toTell() const {
+  return {.applied = applied(),
+          .notTaken = notTaken_,
+          .status = status_,
+          .moving = yourMove() || yourRollWaits(),
+          .end = end_};
+}
+
+// (caught up from the start, not till it has the moves they've had)
+bool SeatTable::screensBehind() const {
+  return started_ && played_.size() >= playedTold_ && told_ != toTell();
+}
+
+Handheld::TableSnapshot SeatTable::takeSnapshot() {
+  told_ = toTell();
+  Handheld::TableSnapshot now = snapshot();
+  now.played.erase(now.played.begin(),
+                   now.played.begin() + static_cast<std::ptrdiff_t>(playedTold_));
+  playedTold_ = played_.size();
+  return now;
 }
 
 } // namespace CosmicHex::NetPlay

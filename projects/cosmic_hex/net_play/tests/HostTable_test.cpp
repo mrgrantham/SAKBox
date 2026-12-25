@@ -365,6 +365,115 @@ TEST(HostTableTest, ADeviceAwayPausesTheGameUntilItsBack) {
   expectAllInStep(table, "after a device away");
 }
 
+// A roll asked for and never taken (the link gone with it on its way, or the
+// game paused as it was asked) waits to be asked for again: the screens tell
+// it from the one they asked for (diceSeed), or Roll never came back. It
+// waits only while the host can take it
+TEST(HostTableTest, ARollNeverTakenIsAskedForAgain) {
+  DirectTable table({.seed = 9});
+  table.start();
+  DeviceSeat roller = 0;
+  for (int i = 0; i < 20000 && roller == 0; ++i) {
+    for (DeviceSeat d = 1; d <= 4 && roller == 0; ++d)
+      if (table.seat(d).yourRollWaits())
+        roller = d;
+    if (roller == 0)
+      table.tick();
+  }
+  ASSERT_NE(roller, 0);
+  const DeviceSeat other = roller == 1 ? 2 : 1;
+  SeatTable &seat = table.seat(roller);
+  table.play = false;
+  const std::uint32_t made = table.host().moves();
+  const std::uint64_t first = seat.takeSnapshot().diceSeed;
+  const Action roll{.kind = Action::Kind::Roll};
+  // Another device away: no roll to ask for till it's back, and one asked
+  // for all the same isn't taken
+  table.quiet(other, true);
+  table.tick();
+  ASSERT_TRUE(seat.paused());
+  ASSERT_TRUE(seat.screensBehind());
+  EXPECT_FALSE(seat.takeSnapshot().waitingForDice);
+  EXPECT_FALSE(seat.play(roll));
+  table.quiet(other, false);
+  table.tick();
+  ASSERT_TRUE(seat.screensBehind());
+  const Handheld::TableSnapshot again = seat.takeSnapshot();
+  EXPECT_TRUE(again.waitingForDice);
+  EXPECT_NE(again.diceSeed, first);
+  // Its own link gone with the roll on its way
+  EXPECT_TRUE(seat.play(roll));
+  ASSERT_TRUE(seat.screensBehind());
+  EXPECT_FALSE(seat.takeSnapshot().waitingForDice);
+  table.link(roller, false);
+  table.link(roller, true);
+  EXPECT_EQ(table.host().moves(), made);
+  ASSERT_TRUE(seat.screensBehind());
+  const Handheld::TableSnapshot back = seat.takeSnapshot();
+  EXPECT_TRUE(back.waitingForDice);
+  EXPECT_NE(back.diceSeed, again.diceSeed);
+  // (and taken, it's made)
+  EXPECT_TRUE(seat.play(roll));
+  table.deliver();
+  EXPECT_EQ(table.host().moves(), made + 1);
+}
+
+// The screens of a device back in the game, told as each message comes
+// (SeatTablePadd), are told only what they missed: they were told the whole
+// game again, every home's pay since its start queued to show before
+// anything else could
+TEST(HostTableTest, ADeviceBackIsToldOnlyWhatItMissed) {
+  DirectTable table({.seed = 9, .botTakesOverAfter = 1s});
+  table.start();
+  for (int i = 0; i < 150; ++i)
+    table.tick();
+  SeatTable &seat = table.seat(3);
+  const std::uint32_t had = seat.applied();
+  std::size_t told = 0;
+  const auto tellScreens = [&] {
+    if (seat.screensBehind())
+      told += seat.takeSnapshot().played.size();
+  };
+  tellScreens();
+  ASSERT_EQ(told, had);
+  table.link(3, false);
+  for (int i = 0; i < 300; ++i) // (a bot stands in for it, and the game goes on)
+    table.tick();
+  ASSERT_GT(table.host().moves(), had);
+  table.tamper = [&](DeviceSeat, ToSeat &) {
+    tellScreens();
+    return true;
+  };
+  table.link(3, true);
+  tellScreens();
+  EXPECT_GT(seat.applied(), had);
+  EXPECT_EQ(told, seat.applied());
+}
+
+// Another game sent to the same seat (its host heard again, a new table
+// open) is told to the screens from its start, however far the last had got
+TEST(HostTableTest, AnotherGameIsToldFromItsStart) {
+  DirectTable table({.seed = 9}), other({.seed = 10});
+  table.start();
+  for (int i = 0; i < 150; ++i)
+    table.tick();
+  SeatTable &seat = table.seat(3);
+  ASSERT_TRUE(seat.screensBehind());
+  const std::size_t told = seat.takeSnapshot().played.size();
+  other.tamper = [&](DeviceSeat to, ToSeat &message) {
+    if (to == 3)
+      seat.receive(message, other.now());
+    return true;
+  };
+  other.start();
+  for (int i = 0; i < 20; ++i)
+    other.tick();
+  ASSERT_GT(seat.applied(), 0u);
+  ASSERT_LT(seat.applied(), told);
+  ASSERT_TRUE(seat.screensBehind());
+  EXPECT_EQ(seat.takeSnapshot().played.size(), seat.applied());
+}
+
 // A device gone quiet (still seated: out of range, say) pauses the game
 // too; heard again, the game goes on, nothing to catch up
 TEST(HostTableTest, AQuietDevicePausesTheGame) {

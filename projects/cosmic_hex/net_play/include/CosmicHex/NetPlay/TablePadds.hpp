@@ -172,15 +172,6 @@ private:
   bool screens_ = false, opened_ = false, hosting_ = false;
   std::string address_, joinCode_, refused_;
   Handheld::TableNews toldNews_;
-  struct Told {
-    std::uint32_t applied = 0;
-    Status status;
-    bool moving = false;
-    SeatTable::End end = SeatTable::End::Playing;
-    bool operator==(const Told &) const = default;
-  };
-  std::optional<Told> told_;
-  std::size_t playedSent_ = 0;
 };
 
 } // namespace CosmicHex::NetPlay

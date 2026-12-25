@@ -33,7 +33,8 @@ struct TableSnapshot {
   std::vector<CosmicHex::Action> moves;
   std::vector<std::string> moveText;
   // The game waits for the dice: the screen throws them with
-  // this seed (a new one each roll) and sends back what they show
+  // this seed (a new one each roll) and sends back what they show (the
+  // host's dice: your roll waits to be asked for, a new seed each time)
   bool waitingForDice = false;
   std::uint64_t diceSeed = 0;
   // The host throws the dice (a game between devices): the screens ask for

@@ -198,8 +198,6 @@ void SeatTablePadd::open(const std::string &name, bool hosting) {
   address_ = hosting ? Network::deviceAddress() : std::string();
   joinCode_.clear();
   refused_.clear();
-  told_.reset();
-  playedSent_ = 0;
   tellScreens();
 }
 
@@ -267,24 +265,8 @@ void SeatTablePadd::tellScreens() {
     toldNews_ = now;
     send(std::move(now));
   }
-  if (!table_.started())
-    return;
-  const Told seen{.applied = table_.applied(),
-                  .status = table_.status(),
-                  .moving = table_.yourMove() || table_.yourRollWaits(),
-                  .end = table_.end()};
-  if (told_ == seen)
-    return;
-  told_ = seen;
-  sendMade<Handheld::TableSnapshot>([this] {
-    Handheld::TableSnapshot snapshot = table_.snapshot();
-    if (playedSent_ > snapshot.played.size()) // (caught up from the start: all again)
-      playedSent_ = 0;
-    snapshot.played.erase(snapshot.played.begin(),
-                          snapshot.played.begin() + static_cast<long>(playedSent_));
-    playedSent_ += snapshot.played.size();
-    return snapshot;
-  });
+  if (table_.screensBehind())
+    sendMade<Handheld::TableSnapshot>([this] { return table_.takeSnapshot(); });
 }
 
 template <typename T> void SeatTablePadd::hearFromHost() {

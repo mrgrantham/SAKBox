@@ -228,9 +228,13 @@ public:
   // (the dice thrown, a move made): whether it made a move
   void play(const Action &move);
   bool use(const BottomScreen::Outcome &outcome);
-  // Your roll waits for you to throw it (when you're playing); throw it
+  // Your roll waits for you to throw it (when you're playing); throw it (kept
+  // till the shows before it have been: throwDice)
   bool yourRollWaits() const { return game_.latest && yourRollWaits(*game_.latest); }
-  void askRoll() { game_.rollAsked = true; }
+  void askRoll() {
+    if (game_.latest)
+      game_.rollAsked = game_.latest->diceSeed;
+  }
 
   // The console being passed to another person (pass-and-play): the touch
   // panel shows no one's cards ("Pass to Lee", PassScreen) until they take
@@ -354,6 +358,8 @@ private:
 #endif
   }
   bool yourRollWaits(const TableSnapshot &snapshot) const;
+  bool rollAsked() const { return game_.latest && game_.rollAsked == game_.latest->diceSeed; }
+  bool shownBeforeRoll() const;
   void promptForYourRoll();
   void throwDice();
   void throwHostsDice();
@@ -425,7 +431,9 @@ private:
     // When your turn's banner's words come in (the game's clock), for its
     // figure on the instrument
     std::optional<double> yourTurnAt;
-    bool rollAsked = false; // (you've said to throw the dice: Roll or A)
+    // The roll you've said to throw (Roll or A), by its seed: said for that
+    // one, never the next, if a bot threw it for you meanwhile
+    std::optional<std::uint64_t> rollAsked;
     // A roll the host threw (a game between devices: TableSnapshot::hostRolls),
     // its dice still to throw here, landing on it
     std::optional<std::pair<int, int>> hostRoll;

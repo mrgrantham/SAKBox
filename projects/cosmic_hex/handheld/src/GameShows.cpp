@@ -447,12 +447,10 @@ bool GameShows::yourRollWaits(const TableSnapshot &snapshot) const {
 // it's still up, and holds until you roll (the user's: with nothing on the
 // screen the game looked stuck); then it goes the usual way
 void GameShows::promptForYourRoll() {
-  const bool waits = game_.latest && yourRollWaits(*game_.latest) && !game_.rollAsked;
+  const bool waits = game_.latest && yourRollWaits(*game_.latest) && !rollAsked();
   // (not before the shows the dice wait for: a find still to show waited
   // in turn for the banner, which holds until you roll, so neither came)
-  const bool showsFirst =
-      game_.homePay.current() || game_.discovery.waiting() || game_.cardPlay.current();
-  if (waits && !game_.rollPrompted && !showsFirst && game_.banners.empty() && !stageTaken()) {
+  if (waits && !game_.rollPrompted && shownBeforeRoll() && game_.banners.empty()) {
     banner_.then(gameNow(), {"ROLL THE DICE", "touch Roll, or press A", true},
                  BoardColours::ofPlayer(you()));
     game_.rollPrompted = true;
@@ -460,6 +458,14 @@ void GameShows::promptForYourRoll() {
     banner_.release(gameNow());
     game_.rollPrompted = false;
   }
+}
+
+// Whether what shows before a roll has been: a home's pay, what a ship
+// turned over and a card played, those still to come too, and the stage
+// free. Every roll's dice wait for it, on one device and between devices
+bool GameShows::shownBeforeRoll() const {
+  return !game_.homePay.current() && !game_.discovery.waiting() && !game_.cardPlay.current() &&
+         !stageTaken();
 }
 
 // The dice: when the game waits for them, they're thrown into the glass
@@ -475,14 +481,12 @@ void GameShows::throwDice() {
     }
   // Yours when you say (Roll, or A); a bot's once its turn's banner has
   // gone (the user's)
-  const bool ready =
-      game_.latest &&
-      (yourRollWaits(*game_.latest) ? game_.rollAsked : !banner_.showing(gameNow())) &&
-      !game_.homePay.current() && !game_.discovery.waiting() && !game_.cardPlay.current() &&
-      !stageTaken(); // (and the shows before them first, even those still to come)
+  const bool ready = game_.latest &&
+                     (yourRollWaits(*game_.latest) ? rollAsked() : !banner_.showing(gameNow())) &&
+                     shownBeforeRoll();
   if (roll_.idle() && game_.latest && game_.latest->waitingForDice &&
       game_.latest->diceSeed != thrownSeed_ && ready) {
-    game_.rollAsked = false;
+    game_.rollAsked.reset();
     // (Roll's button goes once they're thrown)
     if (bottomScreen_) {
       bottomScreen_->update(game_.latest->state, game_.latest->moves,
@@ -503,15 +507,20 @@ void GameShows::throwDice() {
 }
 
 // A game between devices: the host throws the dice. Your Roll (or A) asks
-// it to, as a move; then anyone's roll, once it comes, is thrown here to
-// land on its faces (the shows before it first, as for any roll), and its
-// pay waits for the dice to go (updateRollPay)
+// it to, as a move, once its dice could go out here: your turn's banner and
+// home's pay shown, and the roll before it (asked at once, the turn ran on
+// under them, and its dice were often never seen). Pressed before then, it's
+// kept till then, as on one device. Then anyone's roll, once it comes, is
+// thrown here to land on its faces (the shows before it first, as for any
+// roll), and its pay waits for the dice to go (updateRollPay)
 void GameShows::throwHostsDice() {
   if (!game_.latest)
     return;
   const TableSnapshot &latest = *game_.latest;
-  if (game_.rollAsked && yourRollWaits(latest)) {
-    game_.rollAsked = false;
+  const bool ready = !banner_.showing(gameNow()) && shownBeforeRoll();
+  if (roll_.idle() && !game_.hostRoll && ready && game_.banners.empty() && rollAsked() &&
+      yourRollWaits(latest)) {
+    game_.rollAsked.reset();
     thrownSeed_ = latest.diceSeed;
     // (Roll's button goes once it's asked)
     if (bottomScreen_) {
@@ -521,8 +530,6 @@ void GameShows::throwHostsDice() {
     if (hooks_.play)
       hooks_.play({.kind = Action::Kind::Roll});
   }
-  const bool ready = !banner_.showing(gameNow()) && !game_.homePay.current() &&
-                     !game_.discovery.waiting() && !game_.cardPlay.current() && !stageTaken();
   if (roll_.idle() && game_.hostRoll && ready) {
     // (how they fly is this device's own: a seed from where the game is)
     const auto seed =

@@ -655,6 +655,129 @@ TEST(GameShowsTest, TheDiceWaitForTheShowsBeforeThem) {
   }
 }
 
+// Your roll to come in a game between devices, the host throwing the dice
+// (TableSnapshot::hostRolls): `played` what your turn's start brought,
+// `roll` which of the game's rolls it is
+TableSnapshot yourRollFromTheHost(std::vector<TableGame::Played> played = {},
+                                  std::uint64_t roll = 7) {
+  State state = mainPart(0);
+  state.phase = Phase::RollDraw;
+  TableSnapshot snapshot = TestTables::snapshotWith(std::move(state), std::move(played));
+  snapshot.hostRolls = snapshot.waitingForDice = true;
+  snapshot.diceSeed = roll;
+  return snapshot;
+}
+const TableGame::Played kTurnBeforeEnded{3, {Kind::EndTurn}};
+const TableGame::Played kYourHomePays{0, {Kind::RollHomeDie, static_cast<int>(Resource::Minerals)}};
+
+// Between devices, your Roll waits for your turn's banner and your home's
+// pay before the host is asked, as on one device; pressed before then it's
+// kept, and asked for once, by itself. Asked at once, the turn ran on under
+// its own banner, and its dice were often never seen
+TEST(GameShowsTest, BetweenDevicesYourRollWaitsForYourTurnsShows) {
+  for (const bool homePays : {true, false}) {
+    Stage stage(true);
+    stage.arrive(TestTables::snapshotWith(mainPart(3)));
+    stage.frame();
+    std::vector<TableGame::Played> played{kTurnBeforeEnded};
+    if (homePays)
+      played.push_back(kYourHomePays);
+    stage.arrive(yourRollFromTheHost(played));
+    const double turnFrom = stage.now;
+    ASSERT_TRUE(stage.shows.yourRollWaits());
+    stage.shows.askRoll(); // (at once, under the banner)
+    ASSERT_TRUE(stage.framesUntil([&] { return !stage.played.empty(); })) << homePays;
+    EXPECT_FALSE(stage.shows.banner().showing(stage.shows.gameNow())) << homePays;
+    EXPECT_EQ(stage.shows.homePay().current(), nullptr);
+    EXPECT_GE(stage.now - turnFrom,
+              ScratchPadd::Banner::seconds() + (homePays ? HomePayShow::kYours.seconds(1) : 0.0));
+    EXPECT_FALSE(stage.shows.yourRollWaits()); // (asked: not to be asked again)
+    stage.framesFor(5);
+    ASSERT_EQ(stage.played.size(), 1u) << homePays;
+    EXPECT_EQ(stage.played[0].kind, Kind::Roll);
+    // (the host's roll come: its dice go out at once, nothing left before them)
+    TableSnapshot rolled = TestTables::snapshotWith(mainPart(0), {{0, {Kind::Roll, 2, 3}}});
+    rolled.hostRolls = true;
+    stage.arrive(rolled);
+    stage.frame();
+    EXPECT_FALSE(stage.shows.roll().idle()) << homePays;
+  }
+}
+
+// The same with the shows hurried: B, Quick and Off ask sooner, still once
+TEST(GameShowsTest, BetweenDevicesHurriedShowsAskForYourRollSooner) {
+  const auto secondsToAsk = [](Animations animations, bool skips) {
+    Stage stage(true);
+    stage.shows.setAnimations(animations);
+    stage.arrive(TestTables::snapshotWith(mainPart(3)));
+    stage.frame();
+    stage.arrive(yourRollFromTheHost({kTurnBeforeEnded, kYourHomePays}));
+    const double turnFrom = stage.now;
+    stage.shows.askRoll();
+    EXPECT_TRUE(stage.framesUntil([&] {
+      if (skips && stage.shows.skippable())
+        stage.shows.skip(true);
+      return !stage.played.empty();
+    }));
+    const double asked = stage.now - turnFrom;
+    stage.framesFor(5);
+    EXPECT_EQ(stage.played.size(), 1u);
+    return asked;
+  };
+  const double full = secondsToAsk(Animations::Full, false);
+  EXPECT_LT(secondsToAsk(Animations::Quick, false), full * 0.6);
+  EXPECT_LT(secondsToAsk(Animations::Full, true), 1);
+  EXPECT_LT(secondsToAsk(Animations::Off, false), 1);
+}
+
+// A screen behind: the roll before yours still to show is thrown and seen,
+// then your turn's banner, before yours is asked for
+TEST(GameShowsTest, BetweenDevicesTheRollBeforeYoursIsSeenFirst) {
+  Stage stage(true);
+  stage.arrive(TestTables::snapshotWith(mainPart(2)));
+  stage.frame();
+  stage.arrive(TestTables::snapshotWith(mainPart(3))); // (their banner still sweeping)
+  TableSnapshot theirs = TestTables::snapshotWith(mainPart(3), {{3, {Kind::Roll, 4, 5}}});
+  theirs.hostRolls = true;
+  stage.arrive(theirs);
+  stage.frame();
+  stage.arrive(yourRollFromTheHost({kTurnBeforeEnded}));
+  stage.shows.askRoll();
+  bool theirsSeen = false, yourBanner = false;
+  ASSERT_TRUE(stage.framesUntil(
+      [&] {
+        theirsSeen = theirsSeen || !stage.shows.roll().idle();
+        yourBanner = yourBanner || (theirsSeen && stage.shows.roll().idle() &&
+                                    stage.shows.banner().showing(stage.shows.gameNow()));
+        return !stage.played.empty();
+      },
+      30));
+  EXPECT_TRUE(theirsSeen);
+  EXPECT_TRUE(yourBanner);
+}
+
+// A roll pressed for and kept, then thrown for you (a bot standing in while
+// your device was away): the press was for that roll, not your next
+TEST(GameShowsTest, BetweenDevicesAPressIsForTheRollThatWaited) {
+  Stage stage(true);
+  stage.arrive(TestTables::snapshotWith(mainPart(3)));
+  stage.frame();
+  stage.arrive(yourRollFromTheHost({kTurnBeforeEnded, kYourHomePays}));
+  stage.shows.askRoll();
+  stage.frame();
+  TableSnapshot rolled = TestTables::snapshotWith(mainPart(3), {{0, {Kind::Roll, 2, 3}}});
+  rolled.hostRolls = true;
+  stage.arrive(rolled);
+  stage.framesFor(20);
+  stage.arrive(yourRollFromTheHost({kTurnBeforeEnded}, 40));
+  stage.framesFor(20);
+  EXPECT_TRUE(stage.played.empty());
+  EXPECT_TRUE(stage.shows.yourRollWaits());
+  EXPECT_TRUE(stage.shows.banner().waiting(stage.shows.gameNow())); // (ROLL THE DICE)
+  stage.shows.askRoll();
+  EXPECT_TRUE(stage.framesUntil([&] { return !stage.played.empty(); }, 1));
+}
+
 // A card played while the dice are out waits for them to go: thrown, they're
 // seen until they've gone
 TEST(GameShowsTest, AShowWaitsForTheDiceOut) {

@@ -2,9 +2,10 @@
 // two seats' (HostTable, SeatTable) joined directly, no network, and on each
 // seat the shows (GameShows), the touch panel and the scripted player, which
 // waits for the shows as a person does, on a clock of the test's own. The
-// table goes on after 3 s whatever the screens still show (paceCap) and a
-// person's turn can run ahead of its shows, so shows queue as they never do
-// in a game on one device: none may stop the game.
+// table goes on after 3 s whatever the screens still show (paceCap), so
+// shows queue as they never do in a game on one device: none may stop the
+// game, nor hide a player's own dice from them. A device's link can go, and
+// come back.
 #include <CosmicHex/Handheld/BoardPicture.hpp>
 #include <CosmicHex/Handheld/BottomScreen.hpp>
 #include <CosmicHex/Handheld/GameShows.hpp>
@@ -16,7 +17,6 @@
 
 #include <gtest/gtest.h>
 
-#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -25,7 +25,6 @@
 #include <functional>
 #include <memory>
 #include <optional>
-#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -44,21 +43,31 @@ using Time = Clock::time_point;
 constexpr int kWidth = 256, kHeight = 192; // (a DS's touch panel)
 constexpr auto kMessage = 5ms;             // (a message between two threads)
 
+// How a table's people play
+struct Options {
+  std::uint64_t seed = 1;
+  Handheld::Animations animations = Handheld::Animations::Full;
+  bool impatient = false; // (B at every other input, while something can be skipped)
+  std::optional<std::chrono::milliseconds> botTakesOverAfter;
+};
+
 // One device: its seat's table, and its screens as the app runs them
 // (SeatTablePadd's and ScreenPadd's parts, without the padds)
 class Device {
 public:
-  Device(std::uint64_t seed, Clock::duration frame, SeatTable::Send send)
+  Device(std::uint64_t seed, const Options &options, Clock::duration frame, SeatTable::Send send)
       : seat({.name = "Person",
               .showFor = std::chrono::duration_cast<std::chrono::milliseconds>(
                   std::chrono::duration<double>(Handheld::kSecondsAMove))},
              std::move(send)),
         shows(static_cast<float>(kWidth), Time{}), frame_(frame), screen_(kWidth, kHeight),
-        map_(kWidth, kHeight, ScratchPadd::TextureRecipe::Smoothing::Coarse), player_(seed) {
+        map_(kWidth, kHeight, ScratchPadd::TextureRecipe::Smoothing::Coarse), player_(seed),
+        impatient_(options.impatient) {
     screen_.setMap(&map_);
     shows.setBottomScreen(&screen_);
     shows.setInGame(true);
     shows.setCloseUps(Handheld::CloseUps::Everyone);
+    shows.setAnimations(options.animations);
     Handheld::Tips tips;
     tips.setOn(true);
     shows.setTips(tips);
@@ -97,15 +106,30 @@ public:
     screen_.setTime(std::chrono::duration<double>(now_ - Time{}).count(), shows.showsNow());
     // (the player heard before the shows' frame, as ScreenPadd's are)
     const bool waits = (shows.showsPlaying() && !shows.dealt().on()) || shows.yourChoiceWaits();
-    if (!waits && now_ >= nextInput_)
+    if (impatient_ && now_ >= nextInput_ && shows.skippable() && !std::exchange(skipped_, true))
+      play({.kind = ScriptedInput::Kind::Press, .key = BottomScreen::Key::Back});
+    else if (!waits && now_ >= nextInput_) {
       play(player_.next(*shows.latest(), screen_, map_, shows.yourRollWaits()));
+      skipped_ = false;
+    }
     shows.frame();
-    choicesWaited += queuedBehindAChoice() ? 1 : 0;
+    if (rollToSee_ && !shows.roll().idle() && shows.roll().thrownAt() != lastThrow_) {
+      lastThrow_ = shows.roll().thrownAt();
+      rollToSee_.reset();
+    }
+  }
+  // Its person's roll waits, asked for already or not, with their turn's
+  // banner or their home's pay still to finish
+  bool rollWaitsForShows() const {
+    return shows.yourRollWaits() &&
+           (shows.banner().moving(shows.gameNow()) || shows.homePay().current() != nullptr);
   }
 
   SeatTable seat;
   GameShows shows;
-  int choicesWaited = 0; // (frames a find waited for its choice, a home's pay behind it)
+  // People's rolls as they came, its own and the other's, and those whose
+  // dice it never showed (the next roll come first)
+  int peoplesRolls = 0, peoplesRollsUnseen = 0;
 
 private:
   struct Later {
@@ -129,16 +153,21 @@ private:
   }
   // Each new state, its moves since the last (SeatTablePadd::tellScreens)
   void tellScreens() {
-    const std::pair told{seat.applied(), seat.yourMove() || seat.yourRollWaits()};
-    if (!seat.started() || told_ == told)
+    if (!seat.screensBehind())
       return;
-    told_ = told;
-    Handheld::TableSnapshot snapshot = seat.snapshot();
-    const std::size_t from = std::exchange(playedSent_, snapshot.played.size());
-    snapshot.played.erase(snapshot.played.begin(),
-                          snapshot.played.begin() + static_cast<std::ptrdiff_t>(from));
-    toScreens_.push_back(
-        {now_ + kMessage, [this, snapshot = std::move(snapshot)] { shows.arrive(snapshot); }});
+    toScreens_.push_back({now_ + kMessage, [this, snapshot = seat.takeSnapshot()] {
+                            noteRolls(snapshot);
+                            shows.arrive(snapshot);
+                          }});
+  }
+  void noteRolls(const Handheld::TableSnapshot &snapshot) {
+    for (const Handheld::TableGame::Played &move : snapshot.played) {
+      if (move.action.kind != Action::Kind::Roll)
+        continue;
+      peoplesRollsUnseen += rollToSee_ && seat.isPerson(*rollToSee_) ? 1 : 0;
+      rollToSee_ = move.player;
+      peoplesRolls += seat.isPerson(move.player) ? 1 : 0;
+    }
   }
   // A touch or a button, as ScreenPadd answers it
   void play(const ScriptedInput &input) {
@@ -159,9 +188,6 @@ private:
                   : screen_.press(input.key));
     shows.endCloseUp();
   }
-  bool queuedBehindAChoice() const {
-    return shows.discovery().waitingForChoice(shows.showsNow()) && shows.homePay().current();
-  }
 
   Clock::duration frame_;
   BottomScreen screen_;
@@ -169,23 +195,28 @@ private:
   Handheld::ScriptedPlayer player_;
   Time now_{}, nextFrame_{}, nextInput_{};
   std::deque<Later> toTable_, toScreens_;
-  bool begun_ = false;
-  std::optional<std::pair<std::uint32_t, bool>> told_;
-  std::size_t playedSent_ = 0;
+  bool begun_ = false, impatient_ = false, skipped_ = false;
+  std::optional<int> rollToSee_; // (whose roll came last, its dice not out yet)
+  double lastThrow_ = -1;
 };
 
 // A host and two people's devices, a bot in the third seat
 class Table {
 public:
-  explicit Table(std::uint64_t seed)
-      : host(hostSettings(seed),
-             [this](DeviceSeat to, const ToSeat &message) { down_.emplace_back(to, message); }) {
+  explicit Table(const Options &options)
+      : host(hostSettings(options), [this](DeviceSeat to, const ToSeat &message) {
+          if (linked(to))
+            down_.emplace_back(to, message);
+        }) {
     // (one drawing slowly, as while it's recorded; the other a DS's half)
     constexpr std::array<Clock::duration, 2> kFrames{100ms, 33ms};
     for (DeviceSeat device = 1; device <= 2; ++device) {
-      devices.push_back(std::make_unique<Device>(
-          seed * 10 + device, kFrames[device - 1u],
-          [this, device](const ToHost &message) { up_.emplace_back(device, message); }));
+      devices.push_back(std::make_unique<Device>(options.seed * 10 + device, options,
+                                                 kFrames[device - 1u],
+                                                 [this, device](const ToHost &message) {
+                                                   if (linked(device))
+                                                     up_.emplace_back(device, message);
+                                                 }));
       devices.back()->seat.linked(true, now_);
     }
     deliver();
@@ -193,36 +224,57 @@ public:
     deliver();
   }
 
-  // Played till `round` is over, or no move comes for `longest`: whether
-  // it got there
-  bool playPast(int round, Clock::duration longest = 60s) {
+  // Played till `done`, or no move comes for `longest`: whether it got there
+  bool playUntil(const std::function<bool()> &done, Clock::duration longest = 60s) {
     std::uint32_t moves = host.moves();
-    for (Time last = now_; now_ - last < longest;) {
-      if (host.over() || host.game()->state().round > round)
+    for (Time last = now_; now_ - last < longest; tick()) {
+      if (done())
         return true;
-      now_ += 5ms;
-      for (const std::unique_ptr<Device> &device : devices) {
-        device->tick(now_);
-        deliver();
-      }
-      host.presence(0b110, 0, now_);
-      host.advance(now_);
-      deliver();
       if (std::exchange(moves, host.moves()) != host.moves())
         last = now_;
     }
     return false;
+  }
+  bool playPast(int round) {
+    return playUntil([&] { return host.over() || host.game()->state().round > round; });
+  }
+  void playFor(Clock::duration time) {
+    for (const Time end = now_ + time; now_ < end;)
+      tick();
+  }
+  // A device's link cut (what's on its way lost with it), or back
+  void link(DeviceSeat device, bool on) {
+    links_[device - 1u] = on;
+    std::erase_if(up_, [&](const auto &message) { return message.first == device; });
+    std::erase_if(down_, [&](const auto &message) { return message.first == device; });
+    devices[device - 1u]->seat.linked(on, now_);
+    deliver();
   }
 
   HostTable host;
   std::vector<std::unique_ptr<Device>> devices;
 
 private:
-  static HostSettings hostSettings(std::uint64_t seed) {
+  static HostSettings hostSettings(const Options &options) {
     HostSettings settings;
-    settings.table.seed = seed;
+    settings.table.seed = options.seed;
     settings.table.botIterations = 4;
+    settings.botTakesOverAfter = options.botTakesOverAfter;
     return settings;
+  }
+  bool linked(DeviceSeat device) const { return links_[device - 1u]; }
+  void tick() {
+    now_ += 5ms;
+    for (const std::unique_ptr<Device> &device : devices) {
+      device->tick(now_);
+      deliver();
+    }
+    std::uint32_t seated = 0;
+    for (DeviceSeat device = 1; device <= 2; ++device)
+      seated |= linked(device) ? 1u << device : 0u;
+    host.presence(seated, 0, now_);
+    host.advance(now_);
+    deliver();
   }
   void deliver() {
     while (!up_.empty() || !down_.empty()) {
@@ -243,29 +295,106 @@ private:
   void heard(DeviceSeat from, const CatchUp &) { host.catchUp(from); }
 
   Time now_{1s};
+  std::array<bool, 2> links_{true, true};
   std::deque<std::pair<DeviceSeat, ToHost>> up_;
   std::deque<std::pair<DeviceSeat, ToSeat>> down_;
 };
 
 } // namespace
 
-// The first rounds of many games: a move always comes
-TEST(ScreensBetweenDevicesTest, NoShowStopsTheGame) {
-  for (std::uint64_t seed = 1; seed <= 12; ++seed) {
-    Table table(seed);
-    EXPECT_TRUE(table.playPast(6)) << "seed " << seed << " stopped at move " << table.host.moves();
+// The first rounds of many games, the shows at every pace and by people who
+// skip them: a move always comes, and both screens show the dice of every
+// person's roll, their own and the other's (a Roll waits for its turn's
+// shows, so little is left to show before its dice; sent at once, one in five
+// went unseen. A bot's can still be, after another bot's: the host goes on
+// after 3 s)
+TEST(ScreensBetweenDevicesTest, AMoveAlwaysComesAndPeoplesDiceAreSeen) {
+  const std::vector<Options> tables{{.seed = 1},
+                                    {.seed = 2},
+                                    {.seed = 3},
+                                    {.seed = 4},
+                                    {.seed = 5},
+                                    {.seed = 6},
+                                    {.seed = 7, .animations = Handheld::Animations::Quick},
+                                    {.seed = 8, .animations = Handheld::Animations::Quick},
+                                    {.seed = 9, .animations = Handheld::Animations::Off},
+                                    {.seed = 10, .animations = Handheld::Animations::Off},
+                                    {.seed = 11, .impatient = true},
+                                    {.seed = 12, .impatient = true}};
+  for (const Options &options : tables) {
+    Table table(options);
+    EXPECT_TRUE(table.playPast(6))
+        << "seed " << options.seed << " stopped at move " << table.host.moves();
+    for (const std::unique_ptr<Device> &device : table.devices) {
+      EXPECT_GE(device->peoplesRolls, 12) << "seed " << options.seed;
+      EXPECT_EQ(device->peoplesRollsUnseen, 0) << "seed " << options.seed;
+    }
   }
 }
 
-// A person rolled, traded and moved a ship under their turn's banner, before
-// their home had paid: the ship's salvage took the stage with the pay queued
-// behind it, and the game stopped there, its choice never made
-TEST(ScreensBetweenDevicesTest, SalvageWithAHomesPayBehindItIsChosen) {
-  constexpr std::uint64_t kSalvageFoundEarly = 27;
-  Table table(kSalvageFoundEarly);
+// A game that once stopped: a person rolled, traded and moved a ship under
+// their turn's banner, before their home had paid, and the ship's salvage
+// took the stage with the pay queued behind it, its choice never made. (The
+// turn doesn't run ahead of its pay now; GameShows_test has the pay behind a
+// salvage on its own)
+TEST(ScreensBetweenDevicesTest, AGameThatStoppedAtASalvageGoesOn) {
+  Table table({.seed = 27});
   EXPECT_TRUE(table.playPast(3)) << "stopped at move " << table.host.moves();
-  // (it did come to that)
-  EXPECT_TRUE(std::ranges::any_of(table.devices, [](const std::unique_ptr<Device> &device) {
-    return device->choicesWaited > 0;
-  }));
+}
+
+// A device whose link goes while its person's Roll waits for their turn's
+// shows, and comes back: they roll once the shows are done (told the whole
+// game again, its every home's pay came first)
+TEST(ScreensBetweenDevicesTest, ADeviceGoneWhileItsRollWaitsStillRolls) {
+  for (DeviceSeat gone = 1; gone <= 2; ++gone) {
+    Table table({.seed = 3});
+    Device &device = *table.devices[gone - 1u];
+    ASSERT_TRUE(table.playUntil(
+        [&] { return table.host.game()->state().round >= 5 && device.rollWaitsForShows(); }));
+    const std::uint32_t moves = table.host.moves();
+    table.link(gone, false);
+    table.playFor(8s);
+    EXPECT_EQ(table.host.moves(), moves);
+    table.link(gone, true);
+    EXPECT_TRUE(table.playUntil([&] { return table.host.moves() > moves; }, 12s)) << int{gone};
+    EXPECT_TRUE(table.playPast(7)) << "stopped at move " << table.host.moves();
+    EXPECT_EQ(device.peoplesRollsUnseen, 0);
+  }
+}
+
+// The other device's link going meanwhile pauses the game, and the shows
+// finish while it's paused: the roll is asked for once it's back
+TEST(ScreensBetweenDevicesTest, ARollWaitsOutAPause) {
+  for (DeviceSeat rolling = 1; rolling <= 2; ++rolling) {
+    const auto other = static_cast<DeviceSeat>(3 - rolling);
+    Table table({.seed = 4});
+    Device &device = *table.devices[rolling - 1u];
+    ASSERT_TRUE(table.playUntil(
+        [&] { return table.host.game()->state().round >= 3 && device.rollWaitsForShows(); }));
+    const std::uint32_t moves = table.host.moves();
+    table.link(other, false);
+    table.playFor(20s);
+    EXPECT_EQ(table.host.moves(), moves);
+    table.link(other, true);
+    EXPECT_TRUE(table.playUntil([&] { return table.host.moves() > moves; }, 5s)) << int{rolling};
+    EXPECT_TRUE(table.playPast(5)) << "stopped at move " << table.host.moves();
+  }
+}
+
+// A bot stands in for a person gone while their Roll waited, for a few
+// turns: back, they catch up and play on
+TEST(ScreensBetweenDevicesTest, ABotStandsInWhileARollWaits) {
+  for (DeviceSeat gone = 1; gone <= 2; ++gone) {
+    Table table({.seed = 5, .botTakesOverAfter = 2s});
+    Device &device = *table.devices[gone - 1u];
+    ASSERT_TRUE(table.playUntil(
+        [&] { return table.host.game()->state().round >= 3 && device.rollWaitsForShows(); }));
+    const std::uint32_t moves = table.host.moves();
+    table.link(gone, false);
+    table.playFor(60s);
+    EXPECT_GT(table.host.moves(), moves + 5);
+    table.link(gone, true);
+    EXPECT_TRUE(table.playPast(table.host.game()->state().round + 2))
+        << "stopped at move " << table.host.moves();
+  }
 }

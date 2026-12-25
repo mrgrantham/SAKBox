@@ -58,8 +58,8 @@ struct HostSettings {
   // goes first and names are the start's: from who's joined and the
   // lobby's choices, everyone ordered by the roll
   Handheld::TableSettings table;
-  // The most the dealer and the bots wait for every device to have shown
-  // the last move
+  // The most a bot's move or roll waits for every device to have shown the
+  // last move (the dealer's draws don't wait)
   std::chrono::milliseconds paceCap{3000};
   // A person whose device has gone quiet or left: the game waits for them,
   // and after this long a bot plays for them until they're back (none:
