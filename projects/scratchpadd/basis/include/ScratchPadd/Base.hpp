@@ -185,6 +185,15 @@ protected:
   // be added by overriding this method
   virtual void finishing() {}
 
+  // Whether every message sent to this padd is handled, however soon the
+  // system stops: those still waiting when it does, and those the other padds
+  // send as they finish, which are otherwise dropped. The last are handled
+  // once every padd has finished, just before this one's cleanup(), on the
+  // thread shutting the system down (so after this padd's own finishing(),
+  // and closing the app waits for them). For a padd others trust with
+  // something to keep, as StoragePadd is. Read once, by initialize().
+  virtual bool finishesMessages() { return false; }
+
   virtual void repeat() {
     logger().info("Base::repeat() called. Padd set a repeat interval of {}ms with "
                   "no method override",
@@ -262,8 +271,10 @@ protected:
   }
 
   // Sends `message` to the one padd `to` names (this one included), and no
-  // other. Returns false, sending nothing, if `to` is empty or that padd has
-  // no handler for the message's type; both are logged as errors.
+  // other. Returns false, sending nothing, if `to` is empty, that padd has no
+  // handler for the message's type, or it finishes its messages
+  // (finishesMessages()) and has handled its last; each is logged as an
+  // error.
   bool sendTo(PaddAddress to, const Message &message) {
     countSent(*message);
     if (!to) {
@@ -271,8 +282,9 @@ protected:
       return false;
     }
     if (!to.padd_->enqueue(message, address())) {
-      logger().error("{}: sendTo({}): {} has no handler for it", name_, message->typeName(),
-                     to.name());
+      logger().error("{}: sendTo({}): {} {}", name_, message->typeName(), to.name(),
+                     to.padd_->handles(message->type()) ? "has stopped, so it's lost"
+                                                        : "has no handler for it");
       return false;
     }
     return true;
@@ -610,8 +622,9 @@ private:
                            : 0.0;
   }
   std::string name_{"Unnamed Padd"};
-  // runs() as read by initialize()
+  // runs() and finishesMessages() as read by initialize()
   Runs runs_{kDefaultRuns};
+  bool finishesMessages_{false};
   std::mutex scratchPaddMutex_;
   // Message handlers by message type. Senders read this from their own
   // threads (handles()) while the padd may change it (receive(),
@@ -630,6 +643,7 @@ private:
     createLoggerIfNeeded(name_);
     repeatInterval_ = repeatInterval();
     runs_ = runs();
+    finishesMessages_ = finishesMessages();
     controlMap_ = generateControls();
   }
 
@@ -670,7 +684,15 @@ private:
   // associated with Padd lifecycle
   void prepareWrapper() { prepare(); }
 
-  void cleanupWrapper() { cleanup(); }
+  // (every padd has finished by now, so a padd that finishes its messages has
+  // them all: any sent after these is refused)
+  void cleanupWrapper() {
+    if (finishesMessages_) {
+      workQueue_.close();
+      processWork();
+    }
+    cleanup();
+  }
 
   // Runs on the padd's thread, which from here until finishing() is the
   // only one allowed to touch its state
@@ -761,19 +783,25 @@ private:
     finishingWrapper();
   }
 
-  // Queues a job of `kind`, noting when, while MessageStats is counting
-  void queue(std::function<void()> job, JobKind kind) {
+  // Queues a job of `kind`, noting when, while MessageStats is counting.
+  // False if the padd takes no more (cleanupWrapper)
+  bool queue(std::function<void()> job, JobKind kind) {
     pendingWork_++;
     const bool counting = system_ && system_->messageStats().counting();
-    workQueue_.push({std::move(job), kind,
-                     counting ? MessageStats::Clock::now() : MessageStats::Clock::time_point{}});
+    const bool queued = workQueue_.push(
+        {std::move(job), kind,
+         counting ? MessageStats::Clock::now() : MessageStats::Clock::time_point{}});
+    if (!queued)
+      pendingWork_--;
+    return queued;
   }
 
   // Runs every job queued so far, oldest first. Jobs taken after the padd
-  // has been stopped are discarded rather than run.
+  // has been stopped are discarded rather than run, but for the messages of
+  // a padd that finishes them.
   void processWork() {
     for (WorkQueue::Job &job : workQueue_.takeAll()) {
-      if (on_) {
+      if (on_ || (finishesMessages_ && job.kind == JobKind::Message)) {
         runJob(job);
       }
       pendingWork_--;
@@ -903,12 +931,15 @@ private:
   }
 
   // Queues `message` (from `from`) for this padd's handler, if it has one
-  // for the message's type; returns false if not. Safe from any thread.
+  // for the message's type and still takes work; returns false if not. Safe
+  // from any thread.
   bool enqueue(const Message &message, PaddAddress from) {
     if (!handles(message->type())) {
       return false;
     }
-    queue([this, message, from] { deliver(message, from); }, JobKind::Message);
+    if (!queue([this, message, from] { deliver(message, from); }, JobKind::Message)) {
+      return false;
+    }
     if (system_ && system_->messageStats().counting())
       system_->messageStats().queued(message->type(), message->typeName(), name_,
                                      pendingWork_.load());

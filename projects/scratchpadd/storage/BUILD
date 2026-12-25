@@ -50,6 +50,20 @@ cc_test(
     ],
 )
 
+# The same without threads (the web's default build), where StoragePadd and
+# every other padd run on the main thread
+cc_test(
+    name = "StoragePaddUnthreaded_test",
+    size = "small",
+    srcs = ["tests/StoragePadd_test.cpp"],
+    local_defines = ["SCRATCHPADD_NO_THREADS"],
+    deps = [
+        ":storage_padd",
+        "//projects/scratchpadd/basis",
+        "@gtest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "Folders_test",
     size = "small",

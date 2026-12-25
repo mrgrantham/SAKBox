@@ -85,12 +85,22 @@ public:
   void setSignal(WakeSignal *signal) { signal_ = signal; }
   WakeSignal &signal() const { return *signal_; }
 
-  void push(Job job) {
+  // Queues `job`, or refuses it (false) once the queue is closed
+  bool push(Job job) {
     {
       std::lock_guard<std::mutex> lk(mutex_);
+      if (closed_)
+        return false;
       jobs_.push_back(std::move(job));
     }
     signal_->notify();
+    return true;
+  }
+
+  // Takes no more jobs. Those queued already stay, for takeAll().
+  void close() {
+    std::lock_guard<std::mutex> lk(mutex_);
+    closed_ = true;
   }
 
   // Removes and returns every queued job, oldest first. The caller runs them
@@ -106,6 +116,7 @@ private:
   WakeSignal *signal_;
   std::mutex mutex_;
   std::deque<Job> jobs_;
+  bool closed_ = false;
 };
 
 } // namespace ScratchPadd

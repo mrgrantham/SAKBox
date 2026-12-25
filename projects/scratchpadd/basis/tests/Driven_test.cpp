@@ -124,6 +124,29 @@ public:
   int repeats = 0;
 };
 
+// Counts the Pings it handles, finishing its messages or not
+template <bool Finishes> class CountingPadd : public ScratchPadd::Base {
+public:
+  CountingPadd(ScratchPadd::System *system) : Base(system) {
+    receive<Ping>([this](const Ping &) { pings++; });
+  }
+  std::string name() override { return Finishes ? "Finishes" : "Drops"; }
+  bool finishesMessages() override { return Finishes; }
+  ScratchPadd::ControlValueMap generateControls() override { return {}; }
+  int pings = 0;
+};
+
+// Sends a Ping as it finishes, and another as it's cleaned up
+class PartingPadd : public ScratchPadd::Base {
+public:
+  PartingPadd(ScratchPadd::System *system) : Base(system) {}
+  void finishing() override { send(Ping{}); }
+  void cleanup() override { sentInCleanup = sendTo(addressOf("Finishes"), Ping{}); }
+  std::string name() override { return "PartingPadd"; }
+  ScratchPadd::ControlValueMap generateControls() override { return {}; }
+  std::optional<bool> sentInCleanup;
+};
+
 } // namespace
 
 // startWorkers() runs starting(), which queues the first tick; each pass()
@@ -215,4 +238,18 @@ TEST(DrivenTest, RepeatsFromPass) {
   }
   EXPECT_GE(padd.repeats, 3);
   system.shutdown();
+}
+
+// What a padd is sent as the system shuts down is dropped, unless it
+// finishes its messages: then it's handled once every padd has finished,
+// before its cleanup(), and any sent later is refused
+TEST(DrivenTest, FinishesTheMessagesOfAPaddThatAsks) {
+  ScratchPadd::SystemImplementation<CountingPadd<true>, CountingPadd<false>, PartingPadd> system;
+  system.instantiate();
+  system.startWorkers();
+  system.shutdown();
+  EXPECT_EQ(std::get<0>(system.workers())->pings, 1);
+  EXPECT_EQ(std::get<1>(system.workers())->pings, 0);
+  EXPECT_EQ(std::get<2>(system.workers())->sentInCleanup, false);
+  EXPECT_EQ(std::get<0>(system.workers())->pendingWorkCount(), 0);
 }

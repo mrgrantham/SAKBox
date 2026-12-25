@@ -3,8 +3,10 @@
 // - for each Source registered (sources(): the log's file, a recording),
 //   writing what's waiting when the source rings its doorbell, and every
 //   source once a second;
-// - for any padd, a whole file saved (SaveFile), answered with FileSaved.
-// List it in an app's system:
+// - for any padd, a whole file saved (SaveFile), answered with FileSaved if
+//   it listens for that. Every save asked for is written before the app
+//   closes, those the other padds ask for in their finishing() too.
+// List it, anywhere, in an app's system:
 //
 //   ScratchPadd::SystemImplementation<GamePadd, ScreenPadd, ...,
 //                                     ScratchPadd::Storage::StoragePadd> system;
@@ -45,14 +47,14 @@ public:
       }
       if (!saved.ok)
         logger().warn("Couldn't save {}: {}", save.path, saved.error);
-      if (from)
-        sendTo(from, saved);
+      reply(from, saved);
     });
   }
   std::string name() override { return "StoragePadd"; }
 #if SCRATCHPADD_HAS_THREADS
   Runs runs() override { return Runs::WhenIdle; }
 #endif
+  bool finishesMessages() override { return true; }
   std::optional<std::chrono::duration<double>> repeatInterval() override {
     return std::chrono::seconds(1);
   }

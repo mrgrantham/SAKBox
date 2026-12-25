@@ -3,7 +3,7 @@
 Writing to a card or disk is slow. A sync costs a DS Lite about 7 ms, up to 25, and a busy app can't afford to wait for it. So ScratchPadd keeps an app's writing in one place, **`StoragePadd`**. It `runs()` `WhenIdle`, so it only gets the processor when no other padd has work, and it does two jobs:
 
 - **Sources**: things that keep their own writes waiting, such as the app's log (`DebugLog::Session`), and later a recording. A source rings StoragePadd's doorbell when it's time to write. StoragePadd then does the writing on its own thread, and also writes every source once a second.
-- **Saving whole files** for any padd: `SaveFile{path, bytes}`, answered with `FileSaved{path, ok, error}`.
+- **Saving whole files** for any padd: `SaveFile{path, bytes}`, answered with `FileSaved{path, ok, error}` if the padd listens for it. Every save asked for is written before the app closes, wherever StoragePadd is in the app's list: those still waiting as it stops, and those another padd asks for in its `finishing()` (`finishesMessages()`, in [the ScratchPadd README](../README.md#lifecycle)). Closing waits for them, so on a slow card it can take a little longer. A save asked for after that, from a padd's `cleanup()` say, isn't written: `sendTo()` returns `false` and logs an error.
 
 ```cpp
 #include <ScratchPadd/Storage/StoragePadd.hpp>   // //projects/scratchpadd/storage:storage_padd
@@ -77,6 +77,6 @@ StoragePadd uses a source only while holding the registry's lock (`Sources::forE
 | `Folders_test` | Each platform's places named after the app, with no other name in them; Linux following `XDG_DATA_HOME` and `XDG_STATE_HOME`; folders under a root, made as needed |
 | `Files_test` | A save replacing a file whole, with nothing else left behind; a save not yet in place loaded from its `.tmp`; nothing loading as nothing, nor what can't be read; a save that can't be written saying why; on a full disk, the save before kept (a limit on file sizes stands in for the disk; not on Windows); a first save cut off midway not loaded |
 | `AppendFile_test` | Batches written with nothing attached; the doorbell rung (once until written) when attached; urgent pieces written at once by the thread adding them; a piece written when the oldest has waited too long; the runs before kept; the figures written on closing; the writes that failed on a full disk counted and said (not on Windows); its `Source` side |
-| `StoragePadd_test` | In a running system: a source registered before it starts written when it rings, with its controls; sources registered while it runs attached and shown, and let go when removed; files saved for a padd and answered; a path out of the folder refused; sources writing for themselves again once it stops |
+| `StoragePadd_test`, `StoragePaddUnthreaded_test` | In a running system, with threads and without: a source registered before it starts written when it rings, with its controls; sources registered while it runs attached and shown, and let go when removed; files saved for a padd and answered; a path out of the folder refused; the saves still waiting when it stops, and those other padds ask for as they finish, all written, and a later one refused and logged; sources writing for themselves again once it stops |
 
 All of them also ran 10 times each under ThreadSanitizer.

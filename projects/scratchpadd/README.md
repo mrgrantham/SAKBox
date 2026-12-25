@@ -77,7 +77,7 @@ bazel run //projects/scratchpadd/demo
 
 ### Lifecycle
 
-`instantiate()` constructs the padds and then reads their configuration once: `name()`, `repeatInterval()`, `runs()` and `generateControls()`. Changing what those return later has no effect. In particular `name()` is called once: after that, use `paddName()`, which returns the cached name without calling it again (a `name()` built on `__CLASS_NAME__` demangles the class name on each call). In a padd's constructor, which runs before `instantiate()` reads the name, `paddName()` is still `"Unnamed Padd"`, so call `name()` there. The system itself uses `paddName()`, and a message's type name (`typeName()`, logged by `send()`) is worked out once per type, so sending a message doesn't call either.
+`instantiate()` constructs the padds and then reads their configuration once: `name()`, `repeatInterval()`, `runs()`, `finishesMessages()` and `generateControls()`. Changing what those return later has no effect. In particular `name()` is called once: after that, use `paddName()`, which returns the cached name without calling it again (a `name()` built on `__CLASS_NAME__` demangles the class name on each call). In a padd's constructor, which runs before `instantiate()` reads the name, `paddName()` is still `"Unnamed Padd"`, so call `name()` there. The system itself uses `paddName()`, and a message's type name (`typeName()`, logged by `send()`) is worked out once per type, so sending a message doesn't call either.
 
 After that, each padd goes through these hooks. All except the constructor are optional overrides:
 
@@ -90,6 +90,8 @@ After that, each padd goes through these hooks. All except the constructor are o
 | `receive<T>()` handlers | for each message of type T | the padd's thread |
 | `finishing()` | when the padd's work loop ends | the padd's thread |
 | `cleanup()` | at shutdown, after every padd's `finishing()` | the thread calling `start()` |
+
+A message still waiting for a padd when it stops, or sent to it as the others finish, is dropped, unless the padd's `finishesMessages()` returns true (read once by `instantiate()`, false by default): then each is handled, the last of them once every padd has finished, just before its own `cleanup()`, on the thread shutting the system down. A later one is refused, and `sendTo()` logs it. `StoragePadd` does this, so a save asked for on the way out is written.
 
 Use `prepare()`/`cleanup()` for setup that must happen in order across padds, and `starting()`/`finishing()` for setup that belongs on the padd's own thread (an OpenGL context, for example).
 
@@ -198,7 +200,7 @@ PaddAddress story = addressOf("StoryPadd");          // by name, looked up once 
 sendTo(story, GatePassed{3});                        // no lookup at all
 ```
 
-- It returns `false`, sending nothing, if there's no such padd or the padd has no handler for the type; both are logged as errors. An empty `PaddAddress` (from a failed lookup) is `false`.
+- It returns `false`, sending nothing, if there's no such padd, the padd has no handler for the type, or it has handled its last message (`finishesMessages()`, above); each is logged as an error. An empty `PaddAddress` (from a failed lookup) is `false`.
 - A padd can send to itself (`sendTo(address(), ...)`); the message is queued like any other.
 - Messages from one padd to another arrive in the order they were sent, whichever way they're sent.
 - There's no "include the sender" version: a direct send names its one receiver.
@@ -820,14 +822,14 @@ Each test file is named after what it tests, as `<Source>_test.cpp` (see the top
 - **`basis:Examples_test`**: The examples in this README
 - **`basis:Base_test`**: Padd names, and a system starting and stopping
 - **`basis:Runs_test`, `basis:RunsUnthreaded_test`**: The same test built with threads and without (`SCRATCHPADD_NO_THREADS`): `Runs::Urgently`, `Steadily` and `WhenIdle` exist only with threads, a padd that doesn't override `runs()` gets a thread of its own with threads and runs on `start()`'s thread without, and each padd's thread has the priority its `Runs` asks for
-- **`basis:Driven_test`, `basis:DrivenUnthreaded_test`**: A system driven by its platform's loop (`startWorkers()`, `pass()`, `shutdown()`), with threads and without: a job that queues itself running once a pass, main-thread padds drained in list order, and a padd on a thread of its own answering a main-thread one, joined by `shutdown()`
+- **`basis:Driven_test`, `basis:DrivenUnthreaded_test`**: A system driven by its platform's loop (`startWorkers()`, `pass()`, `shutdown()`), with threads and without: a job that queues itself running once a pass, main-thread padds drained in list order, a padd on a thread of its own answering a main-thread one, joined by `shutdown()`, and a padd that finishes its messages handling those sent as the others finish
 - **`basis:Threading_test`**: Padds run on the right threads; shutdown order; stopping from any thread, including inside a padd; idle padds don't spin; work wakes a padd promptly; concurrent senders lose nothing
 - **`basis:SharedState_test`**: Shared state: a default value at version 0 before anything's published, readers getting the newest with its version and time (on background and main-thread padds), each type and name its own, one publisher each, no half-written value seen while publishing and reading at once on two threads, and calls only on the padd's own thread
 - **`input:Input_test`, `input:GamePadd_test`, `input:WebSnapshot_test`**: The controller, and the web's input: see [`input`](input/README.md#tools-and-tests)
 - **`app_ended:EndedText_test`**: What an ended handheld app shows: the title, "has ended." or the app's message, and what a button does, wrapped at spaces to the screen's width
 - **`device_profile:DeviceProfile_test`, `device_profile:DeviceProfilePadd_test`**: The device profile, built in and adjusted: see [`device_profile`](device_profile/README.md#tests)
 - **`debug_log:Session_test`, `debug_log:LogBuffer_test`, `debug_log:LogServer_test`**: The log in a file, kept, and served: see [`debug_log`](debug_log/README.md#parts)
-- **`storage:Folders_test`, `storage:Files_test`, `storage:AppendFile_test`, `storage:StoragePadd_test`**: Folders, whole-file saves, files written in batches, and StoragePadd: see [`storage`](storage/README.md#parts)
+- **`storage:Folders_test`, `storage:Files_test`, `storage:AppendFile_test`, `storage:StoragePadd_test`, `storage:StoragePaddUnthreaded_test`**: Folders, whole-file saves, files written in batches, and StoragePadd: see [`storage`](storage/README.md#parts)
 - **`network:Loop_test`, `network:Bridge_test`, `network:RemoteControls_test`, `messages:ControlsText_test`**: The network loop's services on localhost, remote controls in a running system, and control messages as text: see [`network`](network/README.md#parts)
 - **`basis:AboutPadd_test`, `utilities:AppInfo_test`**: The About tab's facts and each padd's way of running; an app named after its executable without a build's defines
 - **`basis:ActivityPadd_test`**: A padd's busy and wait graphs appearing once it works, its busy share between 0 and 100%, a 0 added in a second it's idle, and messages a second, one value a second. Also ran 10 times under ThreadSanitizer

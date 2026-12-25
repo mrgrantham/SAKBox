@@ -21,7 +21,7 @@ struct SaveFile {
   std::shared_ptr<const Bytes> bytes; // (shared: not copied on its way)
 };
 
-// The answer, to the padd that asked
+// The answer, to the padd that asked, if it has a handler for it
 struct FileSaved {
   std::string path; // as asked
   bool ok = false;
