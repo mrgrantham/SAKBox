@@ -65,7 +65,9 @@ public:
   void showFaces(std::pair<int, int> shown, std::pair<int, int> rehearsed);
   // Moves the simulation on by `seconds` (call at a steady rate, 1/60 s)
   void step(double seconds);
-  // Both dice at rest (asleep, or barely moving for half a second)
+  // Both dice at rest (asleep, or barely moving for half a second), flat
+  // on the floor: in the empty glass, one come to rest on the other, or on
+  // its edge against it or the glass, is knocked off it first
   bool settled() const { return settled_; }
   // Both dice still to the eye: each lying flat on a face and hardly
   // moving for a moment, sooner than settled() (which waits out the last
@@ -106,6 +108,7 @@ private:
   };
   int topFace(const Die &die) const;
   bool lyingFlat(const Die &die) const;
+  void knockOver();
 
   cyclone::World world_;
   std::array<Die, 2> dice_;
@@ -118,6 +121,8 @@ private:
   double lookedStill_ = 0; // ...have looked still (looksStill)
   double time_ = 0;        // since the throw
   double settleTime_ = 0;
+  double leaned_ = 0;  // how long they've looked still, one not flat
+  int knocksOver_ = 0; // (this throw's: knockOver)
   bool pulling_ = false;
   double pullSpeed_ = 0, offset_ = 0;
 };

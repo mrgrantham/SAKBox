@@ -164,6 +164,7 @@ std::unique_ptr<DiceInTurn::Throw> DiceInTurn::makeThrow(int die, std::uint64_t 
   }
   // The die thrown, at the seed's height, speed, angle and spin, turned at
   // random: in from the left (as DiceTray's), or down its lane from the top
+  // (its numbers drawn in the order written: in braces, as DiceTray's)
   SeededRandom::Generator random(seed);
   Die &d = t->moving;
   d.body = &d.rigid;
@@ -173,20 +174,20 @@ std::unique_ptr<DiceInTurn::Throw> DiceInTurn::makeThrow(int die, std::uint64_t 
     body.setPosition(Vector3(static_cast<real>(laneMiddle(die)), between(random, 1.5, 3.2),
                              static_cast<real>(-DiceTray::kDepth / 2 + 0.8)));
   else
-    body.setPosition(Vector3(static_cast<real>(-DiceTray::kWidth / 2 + 0.8),
-                             between(random, 1.5, 3.2), between(random, -1.6, 1.6)));
-  cyclone::Quaternion turn(between(random, -1, 1), between(random, -1, 1), between(random, -1, 1),
-                           between(random, -1, 1));
+    body.setPosition(Vector3{static_cast<real>(-DiceTray::kWidth / 2 + 0.8),
+                             between(random, 1.5, 3.2), between(random, -1.6, 1.6)});
+  cyclone::Quaternion turn{between(random, -1, 1), between(random, -1, 1), between(random, -1, 1),
+                           between(random, -1, 1)};
   turn.normalise();
   body.setOrientation(turn);
   if (lanes_.count > 0) // (down its lane: a little sideways at most)
     body.setVelocity(
-        Vector3(between(random, -0.6, 0.6), between(random, -2, 2), between(random, 5, 9)));
+        Vector3{between(random, -0.6, 0.6), between(random, -2, 2), between(random, 5, 9)});
   else
     body.setVelocity(
-        Vector3(between(random, 8, 14), between(random, -2, 3), between(random, -3, 3)));
+        Vector3{between(random, 8, 14), between(random, -2, 3), between(random, -3, 3)});
   body.setRotation(
-      Vector3(between(random, -25, 25), between(random, -25, 25), between(random, -25, 25)));
+      Vector3{between(random, -25, 25), between(random, -25, 25), between(random, -25, 25)});
   body.setMass(1);
   cyclone::Matrix3 tensor;
   tensor.setBlockInertiaTensor(d.halfSize, 1);

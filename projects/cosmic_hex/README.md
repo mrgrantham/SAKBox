@@ -746,7 +746,7 @@ Measured with the `-watch` builds' frame profile (`FrameProfile`: the bottom scr
 
 - **A drawing pass:** the text drawn in whole numbers (the overlay's worst frame 40 ms to 8), fewer divides in placing each mesh, the board's places kept, colours word-aligned, and the bottom screen copied a word at a time (its worst frame about 100 ms to 45). Quiet seconds went from 23-33 frames a second to about 55.
 - **An unchanged top screen isn't drawn again:** the 3D hardware shows its last frame by itself, and the time goes to the bots (drawing a still board each frame left them 4% of the CPU; in melonDS they went from about 25 games a move to about 130).
-- **The dice's physics steps 30 times a second** (60 elsewhere), just as fair (`dice_fairness_flex_point16` over 20,000 throws: faces chi-square 1.63, sums 11.28; `dice_fairness -- THROWS STEPS_A_SECOND`). Rolls run at 22-26 frames a second rather than 8-14.
+- **The dice's physics steps 30 times a second** (60 elsewhere), and pass the fairness check there over 20,000 throws (`dice_fairness_flex_point16`: faces chi-square 1.91, sums 10.93; over more, see [Dice](#dice); `dice_fairness -- THROWS STEPS_A_SECOND`). Rolls run at 22-26 frames a second rather than 8-14.
 - **The bots search with a frame arena** of 128 KB (GameBots' `frameArenaBytes`); the `-watch` builds show how many games a move they play.
 - **Memory:** with ScratchPadd's counting allocator in the build, the app measures its memory every 2 seconds (the heap, and allocations a second by padd), logged in a debug build and shown in the `-watch` builds and a debug build (`-c dbg`), whose stage also shows each thread's stack, the most it has used.
 - **A game's memory stays put:** the bots' search keeps its tree and frame arena from move to move (GameBots' [Memory](../game_bots/README.md#memory)), and the table keeps of the moves made only what the screens show: the last 8 in words (`TableGame::kMovesInWords`, with `movesMade()` counting them all) and the moves as made in a deque's pieces (`TableGameMemory_test`: about 137 bytes a move kept on a Mac before, 48 after). Before, each bot's move took and gave back a 64 KB arena and a tree grown by doubling, between the screens' long-lived allocations, and every move's words were kept: the heap broke into pieces (about 60 KB free in 400 pieces, the most it could grow 4 to 8 KB) and the self-playing builds stopped part way through a game, `std::bad_alloc` in the bots' search (melonDS back at its start screen: after 5 to 10 minutes, round 3 to 5; the watching build at round 16).
@@ -913,7 +913,7 @@ Coverage:
 
 ## Dice
 
-`dice/` throws the two dice in Cyclone. The top screen is a glass container (a floor, walls at the screen's edges, a lid); two dice are thrown in from the left, and the faces they settle on are the roll. Then the container can be pulled off the screen, the dice still simulated and sliding on its floor (the handheld app's dice leave another way now: `RollExit`). A seed decides the throw, so the same seed throws the same on the same machine.
+`dice/` throws the two dice in Cyclone. The top screen is a glass container (a floor, walls at the screen's edges, a lid); two dice are thrown in from the left, and the faces they settle on are the roll. Then the container can be pulled off the screen, the dice still simulated and sliding on its floor (the handheld app's dice leave another way now: `RollExit`). A seed decides the throw, so the same seed throws the same on the same machine (its numbers are drawn in the same order whatever the compiler, but each platform's arithmetic is its own). When the dice look still but one is on the other, or propped on its edge against it or the glass (about one throw in sixty), it's knocked off, as a cocked die on a table is, until both lie flat on the floor, and never once the roll shows. `DiceTray_test` throws 1,500 seeds and the slowest known at a DS's steps and everyone else's: both flat, settled within the 8 s `RollDice` allows, and the faces it shows the ones it settles on. Among a desktop's pieces a die can still rest on one or against it; the roll comes from the empty glass's throw.
 
 Fairness:
 
@@ -921,7 +921,7 @@ Fairness:
 bazel run -c opt //projects/cosmic_hex/dice:dice_fairness -- 20000
 ```
 
-It throws them many times and checks each face comes up a sixth of the time and the sums match two fair dice (chi-square). `dice_fairness_float` and `dice_fairness_flex_point16` do the same in the 3DS's float and the DS's 16.16 fixed point.
+It throws them many times and checks each face comes up a sixth of the time and the sums match two fair dice (chi-square). `dice_fairness_float` and `dice_fairness_flex_point16` do the same in the 3DS's float and the DS's 16.16 fixed point. Over 400,000 throws a small bias shows, in each of them: 2 and 5 come up about 16.4 to 16.5% of the time each, not 16.7%. The knock moves no face's share by more than 0.02 percentage points.
 
 `DiceInTurn` throws dice one after another to land on numbers already chosen (who goes first):
 

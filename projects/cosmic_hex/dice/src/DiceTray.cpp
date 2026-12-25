@@ -3,8 +3,11 @@
 
 #include <SeededRandom/Generator.hpp>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <span>
+#include <utility>
 
 namespace CosmicHex::Dice {
 
@@ -21,6 +24,14 @@ constexpr double kStillFor = 0.5;    // ...for this long
 constexpr double kLyingFlat = 0.98;
 constexpr double kLooksStillSpeed = 0.25;
 constexpr double kLooksStillFor = 0.3; // ...for this long
+// Dice as still as that but one not flat on the floor (on the other, or
+// propped on its edge against it or the glass): it's knocked off (knockOver),
+// this fast across and up, and turning over that way, each try harder than
+// the last by this much of it, to land about kKnockLands away
+constexpr double kKnockAcross = 4, kKnockUp = 2.5, kKnockSpin = 9;
+constexpr double kKnockHarder = 0.25;
+constexpr double kKnockLands = 2;
+constexpr int kMostKnocks = 8; // (then it rests as it is)
 // The contacts' sweeps stop once none changes by more than this (a die's
 // speed by three thousandths of a unit a second): the dice at rest
 // spent most of a DS's physics time on sweeps that changed nothing
@@ -84,20 +95,25 @@ void DiceTray::throwDice(std::uint64_t seed) {
   numbersTurned_ = {};
   shown_.reset();
   still_ = time_ = settleTime_ = offset_ = pullSpeed_ = lookedStill_ = 0;
+  leaned_ = 0;
+  knocksOver_ = 0;
   for (std::size_t i = 0; i < dice_.size(); ++i) {
     cyclone::RigidBody &body = dice_[i].rigid;
     // In from the left, one nearer the bottom of the screen and one nearer
     // the top, each at its own height, speed, angle and spin, turned at random
+    // (in braces, which draw a seed's numbers in the order written: in
+    // brackets the compiler picks, and clang-cl drew them last to first, so
+    // a seed threw one way on Windows and another on a Mac)
     const real z = (i == 0 ? -1 : 1) * between(random, 0.6, 1.8);
     body.setPosition(Vector3(static_cast<real>(-kWidth / 2 + 0.8), between(random, 1.5, 3.2), z));
-    cyclone::Quaternion turn(between(random, -1, 1), between(random, -1, 1), between(random, -1, 1),
-                             between(random, -1, 1));
+    cyclone::Quaternion turn{between(random, -1, 1), between(random, -1, 1), between(random, -1, 1),
+                             between(random, -1, 1)};
     turn.normalise();
     body.setOrientation(turn);
     body.setVelocity(
-        Vector3(between(random, 9, 16), between(random, -2, 3), between(random, -3, 3)));
+        Vector3{between(random, 9, 16), between(random, -2, 3), between(random, -3, 3)});
     body.setRotation(
-        Vector3(between(random, -25, 25), between(random, -25, 25), between(random, -25, 25)));
+        Vector3{between(random, -25, 25), between(random, -25, 25), between(random, -25, 25)});
     const real mass = 1;
     body.setMass(mass);
     cyclone::Matrix3 tensor;
@@ -144,14 +160,64 @@ void DiceTray::step(double seconds) {
     settleTime_ = time_;
   }
   // (still to the eye: no die can turn over now, so what's on top stays)
-  bool looks = true;
+  bool slow = true;
   for (const Die &die : dice_)
-    if (!lyingFlat(die) || die.rigid.getVelocity().magnitude() > kLooksStillSpeed ||
+    if (die.rigid.getVelocity().magnitude() > kLooksStillSpeed ||
         die.rigid.getRotation().magnitude() * (kDieSize / 2) > kLooksStillSpeed)
-      looks = false;
-  lookedStill_ = looks ? lookedStill_ + seconds : 0;
+      slow = false;
+  const bool flat = lyingFlat(dice_[0]) && lyingFlat(dice_[1]);
+  lookedStill_ = slow && flat ? lookedStill_ + seconds : 0;
   if (lookedStill_ >= kLooksStillFor)
     looksStill_ = true;
+  // (still but not flat: about one throw in sixty. Not waited out: a die
+  // can creep down the other for seconds. Never once the roll shows; nor
+  // among pieces, where dice often rest on one or against it, and the roll
+  // is rehearsed in the empty glass: RollDice)
+  leaned_ = slow && !flat ? leaned_ + seconds : 0;
+  if (leaned_ >= kLooksStillFor && !looksStill_ && obstacles_.empty() &&
+      knocksOver_ < kMostKnocks) {
+    knockOver();
+    still_ = leaned_ = 0;
+  }
+}
+
+// Each die not flat on the floor given a knock, as a cocked die on a table
+// is, hopping and turning over the way with the most room to land: clear of
+// the other die and the glass (always knocked away from the other, one
+// leaning on it in a corner bounced off the glass and back onto it). All
+// from where the dice are: the same throw knocks the same
+void DiceTray::knockOver() {
+  constexpr double kSlant = 0.7071;
+  constexpr std::array<std::pair<double, double>, 8> kWays{{{-1, 0},
+                                                            {1, 0},
+                                                            {0, -1},
+                                                            {0, 1},
+                                                            {-kSlant, -kSlant},
+                                                            {-kSlant, kSlant},
+                                                            {kSlant, -kSlant},
+                                                            {kSlant, kSlant}}};
+  const double harder = 1 + kKnockHarder * knocksOver_++;
+  for (std::size_t i = 0; i < dice_.size(); ++i) {
+    if (lyingFlat(dice_[i]))
+      continue;
+    cyclone::RigidBody &body = dice_[i].rigid;
+    const Vector3 at = body.getPosition(), other = dice_[1 - i].rigid.getPosition();
+    const auto roomThatWay = [&at, &other](const std::pair<double, double> &way) {
+      const double x = static_cast<double>(at.x) + kKnockLands * way.first;
+      const double z = static_cast<double>(at.z) + kKnockLands * way.second;
+      const double toGlass = std::min(kWidth / 2 - std::abs(x), kDepth / 2 - std::abs(z));
+      const double toOther =
+          std::hypot(x - static_cast<double>(other.x), z - static_cast<double>(other.z));
+      return std::min(toOther, 2 * toGlass);
+    };
+    const auto [x, z] = *std::ranges::max_element(kWays, {}, roomThatWay);
+    body.setAwake();
+    body.setVelocity(Vector3(static_cast<real>(x * kKnockAcross * harder),
+                             static_cast<real>(kKnockUp * harder),
+                             static_cast<real>(z * kKnockAcross * harder)));
+    body.setRotation(Vector3(static_cast<real>(z * kKnockSpin * harder), 0,
+                             static_cast<real>(-x * kKnockSpin * harder)));
+  }
 }
 
 bool DiceTray::lyingFlat(const Die &die) const {

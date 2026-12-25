@@ -2,9 +2,12 @@
 // from 1 to 6 on each die, the same seed throws the same, and the pull takes
 // the container off the screen with the dice still in it
 #include <CosmicHex/Dice/DiceTray.hpp>
+#include <SeededRandom/Generator.hpp>
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <optional>
 #include <vector>
@@ -13,9 +16,12 @@ using CosmicHex::Dice::DiceTray;
 
 namespace {
 constexpr double kStep = 1.0 / 60;
+// Every throw is still by then: the app throws dice still moving after it
+// again (RollDice::kMostSecondsRolling), and they'd be seen to jump back
+constexpr double kMostSeconds = 8;
 std::pair<int, int> throwAndSettle(DiceTray &tray, std::uint64_t seed) {
   tray.throwDice(seed);
-  for (int i = 0; i < 60 * 15 && !tray.settled(); ++i)
+  for (int i = 0; i < 60 * kMostSeconds && !tray.settled(); ++i)
     tray.step(kStep);
   EXPECT_TRUE(tray.settled()) << "seed " << seed;
   return tray.faces();
@@ -30,7 +36,7 @@ TEST(DiceTrayTest, AThrowSettlesOnFaces) {
     EXPECT_LE(a, 6);
     EXPECT_GE(b, 1);
     EXPECT_LE(b, 6);
-    EXPECT_LT(tray.secondsToSettle(), 8) << "seed " << seed;
+    EXPECT_LT(tray.secondsToSettle(), kMostSeconds) << "seed " << seed;
     // Both dice inside the glass, resting on the floor
     for (int d = 0; d < 2; ++d) {
       const auto at = tray.position(d);
@@ -38,6 +44,74 @@ TEST(DiceTrayTest, AThrowSettlesOnFaces) {
       EXPECT_LT(std::abs(static_cast<double>(at.z)), DiceTray::kDepth / 2);
       EXPECT_NEAR(static_cast<double>(at.y), DiceTray::kDieSize / 2, 0.1);
     }
+  }
+}
+
+// Every throw ends with both dice lying flat on the floor, none stacked on
+// the other nor propped against it or the glass (about one throw in a
+// hundred was: no face is plainly on top of a die on its edge), at the
+// app's steps on a 3DS and on a DS; within the time the app gives a throw;
+// and once they look still, the roll shown, what's on top is what's there
+// when they settle (no die is knocked over after)
+TEST(DiceTrayTest, EveryDieEndsFlatOnTheFloor) {
+  // (the slowest of 400,000, at a step or the other: two knocks each, and
+  // near 10 s before the knock found the way with the most room)
+  std::vector<std::uint64_t> seeds{1592879390, 1592876798, 1592977104, 1592773999, 1592832145};
+  for (std::uint64_t seed = 1; seed <= 1500; ++seed)
+    seeds.push_back(seed);
+  for (const double step : {1.0 / 60, 1.0 / 30})
+    for (const std::uint64_t seed : seeds) {
+      DiceTray tray;
+      tray.throwDice(seed);
+      std::optional<std::pair<int, int>> shown;
+      for (int i = 0; i < kMostSeconds / step && !tray.settled(); ++i) {
+        tray.step(step);
+        if (tray.looksStill() && !shown)
+          shown = tray.faces();
+      }
+      ASSERT_TRUE(tray.settled()) << "seed " << seed << " step " << step;
+      EXPECT_EQ(tray.faces(), shown) << "seed " << seed << " step " << step;
+      for (int d = 0; d < 2; ++d) {
+        EXPECT_NEAR(static_cast<double>(tray.position(d).y), DiceTray::kDieSize / 2, 0.02)
+            << "seed " << seed << " die " << d << " step " << step;
+        cyclone::Matrix4 turned;
+        turned.setOrientationAndPos(tray.orientation(d), cyclone::Vector3());
+        double upright = 0; // (how nearly straight up the likeliest of its axes is)
+        for (int axis = 0; axis < 3; ++axis)
+          upright = std::max(upright, std::abs(static_cast<double>(turned.getAxisVector(axis).y)));
+        EXPECT_GT(upright, 0.99) << "seed " << seed << " die " << d << " step " << step;
+      }
+    }
+}
+
+// A seed throws the same way whatever compiled it: its numbers drawn in the
+// order written (as a call's arguments they were drawn in the compiler's
+// own order: another throw for the same seed on Windows)
+TEST(DiceTrayTest, ASeedsNumbersAreDrawnInOrder) {
+  constexpr std::uint64_t kSeed = 10;
+  SeededRandom::Generator random(kSeed);
+  const auto between = [&random](double low, double high) {
+    return low + (high - low) * random.below(1u << 16) / double((1u << 16) - 1);
+  };
+  DiceTray tray;
+  tray.throwDice(kSeed);
+  for (int d = 0; d < 2; ++d) {
+    const double z = (d == 0 ? -1 : 1) * between(0.6, 1.8);
+    const double y = between(1.5, 3.2);
+    EXPECT_NEAR(static_cast<double>(tray.position(d).z), z, 0.001) << d;
+    EXPECT_NEAR(static_cast<double>(tray.position(d).y), y, 0.001) << d;
+    std::array<double, 4> turn{};
+    for (double &part : turn)
+      part = between(-1, 1);
+    const double length =
+        std::sqrt(turn[0] * turn[0] + turn[1] * turn[1] + turn[2] * turn[2] + turn[3] * turn[3]);
+    const cyclone::Quaternion is = tray.orientation(d);
+    EXPECT_NEAR(static_cast<double>(is.r), turn[0] / length, 0.002) << d;
+    EXPECT_NEAR(static_cast<double>(is.i), turn[1] / length, 0.002) << d;
+    EXPECT_NEAR(static_cast<double>(is.j), turn[2] / length, 0.002) << d;
+    EXPECT_NEAR(static_cast<double>(is.k), turn[3] / length, 0.002) << d;
+    for (int i = 0; i < 6; ++i) // (its velocity and spin)
+      (void)between(0, 1);
   }
 }
 
@@ -72,7 +146,7 @@ TEST(DiceTrayTest, TheDiceLookStillSoonerShowingTheRoll) {
       tray.throwDice(seed);
       std::optional<std::pair<int, int>> looked;
       double looksAt = 0, settledAt = 0, t = 0;
-      for (int i = 0; i < 15 / step && (settledAt == 0 || t < settledAt + 1); ++i) {
+      for (int i = 0; i < (kMostSeconds + 1) / step && (settledAt == 0 || t < settledAt + 1); ++i) {
         tray.step(step);
         t += step;
         EXPECT_TRUE(!tray.settled() || tray.looksStill()) << "seed " << seed;
@@ -136,7 +210,7 @@ TEST(DiceTrayTest, DiceBounceOffWhatStandsInTheGlass) {
     none.throwDice(seed);
     tray.throwDice(seed);
     bool apart = false;
-    for (int i = 0; i < 60 * 15 && !tray.settled(); ++i) {
+    for (int i = 0; i < 60 * kMostSeconds && !tray.settled(); ++i) {
       empty.step(kStep);
       none.step(kStep);
       tray.step(kStep);

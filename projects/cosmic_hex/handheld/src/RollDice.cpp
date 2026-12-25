@@ -102,7 +102,9 @@ std::optional<std::pair<int, int>> RollDice::update(double now) {
     knocks_.clear();
   // A watchdog (White, Making Embedded Systems, "Watchdog"): dice still
   // moving after kMostSecondsRolling are thrown again (the next seed), so a
-  // roll can't hold the game up (none of 60,000 test throws needed it)
+  // roll can't hold the game up (none of 2.4 million test throws needed it,
+  // in the three arithmetics at 30 and 60 steps a second: they looked
+  // still within 7.3 s)
   if (stage_ == Stage::Rolling && !tray_->looksStill() && now - thrownAt_ > kMostSecondsRolling) {
     ++seed_;
     throwTray(now);

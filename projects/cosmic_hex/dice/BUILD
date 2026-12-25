@@ -31,6 +31,7 @@ cc_test(
     srcs = ["tests/DiceTray_test.cpp"],
     deps = [
         ":dice",
+        "//projects/seeded_random",
         "@gtest//:gtest_main",
     ],
 )
