@@ -127,6 +127,7 @@ cc_library(
     deps = [
         "//projects/expected_capabilities",
         "//projects/scratchpadd/scene/" + package,
+        "@glfw",
         "@gtest//:gtest_main",
     ],
 ) for backend, package, compatible in [

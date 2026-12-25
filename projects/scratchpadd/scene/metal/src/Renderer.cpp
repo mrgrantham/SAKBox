@@ -6,6 +6,7 @@
 // (Surface.hpp), then shown.
 #include "Backend.hpp"
 
+#include <ScratchPadd/Scene/Desktop/TextureChecks.hpp>
 #include <ScratchPadd/Scene/OverlayText.hpp>
 
 #include <glm/gtc/matrix_inverse.hpp>
@@ -646,13 +647,7 @@ Mesh Renderer::load(const MeshData &mesh) {
 }
 
 Texture Renderer::load(const TextureImage &image) {
-  // (held to a console's texture memory: past it, no texture, as there)
-  if (backend_->textureBudget && image.width > 0 && image.height > 0 &&
-      !backend_->textureBudget->takeImage(image.width, image.height))
-    return {};
-  if (image.width <= 0 || image.height <= 0 ||
-      (!image.pixels.empty() && image.pixels.size() < static_cast<std::size_t>(image.width) *
-                                                          static_cast<std::size_t>(image.height)))
+  if (!canLoad(image) || !takeRoom(backend_->textureBudget, image))
     return {};
   const Metal::Pool pool;
   backend_->textures.push_back(textureOf(image));
@@ -660,15 +655,11 @@ Texture Renderer::load(const TextureImage &image) {
 }
 
 bool Renderer::replace(Texture texture, const TextureImage &image, int firstRow) {
-  if (!texture || texture.id > backend_->textures.size() || !backend_->textures[texture.id - 1] ||
-      image.width <= 0 || image.height <= 0 || firstRow < 0 ||
-      image.pixels.size() <
-          static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height))
+  if (!texture || texture.id > backend_->textures.size())
     return false;
   MTL::Texture *loaded = backend_->textures[texture.id - 1];
-  if (static_cast<NS::UInteger>(image.width) != loaded->width() ||
-      static_cast<NS::UInteger>(firstRow) + static_cast<NS::UInteger>(image.height) >
-          loaded->height())
+  if (!loaded || !canReplace(static_cast<int>(loaded->width()), static_cast<int>(loaded->height()),
+                             image, firstRow))
     return false;
   const Metal::Pool pool;
   backend_->waitForTheGpu(); // (a frame still being drawn may use it)

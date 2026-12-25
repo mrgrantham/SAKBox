@@ -4,6 +4,7 @@
 // overlay drawn last, in screen points.
 #include "Backend.hpp"
 
+#include <ScratchPadd/Scene/Desktop/TextureChecks.hpp>
 #include <ScratchPadd/Scene/OverlayText.hpp>
 
 #include <glm/gtc/matrix_inverse.hpp>
@@ -311,9 +312,9 @@ void Renderer::Backend::makeFontAtlas() {
 
 Renderer::Backend::~Backend() {
   useContext();
-  for (GLuint texture : textures)
-    if (texture)
-      glDeleteTextures(1, &texture);
+  for (const LoadedTexture &texture : textures)
+    if (texture.name)
+      glDeleteTextures(1, &texture.name);
   for (const LoadedMesh &mesh : meshes) {
     if (mesh.vao) {
       glDeleteVertexArrays(1, &mesh.vao);
@@ -353,11 +354,11 @@ void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Materia
   glUniform1f(uniform.outlined, material.outline ? 1.0f : 0.0f);
   // Its texture, on unit 0 (the edge pass binds its own afterwards)
   const bool textured = material.texture && material.texture.id <= textures.size() &&
-                        textures[material.texture.id - 1];
+                        textures[material.texture.id - 1].name;
   glUniform1i(uniform.textured, textured ? 1 : 0);
   if (textured) {
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, textures[material.texture.id - 1]);
+    glBindTexture(GL_TEXTURE_2D, textures[material.texture.id - 1].name);
     glUniform1i(uniform.texture, 0);
   }
   glUniform1i(uniform.toonBands, material.shading == Material::Shading::Toon
@@ -539,15 +540,9 @@ Mesh Renderer::load(const MeshData &mesh) {
 }
 
 Texture Renderer::load(const TextureImage &image) {
-  // (held to a console's texture memory: past it, no texture, as there)
-  if (backend_->textureBudget && image.width > 0 && image.height > 0 &&
-      !backend_->textureBudget->takeImage(image.width, image.height))
+  if (!canLoad(image) || !takeRoom(backend_->textureBudget, image))
     return {};
   const bool blank = image.pixels.empty(); // (made see-through, filled by replace)
-  if (image.width <= 0 || image.height <= 0 ||
-      (!blank && image.pixels.size() < static_cast<std::size_t>(image.width) *
-                                           static_cast<std::size_t>(image.height)))
-    return {};
   const std::vector<Colour> clear(
       blank ? static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height) : 0,
       Colour{0, 0, 0, 0});
@@ -565,18 +560,18 @@ Texture Renderer::load(const TextureImage &image) {
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  backend_->textures.push_back(texture);
+  backend_->textures.push_back({texture, image.width, image.height});
   return {static_cast<std::uint32_t>(backend_->textures.size())};
 }
 
 bool Renderer::replace(Texture texture, const TextureImage &image, int firstRow) {
-  if (!texture || texture.id > backend_->textures.size() || !backend_->textures[texture.id - 1] ||
-      firstRow < 0 ||
-      image.pixels.size() <
-          static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height))
+  if (!texture || texture.id > backend_->textures.size())
+    return false;
+  const Backend::LoadedTexture &loaded = backend_->textures[texture.id - 1];
+  if (!loaded.name || !canReplace(loaded.width, loaded.height, image, firstRow))
     return false;
   backend_->useContext();
-  glBindTexture(GL_TEXTURE_2D, backend_->textures[texture.id - 1]);
+  glBindTexture(GL_TEXTURE_2D, loaded.name);
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
   // (its rows, from firstRow: the whole picture, or a band of it)
   glTexSubImage2D(GL_TEXTURE_2D, 0, 0, firstRow, image.width, image.height, GL_RGBA,
@@ -588,12 +583,12 @@ bool Renderer::replace(Texture texture, const TextureImage &image, int firstRow)
 void Renderer::unload(Texture texture) {
   if (!texture || texture.id > backend_->textures.size())
     return;
-  GLuint &loaded = backend_->textures[texture.id - 1];
-  if (!loaded)
+  Backend::LoadedTexture &loaded = backend_->textures[texture.id - 1];
+  if (!loaded.name)
     return;
   backend_->useContext();
-  glDeleteTextures(1, &loaded);
-  loaded = 0;
+  glDeleteTextures(1, &loaded.name);
+  loaded = {};
 }
 
 void Renderer::unload(Mesh mesh) {

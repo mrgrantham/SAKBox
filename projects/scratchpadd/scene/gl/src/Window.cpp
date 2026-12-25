@@ -56,14 +56,17 @@ void show(Display &display) {
                  surface.lastFrame.data());
   }
   glfwSwapBuffers(display.glfw());
-  // GLFW 3.3 on macOS can render into a quarter of a high-DPI window until
-  // the window moves once
+#ifdef __APPLE__
+  // GLFW on macOS can render into a quarter of a high-DPI window until the
+  // window moves once: moved, and put back, as an app may remember its place
   if (!surface.nudged) {
     int x = 0, y = 0;
     glfwGetWindowPos(display.glfw(), &x, &y);
     glfwSetWindowPos(display.glfw(), x + 1, y);
+    glfwSetWindowPos(display.glfw(), x, y);
     surface.nudged = true;
   }
+#endif
 }
 
 } // namespace WindowBackend

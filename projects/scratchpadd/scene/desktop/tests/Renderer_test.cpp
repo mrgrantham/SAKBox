@@ -8,11 +8,14 @@
 #include <ScratchPadd/Scene/Primitives.hpp>
 #include <ScratchPadd/Scene/Scene.hpp>
 
+#include <GLFW/glfw3.h>
 #include <gtest/gtest.h>
 
 #include <array>
 #include <cstdlib>
 #include <functional>
+#include <limits>
+#include <span>
 
 using namespace ScratchPadd::Scene;
 
@@ -440,6 +443,48 @@ TEST_F(RendererTest, AReplacedTextureShowsItsNewPicture) {
   EXPECT_FALSE(renderer->replace(Texture{}, TextureImage{8, 8, std::vector<Colour>(64)}));
 }
 
+// A picture that doesn't fit isn't put in a texture, which stays as it was:
+// another width, rows above or past the bottom, colours missing (OpenGL took
+// any, saying it had)
+TEST_F(RendererTest, OnlyAPictureThatFitsReplacesATextures) {
+  const std::vector<Colour> green(256, Colour{0, 255, 0}), blue(256, Colour{0, 0, 255});
+  const Texture texture = renderer->load(TextureImage{8, 8, green});
+  ASSERT_TRUE(texture);
+  const auto replaced = [&](int width, int height, int firstRow = 0) {
+    return renderer->replace(texture, TextureImage{width, height, blue}, firstRow);
+  };
+  EXPECT_FALSE(replaced(4, 8));
+  EXPECT_FALSE(replaced(16, 8));
+  EXPECT_FALSE(replaced(8, 9));
+  EXPECT_FALSE(replaced(8, 4, 5));
+  EXPECT_FALSE(replaced(8, 4, -1));
+  EXPECT_FALSE(replaced(8, 4, std::numeric_limits<int>::max()));
+  EXPECT_FALSE(replaced(8, 0));
+  EXPECT_FALSE(replaced(0, 8));
+  EXPECT_FALSE(replaced(-8, -8));
+  EXPECT_FALSE(renderer->replace(texture, TextureImage{8, 8, std::span(blue).first(63)}));
+  const Material material{.shading = Material::Shading::Unlit, .texture = texture};
+  const auto draw = [&] { renderer->draw(box, Transform::identity(), material); };
+  expectNear(frame(draw, {{centreX(), centreY()}})[0], {0, 255, 0});
+
+  // Bands that fit are: its top half, then its bottom one
+  EXPECT_TRUE(replaced(8, 4));
+  EXPECT_TRUE(replaced(8, 4, 4));
+  expectNear(frame(draw, {{centreX(), centreY()}})[0], {0, 0, 255});
+}
+
+// Only a picture with a size and all its colours is loaded, and one that
+// isn't takes none of a console's texture memory the renderer is held to
+TEST_F(RendererTest, OnlyAWholePictureIsLoaded) {
+  const std::vector<Colour> red(64 * 64, Colour{255, 0, 0});
+  renderer->setTextureBudget(TextureMemory{.slotBytes = 64 * 64 * 2, .slots = 1});
+  EXPECT_FALSE(renderer->load(TextureImage{0, 64, red}));
+  EXPECT_FALSE(renderer->load(TextureImage{64, -64, red}));
+  EXPECT_FALSE(renderer->load(TextureImage{64, 64, std::span(red).first(64 * 64 - 1)}));
+  EXPECT_TRUE(renderer->load(TextureImage{64, 64, red}));
+  EXPECT_FALSE(renderer->load(TextureImage{8, 8, red})); // (no room left)
+}
+
 // Textures and meshes given back, and a texture's picture replaced, in the
 // middle of a frame (a desktop's tile faces drawn again as the board is
 // drawn, the camera close up): the frame still ends, and shows what it drew
@@ -635,6 +680,25 @@ TEST_F(RendererTest, ViewsDrawIntoTheirPartOfTheScreen) {
   expectNear(at(w * 3 / 4, h / 2), {0, 255, 0});
   expectNear(at(w / 2 + 3, 5), {0, 0, 40});
   expectNear(at(w * 3 / 4 + 40, h / 2), {0, 0, 40});
+}
+
+// A window stays where it is as it shows its frames (OpenGL's moved a point
+// right with its first, and an app that remembers its window's place opened
+// it one further along each run)
+TEST_F(RendererTest, ShowingAFrameLeavesTheWindowWhereItIs) {
+  const auto place = [&] {
+    std::array<int, 2> at{};
+    glfwGetWindowPos(display.glfw(), &at[0], &at[1]);
+    return at;
+  };
+  glfwSetWindowPos(display.glfw(), 120, 90);
+  display.pollEvents();
+  const std::array<int, 2> before = place();
+  for (int i = 0; i < 3; ++i) {
+    frame([] {}, {});
+    display.pollEvents();
+    EXPECT_EQ(place(), before) << "after frame " << i;
+  }
 }
 
 // Two windows open at once, as a console's two screens are on a desktop:

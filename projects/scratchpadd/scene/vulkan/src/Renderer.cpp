@@ -7,6 +7,7 @@
 // Vulkan's GLSL, compiled when the renderer's made.
 #include "Backend.hpp"
 
+#include <ScratchPadd/Scene/Desktop/TextureChecks.hpp>
 #include <ScratchPadd/Scene/OverlayText.hpp>
 #include <ScratchPadd/Scene/Spirv/GlslToSpirv.hpp>
 
@@ -815,15 +816,11 @@ Mesh Renderer::load(const MeshData &mesh) {
 }
 
 Texture Renderer::load(const TextureImage &image) {
-  // (held to a console's texture memory: past it, no texture, as there)
-  if (backend_->textureBudget && image.width > 0 && image.height > 0 &&
-      !backend_->textureBudget->takeImage(image.width, image.height))
+  if (!canLoad(image) || backend_->textureSets >= Backend::kMostTextureSets ||
+      !takeRoom(backend_->textureBudget, image))
     return {};
   const std::size_t count =
       static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height);
-  if (image.width <= 0 || image.height <= 0 || backend_->textureSets >= Backend::kMostTextureSets ||
-      (!image.pixels.empty() && image.pixels.size() < count))
-    return {};
   // (a blank one: see-through, filled later by replace)
   Backend::KeptPixels kept{
       image.width, image.height,
@@ -841,16 +838,12 @@ Texture Renderer::load(const TextureImage &image) {
 }
 
 bool Renderer::replace(Texture texture, const TextureImage &image, int firstRow) {
-  if (!texture || texture.id > backend_->textures.size() ||
-      !backend_->textures[texture.id - 1].set || image.width <= 0 || image.height <= 0 ||
-      firstRow < 0 ||
-      image.pixels.size() <
-          static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height))
+  if (!texture || texture.id > backend_->textures.size() || !backend_->textures[texture.id - 1].set)
+    return false;
+  Backend::KeptPixels &kept = backend_->kept[texture.id - 1];
+  if (!canReplace(kept.width, kept.height, image, firstRow))
     return false;
   // (the band into the kept pixels, then the texture made again from them)
-  Backend::KeptPixels &kept = backend_->kept[texture.id - 1];
-  if (image.width != kept.width || firstRow + image.height > kept.height)
-    return false;
   std::copy(image.pixels.begin(),
             image.pixels.begin() + static_cast<std::ptrdiff_t>(image.width) * image.height,
             kept.pixels.begin() + static_cast<std::ptrdiff_t>(firstRow) * kept.width);

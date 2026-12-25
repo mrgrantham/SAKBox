@@ -26,7 +26,7 @@ GLuint linkProgram(const char *vertexSource, const char *fragmentSource,
                    std::string *error = nullptr);
 
 // What the OpenGL backend keeps with a window (Display::surface): whether
-// it's been nudged (see Window.cpp), and in a hidden window a copy of the
+// it's been nudged (a Mac's: see Window.cpp), and in a hidden window a copy of the
 // last frame, RGBA from the bottom row (Desktop::readPixel)
 struct WindowSurface {
   bool nudged = false;
@@ -52,6 +52,10 @@ struct Renderer::Backend {
     Bounds bounds;    // for frustum culling (Culling.hpp)
     bool doubleSided = false;
   };
+  struct LoadedTexture {
+    GLuint name = 0;
+    int width = 0, height = 0;
+  };
   // A translucent draw, kept until the end of the frame
   struct Later {
     Mesh mesh;
@@ -73,8 +77,8 @@ struct Renderer::Backend {
   void drawOverlay(const Overlay &overlay);
 
   Display &display;
-  std::vector<LoadedMesh> meshes; // by Mesh::id - 1; unloaded ones have vao 0
-  std::vector<GLuint> textures;   // by Texture::id - 1; unloaded ones are 0
+  std::vector<LoadedMesh> meshes;      // by Mesh::id - 1; unloaded ones have vao 0
+  std::vector<LoadedTexture> textures; // by Texture::id - 1; unloaded ones have name 0
   std::vector<Later> later;
   FrameCounts counting, last;                   // this frame's so far; the last one's
   std::optional<TextureMemory> textureBudget;   // (Renderer::setTextureBudget)
