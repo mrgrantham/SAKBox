@@ -8,7 +8,7 @@
 namespace ScratchPadd::DebugUi::ImGuiBackend {
 
 void start(Scene::Display &display);
-void stop();
+void stop(Scene::Display &display);
 // Before ImGui::NewFrame
 void newFrame(Scene::Display &display);
 // ImGui's draw data, rendered over the frame (in Display::present's last

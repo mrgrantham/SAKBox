@@ -15,7 +15,7 @@ void start(Scene::Display &display) {
   ImGui_ImplMetal_Init(Scene::Metal::device());
 }
 
-void stop() {
+void stop(Scene::Display &) {
   ImGui_ImplMetal_Shutdown();
   ImGui_ImplGlfw_Shutdown();
 }

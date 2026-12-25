@@ -47,7 +47,7 @@ void start(Scene::Display &display) {
           }};
 }
 
-void stop() {
+void stop(Scene::Display &) {
   vkQueueWaitIdle(Scene::Vulkan::context()->queue);
   Scene::Vulkan::imageRegistry() = {};
   ImGui_ImplVulkan_Shutdown();

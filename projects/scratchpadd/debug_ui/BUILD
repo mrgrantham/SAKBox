@@ -50,7 +50,10 @@ cc_library(
             "//projects/scratchpadd/scene/vulkan",
             "@imgui//:imgui_backend_vulkan",
         ],
-        "//conditions:default": ["@imgui//:imgui_backend_opengl3"],
+        "//conditions:default": [
+            "@glfw",
+            "@imgui//:imgui_backend_opengl3",
+        ],
     }) + select({
         # GLFW's platform backend, for the desktop backends (a GLFW window): the
         # web has no GLFW, so it drops this.
@@ -86,6 +89,23 @@ cc_test(
         ":debug_ui",
         "@gtest//:gtest_main",
         "@implot",
+    ],
+)
+
+# ImGui drawn in hidden windows, with the build's desktop backend, so it needs
+# a display
+cc_test(
+    name = "DebugUi_test",
+    size = "small",
+    srcs = ["tests/DebugUi_test.cpp"],
+    tags = ["display"],
+    deps = [
+        ":debug_ui",
+        "//projects/expected_capabilities",
+        "//projects/scratchpadd/scene",
+        "//projects/scratchpadd/scene/desktop",
+        "@gtest//:gtest_main",
+        "@imgui",
     ],
 )
 

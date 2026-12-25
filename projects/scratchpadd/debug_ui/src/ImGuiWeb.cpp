@@ -119,7 +119,7 @@ void feedInput(ImGuiIO &io) {
 // version for Emscripten, as the desktop's "#version 330" isn't valid there
 void start(Scene::Display &) { ImGui_ImplOpenGL3_Init(nullptr); }
 
-void stop() { ImGui_ImplOpenGL3_Shutdown(); }
+void stop(Scene::Display &) { ImGui_ImplOpenGL3_Shutdown(); }
 
 // The display's size (GLFW's newFrame sets it on the desktop) and the page's
 // input, before ImGui::NewFrame

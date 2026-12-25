@@ -25,7 +25,7 @@ Ui::Ui(Scene::Display &display, Theme::Colors colors) : display_(display) {
 
 Ui::~Ui() {
   display_.stopDrawingLast(drawing_);
-  ImGuiBackend::stop();
+  ImGuiBackend::stop(display_);
   ImPlot::DestroyContext();
   ImGui::DestroyContext();
 }

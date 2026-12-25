@@ -879,6 +879,7 @@ Each test file is named after what it tests, as `<Source>_test.cpp` (see the top
   - With a virtual MIDI port as the keyboard (and `portFilter()` listening to it alone): a note reaching listeners with its port and playing on AudioPadd's instrument, `playThrough` off, and a keyboard unplugged (skipped without a MIDI system, as in Linux containers). Windows' MIDI has no virtual ports, so there the keyboard is a loopback pair made with [Windows MIDI Services](https://aka.ms/midi)' console (`midi loopback create`), and unplugging it removes the pair
   - it skips without those tools. Under ThreadSanitizer it uses `tests/tsan_suppressions.txt`, which hides races TSan reports inside RtMidi's Core MIDI callback because it can't see Core MIDI's own ordering
 - **`debug_ui:Theme_test`**: The compiled-in fonts are TrueType fonts; the theme sets the text and title fonts (different ones), the spacing, and the dark and light palettes
+- **`debug_ui:DebugUi_test`**: ImGui drawn over its own window's frames, and let go of, with another window opened since and drawn in between, with the build's desktop backend. Tagged `display`
 - **`debug_ui:ControlPanels_test`**:
   - A window's controls: a tab per padd in the order they first answered, updated in place, removed when the padd has no controls left
   - tabs labelled without "Padd"
