@@ -81,6 +81,12 @@ public:
     for (const double end = now + seconds; now < end;)
       frame();
   }
+  // The time on, before its next frame: when the app hears a touch or a
+  // button, and a scripted player looks
+  void betweenFrames() {
+    now += kFrame / 2;
+    shows.setNow(timeAt(now));
+  }
   // Frames until `done` says so (at most `seconds`): whether it did
   bool framesUntil(const std::function<bool()> &done, double seconds = 20) {
     for (const double end = now + seconds; now < end; frame())
@@ -295,6 +301,43 @@ State withAGasGiant(State state) {
   return state;
 }
 } // namespace
+
+// Salvage's choice waits for you with your home's pay queued behind its find
+// (between devices a turn can go on before its home has paid): the pay isn't
+// playing, however long the choice takes, so a player waiting for the shows
+// to finish makes it (the scripted player waited for ever). It shows once
+// the find has gone back
+TEST(GameShowsTest, AHomesPayBehindSalvageDoesntHoldUpItsChoice) {
+  Stage stage(true);
+  State state = mainPart(0);
+  stage.arrive(TestTables::snapshotWith(state));
+  stage.frame();
+  state.zone.front().flipped = true;
+  state.zone.front().find = Find::Salvage;
+  state.phase = Phase::Salvage;
+  state.salvageLeft = state.settings.salvageResources;
+  stage.arrive(TestTables::snapshotWith(
+      state, {{0, {Kind::RollHomeDie, static_cast<int>(Resource::Minerals)}},
+              {0, {Kind::RevealFind, static_cast<int>(Find::Salvage)}}}));
+  ASSERT_TRUE(stage.framesUntil(
+      [&] { return stage.shows.discovery().waitingForChoice(stage.shows.showsNow()); }));
+  for (int i = 0; i < 60; ++i) {
+    stage.betweenFrames();
+    ASSERT_FALSE(stage.shows.showsPlaying()) << "at " << stage.now;
+    ASSERT_FALSE(stage.shows.holding());
+    stage.frame();
+  }
+  ASSERT_NE(stage.shows.homePay().current(), nullptr); // (still to come)
+  // (the choice made: the find goes back, and the home pays)
+  state.phase = Phase::Main;
+  state.salvageLeft = 0;
+  const Action take{Kind::TakeSalvage, static_cast<int>(Resource::Water)};
+  stage.arrive(TestTables::snapshotWith(state, {{0, take}, {0, take}}));
+  ASSERT_TRUE(
+      stage.framesUntil([&] { return stage.shows.overBoard() == GameShows::OverBoard::HomePay; }));
+  stage.betweenFrames();
+  EXPECT_TRUE(stage.shows.showsPlaying());
+}
 
 // What a ship turned over waits for it to land, however it was moved and at
 // every pace: a find never moves, nor has its close-up drawn, while the

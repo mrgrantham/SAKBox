@@ -106,6 +106,21 @@ cc_test(
     ],
 )
 
+# The same with the app's shows and touch panel on each seat, on a clock of
+# the test's own: no show queued behind another stops the game
+cc_test(
+    name = "ScreensBetweenDevices_test",
+    size = "medium",
+    srcs = ["tests/ScreensBetweenDevices_test.cpp"],
+    deps = [
+        ":net_play",
+        "//projects/cosmic_hex/handheld",
+        "//projects/cosmic_hex/rules",
+        "//projects/scratchpadd/texture_recipe",
+        "@gtest//:gtest_main",
+    ],
+)
+
 # The same over the bridge on localhost: a host and three that join, each
 # system as on its own device
 cc_test(

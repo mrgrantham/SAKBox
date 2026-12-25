@@ -1156,7 +1156,12 @@ bool GameShows::showsPlaying() const { return showsPlayingButTheDeal() || game_.
 // (the cards dealt wait for your choice: on till it's made)
 bool GameShows::showsPlayingButTheDeal() const {
   const double t = showsNow();
-  const bool homePay = game_.homePay.moving(t) && !game_.homePay.waitingForGame(t);
+  // (one due while another has the stage is still to come, put back each
+  // frame: takeTurn. Taken for playing between frames, a home's pay queued
+  // behind a find that waits for its salvage kept a player who waits for
+  // the shows, the scripted one, from ever choosing)
+  const bool homePay =
+      game_.homePay.moving(t) && !game_.homePay.waitingForGame(t) && !onStage(ShowKind::Discovery);
   // (a find waiting for its choice: the game goes on, for it to be made)
   const bool discovery = (game_.discovery.moving(t) && !game_.discovery.waitingForChoice(t)) ||
                          game_.discovery.aboutToStart();
