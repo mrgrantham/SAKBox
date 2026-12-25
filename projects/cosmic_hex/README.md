@@ -276,7 +276,7 @@ A game between devices, each person on their own (`net_play/`: built and tested 
 - **Each seat gets every move as it may see it** (`redactFor`), numbered from 1, with the checksum of the open state after it (`publicChecksum`). A device whose view gives another checksum, or that misses a move, asks for its whole stream again and replays it from the start. No stream holds another player's card.
 - **The host throws the dice:** a person's roll is an intent, and the host decides the faces with the dealer's draws (`TableGame::dealDice`), the bots' rolls too; every device is told them as a move.
   - **Each device's screens throw their dice to land on them** (`TableSnapshot::hostRolls`, `RollDice::throwFrom` with the faces): Roll (or A) asks for the roll as a move, and when anyone's roll comes, its throw is rehearsed unseen in a glass of its own, then thrown for real from the same start, the dice's numbers turned to show the host's faces (`DiceTray::showFaces`, as `DiceInTurn` does for who goes first); the roll's pay waits for the dice to go.
-  - **Your Roll waits for your turn's shows:** it's asked for once your turn's banner and your home's pay have shown, and the roll before it (`GameShows::shownBeforeRoll`, what a roll waits for on one device). Pressed sooner, it's kept and asked for then, as on one device; B, Quick and Off bring it sooner. So every person's dice are seen on every screen. A bot's can still go unseen when bots play one after another, as the host lets them go on after 3 s.
+  - **Your Roll waits for your turn's shows:** it's asked for once your turn's banner and your home's pay have shown, and the roll before it (`GameShows::shownBeforeRoll`, what a roll waits for on one device). Pressed sooner, it's kept and asked for then, as on one device; B, Quick and Off bring it sooner. So every person's dice are seen on every screen. A bot's can still go unseen when bots play one after another ([known issues](#known-issues)).
 - **Turn order is the roll's:** everyone rolls, highest first, ties rolling again among themselves (`rollForOrder`), and the table is seated in that order, seat 0 first. Each device gets its seat, everyone's names in that order and the roll's dice.
 - **The host's bots wait for the screens:** each device says how far its screens have shown the game (`Shown`), and before a bot's move or roll the host waits until every device has shown the last move, 3 s at most (`HostSettings::paceCap`). The dealer's draws don't wait. A device with no screens says so at once (`SeatSettings::showFor`).
 - **A device gone pauses the game:** quiet (the bridge's heartbeat: nothing heard for 6 s) or left, the game waits for it, and every device is told whom it waits for (`Status`). Back, the device gets its seat again (the bridge's, or by its person's name), the game from its start and its whole stream, and the game goes on, its screens told only the moves they missed (`SeatTable::takeSnapshot`). A roll asked for and never taken (its link gone, or the game paused) waits to be asked for again.
@@ -866,6 +866,14 @@ The constraints:
 The search: `--attempts N` (boards tried, 20,000 by default), `--keep N` (the best this many, different from each other, 12 by default), `--seed N`, and `--name PREFIX` (the printed layouts' names, V by default).
 
 Distances are a ship's moves along edges from a home's corners. Results come ranked by how equal every home's access to planets is (planets weighted by 1 / (1 + moves)). The library is `solver/` (`LayoutSolver.hpp`), tested on its own.
+
+## Known issues
+
+Found, measured and left for now, each with what might fix it. Take one out when it's fixed.
+
+- **A bot's dice sometimes never show, in a game between devices with two or more bots.** The game itself is right: only the roll isn't seen on a screen that has fallen behind. Never seen in the simulated games: 24 of 3,816 bots' rolls with two people and two bots, 40 of 2,856 with one person and three, none with one bot, and no person's roll in any.
+  - **Why:** the host waits 3 s at most for the screens before a bot goes on (`HostSettings::paceCap`), and a device keeps one roll still to show (`hostRoll` in `GameShows`), so the next takes its place.
+  - **What might fix it:** a queue of rolls on each device (none lost, but a screen that's behind stays behind), or a longer wait for a bot's roll.
 
 ## Tests
 
