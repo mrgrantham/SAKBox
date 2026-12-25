@@ -1,10 +1,12 @@
-// The game's sounds in the DS's AudioPadd (HardwareChannelsAudioPadd, its
-// channels a recording on the Mac), loaded as the app loads them
-// (ScreenPadd::prepare: LoadSoundImaAdpcm each, played from the program)
-// and the instrument's note played (the music's), the main memory it keeps
-// for them measured by the counting allocator and, with the samples
-// compiled in, held to the DS's share for sound
-// (PlatformProfile::soundBytes).
+// The game's sounds held to the DS's share of main memory for them
+// (PlatformProfile::soundBytes): the samples compiled in, and what the DS's
+// AudioPadd keeps for them as counted on a DS (kOnADs), as a computer's
+// pointers and library make its own count bigger, each by its own amount.
+// The same count made here (SoundsMemory) checks the DS's is still true;
+// and loading them through AudioPadd itself (HardwareChannelsAudioPadd, its
+// channels silent here), as the app does, copies no samples.
+#include "../source/SoundsMemory.hpp"
+
 #include <AudioPadd/HardwareChannelsAudioPadd.hpp>
 #include <CosmicHex/Handheld/GameSoundSamples.hpp>
 #include <CosmicHex/Handheld/PlatformProfile.hpp>
@@ -27,6 +29,17 @@ using namespace CosmicHex::Handheld;
 using Access = ScratchPadd::PaddTestAccess;
 
 namespace {
+
+// What a DS keeps for the sounds: 1,012 bytes, counted on it by the -bench
+// build in melonDS 1.1 (2026-12-24). To count again, run it and read its
+// first lines, "sounds keep" (in melonDS or on a DS: it's the allocator's
+// own count, so an emulator's is as good):
+//   bazel run //projects/cosmic_hex/ds:cosmic-hex-ds-bench
+constexpr SoundsMemory::Kept kOnADs{.sounds = 12, .bytes = 1012, .blocks = 13};
+
+// The most that can be on a computer: its pointers and sizes twice a DS's,
+// and each block rounded up to the next 16 bytes
+constexpr std::int64_t mostHere() { return 2 * kOnADs.bytes + 16 * kOnADs.blocks; }
 
 // Sends the sounds, as ScreenPadd does
 class Loader : public ScratchPadd::Base {
@@ -66,8 +79,41 @@ template <typename Condition> bool eventually(Condition condition) {
 
 } // namespace
 
+// The budget held to a DS's own count: the samples (the same bytes
+// everywhere) and what AudioPadd keeps for them there
 TEST(GameSoundsMemoryTest, TheSoundsFitTheDsShareOfMemory) {
+  const std::int64_t samples = static_cast<std::int64_t>(GameSoundSamples::bytes()) +
+                               static_cast<std::int64_t>(instrumentBytes());
+  std::printf("the game's sounds: %zu bytes of samples, the instrument's %zu, compiled in; on a DS "
+              "AudioPadd keeps %lld bytes for them; in all %lld of its %zu\n",
+              GameSoundSamples::bytes(), instrumentBytes(), static_cast<long long>(kOnADs.bytes),
+              static_cast<long long>(kOnADs.bytes + samples), kDsProfile.soundBytes);
+  EXPECT_LE(kOnADs.bytes + samples, static_cast<std::int64_t>(kDsProfile.soundBytes));
+}
+
+// The DS's count still true: the same count here has as many sounds, in no
+// more blocks, and is no bigger than the DS's can come to on a computer. If
+// this fails, AudioPadd keeps more than when the DS's was taken (more
+// sounds, a copy of one's samples, a bigger Sound): take it again
+TEST(GameSoundsMemoryTest, TheDsCountIsStillTrue) {
   ASSERT_TRUE(ScratchPadd::MemoryStats::linked());
+  const SoundsMemory::Kept here = SoundsMemory::count();
+  std::printf("here: %lld bytes for %d sounds in %lld blocks, of at most %lld\n",
+              static_cast<long long>(here.bytes), here.sounds, static_cast<long long>(here.blocks),
+              static_cast<long long>(mostHere()));
+  EXPECT_EQ(here.sounds, kOnADs.sounds) << "count them on a DS again (kOnADs)";
+  EXPECT_LE(here.blocks, kOnADs.blocks) << "count them on a DS again (kOnADs)";
+  EXPECT_LE(here.bytes, mostHere()) << "count them on a DS again (kOnADs)";
+}
+
+// Loaded as the app loads them, through AudioPadd's messages: no copies
+// made on the way
+TEST(GameSoundsMemoryTest, LoadingThroughAudioPaddKeepsNoCopies) {
+  ASSERT_TRUE(ScratchPadd::MemoryStats::linked());
+  // (not its recording, whose own list of what it's asked grew the count)
+  HardwareChannelsAudioPadd::channelsFactory() = [] {
+    return std::make_unique<SoundsMemory::SilentChannels>();
+  };
   ScratchPadd::SystemImplementation<HardwareChannelsAudioPadd, Loader> system;
   system.instantiate();
   std::thread mainThread([&] { system.start(); });
@@ -84,26 +130,20 @@ TEST(GameSoundsMemoryTest, TheSoundsFitTheDsShareOfMemory) {
   std::int64_t kept = 0;
   {
     ScratchPadd::MemoryStats::Reader reader;
+    const std::int64_t before = reader.take().all.inUse;
     for (const auto &load : loads)
       loader.send(load);
     ASSERT_TRUE(eventually([&] { return loader.loaded() == static_cast<int>(loads.size()); }));
     loader.send(
         ScratchPadd::Audio::PlayMidiEvent{ScratchPadd::Audio::MidiEvent::noteOn(0, 60, 100)});
     ASSERT_TRUE(settled());
-    kept = reader.take().all.inUse;
+    kept = reader.take().all.inUse - before;
   }
   system.stop();
   mainThread.join();
   // (the samples are in the program, compiled in, and played from there:
-  // AudioPadd keeps only their names and voices)
-  const std::size_t samples = GameSoundSamples::bytes() + instrumentBytes();
-  std::printf("the game's sounds: %zu bytes of samples, the instrument's %zu, compiled in; "
-              "AudioPadd keeps %lld bytes for them; in all %lld of the DS's %zu\n",
-              GameSoundSamples::bytes(), instrumentBytes(), static_cast<long long>(kept),
-              static_cast<long long>(kept + static_cast<std::int64_t>(samples)),
-              kDsProfile.soundBytes);
+  // AudioPadd keeps only their names and voices, as SoundsMemory counts)
+  std::printf("loaded through AudioPadd: %lld bytes kept\n", static_cast<long long>(kept));
   RecordProperty("sound_bytes_kept", std::to_string(kept));
-  EXPECT_LT(kept, static_cast<std::int64_t>(GameSoundSamples::bytes())); // (no copies)
-  EXPECT_LE(kept + static_cast<std::int64_t>(samples),
-            static_cast<std::int64_t>(kDsProfile.soundBytes));
+  EXPECT_LE(kept, mostHere()); // (no copies)
 }

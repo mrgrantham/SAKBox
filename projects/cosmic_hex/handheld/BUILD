@@ -949,13 +949,17 @@ cc_test(
     ],
 )
 
-# The game's sounds as the DS's AudioPadd keeps them (on the Mac, its
-# hardware channels a recording), held to the DS's share of main memory for
-# them (PlatformProfile::soundBytes), measured by the counting allocator
+# The game's sounds held to the DS's share of main memory for them
+# (PlatformProfile::soundBytes), by what a DS keeps for them (counted on it:
+# //projects/cosmic_hex/ds:cosmic-hex-ds-bench), checked still true by the
+# same count here (the counting allocator)
 cc_test(
     name = "GameSoundsMemory_test",
     size = "small",
-    srcs = ["tests/GameSoundsMemory_test.cpp"],
+    srcs = [
+        "source/SoundsMemory.hpp",
+        "tests/GameSoundsMemory_test.cpp",
+    ],
     deps = [
         ":handheld",
         "//projects/scratchpadd/audio:hardware_channels_audio_padd",

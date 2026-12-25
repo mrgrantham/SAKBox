@@ -4,8 +4,11 @@
 // guide: "measure CPU performance on hardware only"). So this times the
 // bots' parts on their own, before the app starts (nothing else running),
 // and shows a table to read off the screen, the same in melonDS and on a
-// console, to compare line by line.
+// console, to compare line by line. Its first lines are what the DS keeps
+// for the game's sounds (SoundsMemory: GameSoundsMemory_test's figures).
 #pragma once
+
+#include "SoundsMemory.hpp"
 
 #include <CosmicHex/Art.hpp>
 #include <CosmicHex/Handheld/RecipePixels.hpp>
@@ -47,6 +50,13 @@ inline void step(State &state, SeededRandom::Generator &random, const State &res
 // The timings, printed (to the console the caller set up)
 inline void run() {
   std::printf("Cosmic Hex bench\n\n");
+  // What the game's sounds keep in main memory
+  {
+    const auto kept = CosmicHex::Handheld::SoundsMemory::count();
+    std::printf("sounds keep   %lld bytes\n  (%d sounds, %lld blocks)\n",
+                static_cast<long long>(kept.bytes), kept.sounds,
+                static_cast<long long>(kept.blocks));
+  }
   // A clock read
   {
     const Clock::time_point start = Clock::now();
