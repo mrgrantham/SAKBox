@@ -98,8 +98,10 @@ class Graphics {};
 // window (which opens with it); and the renderer that draws it, whose
 // frames the window reads back. In the app's own layout the stage is the
 // window itself, at the window's size, and the renderer draws the docked
-// panels too
+// panels too. If the window can't open (no display, say) there's no stage, its
+// error is said on stderr, and stageError() keeps it (empty if it opened)
 void openStage(std::optional<Scene::Display> &stage, int width, int height);
+const std::string &stageError();
 void watchStage(Scene::Renderer &renderer);
 
 // Where the app draws its stage this frame: its size in the units it lays

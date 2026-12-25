@@ -16,6 +16,7 @@ void sampleNearest(Renderer &renderer, Texture texture) {
   const std::vector<GLuint> &textures = renderer.backend().textures;
   if (!texture || texture.id > textures.size() || !textures[texture.id - 1])
     return;
+  renderer.backend().useContext();
   glBindTexture(GL_TEXTURE_2D, textures[texture.id - 1]);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
@@ -56,6 +57,8 @@ void readFrame(const Renderer &renderer, FramePixels &into) {
 }
 
 struct ShaderPanel::State {
+  // (a panel isn't given a display: it's the one's it was made in)
+  void *context = currentContext();
   GLuint framebuffer = 0, texture = 0, depth = 0;
   GLuint program = 0, vao = 0, vbo = 0, ebo = 0;
   GLsizei indexCount = 0;
@@ -100,6 +103,7 @@ ShaderPanel::ShaderPanel(int width, int height, const std::string &vertexSource,
 
 ShaderPanel::~ShaderPanel() {
   State &s = *state_;
+  useContext(s.context);
   glDeleteVertexArrays(1, &s.vao);
   glDeleteBuffers(1, &s.vbo);
   glDeleteBuffers(1, &s.ebo);
@@ -113,6 +117,7 @@ std::uint64_t ShaderPanel::imageId() const { return state_->texture; }
 
 void ShaderPanel::render(float seconds, float mouseX, float mouseY, bool mouseDown, Colour colour) {
   const State &s = *state_;
+  useContext(s.context);
   GLint viewport[4];
   glGetIntegerv(GL_VIEWPORT, viewport);
   glBindFramebuffer(GL_FRAMEBUFFER, s.framebuffer);

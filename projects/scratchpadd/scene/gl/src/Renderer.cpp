@@ -255,6 +255,7 @@ void describeVertices() {
 }
 
 Renderer::Backend::Backend(Display &display) : display(display) {
+  useContext();
   program = linkProgram(kVertexShader, kFragmentShader);
   auto at = [this](const char *name) { return glGetUniformLocation(program, name); };
   uniform = {at("uModel"),       at("uNormalMatrix"), at("uViewProj"),        at("uWorldSnap"),
@@ -309,6 +310,7 @@ void Renderer::Backend::makeFontAtlas() {
 }
 
 Renderer::Backend::~Backend() {
+  useContext();
   for (GLuint texture : textures)
     if (texture)
       glDeleteTextures(1, &texture);
@@ -501,6 +503,7 @@ Renderer::Renderer(Display &display) : backend_(std::make_unique<Backend>(displa
 Renderer::~Renderer() = default;
 
 Mesh Renderer::load(const MeshData &mesh) {
+  backend_->useContext();
   Backend::LoadedMesh loaded;
   const std::vector<std::uint32_t> indices = triangleList(mesh);
   glGenVertexArrays(1, &loaded.vao);
@@ -548,6 +551,7 @@ Texture Renderer::load(const TextureImage &image) {
   const std::vector<Colour> clear(
       blank ? static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height) : 0,
       Colour{0, 0, 0, 0});
+  backend_->useContext();
   GLuint texture = 0;
   glGenTextures(1, &texture);
   glBindTexture(GL_TEXTURE_2D, texture);
@@ -571,6 +575,7 @@ bool Renderer::replace(Texture texture, const TextureImage &image, int firstRow)
       image.pixels.size() <
           static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height))
     return false;
+  backend_->useContext();
   glBindTexture(GL_TEXTURE_2D, backend_->textures[texture.id - 1]);
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
   // (its rows, from firstRow: the whole picture, or a band of it)
@@ -584,8 +589,10 @@ void Renderer::unload(Texture texture) {
   if (!texture || texture.id > backend_->textures.size())
     return;
   GLuint &loaded = backend_->textures[texture.id - 1];
-  if (loaded)
-    glDeleteTextures(1, &loaded);
+  if (!loaded)
+    return;
+  backend_->useContext();
+  glDeleteTextures(1, &loaded);
   loaded = 0;
 }
 
@@ -595,6 +602,7 @@ void Renderer::unload(Mesh mesh) {
   Backend::LoadedMesh &loaded = backend_->meshes[mesh.id - 1];
   if (!loaded.vao)
     return;
+  backend_->useContext();
   glDeleteVertexArrays(1, &loaded.vao);
   glDeleteBuffers(1, &loaded.vbo);
   glDeleteBuffers(1, &loaded.ebo);
@@ -605,6 +613,7 @@ void Renderer::unload(Mesh mesh) {
 
 void Renderer::beginFrame(const Camera &camera, const Environment &environment) {
   Backend &b = *backend_;
+  b.useContext();
   const int width = b.display.pixelWidth(), height = b.display.pixelHeight();
   glViewport(0, 0, width, height);
   const glm::vec3 background = toGlm(environment.backgroundSeen(camera.farPlane));
@@ -703,6 +712,7 @@ void Renderer::Backend::useCamera(const Camera &seen, PixelRect rect) {
 
 void Renderer::beginView(const Camera &camera, const Viewport &viewport) {
   Backend &b = *backend_;
+  b.useContext();
   b.drawLater();
   b.useCamera(camera, pixelsOf(viewport, b.display.pixelWidth(), b.display.pixelHeight()));
 }
@@ -721,6 +731,7 @@ void Renderer::draw(Mesh mesh, const Transform &where, const Material &material)
     backend_->later.push_back({mesh, where, material, glm::length(position - backend_->eye)});
     return;
   }
+  backend_->useContext();
   backend_->drawNow(mesh, where, material);
 }
 
@@ -732,6 +743,7 @@ void Renderer::drawLines(std::span<const Vector3> ends, Colour colour) {
   for (const Vector3 &end : ends)
     vertices.push_back({end, {0, 1, 0}, Colour{}});
   Backend &b = *backend_;
+  b.useContext();
   glBindVertexArray(b.lineVao);
   glBindBuffer(GL_ARRAY_BUFFER, b.lineVbo);
   glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size() * sizeof(Vertex)),
@@ -754,6 +766,7 @@ void Renderer::drawLines(std::span<const Vector3> ends, Colour colour) {
 
 void Renderer::endFrame() {
   Backend &b = *backend_;
+  b.useContext();
   b.drawLater();
   // (the outlines and the overlay: the whole screen again)
   glDisable(GL_SCISSOR_TEST);

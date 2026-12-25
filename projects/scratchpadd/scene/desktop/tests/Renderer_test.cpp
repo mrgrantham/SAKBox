@@ -600,3 +600,56 @@ TEST_F(RendererTest, ViewsDrawIntoTheirPartOfTheScreen) {
   expectNear(at(w / 2 + 3, 5), {0, 0, 40});
   expectNear(at(w * 3 / 4 + 40, h / 2), {0, 0, 40});
 }
+
+// Two windows open at once, as a console's two screens are on a desktop:
+// each draws its own things, whichever window opened last or was drawn in
+// last, and goes on when the other closes.
+TEST_F(RendererTest, TwoDisplaysEachDrawTheirOwn) {
+  const auto picture = [](Colour colour) { return std::vector<Colour>(16, colour); };
+  const Texture red = renderer->load(TextureImage{4, 4, picture({255, 0, 0})});
+  const Material inRed{.shading = Material::Shading::Unlit, .texture = red};
+  const std::initializer_list<std::array<float, 2>> centreAndCorner{{centreX(), centreY()}, {5, 5}};
+  const auto expectARedBox = [&] {
+    const auto pixels =
+        frame([&] { renderer->draw(box, Transform::identity(), inRed); }, centreAndCorner);
+    expectNear(pixels[0], {255, 0, 0});
+    expectNear(pixels[1], {0, 0, 40});
+  };
+  expectARedBox();
+  {
+    Display other(200, 200, "Renderer_test, the other", false);
+    ASSERT_TRUE(other.isOpen()) << other.error();
+    Renderer another(other);
+    // (as many things as the first window's renderer has, so that each one's
+    // ids are the other's too)
+    const Mesh plate = another.load(MeshBuilder().box({}, {2, 2, 1}).data());
+    const Texture green = another.load(TextureImage{4, 4, picture({0, 255, 0})});
+    const Material inGreen{.shading = Material::Shading::Unlit, .texture = green};
+    const auto expectAGreenPlate = [&] {
+      another.beginFrame(camera, Environment{.background = {40, 0, 0}});
+      another.draw(plate, Transform::identity(), inGreen);
+      another.endFrame();
+      const Colour c = Desktop::readPixel(another, 100, 100);
+      expectNear({c.r, c.g, c.b}, {0, 255, 0});
+      const Colour corner = Desktop::readPixel(another, 2, 2);
+      expectNear({corner.r, corner.g, corner.b}, {40, 0, 0});
+    };
+    for (int i = 0; i < 2; ++i) {
+      expectARedBox();
+      expectAGreenPlate();
+    }
+    // A thing of one's loaded, replaced and unloaded in the middle of the
+    // other's frame
+    const auto pixels = frame(
+        [&] {
+          another.unload(another.load(TextureImage{4, 4, picture({9, 9, 9})}));
+          another.unload(another.load(MeshBuilder().box({}, {1, 1, 1}).data()));
+          EXPECT_TRUE(another.replace(green, TextureImage{4, 4, picture({0, 255, 0})}));
+          renderer->draw(box, Transform::identity(), inRed);
+        },
+        centreAndCorner);
+    expectNear(pixels[0], {255, 0, 0});
+    expectAGreenPlate();
+  }
+  expectARedBox();
+}

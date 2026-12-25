@@ -9,7 +9,16 @@
 
 #include <memory>
 
-namespace ScratchPadd::Scene::WindowBackend {
+namespace ScratchPadd::Scene {
+
+void *currentContext() { return glfwGetCurrentContext(); }
+
+void useContext(void *context) {
+  if (context != glfwGetCurrentContext())
+    glfwMakeContextCurrent(static_cast<GLFWwindow *>(context));
+}
+
+namespace WindowBackend {
 
 const std::string kName = "OpenGL 3.3";
 
@@ -36,6 +45,7 @@ std::string attach(Display &display) {
 
 void show(Display &display) {
   auto &surface = *static_cast<WindowSurface *>(display.surface());
+  useContext(display.glfw()); // (what's drawn last may have used another's)
   if (!display.visible()) {
     // A hidden window keeps a copy of each frame, for Desktop::readPixel
     surface.width = display.pixelWidth();
@@ -56,4 +66,6 @@ void show(Display &display) {
   }
 }
 
-} // namespace ScratchPadd::Scene::WindowBackend
+} // namespace WindowBackend
+
+} // namespace ScratchPadd::Scene

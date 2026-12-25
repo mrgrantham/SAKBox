@@ -31,10 +31,18 @@ namespace {
 // The one window: both screens, the swap button, the keys and the mouse
 class OneWindow {
 public:
-  OneWindow(const Window &placed, Size stage)
-      : placed_(placed), choice_(placed.screens),
-        display_(newSize(placed, stage).width, newSize(placed, stage).height, placed.title,
-                 placed.record.empty()), // (hidden, recording: read back)
+  // Its window, opened first: one that couldn't open (its error() says why)
+  // has nothing to draw in
+  static std::unique_ptr<Scene::Display> open(const Window &placed, Size stage) {
+    const Size size = newSize(placed, stage);
+    return std::make_unique<Scene::Display>(
+        size.width, size.height, placed.title,
+        placed.record.empty()); // (hidden, recording: read back)
+  }
+
+  // `opened`: open
+  OneWindow(const Window &placed, Size stage, std::unique_ptr<Scene::Display> opened)
+      : placed_(placed), choice_(placed.screens), opened_(std::move(opened)), display_(*opened_),
         renderer_(display_) {
     top_.make(renderer_, stage);
     touch_.make(renderer_, LayoutSizes{}.touch); // (until its first picture)
@@ -306,7 +314,8 @@ private:
 
   Window placed_;
   ScreenChoice choice_;
-  Scene::Display display_;
+  std::unique_ptr<Scene::Display> opened_;
+  Scene::Display &display_; // (it)
   Scene::Renderer renderer_;
   ScreenPicture top_, touch_;
   Layout layout_;
@@ -327,6 +336,14 @@ Scene::Display *gStage = nullptr;
 Scene::Renderer *gStageRenderer = nullptr;
 std::unique_ptr<OneWindow> gWindow;
 std::unique_ptr<DockedWindow> gDocked;
+std::string gStageError;
+
+// The window can't open: says why, and leaves nothing half open
+void noWindow(std::optional<Scene::Display> &stage, std::string why) {
+  std::fprintf(stderr, "No window: %s\n", why.c_str());
+  gStageError = std::move(why);
+  stage.reset();
+}
 
 } // namespace
 
@@ -395,11 +412,14 @@ Window remembered(Window window) {
 }
 
 void openStage(std::optional<Scene::Display> &stage, int width, int height) {
+  gStageError.clear();
   if (gPlaced.layout == WindowLayout::Desktop) {
     // (the stage is the window itself, the panels docked over it; hidden
     // while recording, its frames read back)
     const Size size = DockedWindow::newSize(gPlaced);
     stage.emplace(size.width, size.height, gPlaced.title, gPlaced.record.empty());
+    if (!stage->isOpen())
+      return noWindow(stage, stage->error());
     gStage = &*stage;
     gDocked = std::make_unique<DockedWindow>(gPlaced, *stage);
     stage->afterEachFrame([] {
@@ -409,8 +429,13 @@ void openStage(std::optional<Scene::Display> &stage, int width, int height) {
     return;
   }
   stage.emplace(width, height, gPlaced.title, false); // (hidden: read back)
+  if (!stage->isOpen())
+    return noWindow(stage, stage->error());
+  std::unique_ptr<Scene::Display> window = OneWindow::open(gPlaced, {width, height});
+  if (!window->isOpen())
+    return noWindow(stage, window->error());
   gStage = &*stage;
-  gWindow = std::make_unique<OneWindow>(gPlaced, Size{width, height});
+  gWindow = std::make_unique<OneWindow>(gPlaced, Size{width, height}, std::move(window));
   // (each of its frames shown in the window as soon as it's drawn: the
   // startup splash's too, which draws frames without asking keepRunning)
   stage->afterEachFrame([] {
@@ -418,6 +443,8 @@ void openStage(std::optional<Scene::Display> &stage, int width, int height) {
       gWindow->showStage(*gStageRenderer);
   });
 }
+
+const std::string &stageError() { return gStageError; }
 
 void watchStage(Scene::Renderer &renderer) {
   gStageRenderer = &renderer;

@@ -60,6 +60,8 @@ struct Renderer::Backend {
     float distance; // from the eye, to draw the farthest first
   };
 
+  // The display's context, to draw in it or to change what's in it
+  void useContext() const { Scene::useContext(display.glfw()); }
   void drawNow(Mesh mesh, const Transform &where, const Material &material);
   // The translucent meshes kept so far, farthest first, in the current view
   void drawLater();

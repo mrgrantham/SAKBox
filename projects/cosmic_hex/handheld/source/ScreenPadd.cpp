@@ -109,8 +109,10 @@ void ScreenPadd::starting() {
   // the two screens')
   if constexpr (kOnADesktop)
     stageLayout_ = ConsoleScreens::docksPanels() ? StageLayout::Desktop : StageLayout::TwoScreens;
-  if (!display_)
-    return; // (no stage to draw on)
+  if (!display_) {
+    system_->stop(); // (no stage to draw on: openStage said why)
+    return;
+  }
   // The touch panel (the bottom screen): the flat board (BoardPicture),
   // written straight into its one framebuffer when it changes
   touchScreen_.emplace();

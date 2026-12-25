@@ -92,3 +92,18 @@ cc_library(
         "@stb",  # (a recording's frames: stb_image_write)
     ],
 )
+
+# A window that can't open: its error, and no stage. No window opens, so it
+# needs no display
+cc_test(
+    name = "OpenStage_test",
+    size = "small",
+    srcs = ["tests/OpenStage_test.cpp"],
+    target_compatible_with = ["@platforms//os:macos"],
+    deps = [
+        ":desktop",
+        "//projects/scratchpadd/scene/desktop",
+        "@glfw",
+        "@gtest//:gtest_main",
+    ],
+)

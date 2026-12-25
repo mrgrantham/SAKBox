@@ -232,6 +232,6 @@ int main(int argc, char **argv) {
       CosmicHex::Handheld::App::DemoRunPadd>
       system;
   system.instantiate();
-  system.start(); // returns when ScreenPadd stops it (Quit, or a window closed)
-  return 0;
+  system.start(); // returns when ScreenPadd stops it (Quit, a window closed, or none to open)
+  return ScratchPadd::ConsoleScreens::stageError().empty() ? 0 : 1;
 }
