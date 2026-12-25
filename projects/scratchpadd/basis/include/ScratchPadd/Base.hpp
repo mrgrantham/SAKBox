@@ -800,12 +800,14 @@ private:
   // has been stopped are discarded rather than run, but for the messages of
   // a padd that finishes them.
   void processWork() {
-    for (WorkQueue::Job &job : workQueue_.takeAll()) {
+    std::vector<WorkQueue::Job> jobs = workQueue_.takeAll();
+    for (WorkQueue::Job &job : jobs) {
       if (on_ || (finishesMessages_ && job.kind == JobKind::Message)) {
         runJob(job);
       }
       pendingWork_--;
     }
+    workQueue_.giveBack(std::move(jobs));
     ++workLoopPasses_;
     // (the lock, so a waitForWorkCompletion() between checking and waiting
     // can't miss this)

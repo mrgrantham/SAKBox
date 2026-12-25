@@ -1,0 +1,127 @@
+// What the padds' work queues allocate, with the counting allocator linked:
+// nothing on a pass with no work, as most of a console app's padds have in
+// most frames, nor once a queue has its room for a job a pass. Built twice,
+// as basis's Driven_test is: with threads and without.
+#include <ScratchPadd/MemoryStats.hpp>
+#include <ScratchPadd/ScratchPadd.hpp>
+
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <memory>
+#include <optional>
+#include <string>
+#include <thread>
+
+namespace {
+
+namespace MS = ScratchPadd::MemoryStats;
+
+class MainThreadPadd : public ScratchPadd::Base {
+public:
+  using Base::Base;
+  ScratchPadd::Runs runs() override { return ScratchPadd::Runs::OnMainThread; }
+  ScratchPadd::ControlValueMap generateControls() override { return {}; }
+};
+
+// Has nothing to do
+class IdlePadd : public MainThreadPadd {
+public:
+  using MainThreadPadd::MainThreadPadd;
+  std::string name() override { return "Idle"; }
+};
+
+// Queues its next frame in each, as a console's screen does, and once
+// `burst` jobs more
+class FramesPadd : public MainThreadPadd {
+public:
+  using MainThreadPadd::MainThreadPadd;
+  std::string name() override { return "Frames"; }
+  void starting() override {
+    push([this] { frame(); });
+  }
+  int frames = 0, burst = 0;
+
+private:
+  void frame() {
+    ++frames;
+    for (; burst > 0; --burst)
+      push([] {});
+    push([this] { frame(); });
+  }
+};
+
+// Repeats, doing nothing
+class RepeatingPadd : public MainThreadPadd {
+public:
+  using MainThreadPadd::MainThreadPadd;
+  std::string name() override { return "Repeating"; }
+  std::optional<std::chrono::duration<double>> repeatInterval() override {
+    return std::chrono::milliseconds(1);
+  }
+  void repeat() override { ++repeats; }
+  int repeats = 0;
+};
+
+// A system of one padd, driven here
+template <typename Padd> struct Driven {
+  ScratchPadd::SystemImplementation<Padd> system;
+  Driven() {
+    system.instantiate();
+    system.startWorkers();
+  }
+  ~Driven() { system.shutdown(); }
+  Padd &padd() { return *std::get<std::unique_ptr<Padd>>(system.workers()); }
+  void passes(int n) {
+    for (int i = 0; i < n; ++i)
+      system.pass();
+  }
+};
+
+} // namespace
+
+TEST(WorkQueueMemoryTest, APassWithNoWorkAllocatesNothing) {
+  ASSERT_TRUE(MS::linked());
+  Driven<IdlePadd> app;
+  app.passes(3);
+  MS::Reader reader;
+  app.passes(100);
+  EXPECT_EQ(reader.take().all.allocations, 0u);
+}
+
+TEST(WorkQueueMemoryTest, AJobAPassAllocatesNothing) {
+  Driven<FramesPadd> app;
+  app.passes(3);
+  MS::Reader reader;
+  app.passes(100);
+  EXPECT_EQ(reader.take().all.allocations, 0u);
+  EXPECT_EQ(app.padd().frames, 103);
+}
+
+TEST(WorkQueueMemoryTest, ARepeatAllocatesNothing) {
+  Driven<RepeatingPadd> app;
+  const auto repeatsTo = [&](int repeats) {
+    const auto giveUpAt = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (app.padd().repeats < repeats && std::chrono::steady_clock::now() < giveUpAt) {
+      app.system.pass();
+      std::this_thread::sleep_for(std::chrono::microseconds(100));
+    }
+    EXPECT_GE(app.padd().repeats, repeats);
+  };
+  repeatsTo(5);
+  MS::Reader reader;
+  repeatsTo(25);
+  EXPECT_EQ(reader.take().all.allocations, 0u);
+}
+
+// The room a burst of work took is given back, not kept for good
+TEST(WorkQueueMemoryTest, ABurstsRoomIsGivenBack) {
+  Driven<FramesPadd> app;
+  app.passes(3);
+  MS::Reader reader;
+  app.padd().burst = 1000;
+  app.passes(1);
+  EXPECT_GT(reader.take().all.inUse, 1000 * 16);
+  app.passes(3);
+  EXPECT_LT(reader.take().all.inUse, 2048);
+}

@@ -4,8 +4,9 @@
 //
 // - Allocations, counted by the counting allocator (the library
 //   //projects/scratchpadd/memory_stats:counting_allocator, which replaces
-//   the global new and delete in an app that links it): how many, the bytes
-//   in use and the most ever, in all and for each padd. A padd's jobs run on
+//   the global new and delete in an app that links it): how many and the
+//   bytes in use, in all and for each padd, and the most each padd has had in
+//   use (its peak: there's none in all, see PaddCounts). A padd's jobs run on
 //   its own thread (or, for main-thread padds, one at a time on the main
 //   one), and Base marks the thread with the padd while a job runs, so an
 //   allocation is put down to the padd whose job made it ("(none)" outside
@@ -54,12 +55,17 @@ struct Counts {
   // Bytes now: allocated and not freed while counting (memory from before
   // counting began, freed during it, makes it lower)
   std::int64_t inUse = 0;
-  std::int64_t peak = 0; // the most in use at once, since counting began
 };
 
 struct PaddCounts {
   std::string name;
   Counts counts;
+  // The most it had in use at once, since counting began. Only a padd's is
+  // kept: padds reach theirs at different times, so the app's can't be made
+  // from them, and counting it would have every thread's allocations wait on
+  // one number (twice the cost with four threads allocating). How far the
+  // heap has grown says about as much: heap()
+  std::int64_t peak = 0;
 };
 
 // The heap as the platform's allocator reports it (known: false where it
@@ -258,16 +264,17 @@ public:
     Snapshot out;
     for (int i = 0; i < Detail::kSlots; ++i) {
       const Counts &a = now[static_cast<std::size_t>(i)], &b = taken_[static_cast<std::size_t>(i)];
-      Counts d{a.allocations - b.allocations, a.frees - b.frees,
-               a.bytesAllocated - b.bytesAllocated, a.inUse, a.peak};
+      const Counts d{a.allocations - b.allocations, a.frees - b.frees,
+                     a.bytesAllocated - b.bytesAllocated, a.inUse};
       out.all.allocations += d.allocations;
       out.all.frees += d.frees;
       out.all.bytesAllocated += d.bytesAllocated;
       out.all.inUse += d.inUse;
-      out.all.peak = std::max(out.all.peak, d.peak);
       if (d.allocations == 0 && d.frees == 0)
         continue;
-      out.padds.push_back({nameOf(i), d});
+      out.padds.push_back({nameOf(i), d,
+                           Detail::state().slots[static_cast<std::size_t>(i)].peak.load(
+                               std::memory_order_relaxed)});
     }
     std::sort(out.padds.begin(), out.padds.end(), [](const PaddCounts &x, const PaddCounts &y) {
       return x.counts.allocations > y.counts.allocations;
@@ -291,8 +298,7 @@ private:
       out[static_cast<std::size_t>(i)] = {slot.allocations.load(std::memory_order_relaxed),
                                           slot.frees.load(std::memory_order_relaxed),
                                           slot.bytesAllocated.load(std::memory_order_relaxed),
-                                          slot.inUse.load(std::memory_order_relaxed),
-                                          slot.peak.load(std::memory_order_relaxed)};
+                                          slot.inUse.load(std::memory_order_relaxed)};
     }
     return out;
   }

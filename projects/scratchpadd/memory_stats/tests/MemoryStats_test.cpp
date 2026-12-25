@@ -57,7 +57,7 @@ TEST(MemoryStatsTest, CountsWhileReadAndByOwner) {
   EXPECT_GE(again->counts.frees, 2u);
   EXPECT_EQ(again->counts.allocations, 0u); // (since the last take)
   EXPECT_LT(again->counts.inUse, tester->counts.inUse);
-  EXPECT_GE(again->counts.peak, tester->counts.inUse);
+  EXPECT_GE(again->peak, tester->counts.inUse);
 }
 
 TEST(MemoryStatsTest, AnotherThreadsAllocationsAreItsOwn) {
@@ -131,6 +131,35 @@ TEST(FrameArenaTest, AFramesAllocationsComeFromTheArena) {
     EXPECT_TRUE(arena.owns(again.get())); // (the block reused)
   }
   kept.reset(); // (heap memory, freed as ever)
+}
+
+// A frame inside another is part of it: what's made in either comes from the
+// outer arena, and can be deleted in either and after the inner one's end
+// (the thread knows one arena's memory: the outer's was given to free())
+TEST(FrameArenaTest, AFrameInsideAnotherIsPartOfIt) {
+  ScratchPadd::FrameArena outer(64 * 1024), inner(64 * 1024);
+  {
+    ScratchPadd::InFrameArena frame(outer);
+    auto before = std::make_unique<std::vector<int>>(100);
+    std::vector<int> grows(100);
+    std::unique_ptr<int> madeInside;
+    {
+      ScratchPadd::InFrameArena nested(inner);
+      madeInside = std::make_unique<int>(7);
+      EXPECT_TRUE(outer.owns(madeInside.get()));
+      grows.resize(1000); // (its first block deleted here)
+    }
+    inner.reset(); // (nothing of it in use)
+    EXPECT_EQ(inner.allocations(), 0u);
+    before.reset();
+    EXPECT_EQ(*madeInside, 7);
+    EXPECT_TRUE(outer.owns(std::make_unique<int>(8).get())); // (still in the outer frame)
+  }
+  EXPECT_NE(ScratchPadd::FrameArenaDetail::active, &outer);
+  // After both, the inner arena's own frame is its own
+  outer.reset();
+  ScratchPadd::InFrameArena frame(inner);
+  EXPECT_TRUE(inner.owns(std::make_unique<int>(9).get()));
 }
 
 // A heap budget: allocations within it work, one past it fails with

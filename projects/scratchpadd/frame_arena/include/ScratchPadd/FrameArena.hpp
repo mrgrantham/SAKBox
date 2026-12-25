@@ -24,8 +24,15 @@
 //     arena.reset(); // (every allocation of the frame given back at once)
 //   }
 //
-// Anything made in a frame must be gone by its reset(): a static first made
-// inside one would point at reused memory (so make such tables at start).
+// Anything made in a frame must be gone by its reset(), and before the
+// thread's next frame in another arena: a static first made inside one would
+// point at reused memory (so make such tables at start).
+//
+// A frame inside another is part of it, whichever arena it names: what's
+// made in either comes from the outer frame's arena, and is given back at
+// that one's reset(). (So a function with a frame of its own can be called
+// in one, and what's made in either deleted in the other: a thread's delete
+// knows the memory of one arena.)
 #pragma once
 
 #include <algorithm>
@@ -82,12 +89,13 @@ private:
   std::uint64_t taken_ = 0;
 };
 
-// While one lives, this thread's allocations come from `arena`
+// While one lives, this thread's allocations come from `arena`, or from the
+// arena of the frame it's inside
 class InFrameArena {
 public:
   explicit InFrameArena(FrameArena &arena) : before_(FrameArenaDetail::active) {
-    FrameArenaDetail::active = &arena;
-    FrameArenaDetail::recent = &arena;
+    if (!before_)
+      FrameArenaDetail::active = FrameArenaDetail::recent = &arena;
   }
   ~InFrameArena() { FrameArenaDetail::active = before_; }
   InFrameArena(const InFrameArena &) = delete;
