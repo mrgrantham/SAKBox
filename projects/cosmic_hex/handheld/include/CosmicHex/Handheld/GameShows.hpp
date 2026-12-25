@@ -76,12 +76,13 @@ public:
 
   // What the app does for it: tell the table to hold or go on, make a
   // move, send the dice's faces; draw a discovered tile's face sharp before
-  // it's shown big
+  // it's shown big (true if it had to: its show then starts with the next
+  // frame, once it's drawn)
   struct Hooks {
     std::function<void(bool held)> hold;
     std::function<void(const Action &move)> play;
     std::function<void(int first, int second)> diceRolled;
-    std::function<void(Art::Face face)> closeUpTile;
+    std::function<bool(Art::Face face)> closeUpTile;
     // (a first-time tip just shown: which are seen now, to keep on the card)
     std::function<void(const Tips &tips)> tipsSeen;
     // (the console passed to the person it waits for: they've taken it)

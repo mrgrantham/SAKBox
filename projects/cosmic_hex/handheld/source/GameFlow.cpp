@@ -33,7 +33,7 @@ void ScreenPadd::hookShows() {
       .hold = [this](bool held) { send(SetHold{held}); },
       .play = [this](const CosmicHex::Action &move) { send(PlayMove{move}); },
       .diceRolled = [this](int first, int second) { send(DiceRolled{first, second}); },
-      .closeUpTile = [this](CosmicHex::Art::Face face) { closeUpTile(face); },
+      .closeUpTile = [this](CosmicHex::Art::Face face) { return closeUpTile(face); },
       .tipsSeen = [this](const Tips &tips) { menus_.keepTips(tips); },
       .takeConsole = [this] { send(TakeConsole{}); },
 #ifdef COSMIC_HEX_DESKTOP

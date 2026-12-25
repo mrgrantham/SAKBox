@@ -229,8 +229,8 @@ private:
                 std::optional<float> top = std::nullopt);
   void drawMoves(Scene::Overlay &overlay);
   void showProfile();
-  void closeUpTile(CosmicHex::Art::Face face);
-  void closeUpTileInto(ScratchPadd::PictureSlot &slot, CosmicHex::Art::Face face, int size);
+  bool closeUpTile(CosmicHex::Art::Face face);
+  bool closeUpTileInto(ScratchPadd::PictureSlot &slot, CosmicHex::Art::Face face, int size);
   void updatePointer();
   std::optional<CosmicHex::Corner> pointerCorner() const;
   bool topMoving() const;

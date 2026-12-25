@@ -60,6 +60,7 @@ TEST(TopShowsTest, ADiscoveryHoldsTheGameUntilItsDone) {
   const auto closeUp = [&](Art::Face face) {
     ++closeUps;
     EXPECT_EQ(face, Art::Face::PlanetFuel);
+    return false; // (there already: ADiscoveryStartsOnceItsCloseUpIsDrawn)
   };
   show.update(2.0, closeUp);
   EXPECT_EQ(closeUps, 1);
@@ -79,6 +80,53 @@ TEST(TopShowsTest, ADiscoveryHoldsTheGameUntilItsDone) {
   EXPECT_FALSE(holdsGame(show, 2.0 + Discovery::kSeconds + 0.01));
   EXPECT_FALSE(show.waiting());
   EXPECT_TRUE(show.shownBig(hex));
+}
+
+// Drawing its close-up takes time (tenths of a second on a DS), so its show
+// starts once it's drawn: the next frame finds the tile still on the board,
+// its whole lift to come, and its first sound with it (its lift was spent
+// under the drawing: on the board in one frame, up in the next); its
+// close-up drawn already, it starts at once
+TEST(TopShowsTest, ADiscoveryStartsOnceItsCloseUpIsDrawn) {
+  constexpr double kDrawing = 0.4, kFrame = 1.0 / 30;
+  const auto [before, after] = aTurnOver();
+  for (const bool drawnAlready : {false, true}) {
+    DiscoveryShow show;
+    show.arrived(before, after, 1.0);
+    const Hex hex = show.current()->hex;
+    double now = 1.0;
+    int closeUps = 0;
+    // (the drawing: the clock's on by the time the next frame comes)
+    const auto closeUp = [&](Art::Face) {
+      ++closeUps;
+      if (!drawnAlready)
+        now += kDrawing;
+      return !drawnAlready;
+    };
+    show.update(now, closeUp);
+    EXPECT_TRUE(show.waiting());
+    EXPECT_EQ(show.moving(1.0), drawnAlready);
+    EXPECT_TRUE(show.stillToShow(hex, now)); // (face down on the board, or off it)
+    now += drawnAlready ? 0 : kFrame;
+    show.update(now, closeUp);
+    const auto first = show.moment(now);
+    ASSERT_TRUE(first.has_value()) << drawnAlready;
+    EXPECT_NEAR(first->up, 0, 0.01) << drawnAlready; // (on the board)
+    EXPECT_NEAR(show.startsAt().value_or(0), now, 1e-9) << drawnAlready;
+    std::vector<SoundMark> marks;
+    show.soundMarks(marks);
+    ASSERT_FALSE(marks.empty());
+    EXPECT_NEAR(marks.front().at, now + Discovery::kSecondsLiftsOff, 1e-6);
+    // (the lift seen, a frame at a time, on its way up)
+    int lifting = 0;
+    for (const double end = now + Discovery::kSecondsUp; now < end; now += kFrame) {
+      show.update(now, closeUp);
+      const auto m = show.moment(now);
+      lifting += m && m->up > 0.05f && m->up < 0.95f ? 1 : 0;
+    }
+    EXPECT_GE(lifting, 6) << drawnAlready;
+    EXPECT_EQ(closeUps, 1) << drawnAlready; // (drawn the once)
+  }
 }
 
 // Another's find shown lighter (Discovery's kBots: quicker, smaller, the

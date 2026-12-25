@@ -443,26 +443,29 @@ void ScreenPadd::drawEffectsMeter(Scene::Overlay &overlay) {
 // (PlatformProfile::closeUpSize; PictureSlot: drawn only when it isn't
 // there already), a band of rows at a time (PlatformProfile::
 // closeUpBandRows: on a DS, so a 128-pixel picture never has to be in
-// memory whole), each recipe read once
-void ScreenPadd::closeUpTile(CosmicHex::Art::Face face) {
-  closeUpTileInto(closeUps_.face, face, kThisPlatform.closeUpSize);
+// memory whole), each recipe read once. True if any was drawn (tenths of a
+// second on a DS), not already there
+bool ScreenPadd::closeUpTile(CosmicHex::Art::Face face) {
+  bool drawn = closeUpTileInto(closeUps_.face, face, kThisPlatform.closeUpSize);
   if (const CosmicHex::Handheld::Discovery::Found *found = shows_.discovery().current())
-    closeUpTileInto(closeUps_.back, found->faceDown, kThisPlatform.closeUpBackSize);
+    drawn |= closeUpTileInto(closeUps_.back, found->faceDown, kThisPlatform.closeUpBackSize);
+  return drawn;
 }
 
-void ScreenPadd::closeUpTileInto(ScratchPadd::PictureSlot &slot, CosmicHex::Art::Face face,
+bool ScreenPadd::closeUpTileInto(ScratchPadd::PictureSlot &slot, CosmicHex::Art::Face face,
                                  int size) {
   if (slot.showing(static_cast<int>(face)))
-    return; // (drawn already)
+    return false; // (drawn already)
   const auto recipe = ScratchPadd::TextureRecipe::read(CosmicHex::Art::recipeOf(face));
   if (!recipe)
-    return;
+    return false;
   slot.show(
       made(renderer_), static_cast<int>(face),
       [&](int first, int rows) {
         return recipePixels(*recipe, size, size, kThisPlatform.recipeSmoothing, {first, rows});
       },
       kThisPlatform.closeUpBandRows);
+  return true;
 }
 
 // Each frame: what the pointer points at. While the game wants you to

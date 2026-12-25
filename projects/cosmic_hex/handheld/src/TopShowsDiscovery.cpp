@@ -31,21 +31,26 @@ bool DiscoveryShow::goingBack(double now) const {
   return m && m->down > 0;
 }
 
-bool DiscoveryShow::update(double now, const std::function<void(Art::Face)> &closeUp) {
+bool DiscoveryShow::update(double now, const std::function<bool(Art::Face)> &closeUp) {
   if (queue_.empty() || !startsAt_ || now < *startsAt_)
     return false;
-  if (!closeUpDrawn_) {
-    if (closeUp)
-      closeUp(queue_.front().face);
-    closeUpDrawn_ = true;
-    startsAt_ = now; // (the show starts after the drawing)
+  if (!started_) {
+    // (`now` is the frame's start: the drawing isn't in it, but is by the
+    // next frame's)
+    if (!closeUpDrawn_) {
+      closeUpDrawn_ = true;
+      if (closeUp && closeUp(queue_.front().face))
+        return false;
+    }
+    started_ = true;
+    startsAt_ = now;
   }
   const Discovery::Moment m = Discovery::at(elapsed(now), beats());
   bool redrawMap = m.fade > 0;
   if (m.done) {
     shownBig_.push_back(queue_.front().hex);
     queue_.erase(queue_.begin());
-    closeUpDrawn_ = released_ = false;
+    closeUpDrawn_ = started_ = released_ = false;
     waited_ = 0;
     if (queue_.empty()) {
       startsAt_.reset();
@@ -57,13 +62,20 @@ bool DiscoveryShow::update(double now, const std::function<void(Art::Face)> &clo
   return redrawMap;
 }
 
+void DiscoveryShow::startIfAboutTo(double now) {
+  if (!aboutToStart())
+    return;
+  started_ = true;
+  startsAt_ = now;
+}
+
 void DiscoveryShow::waitFor(double until) {
-  if (!queue_.empty() && !closeUpDrawn_ && (!startsAt_ || *startsAt_ < until))
+  if (!queue_.empty() && !started_ && (!startsAt_ || *startsAt_ < until))
     startsAt_ = until;
 }
 
 void DiscoveryShow::soundMarks(std::vector<SoundMark> &marks) const {
-  if (queue_.empty() || !startsAt_ || !closeUpDrawn_)
+  if (queue_.empty() || !startsAt_ || !started_)
     return;
   const Discovery::Found &found = queue_.front();
   const Discovery::Beats &b = beats();
@@ -82,7 +94,7 @@ void DiscoveryShow::soundMarks(std::vector<SoundMark> &marks) const {
 }
 
 bool DiscoveryShow::started(double now) const {
-  return !queue_.empty() && startsAt_ && now >= *startsAt_ && closeUpDrawn_;
+  return !queue_.empty() && startsAt_ && now >= *startsAt_ && started_;
 }
 
 float DiscoveryShow::elapsed(double now) const {

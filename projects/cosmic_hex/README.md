@@ -649,7 +649,7 @@ Every show is seen whole unless you skip it (`GameShows`; the scripted runs chec
 - **Cards joining a flight under way** (a build's cost as the roll's pay flies) fly from when they join, after the last.
 - **Your cards gained show each time** you gain some.
 
-Pictures shown big for a moment (a discovered tile, both its back as it flies up face down and its face) are drawn again at `PlatformProfile::closeUpSize` (128 on both consoles) just before they're shown, while nothing moves, into textures kept for them. Cards need none: their icons are loaded sharp ([Art](#art)). On a DS they're drawn 16 rows at a time (`closeUpBandRows`), as a picture drawn whole needs more main memory than a game has free.
+Pictures shown big for a moment (a discovered tile, both its back as it flies up face down and its face) are drawn again at `PlatformProfile::closeUpSize` (128 on both consoles) just before they're shown, while nothing moves, into textures kept for them; a tile's show starts with the frame after, once they're drawn (tenths of a second on a DS), so its lift is seen. Cards need none: their icons are loaded sharp ([Art](#art)). On a DS they're drawn 16 rows at a time (`closeUpBandRows`), as a picture drawn whole needs more main memory than a game has free.
 
 Moves animate and the dice roll on the game's own clock (ScratchPadd's `GameClock`), which stops while a watched game is paused; the shows run on a clock of their own at the Animations setting's pace. B (Back) takes whatever is animating (the dice, who goes first, pieces moving and a ship's close-up, the turn's banner, the trade screen coming in, a turned-over tile, a pay, the cards dealt coming in) straight to its end.
 

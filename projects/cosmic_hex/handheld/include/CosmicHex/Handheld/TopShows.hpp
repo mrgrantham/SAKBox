@@ -67,12 +67,13 @@ public:
   void arrived(const State &before, const State &after, double startAt,
                std::optional<int> you = std::nullopt);
 
-  // Each frame. Before a tile starts, `closeUp` draws its face sharp (it
-  // takes a moment on a DS, so the show starts after it, while nothing
-  // moves). True while the bottom map's tile is fading in (to draw it
-  // again). (Whether it holds the game GameShows asks of waiting() and
-  // waitingForChoice: updateHolds)
-  bool update(double now, const std::function<void(Art::Face)> &closeUp);
+  // Each frame. Before a tile starts, `closeUp` draws its face sharp, true
+  // if it had to (false: drawn already, or not drawn at all). Drawing takes
+  // tenths of a second on a DS, so the show then starts with the next
+  // frame, its lift not spent under the drawing. True while the bottom
+  // map's tile is fading in (to draw it again). (Whether it holds the game
+  // GameShows asks of waiting() and waitingForChoice: updateHolds)
+  bool update(double now, const std::function<bool(Art::Face)> &closeUp);
 
   // The tile showing and where its show is; nothing before it starts
   const Discovery::Found *current() const;
@@ -80,6 +81,11 @@ public:
   const Discovery::Beats &beats() const;
   std::optional<Discovery::Moment> moment(double now) const;
   bool moving(double now) const { return moment(now).has_value(); }
+  // Its close-up just drawn, its show starting with the next frame (the
+  // stage its own already: GameShows)
+  bool aboutToStart() const { return closeUpDrawn_ && !started_; }
+  // ...started now (B pressed in that very frame: it skips it, playing)
+  void startIfAboutTo(double now);
   // The tile showing on its way back down to its place
   bool goingBack(double now) const;
   bool waiting() const { return !queue_.empty(); }
@@ -129,6 +135,7 @@ private:
   std::optional<int> you_; // (whose finds are shown in full: none, every one)
   std::optional<double> startsAt_;
   bool closeUpDrawn_ = false;
+  bool started_ = false;  // (the current tile's show, from startsAt_)
   bool released_ = false; // (the current tile's choice made and shown)
   double waited_ = 0;     // (...and how long it waited for it, facing you)
   std::vector<Hex> shownBig_;

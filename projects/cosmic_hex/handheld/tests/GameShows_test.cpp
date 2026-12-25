@@ -1368,6 +1368,192 @@ State withAShip(int turn, int owner, Corner corner) {
 }
 } // namespace
 
+// A find's close-up takes time to draw (tenths of a second on a DS): its
+// show starts once it's drawn, so its lift off the board is seen from its
+// start at every pace, its sound with it, the game held all along; B on
+// the very next frame takes it to its end, and Animations Off skips it
+TEST(GameShowsTest, AFindsLiftIsSeenHoweverLongItsCloseUpTakes) {
+  constexpr double kDrawing = 0.4;
+  const Corner from{{0, 0}, 0}, to{{0, 1}, 0};
+  State flown = withAShip(0, 0, to);
+  for (Planet &planet : flown.planets)
+    if (!planet.flipped && planet.homeOf < 0) {
+      planet.flipped = true;
+      planet.kind = PlanetKind::GasGiant;
+      planet.number = 6;
+      break;
+    }
+  for (const Animations pace : {Animations::Full, Animations::Quick, Animations::Off}) {
+    for (const bool pressB : {false, true}) {
+      Stage stage(true);
+      stage.shows.setAnimations(pace);
+      int drawn = 0;
+      stage.shows.setHooks(
+          {.hold = {}, .play = {}, .diceRolled = {}, .closeUpTile = [&](Art::Face) {
+             ++drawn;
+             stage.now += kDrawing;
+             return true;
+           }});
+      stage.arrive(TestTables::snapshotWith(withAShip(0, 0, from)));
+      stage.framesFor(0.1);
+      stage.arrive(TestTables::snapshotWith(flown));
+      ASSERT_TRUE(stage.framesUntil([&] { return drawn == 1; }));
+      EXPECT_TRUE(stage.shows.holding());
+      // (the next frame, the drawing's time gone by: still on the board; or
+      // with Animations Off, over)
+      stage.frame();
+      if (pace == Animations::Off) {
+        EXPECT_FALSE(stage.shows.discovery().waiting());
+        continue;
+      }
+      EXPECT_TRUE(stage.shows.holding());
+      const auto first = stage.shows.discovery().moment(stage.shows.showsNow());
+      ASSERT_TRUE(first.has_value());
+      EXPECT_NEAR(first->up, 0, 0.01);
+      if (pressB) {
+        stage.shows.skip(true);
+        stage.frame();
+        EXPECT_FALSE(stage.shows.discovery().waiting());
+        continue;
+      }
+      const double began = stage.now;
+      int lifting = 0;
+      ASSERT_TRUE(stage.framesUntil([&] {
+        const auto m = stage.shows.discovery().moment(stage.shows.showsNow());
+        lifting += m && m->up > 0.05f && m->up < 0.95f ? 1 : 0;
+        return !m || m->turn > 0;
+      }));
+      EXPECT_GE(lifting, 8);
+      const auto lifts = stage.heard(SoundMoment::CardFlip);
+      ASSERT_FALSE(lifts.empty());
+      const double rate = rateOf(pace);
+      EXPECT_NEAR(lifts.front().at, began + Discovery::kSecondsLiftsOff / rate, 2 * kFrame);
+      ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
+      EXPECT_EQ(drawn, 1);
+    }
+  }
+}
+
+// A banner arriving in the frame between a find's close-up drawn and its
+// show starting waits behind it, and each is seen (each waiting for the
+// other would have stopped the game)
+TEST(GameShowsTest, ABannerComingAsAFindsCloseUpIsDrawnWaitsForIt) {
+  Stage stage(true);
+  int drawn = 0;
+  stage.shows.setHooks({.hold = {}, .play = {}, .diceRolled = {}, .closeUpTile = [&](Art::Face) {
+                          ++drawn;
+                          stage.now += 0.4;
+                          return true;
+                        }});
+  const Corner corner{{0, 0}, 0};
+  State found = withAShip(0, 0, corner);
+  stage.arrive(TestTables::snapshotWith(found));
+  ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
+  for (Planet &planet : found.planets)
+    if (!planet.flipped && planet.homeOf < 0) {
+      planet.flipped = true;
+      planet.kind = PlanetKind::GasGiant;
+      planet.number = 6;
+      break;
+    }
+  stage.arrive(TestTables::snapshotWith(found));
+  ASSERT_TRUE(stage.framesUntil([&] { return drawn == 1; }));
+  found.turn = 1;
+  stage.arrive(TestTables::snapshotWith(found));
+  EXPECT_FALSE(stage.shows.banner().moving(stage.shows.gameNow()));
+  stage.frame();
+  EXPECT_TRUE(stage.shows.discovery().moving(stage.shows.showsNow()));
+  EXPECT_FALSE(stage.shows.banner().moving(stage.shows.gameNow()));
+  EXPECT_TRUE(
+      stage.framesUntil([&] { return stage.shows.banner().moving(stage.shows.gameNow()); }));
+  EXPECT_FALSE(stage.shows.discovery().waiting());
+  EXPECT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
+}
+
+namespace {
+// The game with `finds` more tiles turned over
+State withFinds(State state, int finds = 1) {
+  for (Planet &planet : state.planets)
+    if (finds > 0 && !planet.flipped && planet.homeOf < 0) {
+      planet.flipped = true;
+      planet.kind = PlanetKind::GasGiant;
+      planet.number = 6;
+      --finds;
+    }
+  return state;
+}
+
+// Close-ups that take `seconds` to draw, each counted
+void drawCloseUps(Stage &stage, int &drawn, double seconds = 0.4) {
+  stage.shows.setHooks({.hold = {},
+                        .play = {},
+                        .diceRolled = {},
+                        .closeUpTile = [&stage, &drawn, seconds](Art::Face) {
+                          ++drawn;
+                          stage.now += seconds;
+                          return true;
+                        }});
+}
+} // namespace
+
+// B pressed while a find's close-up is drawn, so handled before the next
+// frame (the find not moving yet): it's the find B skips, to its end, not
+// B's ordinary job; the next find is still to come
+TEST(GameShowsTest, BAsAFindsCloseUpIsDrawnSkipsIt) {
+  Stage stage(true);
+  int drawn = 0;
+  drawCloseUps(stage, drawn);
+  const State before = withAShip(0, 0, {{0, 0}, 0});
+  stage.arrive(TestTables::snapshotWith(before));
+  ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
+  stage.arrive(TestTables::snapshotWith(withFinds(before, 3)));
+  // (the second: nothing else on the board moves any more)
+  ASSERT_TRUE(stage.framesUntil([&] { return drawn == 2; }));
+  ASSERT_FALSE(stage.shows.piecesMoving());
+  ASSERT_FALSE(stage.shows.discovery().moving(stage.shows.showsNow()));
+  const Hex second = stage.shows.discovery().current()->hex;
+  EXPECT_TRUE(stage.shows.skippable());
+  stage.shows.skip(true);
+  stage.frame();
+  ASSERT_NE(stage.shows.discovery().current(), nullptr);
+  EXPECT_NE(stage.shows.discovery().current()->hex, second);
+  // (the third: seen whole)
+  ASSERT_TRUE(stage.framesUntil([&] { return drawn == 3; }));
+  stage.frame();
+  const double began = stage.now;
+  ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.discovery().waiting(); }));
+  EXPECT_NEAR(stage.now - began, Discovery::kSeconds, 2 * kFrame);
+  EXPECT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
+}
+
+// Your cards gained wait for the finds, all of them: not shown in the
+// frame a find's close-up is drawn, nor in the one between two finds
+TEST(GameShowsTest, YourCardsWaitForEveryFind) {
+  Stage stage(true);
+  int drawn = 0;
+  drawCloseUps(stage, drawn);
+  const State before = withAShip(0, 0, {{0, 0}, 0});
+  stage.arrive(TestTables::snapshotWith(before));
+  ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
+  State after = withFinds(before, 2);
+  after.player[0].resources[0] += 1;
+  after.ships[0].corner = {{0, 1}, 0};
+  stage.arrive(TestTables::snapshotWith(after));
+  // (B ends the ship's flight: nothing else plays as the close-up is drawn)
+  stage.framesFor(0.1);
+  stage.shows.skip(true);
+  ASSERT_TRUE(stage.shows.hand().waiting());
+  ASSERT_TRUE(stage.framesUntil([&] {
+    EXPECT_FALSE(stage.shows.hand().showing(stage.shows.showsNow()) &&
+                 stage.shows.discovery().waiting())
+        << drawn << " drawn, at " << stage.now;
+    return !stage.shows.discovery().waiting();
+  }));
+  EXPECT_EQ(drawn, 2);
+  EXPECT_TRUE(
+      stage.framesUntil([&] { return stage.shows.hand().showing(stage.shows.showsNow()); }, 1));
+}
+
 // The shows that were silent sound, each with its picture: a ship flying
 // (soft, low), a tile turned face up, a home's die spinning, settling and
 // back in its place; a bot's home at its quicker pace, yours whole

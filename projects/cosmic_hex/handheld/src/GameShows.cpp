@@ -686,10 +686,12 @@ void GameShows::updatePick() {
 }
 
 // Your cards gained shown once nothing that brings them is still showing
-// (the roll's pay, the home's, choosing one, a discovery)
+// (the roll's pay, the home's, choosing one, a discovery) or still to show
+// (a find: the next of two starts a frame after the first is done)
 void GameShows::updateHand() {
   const double t = showsNow();
-  const bool busy = showsPlaying() || game_.rollPay.waiting() || game_.pick.at(t) ||
+  const bool findToCome = game_.discovery.waiting() && !game_.discovery.waitingForChoice(t);
+  const bool busy = showsPlaying() || findToCome || game_.rollPay.waiting() || game_.pick.at(t) ||
                     game_.bannerFor || cards_.showing(t) || game_.salvage.on();
   if (game_.hand.waiting() && !game_.hand.showing(t) && !busy)
     game_.hand.start(t);
@@ -804,18 +806,19 @@ void GameShows::updateHolds() {
                            (toComeHolds && !game_.banners.empty()));
 }
 
-// Whether a show over the board has the stage, from its start until it's
-// done, its pauses for the game too: a discovery (a find and its salvage's
-// cards are one), a home's pay (its die out, waiting for the star's choice
-// or the next roll as well), a card played. Counted only while they moved,
-// a show paused for a choice gave the stage away: a tile turned over took
-// it from a home's die waiting for the star's choice, and a banner started
-// in the pause between salvage's cards, each then covered
+// Whether a show over the board has the stage, from its start (a find's,
+// from its close-up drawn, the frame before) until it's done, its pauses
+// for the game too: a discovery (a find and its salvage's cards are one),
+// a home's pay (its die out, waiting for the star's choice or the next roll
+// as well), a card played. Counted only while they moved, a show paused for
+// a choice gave the stage away: a tile turned over took it from a home's
+// die waiting for the star's choice, and a banner started in the pause
+// between salvage's cards, each then covered
 bool GameShows::onStage(ShowKind kind) const {
   const double t = showsNow();
   switch (kind) {
   case ShowKind::Discovery:
-    return game_.discovery.moving(t) || game_.salvage.onStage(t);
+    return game_.discovery.moving(t) || game_.discovery.aboutToStart() || game_.salvage.onStage(t);
   case ShowKind::HomePay:
     return game_.homePay.moving(t) && game_.homePay.out(); // (due, not out yet: it can still wait)
   case ShowKind::CardPlay:
@@ -858,6 +861,10 @@ bool GameShows::diceOrTheirPayOut() const {
 // sweeps or waits its turn (they took turns before only by luck, each timed as it came: a
 // home's die spun unseen under a discovery and then appeared half done)
 void GameShows::takeTurn(ShowKind kind) {
+  // (a find's close-up drawn: the stage is its already, and a banner come
+  // since waits for it)
+  if (kind == ShowKind::Discovery && game_.discovery.aboutToStart())
+    return;
   static constexpr std::array kOverTheBoard{ShowKind::Discovery, ShowKind::HomePay,
                                             ShowKind::CardPlay};
   const bool another = std::ranges::any_of(
@@ -1028,8 +1035,9 @@ bool GameShows::skippable() const {
       game_.tradeArrival.moving(gameNow()))
     return true;
   const double t = showsNow();
-  return game_.dealt.dealing(t) || game_.discovery.moving(t) || game_.salvage.moving(t) ||
-         game_.homePay.moving(t) || game_.rollPay.moving(t) || game_.cardPlay.moving(t);
+  return game_.dealt.dealing(t) || game_.discovery.moving(t) || game_.discovery.aboutToStart() ||
+         game_.salvage.moving(t) || game_.homePay.moving(t) || game_.rollPay.moving(t) ||
+         game_.cardPlay.moving(t);
 }
 
 // Every animation straight to its end frame (the user's: B, or every
@@ -1040,6 +1048,8 @@ void GameShows::skip(bool pressed) {
   // (the cards dealt waiting for the stage are still to come: thrown
   // afresh after, not part way)
   const bool dealtWaits = game_.dealt.on() && overBoard() != OverBoard::Dealt;
+  // (a find whose close-up was just drawn has the stage: playing already)
+  game_.discovery.startIfAboutTo(showsNow());
   // The shows: their clock on past any of their ends. Those not yet seen
   // moving in a frame (a home's pay after the banner, a discovery after the
   // ship's flight, the next card played; one due this very moment too, B
@@ -1143,7 +1153,8 @@ bool GameShows::showsPlayingButTheDeal() const {
   const double t = showsNow();
   const bool homePay = game_.homePay.moving(t) && !game_.homePay.waitingForGame(t);
   // (a find waiting for its choice: the game goes on, for it to be made)
-  const bool discovery = game_.discovery.moving(t) && !game_.discovery.waitingForChoice(t);
+  const bool discovery = (game_.discovery.moving(t) && !game_.discovery.waitingForChoice(t)) ||
+                         game_.discovery.aboutToStart();
   return !roll_.idle() || piecesMoving() || discovery || game_.salvage.moving(t) || homePay ||
          game_.rollPay.moving(t) || game_.cardPlay.moving(t) || firstRoll_.on();
 }
