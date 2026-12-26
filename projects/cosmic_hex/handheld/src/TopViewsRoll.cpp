@@ -126,8 +126,7 @@ std::array<DieShadow, 2> drawRollDice(const TopFrame &f, const RollDice &dice,
                                   : solid);
     shadows[d] = {.foot = die.foot, .size = die.shadow};
   }
-  // (a few triangles a band: a DS's two, the others' three)
-  drawTractorBeam(f.overlay, places.beam, seconds, f.width < 300 ? 2 : 3);
+  drawTractorBeam(f.overlay, places.beam, seconds, f.width < 300 ? kDsBeam : kBeam);
   return shadows;
 }
 

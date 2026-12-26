@@ -125,11 +125,21 @@ struct LeavingDie {
 LeavingDie rollDieLeaving(const ScratchPadd::Scene::Camera &camera, const RollExitPlaces &places,
                           int d, const ScratchPadd::Scene::Transform &restingPose, float seconds);
 
+// How the beam's drawn: in how many bands, each fainter toward the floor
+// (two triangles a band: as cheap on a DS), and how solid the first, where
+// it leaves the badge, at its most (0 to 255). Brighter on a desktop and a
+// 3DS, where it was hard to see over the dark board (its most solid band is
+// mostly behind the badge); see-through still, not a searchlight
+struct BeamLook {
+  int bands;
+  float alpha;
+};
+inline constexpr BeamLook kBeam{.bands = 3, .alpha = 160}, kDsBeam{.bands = 2, .alpha = 96};
+
 // The beam drawn into `overlay` `seconds` into the exit (before the badge,
-// so under it), in `bands` steps fading toward the floor (two triangles a
-// band: as cheap on a DS)
+// so under it)
 void drawTractorBeam(ScratchPadd::Scene::Overlay &overlay, const TractorBeam &beam, float seconds,
-                     int bands = 3);
+                     BeamLook look = kBeam);
 
 // ------------------------------------------------- Who goes first's dice
 

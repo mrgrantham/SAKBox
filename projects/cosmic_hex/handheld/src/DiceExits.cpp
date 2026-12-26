@@ -25,8 +25,6 @@ constexpr float kStretch = 3, kThin = 0.12f;
 // How far past its size the badge swells in its pop (it dips a little
 // under on the way back: a damped spring's)
 constexpr float kSwell = 0.35f;
-// How solid the beam is at its most (0 to 255: faint) where it leaves the badge
-constexpr float kBeamAlpha = 96;
 
 float lerp(float a, float b, float t) { return a + (b - a) * t; }
 Scene::Vector3 lerp(const Scene::Vector3 &a, const Scene::Vector3 &b, float t) {
@@ -205,8 +203,10 @@ LeavingDie rollDieLeaving(const Scene::Camera &camera, const RollExitPlaces &pla
   return die;
 }
 
-void drawTractorBeam(Scene::Overlay &overlay, const TractorBeam &beam, float seconds, int bands) {
+void drawTractorBeam(Scene::Overlay &overlay, const TractorBeam &beam, float seconds,
+                     BeamLook look) {
   const float shown = beamShown(seconds);
+  const int bands = look.bands;
   if (shown <= 0 || bands < 1)
     return;
   const float reach = beamReach(seconds);
@@ -220,7 +220,7 @@ void drawTractorBeam(Scene::Overlay &overlay, const TractorBeam &beam, float sec
     const float y0 = lerp(beam.top, bottom, t0), y1 = lerp(beam.top, bottom, t1);
     const float h0 = lerp(beam.topHalf, bottomHalf, t0), h1 = lerp(beam.topHalf, bottomHalf, t1);
     Scene::Colour colour = kWarpLight;
-    colour.a = static_cast<std::uint8_t>(std::lround(kBeamAlpha * shown * (1 - t0)));
+    colour.a = static_cast<std::uint8_t>(std::lround(look.alpha * shown * (1 - t0)));
     if (colour.a == 0)
       continue;
     overlay.triangle(beam.x - h0, y0, beam.x + h0, y0, beam.x + h1, y1, colour);

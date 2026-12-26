@@ -203,22 +203,26 @@ TEST(DiceExits, TheDiceArePulledUnderTheBadgeAndEndInIt) {
   }
 }
 
-// The beam drawn: nothing before it's lit, a few faint triangles fading
-// toward the floor as it drags, none once it's gone up
-TEST(DiceExits, TheBeamIsAFewFaintTriangles) {
+// The beam drawn: nothing before it's lit, a few see-through triangles
+// fading toward the floor as it drags, none once it's gone up; brighter on a
+// desktop and a 3DS than a DS's, but never a searchlight
+TEST(DiceExits, TheBeamIsAFewSeeThroughTriangles) {
   const TractorBeam beam{.x = 100, .top = 50, .topHalf = 10, .bottom = 150, .bottomHalf = 60};
   Scene::Overlay overlay;
-  drawTractorBeam(overlay, beam, 0, 3);
+  drawTractorBeam(overlay, beam, 0);
   EXPECT_TRUE(overlay.triangles().empty());
-  drawTractorBeam(overlay, beam, 0.1f, 3);
+  drawTractorBeam(overlay, beam, 0.1f);
   ASSERT_EQ(overlay.triangles().size(), 3u * 6);
-  EXPECT_LT(overlay.triangles().front().colour.a, 128); // (faint)
-  EXPECT_GT(overlay.triangles().front().colour.a, overlay.triangles().back().colour.a);
+  const int bright = overlay.triangles().front().colour.a;
+  EXPECT_GT(bright, overlay.triangles().back().colour.a);
   overlay.clear();
-  drawTractorBeam(overlay, beam, 0.1f, 2); // (a DS's)
-  EXPECT_EQ(overlay.triangles().size(), 2u * 6);
+  drawTractorBeam(overlay, beam, 0.1f, kDsBeam);
+  ASSERT_EQ(overlay.triangles().size(), 2u * 6);
+  EXPECT_EQ(overlay.triangles().front().colour.a, 96); // (faint)
+  EXPECT_GE(2 * bright, 3 * 96);                       // (half as bright again, at least)
+  EXPECT_LT(bright, 180);                              // (the board still seen through it)
   overlay.clear();
-  drawTractorBeam(overlay, beam, 0.35f, 3);
+  drawTractorBeam(overlay, beam, 0.35f);
   EXPECT_TRUE(overlay.triangles().empty());
 }
 
