@@ -52,11 +52,22 @@ cc_test(
     ],
 )
 
+# For tests of how long something takes, on a machine that may be busy
+cc_library(
+    name = "timing_checks",
+    testonly = True,
+    hdrs = ["tests/TimingChecks.hpp"],
+    strip_include_prefix = "tests/",
+    visibility = ["//projects/scratchpadd:__subpackages__"],
+    deps = ["@gtest//:gtest"],
+)
+
 cc_test(
     name = "EventTimer_test",
     size = "small",
     srcs = ["tests/EventTimer_test.cpp"],
     deps = [
+        ":timing_checks",
         ":utilities",
         "@gtest//:gtest_main",
     ],

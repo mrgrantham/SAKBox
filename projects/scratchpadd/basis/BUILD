@@ -83,6 +83,7 @@ cc_test(
   size = "small",
   srcs = ["tests/Threading_test.cpp"],
   deps = ["@gtest//:gtest_main",
+  "//projects/scratchpadd/utilities:timing_checks",
   ":basis"],
 )
 

@@ -1,6 +1,7 @@
 #include <ScratchPadd/Base.hpp>
 #include <ScratchPadd/ScratchPadd.hpp>
 #include <ScratchPadd/Testing.hpp>
+#include <TimingChecks.hpp>
 
 #include <gtest/gtest.h>
 
@@ -15,8 +16,13 @@
 #include <vector>
 
 using namespace std::chrono_literals;
+using ScratchPadd::inOneOfThreeTries;
 
 namespace {
+
+double milliseconds(std::chrono::steady_clock::duration time) {
+  return std::chrono::duration<double, std::milli>(time).count();
+}
 
 // A padd that can run a job on whichever thread its work queue is processed
 // on and report back that thread's id.
@@ -248,21 +254,33 @@ TEST(ThreadingTest, IdlePaddsDontSpin) {
 // Work wakes a sleeping padd straight away, on either kind of thread.
 TEST(ThreadingTest, WorkWakesAnIdlePaddPromptly) {
   RunningSystem<MainA, BackgroundA> running;
-  std::this_thread::sleep_for(100ms); // both loops are asleep by now
-  for (int i = 0; i < 2; ++i) {
-    const auto start = std::chrono::steady_clock::now();
-    i == 0 ? running.padd<MainA>().workThreadId() : running.padd<BackgroundA>().workThreadId();
-    EXPECT_LT(std::chrono::steady_clock::now() - start, 50ms) << (i == 0 ? "main" : "background");
-  }
+  const auto wakesPromptly = [](auto &padd) {
+    return [&padd]() -> testing::AssertionResult {
+      std::this_thread::sleep_for(100ms); // its loop is asleep by now
+      const auto start = std::chrono::steady_clock::now();
+      padd.workThreadId();
+      const auto took = std::chrono::steady_clock::now() - start;
+      if (took < 50ms)
+        return testing::AssertionSuccess();
+      return testing::AssertionFailure() << padd.name() << " took " << milliseconds(took) << " ms";
+    };
+  };
+  EXPECT_TRUE(inOneOfThreeTries(wakesPromptly(running.padd<MainA>())));
+  EXPECT_TRUE(inOneOfThreeTries(wakesPromptly(running.padd<BackgroundA>())));
 }
 
 // stop() wakes idle padds, so shutdown doesn't wait on a sleep.
 TEST(ThreadingTest, StopIsPromptWhenIdle) {
-  RunningSystem<MainA, BackgroundA> running;
-  std::this_thread::sleep_for(100ms);
-  const auto start = std::chrono::steady_clock::now();
-  running.stop();
-  EXPECT_LT(std::chrono::steady_clock::now() - start, 100ms);
+  EXPECT_TRUE(inOneOfThreeTries([]() -> testing::AssertionResult {
+    RunningSystem<MainA, BackgroundA> running;
+    std::this_thread::sleep_for(100ms);
+    const auto start = std::chrono::steady_clock::now();
+    running.stop();
+    const auto took = std::chrono::steady_clock::now() - start;
+    if (took < 100ms)
+      return testing::AssertionSuccess();
+    return testing::AssertionFailure() << "stop() took " << milliseconds(took) << " ms";
+  }));
 }
 
 // Many threads pushing to one padd at once: every job runs exactly once, and
@@ -362,12 +380,18 @@ public:
 // behind the slow repeat() (eight a repeat here), and a message (the DS
 // ragdoll's A button) waited behind all of them, longer the longer it ran.
 TEST(ThreadingTest, ASlowRepeatDoesNotBuildABacklog) {
-  RunningSystem<SlowRepeaterPadd> running;
-  auto &padd = running.padd<SlowRepeaterPadd>();
-  std::this_thread::sleep_for(400ms);
-  EXPECT_LE(padd.pendingWorkCount(), 2); // the repeat() running, and one waiting
-  // Behind at most the repeat() running and one waiting
-  EXPECT_LT(padd.waitForAJob(), 150ms);
-  // And it still repeats as often as it can
-  EXPECT_GE(padd.repeats.load(), 8);
+  EXPECT_TRUE(inOneOfThreeTries([]() -> testing::AssertionResult {
+    RunningSystem<SlowRepeaterPadd> running;
+    auto &padd = running.padd<SlowRepeaterPadd>();
+    std::this_thread::sleep_for(400ms);
+    EXPECT_LE(padd.pendingWorkCount(), 2); // the repeat() running, and one waiting
+    // Behind at most the repeat() running and one waiting; and it still
+    // repeats as often as it can
+    const auto waited = padd.waitForAJob();
+    const int repeats = padd.repeats;
+    if (waited < 150ms && repeats >= 8)
+      return testing::AssertionSuccess();
+    return testing::AssertionFailure()
+           << "a job waited " << milliseconds(waited) << " ms, after " << repeats << " repeats";
+  }));
 }

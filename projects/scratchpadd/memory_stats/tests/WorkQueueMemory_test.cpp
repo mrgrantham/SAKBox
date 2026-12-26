@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -123,9 +124,11 @@ TEST(WorkQueueMemoryTest, ABurstsRoomIsGivenBack) {
   Driven<FramesPadd> app;
   app.passes(3);
   MS::Reader reader;
+  // (counted from here: what the tests before it left in use is there too)
+  const std::int64_t before = reader.take().all.inUse;
   app.padd().burst = 1000;
   app.passes(1);
-  EXPECT_GT(reader.take().all.inUse, 1000 * 16);
+  EXPECT_GT(reader.take().all.inUse - before, 1000 * 16);
   app.passes(3);
-  EXPECT_LE(reader.take().all.inUse, 64); // (the next frame's job at most)
+  EXPECT_LE(reader.take().all.inUse - before, 64); // (the next frame's job at most)
 }

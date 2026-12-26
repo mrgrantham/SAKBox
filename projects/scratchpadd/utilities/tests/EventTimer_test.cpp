@@ -1,14 +1,16 @@
+#include "TimingChecks.hpp"
+
 #include <ScratchPadd/EventTimer.hpp>
 
 #include <gtest/gtest.h>
 
 #include <atomic>
 #include <chrono>
-#include <functional>
 #include <thread>
 #include <vector>
 
 using namespace std::chrono_literals;
+using ScratchPadd::inOneOfThreeTries;
 
 namespace {
 
@@ -22,19 +24,6 @@ bool eventually(Condition condition, std::chrono::milliseconds timeout = 2000ms)
     std::this_thread::sleep_for(1ms);
   }
   return true;
-}
-
-// Runs `check` up to three times, until a run passes, and returns that
-// run's result or the last. For the checks of a rate or a tick's time: a
-// stall of the test machine (other tests, a busy build) only ever makes
-// them late, so a run that meets the bound shows the timer can; a timer
-// that's wrong, as the drift below was, misses it every time. The bounds
-// stay as tight as one run's.
-testing::AssertionResult inOneOfThreeTries(const std::function<testing::AssertionResult()> &check) {
-  testing::AssertionResult result = check();
-  for (int tries = 1; !result && tries < 3; ++tries)
-    result = check();
-  return result;
 }
 
 } // namespace
