@@ -9,6 +9,7 @@
 #include <ScratchPadd/MidiInput/WebMidi.hpp>
 
 #include <atomic>
+#include <mutex>
 
 #if defined(__EMSCRIPTEN__)
 #include <emscripten.h>
@@ -31,12 +32,16 @@ struct MidiPorts::Ports {
 namespace {
 // How many MIDI inputs the page has connected
 std::atomic<int> inputsConnected{0};
+// Held while the page calls a port, on the browser's own thread, and as one
+// opens or closes, on its padd's in the build with threads: none goes in
+// the middle of a call
+std::mutex portsLock;
 // Where the open port's messages go (there's one port, as the page has one
 // stream); null while none is open
-std::atomic<const MidiPorts::Received *> openPort{nullptr};
+const MidiPorts::Received *openPort = nullptr;
 // Who to tell when inputs are plugged in or out; null while no MidiPorts is
 // listening
-std::atomic<const MidiPorts::Changed *> changedPorts{nullptr};
+const MidiPorts::Changed *changedPorts = nullptr;
 } // namespace
 
 // The page says when inputs come and go: nothing to look for
@@ -45,14 +50,16 @@ std::optional<std::chrono::milliseconds> MidiPorts::rescanInterval() { return st
 MidiPorts::MidiPorts(Received received, const Changed &changed, Filter filter, spdlog::logger &)
     : ports_(std::make_unique<Ports>(Ports{
           .received = std::move(received), .changed = changed, .filter = std::move(filter)})) {
+  const std::lock_guard lock(portsLock);
   changedPorts = &ports_->changed;
 }
 
 MidiPorts::~MidiPorts() {
-  const Changed *changed = &ports_->changed;
-  changedPorts.compare_exchange_strong(changed, nullptr);
-  const Received *received = &ports_->received;
-  openPort.compare_exchange_strong(received, nullptr);
+  const std::lock_guard lock(portsLock);
+  if (changedPorts == &ports_->changed)
+    changedPorts = nullptr;
+  if (openPort == &ports_->received)
+    openPort = nullptr;
 }
 
 bool MidiPorts::rescan() {
@@ -61,11 +68,11 @@ bool MidiPorts::rescan() {
     return false;
   ports_->scanned = true;
   ports_->open = open;
-  const Received *mine = &ports_->received;
+  const std::lock_guard lock(portsLock);
   if (open)
-    openPort = mine;
-  else
-    openPort.compare_exchange_strong(mine, nullptr);
+    openPort = &ports_->received;
+  else if (openPort == &ports_->received)
+    openPort = nullptr;
   return true;
 }
 
@@ -73,17 +80,18 @@ std::string MidiPorts::names() const { return ports_->open ? kPortName : ""; }
 
 void setWebMidiInputs(int connected) {
   inputsConnected = connected;
-  if (const MidiPorts::Changed *changed = changedPorts)
-    (*changed)();
+  const std::lock_guard lock(portsLock);
+  if (changedPorts)
+    (*changedPorts)();
 }
 
 void receiveWebMidi(std::uint8_t status, std::uint8_t data1, std::uint8_t data2) {
-  const MidiPorts::Received *received = openPort;
   const std::uint8_t bytes[3] = {status, data1, data2};
-  if (!received)
+  const std::lock_guard lock(portsLock);
+  if (!openPort)
     return;
   if (const auto event = Audio::MidiEvent::fromBytes(bytes, 3))
-    (*received)(*event, kPortName);
+    (*openPort)(*event, kPortName);
 }
 
 } // namespace ScratchPadd::MidiInput

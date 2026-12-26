@@ -9,8 +9,12 @@
 #include <ScratchPadd/ScratchPadd.hpp>
 
 #include <gtest/gtest.h>
+#include <spdlog/logger.h>
 
+#include <atomic>
 #include <chrono>
+#include <optional>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -110,4 +114,31 @@ TEST(MidiPortsWebTest, APluggedInDevicesMessagesReachTheBus) {
 
   receiveWebMidi(0x90, 60, 100); // the port closed with the padd: dropped
   EXPECT_EQ(listener.heard.size(), 1u);
+}
+
+// A port closed on its padd's thread in the middle of a message the page
+// hands it, on the browser's: closing waits for the message, so none comes
+// to a port that's gone
+TEST(MidiPortsWebTest, ClosingWaitsForAMessageBeingHandedOver) {
+  using ScratchPadd::MidiInput::MidiPorts;
+  spdlog::logger logger("test");
+  std::atomic<bool> handingOver{false}, closed{false}, closedMeanwhile{false};
+  std::optional<MidiPorts> ports;
+  ports.emplace(
+      [&](const MidiEvent &, const std::string &) {
+        handingOver = true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        closedMeanwhile = closed.load();
+      },
+      [] {}, [](const std::string &) { return true; }, logger);
+  setWebMidiInputs(1);
+  ASSERT_TRUE(ports->rescan());
+  std::thread browser([] { receiveWebMidi(0x90, 60, 100); });
+  while (!handingOver)
+    std::this_thread::yield();
+  ports.reset();
+  closed = true;
+  browser.join();
+  setWebMidiInputs(0);
+  EXPECT_FALSE(closedMeanwhile);
 }

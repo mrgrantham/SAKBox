@@ -4,6 +4,9 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
+#include <cstddef>
+#include <thread>
 #include <vector>
 
 using namespace ScratchPadd::Input;
@@ -90,6 +93,38 @@ TEST(WebSnapshotTest, TheMouse) {
   EXPECT_TRUE(page.mouseButtonDown(0));
   page.setMouse(12, 22, 0, false);
   EXPECT_FALSE(page.mouseButtonDown(0));
+}
+
+// In the build with threads the page's handlers write on the browser's own
+// thread as the app reads on a worker: every press is taken once, and none
+// is seen half written
+TEST(WebSnapshotTest, ThePageWritesWhileTheAppReads) {
+  constexpr int kPresses = 20'000;
+  WebSnapshot page;
+  std::atomic<std::size_t> taken{0};
+  std::atomic<bool> written{false};
+  std::thread browser([&] {
+    for (int i = 0; i < kPresses; ++i) {
+      // (kept to fewer than are dropped with nobody taking them)
+      while (static_cast<std::size_t>(i) >= taken + WebSnapshot::kMaxPresses / 2)
+        std::this_thread::yield();
+      page.setKey(numberOf(Key::A), true);
+      page.setKey(numberOf(Key::A), false);
+      page.setMouse(i, i, -1, false);
+    }
+    written = true;
+  });
+  int halfMoved = 0;
+  for (bool last = false; !last;) {
+    last = written;
+    for (const Key key : page.takePresses())
+      taken += key == Key::A ? 1 : 0;
+    const Keyboard keyboard = page.keyboard();
+    halfMoved += keyboard.cursorX == keyboard.cursorY ? 0 : 1;
+  }
+  browser.join();
+  EXPECT_EQ(taken, static_cast<std::size_t>(kPresses));
+  EXPECT_EQ(halfMoved, 0);
 }
 
 // The sticks and the touch screen, as the page reports them

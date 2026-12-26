@@ -1,8 +1,10 @@
 // WebSnapshot.hpp - the browser's input, as the page reports it. The page's
 // keydown / keyup and pointer handlers (tools/web/launcher.html) call the
 // web's exports (web/PlatformWeb.cpp), which write into the page's snapshot;
-// the web's pad, Display and ImGui read it back. Only the web uses it, but it
-// builds anywhere, so its logic is tested on a desktop.
+// the web's pad, Display and ImGui read it back. The handlers run on the
+// browser's own thread and, in the build with threads (--config=proxy), the
+// app on workers, so a lock keeps a read from meeting a write. Only the web
+// uses it, but it builds anywhere, so its logic is tested on a desktop.
 #pragma once
 
 #include <ScratchPadd/Input/Gamepad.hpp>
@@ -11,6 +13,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <mutex>
 #include <vector>
 
 namespace ScratchPadd::Input {
@@ -44,6 +47,7 @@ public:
   std::vector<Key> takePresses();
 
 private:
+  mutable std::mutex lock_;
   std::uint32_t held_ = 0; // bitOf(Button) for each button down
   Stick left_, right_;
   Touch touch_;
