@@ -15,12 +15,15 @@
 //   drawTractorBeam(overlay, places.beam, seconds); // (then the badge: badgeSwell)
 #pragma once
 
+#include <CosmicHex/Dice/TrayObstacles.hpp>
+
 #include <ScratchPadd/Scene/Overlay.hpp>
 #include <ScratchPadd/Scene/Types.hpp>
 
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <span>
 
 namespace CosmicHex::Handheld {
 
@@ -98,6 +101,7 @@ struct RollExitPlaces {
   std::array<float, 2> toward{};                    // which way each goes across the screen
   ScratchPadd::Scene::Vector3 floorUp;              // the floor's normal (world)
   float halfDie = 0;                                // half a die's size (world)
+  float over = 0; // how high they're carried, over the pieces in their way (world; 0: none is)
   TractorBeam beam;
 };
 // ...the dice resting with their middles at `resting` (in the floor's
@@ -105,11 +109,15 @@ struct RollExitPlaces {
 // console's glass, glassFrame's), `halfDie` (the floor's units) above it,
 // seen from `camera` on a screen `width` x `height`, the badge at `badge`.
 // Pulled to just under the badge, the one further left on the screen to the
-// left, so they never cross
+// left, so they never cross; and where a piece `standing` on the floor (a
+// desktop's: RollDice::obstacles) is in either's way, there or up into the
+// badge, both carried over it: lifted straight up as the beam reaches them,
+// and held that high to the end, under the badge still as it's seen
 RollExitPlaces rollExitPlaces(const ScratchPadd::Scene::Camera &camera, float width, float height,
                               const ScratchPadd::Scene::Transform &floor,
                               const std::array<ScratchPadd::Scene::Vector3, 2> &resting,
-                              float halfDie, BadgeSpot badge);
+                              float halfDie, BadgeSpot badge,
+                              std::span<const Dice::Obstacle> standing = {});
 
 // A die as it leaves: where it's drawn, how much a streak of light it is
 // and how solid, and its shadow's foot on the floor and its size (times its

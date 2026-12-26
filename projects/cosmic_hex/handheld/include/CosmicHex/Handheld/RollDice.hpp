@@ -65,6 +65,8 @@ public:
   // How long they've been leaving (as of the last update)
   float leftSeconds() const { return static_cast<float>(leftSeconds_); }
   const Dice::DiceTray &tray() const { return *tray_; }
+  // What stands in the glass (as thrown with): none on a console
+  std::span<const Dice::Obstacle> obstacles() const { return obstacles_; }
   // The dice's hits in the last update, while they rolled (none once
   // they've settled, nor when skipped: B goes straight to the roll)
   const std::vector<Knock> &knocks() const { return knocks_; }

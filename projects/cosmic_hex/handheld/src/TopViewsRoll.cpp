@@ -111,8 +111,8 @@ std::array<DieShadow, 2> drawRollDice(const TopFrame &f, const RollDice &dice,
   }
   // Leaving: pulled under the badge by its beam, then up into it as light
   const float seconds = dice.leftSeconds();
-  const RollExitPlaces places =
-      rollExitPlaces(f.camera, f.width, f.height, floor, resting, kHalfDie, badge);
+  const RollExitPlaces places = rollExitPlaces(f.camera, f.width, f.height, floor, resting,
+                                               kHalfDie, badge, dice.obstacles());
   for (std::size_t d = 0; d < 2; ++d) {
     const LeavingDie die = rollDieLeaving(f.camera, places, static_cast<int>(d), poses[d], seconds);
     if (die.shown <= 0)

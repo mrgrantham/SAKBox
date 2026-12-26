@@ -3,6 +3,7 @@
 
 #include <CosmicHex/Handheld/DesignScale.hpp>
 #include <CosmicHex/Handheld/DicePieces.hpp>
+#include <CosmicHex/Handheld/Platform.hpp>
 #include <CosmicHex/Handheld/ScreenPictures.hpp>
 
 #include <ScratchPadd/Motion/Motion.hpp>
@@ -50,6 +51,58 @@ DieShape warped(float t, float stretch, float thin) {
 }
 
 constexpr DieShape kGone{.along = 1, .rise = 1, .light = 1, .shown = 0};
+
+#if !defined(COSMIC_HEX_CONSOLE)
+// How far over a piece's top they're carried (the floor's units): a die leans
+// as it's dragged, and a streak's foot dips as it stretches
+constexpr float kClearOver = 0.25f;
+
+// Whether a die going from `a` to `b` (its middle, the floor's units; its
+// height left out) goes over `piece`: the way cut to the piece's sides, let
+// out by how far a die turned any way reaches (a slab at a time)
+bool passesOver(const Scene::Vector3 &a, const Scene::Vector3 &b, const Dice::Obstacle &piece,
+                float halfDie) {
+  const float reach = 1.42f * halfDie;
+  float from = 0, to = 1;
+  const auto cut = [&](float start, float end, double at, double half) {
+    const auto low = static_cast<float>(at - half) - reach,
+               high = static_cast<float>(at + half) + reach;
+    const float way = end - start;
+    if (std::abs(way) < 1e-5f) {
+      if (start < low || start > high)
+        to = -1; // (never beside it)
+      return;
+    }
+    const float t0 = (low - start) / way, t1 = (high - start) / way;
+    from = std::max(from, std::min(t0, t1));
+    to = std::min(to, std::max(t0, t1));
+  };
+  cut(a.x, b.x, piece.x, piece.halfWidth);
+  cut(a.z, b.z, piece.z, piece.halfDepth);
+  return from <= to;
+}
+
+// The tallest of `standing` in the way of a die pulled from `from` to
+// `under` and warped up to `into` (the floor's units: `under` as high as
+// it's carried); 0 if none is
+float tallestInTheWay(const Scene::Vector3 &from, const Scene::Vector3 &under,
+                      const Scene::Vector3 &into, std::span<const Dice::Obstacle> standing,
+                      float halfDie) {
+  float tallest = 0;
+  for (const Dice::Obstacle &piece : standing) {
+    const auto top = static_cast<float>(piece.height);
+    if (top <= tallest)
+      continue;
+    // (up into the badge: only as far as it's still lower than the piece)
+    const float climb = std::max(into.y - under.y, 1e-3f);
+    const float low = std::clamp((top + kClearOver + halfDie - under.y) / climb, 0.0f, 1.0f);
+    if (passesOver(from, under, piece, halfDie) ||
+        passesOver(under, lerp(under, into, low), piece, halfDie))
+      tallest = top;
+  }
+  return tallest;
+}
+#endif
 } // namespace
 
 // ------------------------------------------------------------ A roll's dice
@@ -129,7 +182,8 @@ float badgeSwell(float seconds) {
 RollExitPlaces rollExitPlaces(const Scene::Camera &camera, float width, float height,
                               const Scene::Transform &floor,
                               const std::array<Scene::Vector3, 2> &resting, float halfDie,
-                              BadgeSpot badge) {
+                              BadgeSpot badge,
+                              [[maybe_unused]] std::span<const Dice::Obstacle> standing) {
   const ViewAxes axes = viewAxes(camera);
   RollExitPlaces places;
   places.floorUp = floor.applyToDirection({0, 1, 0}).normalised();
@@ -152,16 +206,47 @@ RollExitPlaces rollExitPlaces(const Scene::Camera &camera, float width, float he
   const float underY =
       std::min(badge.y + badge.radius + 0.6f * diePixels, height - 0.6f * diePixels);
   const std::size_t left = fromOnScreen[0][0] <= fromOnScreen[1][0] ? 0 : 1;
-  const Scene::Vector3 middles = floor.apply({0, halfDie, 0});
-  for (std::size_t d = 0; d < 2; ++d) {
-    const float x = badge.x + (d == left ? -0.6f : 0.6f) * diePixels;
-    places.under[d] = onPlaneAtPixel(camera, width, height, x, underY, middles, places.floorUp)
-                          .value_or(places.from[d]);
-    places.toward[d] = x < fromOnScreen[d][0] ? -1.0f : 1.0f;
-    // (in the badge's middle, as far from the eye as it was under it)
-    const float ahead = static_cast<float>((places.under[d] - camera.eye).dot(axes.forward));
-    places.into[d] = atPixel(camera, width, height, badge.x, badge.y, ahead);
+  // (`over` the floor, world: the same place on the screen, nearer the eye)
+  const auto place = [&](float over) {
+    places.over = over;
+    const Scene::Vector3 middles = floor.apply({0, halfDie, 0}) + places.floorUp * over;
+    for (std::size_t d = 0; d < 2; ++d) {
+      const float x = badge.x + (d == left ? -0.6f : 0.6f) * diePixels;
+      places.under[d] = onPlaneAtPixel(camera, width, height, x, underY, middles, places.floorUp)
+                            .value_or(places.from[d]);
+      places.toward[d] = x < fromOnScreen[d][0] ? -1.0f : 1.0f;
+      // (in the badge's middle, as far from the eye as it was under it)
+      const float ahead = static_cast<float>((places.under[d] - camera.eye).dot(axes.forward));
+      places.into[d] = atPixel(camera, width, height, badge.x, badge.y, ahead);
+    }
+  };
+  place(0);
+#if !defined(COSMIC_HEX_CONSOLE)
+  // Over the pieces in their way, both as high as the tallest needs. Higher
+  // up they're nearer the eye, so over other pieces: looked at again till
+  // none's taller (each time a taller one, so no more often than there are
+  // heights of piece)
+  const Scene::Vector3 across = floor.applyToDirection({1, 0, 0}),
+                       up = floor.applyToDirection({0, 1, 0}),
+                       nearer = floor.applyToDirection({0, 0, 1});
+  const float unit = static_cast<float>(across.length());
+  const auto onFloor = [&](const Scene::Vector3 &at) {
+    const Scene::Vector3 off = at - floor.position();
+    return Scene::Vector3{static_cast<float>(off.dot(across)) / (unit * unit),
+                          static_cast<float>(off.dot(up)) / (unit * unit),
+                          static_cast<float>(off.dot(nearer)) / (unit * unit)};
+  };
+  for (float tallest = 0; !standing.empty();) {
+    float taller = tallest;
+    for (std::size_t d = 0; d < 2; ++d)
+      taller = std::max(taller, tallestInTheWay(resting[d], onFloor(places.under[d]),
+                                                onFloor(places.into[d]), standing, halfDie));
+    if (taller <= tallest)
+      break;
+    tallest = taller;
+    place((tallest + kClearOver) * unit);
   }
+#endif
   places.beam = {.x = badge.x,
                  .top = badge.y + badge.radius / 2,
                  .topHalf = 0.35f * badge.radius,
@@ -177,7 +262,14 @@ LeavingDie rollDieLeaving(const Scene::Camera &camera, const RollExitPlaces &pla
   const auto [phase, t] = RollExit::at(seconds);
   const Scene::Vector3 up = viewAxes(camera).up;
   const float half = places.halfDie;
-  const Scene::Vector3 floorAt = lerp(places.from[i], places.under[i], shape.along);
+  // (carried over pieces: straight up as the beam reaches it, with no
+  // winding up into one beside it, then along at that height)
+  const bool carried = places.over > 0;
+  const float raised = places.over * beamReach(seconds);
+  const float along = carried ? std::max(shape.along, 0.0f) : shape.along,
+              lean = carried ? std::max(shape.lean, 0.0f) : shape.lean;
+  const Scene::Vector3 floorAt =
+      lerp(places.from[i], places.under[i] - places.floorUp * places.over, along);
   Scene::Vector3 axis = up, foot;
   if (phase == RollExit::Phase::Warp || phase == RollExit::Phase::Pop ||
       phase == RollExit::Phase::Done) {
@@ -188,18 +280,18 @@ LeavingDie rollDieLeaving(const Scene::Camera &camera, const RollExitPlaces &pla
     const Scene::Vector3 middle = lerp(places.under[i], places.into[i], shape.rise);
     foot = middle - axis * (half * shape.tall);
   } else {
-    foot = floorAt + places.floorUp * (2 * half * shape.lift) - up * half;
+    foot = floorAt + places.floorUp * (2 * half * shape.lift + raised) - up * half;
   }
-  LeavingDie die{.where =
-                     reshapedOnScreen(camera, restingPose, places.from[i], half, axis, shape.tall,
-                                      shape.wide, shape.lean * places.toward[i], foot),
+  LeavingDie die{.where = reshapedOnScreen(camera, restingPose, places.from[i], half, axis,
+                                           shape.tall, shape.wide, lean * places.toward[i], foot),
                  .light = shape.light,
                  .shown = shape.shown};
   // (on the floor under it, smaller as it's lifted and spread as it
   // squashes; going with its light)
   die.foot = floorAt - places.floorUp * half;
-  die.shadow = shape.shown * (1 - shape.rise) * (1 - 0.4f * shape.lift / kLift) *
-               (shape.light > 0 ? 1 : shape.wide);
+  const float lifted = std::min(1.0f, (shape.lift + raised / (2 * half)) / kLift);
+  die.shadow =
+      shape.shown * (1 - shape.rise) * (1 - 0.4f * lifted) * (shape.light > 0 ? 1 : shape.wide);
   return die;
 }
 

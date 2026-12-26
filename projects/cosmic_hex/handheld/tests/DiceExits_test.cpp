@@ -10,8 +10,11 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <optional>
+#include <span>
+#include <vector>
 
 using namespace CosmicHex::Handheld;
 namespace Scene = ScratchPadd::Scene;
@@ -49,6 +52,59 @@ std::array<float, 2> screenOf(const Floor &f, const Scene::Vector3 &at) {
   const auto point = onScreen(f.camera, f.width, f.height, at);
   EXPECT_TRUE(point.has_value());
   return point.value_or(std::array<float, 2>{-1e6f, -1e6f});
+}
+
+// How much of a die is inside a piece at its worst, from a frame into the
+// exit until it's gone (0: it clears them all): points all through it, and
+// the pieces a hair smaller (it may rest touching one)
+float mostInside(const Floor &f, const RollExitPlaces &places,
+                 const std::array<Scene::Transform, 2> &poses,
+                 std::span<const CosmicHex::Dice::Obstacle> pieces) {
+  constexpr int kAcross = 7;
+  constexpr float kTouch = 0.04f, kFrame = 1.0f / 240;
+  const auto along = [](int i) { return kHalfDie * (2.0f * static_cast<float>(i) / 6 - 1); };
+  const Scene::Vector3 middle = f.floor.position(), right = f.floor.applyToDirection({1, 0, 0}),
+                       up = f.floor.applyToDirection({0, 1, 0}),
+                       nearer = f.floor.applyToDirection({0, 0, 1});
+  const auto squared = static_cast<float>(right.dot(right));
+  float most = 0;
+  for (int d = 0; d < 2; ++d)
+    for (float s = kFrame; s < 0.3f; s += kFrame) {
+      const LeavingDie die =
+          rollDieLeaving(f.camera, places, d, poses[static_cast<std::size_t>(d)], s);
+      int inside = 0;
+      for (int i = 0; i < kAcross * kAcross * kAcross; ++i) {
+        const Scene::Vector3 off =
+            die.where.apply(
+                {along(i % kAcross), along(i / kAcross % kAcross), along(i / kAcross / kAcross)}) -
+            middle;
+        const float x = static_cast<float>(off.dot(right)) / squared,
+                    y = static_cast<float>(off.dot(up)) / squared,
+                    z = static_cast<float>(off.dot(nearer)) / squared;
+        inside += std::ranges::any_of(pieces, [&](const CosmicHex::Dice::Obstacle &piece) {
+          return std::abs(x - static_cast<float>(piece.x)) + kTouch <
+                     static_cast<float>(piece.halfWidth) &&
+                 std::abs(z - static_cast<float>(piece.z)) + kTouch <
+                     static_cast<float>(piece.halfDepth) &&
+                 y > 0 && y + kTouch < static_cast<float>(piece.height);
+        });
+      }
+      most = std::max(most, static_cast<float>(inside) / (kAcross * kAcross * kAcross));
+    }
+  return most;
+}
+
+// A piece on a desktop's table (its units: a station's and a colony's size)
+CosmicHex::Dice::Obstacle stationAt(double x, double z) {
+  return {.x = x, .z = z, .halfWidth = 0.33, .halfDepth = 0.33, .height = 0.67};
+}
+CosmicHex::Dice::Obstacle colonyAt(double x, double z) {
+  return {.x = x, .z = z, .halfWidth = 0.4, .halfDepth = 0.4, .height = 1.27};
+}
+std::array<Scene::Transform, 2> posesOf(const Floor &f,
+                                        const std::array<Scene::Vector3, 2> &resting) {
+  return {dieOnGlass(f.floor, resting[0], {1, 0, 0, 0}, 0),
+          dieOnGlass(f.floor, resting[1], {1, 0, 0, 0}, 0)};
 }
 } // namespace
 
@@ -201,6 +257,124 @@ TEST(DiceExits, TheDiceArePulledUnderTheBadgeAndEndInIt) {
     EXPECT_GT(places.beam.bottom, screenOf(f, places.under[0])[1]);
     EXPECT_GT(places.beam.bottomHalf, std::abs(screenOf(f, places.under[0])[0] - f.badge.x));
   }
+}
+
+// On a desktop's table a piece in their way is glided over: one between a
+// die and the badge, one beside where a die rests (either side of it), one
+// where they're pulled to, one behind that, where they warp up. Without the
+// lift each of them is gone through
+TEST(DiceExits, TheyreCarriedOverThePiecesInTheirWay) {
+  const Floor f = desktopTable();
+  const auto poses = posesOf(f, kResting);
+  const RollExitPlaces along =
+      rollExitPlaces(f.camera, f.width, f.height, f.floor, kResting, kHalfDie, f.badge);
+  EXPECT_FLOAT_EQ(along.over, 0);
+  // (where they're pulled to, on the table)
+  const Scene::Vector3 right = f.floor.applyToDirection({1, 0, 0}),
+                       nearer = f.floor.applyToDirection({0, 0, 1});
+  const Scene::Vector3 off = along.under[0] - f.floor.position();
+  const auto squared = static_cast<double>(right.dot(right));
+  const double underX = static_cast<double>(off.dot(right)) / squared,
+               underZ = static_cast<double>(off.dot(nearer)) / squared;
+  const std::vector<std::vector<CosmicHex::Dice::Obstacle>> layouts{
+      {stationAt((-3 + underX) / 2, (1.2 + underZ) / 2)},
+      {colonyAt((-3 + underX) / 2, (1.2 + underZ) / 2)},
+      {stationAt(-3 + 0.95, 1.2)},
+      {colonyAt(-3 - 1.02, 1.2)},
+      {colonyAt(underX, underZ)},
+      {colonyAt(underX, underZ - 0.9)},
+      {stationAt(underX + 0.3, underZ), colonyAt((-3 + underX) / 2, (1.2 + underZ) / 2)}};
+  for (std::size_t i = 0; i < layouts.size(); ++i) {
+    const auto &pieces = layouts[i];
+    EXPECT_GT(mostInside(f, along, poses, pieces), 0) << i; // (gone through, along the table)
+    const RollExitPlaces over =
+        rollExitPlaces(f.camera, f.width, f.height, f.floor, kResting, kHalfDie, f.badge, pieces);
+    EXPECT_FLOAT_EQ(mostInside(f, over, poses, pieces), 0) << i;
+    // (over the tallest in their way, and no higher than it needs)
+    double tallest = 0;
+    for (const CosmicHex::Dice::Obstacle &piece : pieces)
+      tallest = std::max(tallest, piece.height * static_cast<double>(right.length()));
+    EXPECT_GT(over.over, tallest) << i;
+    EXPECT_LT(over.over, tallest + 0.2) << i;
+    for (std::size_t d = 0; d < 2; ++d) {
+      // (seen in the same places under the badge and in it)
+      const auto under = screenOf(f, over.under[d]), was = screenOf(f, along.under[d]);
+      EXPECT_NEAR(under[0], was[0], 0.5f) << i;
+      EXPECT_NEAR(under[1], was[1], 0.5f) << i;
+      const auto into = screenOf(f, over.into[d]);
+      EXPECT_NEAR(into[0], f.badge.x, 0.5f) << i;
+      EXPECT_NEAR(into[1], f.badge.y, 0.5f) << i;
+      // (from where they rest, their shadows staying on the table)
+      const auto start = rollDieLeaving(f.camera, over, static_cast<int>(d), poses[d], 0);
+      EXPECT_NEAR(static_cast<float>((start.where.position() - along.from[d]).length()), 0, 1e-3f)
+          << i;
+      for (const float s : {0.03f, 0.08f, 0.14f, 0.18f}) {
+        const auto foot = rollDieLeaving(f.camera, over, static_cast<int>(d), poses[d], s).foot;
+        EXPECT_GT(foot.y, -0.01f) << i << " " << s;
+        EXPECT_LT(foot.y, along.from[d].y - along.halfDie + 0.01f) << i << " " << s;
+      }
+    }
+  }
+}
+
+// Pieces that aren't in their way change nothing
+TEST(DiceExits, PiecesOutOfTheirWayLeaveTheExitAsItWas) {
+  const Floor f = desktopTable();
+  const auto poses = posesOf(f, kResting);
+  const std::vector<CosmicHex::Dice::Obstacle> pieces{colonyAt(-4.5, -2.5), stationAt(4.6, 2.4),
+                                                      colonyAt(9, 0)};
+  const RollExitPlaces plain = rollExitPlaces(f.camera, f.width, f.height, f.floor, kResting,
+                                              kHalfDie, f.badge),
+                       among = rollExitPlaces(f.camera, f.width, f.height, f.floor, kResting,
+                                              kHalfDie, f.badge, pieces);
+  EXPECT_FLOAT_EQ(among.over, 0);
+  for (int d = 0; d < 2; ++d)
+    for (float s = 0; s < 0.3f; s += 0.01f) {
+      const auto pose = poses[static_cast<std::size_t>(d)];
+      const Scene::Vector3 a = rollDieLeaving(f.camera, plain, d, pose, s).where.position(),
+                           b = rollDieLeaving(f.camera, among, d, pose, s).where.position();
+      EXPECT_FLOAT_EQ(static_cast<float>((a - b).length()), 0) << s;
+    }
+}
+
+// Real throws among pieces, wherever the dice come to rest (against one,
+// often): none goes through a piece as it leaves, where many did
+TEST(DiceExits, ThrownAmongPiecesTheyLeaveClearOfThem) {
+  const Floor f = desktopTable();
+  const std::vector<CosmicHex::Dice::Obstacle> pieces{stationAt(-1.6, -0.9), colonyAt(-0.2, 0.7),
+                                                      stationAt(1.3, 1.6),   colonyAt(2.3, -0.6),
+                                                      stationAt(0.4, 2.2),   stationAt(-2.9, 1.1)};
+  RollDice dice(1.0 / 60, 4);
+  double now = 0;
+  int wentThrough = 0;
+  for (std::uint64_t seed = 1; seed <= 40; ++seed) {
+    dice.throwFrom(seed, now, std::nullopt, pieces);
+    ASSERT_EQ(dice.obstacles().size(), pieces.size());
+    while (dice.stage() != RollDice::Stage::Leaving && now < 1000)
+      dice.update(now += 1.0 / 60);
+    std::array<Scene::Vector3, 2> resting;
+    std::array<Scene::Transform, 2> poses;
+    for (int d = 0; d < 2; ++d) {
+      const auto i = static_cast<std::size_t>(d);
+      const auto toFloat = [](cyclone::real r) {
+        return static_cast<float>(static_cast<double>(r));
+      };
+      const cyclone::Vector3 at = dice.tray().position(d);
+      const cyclone::Quaternion turn = dice.tray().orientation(d);
+      resting[i] = {toFloat(at.x), toFloat(at.y), toFloat(at.z)};
+      poses[i] =
+          dieOnGlass(f.floor, resting[i],
+                     {toFloat(turn.r), toFloat(turn.i), toFloat(turn.j), toFloat(turn.k)}, 0);
+    }
+    const RollExitPlaces along = rollExitPlaces(f.camera, f.width, f.height, f.floor, resting,
+                                                kHalfDie, f.badge),
+                         over = rollExitPlaces(f.camera, f.width, f.height, f.floor, resting,
+                                               kHalfDie, f.badge, dice.obstacles());
+    wentThrough += mostInside(f, along, poses, pieces) > 0;
+    EXPECT_FLOAT_EQ(mostInside(f, over, poses, pieces), 0) << seed;
+    dice.stop();
+  }
+  EXPECT_GT(wentThrough, 10);
 }
 
 // The beam drawn: nothing before it's lit, a few see-through triangles
