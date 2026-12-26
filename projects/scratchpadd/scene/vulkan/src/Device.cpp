@@ -377,15 +377,24 @@ void transition(VkCommandBuffer commands, VkImage image, VkFormat format, const 
   vkCmdPipelineBarrier(commands, from.stages, to.stages, 0, 0, nullptr, 0, nullptr, 1, &barrier);
 }
 
-Image makeTexture(std::uint32_t width, std::uint32_t height, const void *pixels) {
-  constexpr VkFormat kFormat = VK_FORMAT_R8G8B8A8_UNORM;
+namespace {
+constexpr VkFormat kTextureFormat = VK_FORMAT_R8G8B8A8_UNORM;
+
+// Its sizes, down to 1 x 1
+std::uint32_t mipLevels(std::uint32_t width, std::uint32_t height) {
   std::uint32_t levels = 1;
   while ((std::max(width, height) >> levels) > 0)
     ++levels;
+  return levels;
+}
+} // namespace
+
+Image makeTextureImage(std::uint32_t width, std::uint32_t height) {
+  const std::uint32_t levels = mipLevels(width, height);
   Image t;
   const VkImageCreateInfo info{.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
                                .imageType = VK_IMAGE_TYPE_2D,
-                               .format = kFormat,
+                               .format = kTextureFormat,
                                .extent = {width, height, 1},
                                .mipLevels = levels,
                                .arrayLayers = 1,
@@ -405,16 +414,18 @@ Image makeTexture(std::uint32_t width, std::uint32_t height, const void *pixels)
       .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
       .image = t.image,
       .viewType = VK_IMAGE_VIEW_TYPE_2D,
-      .format = kFormat,
+      .format = kTextureFormat,
       .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, 1}};
   vkCreateImageView(device().device, &view, nullptr, &t.view);
+  return t;
+}
 
-  // The pixels into level 0 through a staging buffer, then each level
-  // blitted from the one before, halving; all left ready to sample
-  Buffer staging =
-      makeBuffer(VkDeviceSize{width} * height * 4, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, pixels);
-  const auto barrier = [&](VkCommandBuffer commands, std::uint32_t level, VkImageLayout from,
-                           VkImageLayout to, VkAccessFlags fromAccess, VkAccessFlags toAccess,
+void writeTexture(VkCommandBuffer commands, const Image &texture, std::uint32_t width,
+                  std::uint32_t height, VkBuffer pixels, std::uint32_t firstRow,
+                  std::uint32_t toRow) {
+  const std::uint32_t levels = mipLevels(width, height);
+  const auto barrier = [&](std::uint32_t level, VkImageLayout from, VkImageLayout to,
+                           VkAccessFlags fromAccess, VkAccessFlags toAccess,
                            VkPipelineStageFlags fromStage, VkPipelineStageFlags toStage) {
     const VkImageMemoryBarrier b{.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
                                  .srcAccessMask = fromAccess,
@@ -423,46 +434,59 @@ Image makeTexture(std::uint32_t width, std::uint32_t height, const void *pixels)
                                  .newLayout = to,
                                  .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
                                  .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-                                 .image = t.image,
+                                 .image = texture.image,
                                  .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, level, 1, 0, 1}};
     vkCmdPipelineBarrier(commands, fromStage, toStage, 0, 0, nullptr, 0, nullptr, 1, &b);
   };
-  VkCommandBuffer commands = makeCommandBuffer();
-  const VkCommandBufferBeginInfo begin{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-                                       .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
-  vkBeginCommandBuffer(commands, &begin);
+  // The rows into level 0, the rest of it kept, then each level blitted from
+  // the one before, halving; all left ready to sample
+  const bool someKept = firstRow > 0 || toRow < height;
   for (std::uint32_t level = 0; level < levels; ++level)
-    barrier(commands, level, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0,
-            VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-            VK_PIPELINE_STAGE_TRANSFER_BIT);
-  const VkBufferImageCopy copy{.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
-                               .imageExtent = {width, height, 1}};
-  vkCmdCopyBufferToImage(commands, staging.buffer, t.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
+    barrier(level,
+            level == 0 && someKept ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+                                   : VK_IMAGE_LAYOUT_UNDEFINED,
+            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT,
+            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+  const VkBufferImageCopy copy{.bufferOffset = VkDeviceSize{firstRow} * width * 4,
+                               .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                               .imageOffset = {0, static_cast<std::int32_t>(firstRow), 0},
+                               .imageExtent = {width, toRow - firstRow, 1}};
+  vkCmdCopyBufferToImage(commands, pixels, texture.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
                          &copy);
   auto w = static_cast<std::int32_t>(width), h = static_cast<std::int32_t>(height);
   for (std::uint32_t level = 1; level < levels; ++level) {
-    barrier(commands, level - 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT,
-            VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-            VK_PIPELINE_STAGE_TRANSFER_BIT);
+    barrier(level - 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
+            VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
     const std::int32_t halfW = std::max(w / 2, 1), halfH = std::max(h / 2, 1);
     const VkImageBlit blit{.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level - 1, 0, 1},
                            .srcOffsets = {{0, 0, 0}, {w, h, 1}},
                            .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level, 0, 1},
                            .dstOffsets = {{0, 0, 0}, {halfW, halfH, 1}}};
-    vkCmdBlitImage(commands, t.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, t.image,
+    vkCmdBlitImage(commands, texture.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, texture.image,
                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
-    barrier(commands, level - 1, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+    barrier(level - 1, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT,
             VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
             VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
     w = halfW;
     h = halfH;
   }
-  barrier(commands, levels - 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+  barrier(levels - 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
           VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT,
           VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
           VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+}
+
+Image makeTexture(std::uint32_t width, std::uint32_t height, const void *pixels) {
+  Image t = makeTextureImage(width, height);
+  Buffer staging =
+      makeBuffer(VkDeviceSize{width} * height * 4, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, pixels);
+  VkCommandBuffer commands = makeCommandBuffer();
+  const VkCommandBufferBeginInfo begin{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+                                       .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+  vkBeginCommandBuffer(commands, &begin);
+  writeTexture(commands, t, width, height, staging.buffer, 0, height);
   vkEndCommandBuffer(commands);
   const VkSubmitInfo submit{.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
                             .commandBufferCount = 1,

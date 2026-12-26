@@ -530,6 +530,119 @@ TEST_F(RendererTest, TexturesAndMeshesCanGoMidFrame) {
   renderer->unload(blue);
 }
 
+// A picture replaced after it's been drawn in the same frame: what drew it
+// still shows it as it was, and what's drawn after shows the new one (on
+// Metal, both showed the last of them), a band's too, over the rest of what
+// it had. Three squares side by side, the picture changed between them
+TEST_F(RendererTest, APictureReplacedMidFrameStaysWhereItWasDrawn) {
+  const auto rows = [](int count, Colour colour) {
+    return std::vector<Colour>(static_cast<std::size_t>(8 * count), colour);
+  };
+  const Colour red{255, 0, 0}, green{0, 255, 0}, blue{0, 0, 255};
+  const Mesh square = renderer->load(
+      MeshBuilder()
+          .quad({-0.5f, -0.5f, 0}, {0.5f, -0.5f, 0}, {0.5f, 0.5f, 0}, {-0.5f, 0.5f, 0}, {},
+                {TexCoord{0, 1}, TexCoord{1, 1}, TexCoord{1, 0}, TexCoord{0, 0}})
+          .data());
+  const Texture texture = renderer->load(TextureImage{8, 8, rows(8, red)});
+  ASSERT_TRUE(texture);
+  const auto drawnAt = [&](float x) {
+    renderer->draw(square, Transform::translation({x, 0, 0}),
+                   {.shading = Material::Shading::Unlit, .texture = texture});
+  };
+  // (each square's top and bottom, from the left)
+  std::array<std::array<float, 2>, 6> at{};
+  renderer->beginFrame(camera, environment);
+  std::size_t next = 0;
+  for (const float x : {-1.5f, 0.0f, 1.5f})
+    for (const float y : {0.3f, -0.3f}) {
+      ASSERT_TRUE(renderer->toScreen({x, y, 0}, at[next][0], at[next][1]));
+      ++next;
+    }
+  renderer->endFrame();
+  const auto shown = frame(
+      [&] {
+        drawnAt(-1.5f);
+        EXPECT_TRUE(renderer->replace(texture, TextureImage{8, 4, rows(4, blue)}));
+        drawnAt(0);
+        EXPECT_TRUE(renderer->replace(texture, TextureImage{8, 8, rows(8, blue)}));
+        EXPECT_TRUE(renderer->replace(texture, TextureImage{8, 4, rows(4, green)}, 4));
+        drawnAt(1.5f);
+      },
+      {at[0], at[1], at[2], at[3], at[4], at[5]});
+  expectNear(shown[0], {255, 0, 0});
+  expectNear(shown[1], {255, 0, 0});
+  expectNear(shown[2], {0, 0, 255});
+  expectNear(shown[3], {255, 0, 0});
+  expectNear(shown[4], {0, 0, 255});
+  expectNear(shown[5], {0, 255, 0});
+  // (and in the next frame it's the last)
+  const auto after = frame([&] { drawnAt(0); }, {at[2], at[3]});
+  expectNear(after[0], {0, 0, 255});
+  expectNear(after[1], {0, 255, 0});
+}
+
+// Bands put in one at a time, between frames and in one, all show, and the
+// smaller copies a picture drawn small is taken from are made from them
+TEST_F(RendererTest, ReplacedBandsShowDrawnSmallToo) {
+  constexpr int kSize = 256;
+  const auto rows = [](int count, Colour colour) {
+    return std::vector<Colour>(static_cast<std::size_t>(kSize * count), colour);
+  };
+  const Colour red{255, 0, 0}, blue{0, 0, 255};
+  const Texture texture = renderer->load(TextureImage{kSize, kSize, rows(kSize, red)});
+  ASSERT_TRUE(texture);
+  // (a few pixels wide)
+  const Mesh small = renderer->load(
+      MeshBuilder()
+          .quad({-0.04f, -0.04f, 0}, {0.04f, -0.04f, 0}, {0.04f, 0.04f, 0}, {-0.04f, 0.04f, 0}, {},
+                {TexCoord{0, 1}, TexCoord{1, 1}, TexCoord{1, 0}, TexCoord{0, 0}})
+          .data());
+  const auto drawn = [&] {
+    renderer->draw(small, Transform::identity(),
+                   {.shading = Material::Shading::Unlit, .texture = texture});
+  };
+  expectNear(frame(drawn, {{centreX(), centreY()}})[0], {255, 0, 0});
+  EXPECT_TRUE(renderer->replace(texture, TextureImage{kSize, 64, rows(64, blue)}));
+  frame(drawn, {});
+  const auto shown = frame(
+      [&] {
+        EXPECT_TRUE(renderer->replace(texture, TextureImage{kSize, 192, rows(192, blue)}, 64));
+        drawn();
+      },
+      {{centreX(), centreY()}});
+  expectNear(shown[0], {0, 0, 255});
+}
+
+// Every one of many pictures can be replaced in the middle of a frame,
+// before and after it's drawn there (Vulkan had sets for 256, and with that
+// many loaded a picture replaced was gone)
+TEST_F(RendererTest, ManyPicturesAreReplacedInOneFrame) {
+  const std::vector<Colour> red(64, Colour{255, 0, 0}), green(64, Colour{0, 255, 0}),
+      blue(64, Colour{0, 0, 255});
+  std::vector<Texture> textures;
+  for (int i = 0; i < 256; ++i) {
+    textures.push_back(renderer->load(TextureImage{8, 8, red}));
+    ASSERT_TRUE(textures.back()) << "texture " << i;
+  }
+  const auto drawn = [&](Texture texture) {
+    renderer->draw(box, Transform::identity(),
+                   {.shading = Material::Shading::Unlit, .texture = texture});
+  };
+  frame(
+      [&] {
+        for (const Texture texture : textures) {
+          EXPECT_TRUE(renderer->replace(texture, TextureImage{8, 8, green}));
+          drawn(texture);
+          EXPECT_TRUE(renderer->replace(texture, TextureImage{8, 8, blue}));
+          drawn(texture);
+        }
+      },
+      {});
+  for (const Texture texture : {textures.front(), textures[100], textures.back()})
+    expectNear(frame([&] { drawn(texture); }, {{centreX(), centreY()}})[0], {0, 0, 255});
+}
+
 // Pictures that come and go one after another never run out of textures,
 // between frames or in the middle of one (Vulkan gave none from the 257th),
 // and the handle of one unloaded is none of theirs: it draws as no texture

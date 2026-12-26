@@ -112,19 +112,20 @@ struct Renderer::Backend {
   // Materials' textures (set 1 of the scene's layout): each one's image and
   // set, by Texture::id - 1 (unloaded ones have no set), and a 1 x 1 white
   // one for materials without
-  static constexpr std::uint32_t kMostTextures = 256;
   struct LoadedTexture {
     Vulkan::Image image;
+    // Its set, in a pool of its own: there's always one for another texture
+    VkDescriptorPool pool = VK_NULL_HANDLE;
     VkDescriptorSet set = VK_NULL_HANDLE;
+    // What the GPU copies its changed rows from, made the first time they
+    // are; a frame drawn copies from it once at most
+    Vulkan::Buffer staging;
+    bool drawn = false; // by the frame being recorded, or the last one
   };
-  // The sets there's room for: the textures', the white one's and the
-  // font's; and those taken, by one unloaded too until it's destroyed
-  static constexpr std::uint32_t kMostTextureSets = kMostTextures + 2;
-  std::uint32_t textureSets = 0;
-  // (sampled by `sampler`: textureSampler, or nearestSampler)
-  LoadedTexture makeLoadedTexture(int width, int height, const Colour *pixels, VkSampler sampler);
+  // `image` as a texture, sampled by `sampler` (textureSampler, or
+  // nearestSampler); no set, and the image destroyed, if there's no memory
+  LoadedTexture makeLoadedTexture(Vulkan::Image image, VkSampler sampler);
   VkDescriptorSetLayout textureLayout = VK_NULL_HANDLE;
-  VkDescriptorPool texturePool = VK_NULL_HANDLE;
   VkSampler textureSampler = VK_NULL_HANDLE;
   // Desktop::sampleNearest's: its textures' ids, and their sampler
   std::set<std::uint32_t> sampledNearest;
@@ -134,12 +135,23 @@ struct Renderer::Backend {
   }
   std::vector<LoadedTexture> textures;
   // Each texture's pixels, kept (by Texture::id - 1) until it's unloaded:
-  // replace sends a band into them and makes the texture again from them
+  // replace changes rows of them, which are sent when it's next drawn
   struct KeptPixels {
     int width = 0, height = 0;
     std::vector<Colour> pixels;
+    int changedFrom = 0, changedTo = 0; // rows not sent yet (none: 0 and 0)
   };
   std::vector<KeptPixels> kept;
+  // `texture`'s set for a draw now, its changed rows sent first; null if
+  // there's no such texture
+  VkDescriptorSet readyToDraw(Texture texture);
+  // Another texture in `id`'s place, its kept pixels sent when it's next
+  // drawn: what the frame being recorded has drawn keeps the old one
+  void remake(std::uint32_t id);
+  // This frame's changed pictures sent, in commands the GPU runs before the
+  // frame's own; begun by the first
+  VkCommandBuffer uploads = VK_NULL_HANDLE;
+  bool uploading = false;
   LoadedTexture blank;
   LoadedTexture fontAtlas;           // the overlay font's letters (Font::atlas)
   Vulkan::Buffer frameUniformBuffer; // each view's FrameUniforms, written each frame

@@ -494,6 +494,7 @@ void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Materia
   if (material.texture && material.texture.id <= textures.size() &&
       textures[material.texture.id - 1]) {
     image = textures[material.texture.id - 1];
+    texturesDrawn[material.texture.id - 1] = true;
     draw.textured = 1;
     draw.nearest = sampledNearest.contains(material.texture.id) ? 1 : 0;
   }
@@ -653,17 +654,31 @@ Texture Renderer::load(const TextureImage &image) {
     return {};
   const Metal::Pool pool;
   backend_->textures.push_back(textureOf(image));
+  backend_->texturesDrawn.push_back(false);
   return {static_cast<std::uint32_t>(backend_->textures.size())};
 }
 
 bool Renderer::replace(Texture texture, const TextureImage &image, int firstRow) {
   if (!texture || texture.id > backend_->textures.size())
     return false;
-  MTL::Texture *loaded = backend_->textures[texture.id - 1];
+  MTL::Texture *&loaded = backend_->textures[texture.id - 1];
   if (!loaded || !canReplace(static_cast<int>(loaded->width()), static_cast<int>(loaded->height()),
                              image, firstRow))
     return false;
   const Metal::Pool pool;
+  if (backend_->recording && backend_->texturesDrawn[texture.id - 1]) {
+    // What this frame drew with it shows what it showed then: that texture
+    // goes once the frame's drawn, and another has its picture from here on
+    const NS::UInteger width = loaded->width(), height = loaded->height();
+    std::vector<Colour> pixels(width * height);
+    loaded->getBytes(pixels.data(), width * 4, MTL::Region(0, 0, width, height), 0);
+    std::copy_n(image.pixels.begin(), width * static_cast<NS::UInteger>(image.height),
+                pixels.begin() + static_cast<std::ptrdiff_t>(firstRow) * image.width);
+    backend_->texturesUnloaded.push_back(loaded);
+    loaded = textureOf(TextureImage{image.width, static_cast<int>(height), pixels});
+    backend_->texturesDrawn[texture.id - 1] = false;
+    return true;
+  }
   backend_->waitForTheGpu(); // (a frame still being drawn may use it)
   // (its rows, from firstRow: the whole picture, or a band of it)
   loaded->replaceRegion(MTL::Region(0, static_cast<NS::UInteger>(firstRow),
@@ -733,6 +748,7 @@ void Renderer::beginFrame(const Camera &camera, const Environment &environment) 
   for (MTL::Texture *texture : b.texturesUnloaded)
     texture->release();
   b.texturesUnloaded.clear();
+  std::ranges::fill(b.texturesDrawn, false);
   b.later.clear();
   b.counting = {};
   b.environment = environment;

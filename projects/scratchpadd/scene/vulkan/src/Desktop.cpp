@@ -24,12 +24,11 @@ void setVertexSnap(Renderer &renderer, float worldGrid, float pixelGrid) {
 
 void sampleNearest(Renderer &renderer, Texture texture) {
   Renderer::Backend &b = renderer.backend();
-  if (!texture || texture.id > b.kept.size() || b.sampledNearest.contains(texture.id))
+  if (!texture || texture.id > b.textures.size() || !b.textures[texture.id - 1].set ||
+      b.sampledNearest.contains(texture.id))
     return;
   b.sampledNearest.insert(texture.id);
-  // (its set is made again with the nearest sampler, from its kept pixels)
-  const Renderer::Backend::KeptPixels kept = b.kept[texture.id - 1];
-  renderer.replace(texture, TextureImage{kept.width, kept.height, kept.pixels});
+  b.remake(texture.id); // (its set with the nearest sampler)
 }
 
 Colour readPixel(const Renderer &renderer, float x, float y) {

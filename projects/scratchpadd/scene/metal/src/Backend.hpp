@@ -78,6 +78,7 @@ struct Renderer::Backend {
   MTL::DepthStencilState *depthWrite = nullptr, *depthTest = nullptr, *noDepth = nullptr;
   std::vector<LoadedMesh> meshes;         // by Mesh::id - 1; unloaded ones have no vertices
   std::vector<MTL::Texture *> textures;   // by Texture::id - 1; unloaded ones are null
+  std::vector<bool> texturesDrawn;        // which of them the frame being recorded has drawn
   std::set<std::uint32_t> sampledNearest; // Texture::ids (Desktop::sampleNearest)
   MTL::Texture *blank = nullptr;          // 1 x 1 white, for materials without one
   MTL::Texture *fontAtlas = nullptr;      // the overlay font's letters (Font::atlas)

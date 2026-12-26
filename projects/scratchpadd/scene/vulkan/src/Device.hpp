@@ -44,8 +44,17 @@ struct Image {
 Image makeImage(std::uint32_t width, std::uint32_t height, VkFormat format,
                 VkSampleCountFlagBits samples, VkImageUsageFlags usage);
 void destroy(Image &image);
-// A texture of `pixels` (RGBA, rows from the top), with its mipmaps, ready
-// for shaders to sample (as the other backends' textures)
+// A texture's image (RGBA), with room for its mipmaps and nothing in it yet
+Image makeTextureImage(std::uint32_t width, std::uint32_t height);
+// Rows `firstRow` to before `toRow` of `texture` (all of them, when there's
+// nothing in it yet) from `pixels`, a buffer of the whole picture (rows from
+// the top), then its mipmaps made again: recorded in `commands`, after
+// what's drawn it before and ready for shaders to sample after
+void writeTexture(VkCommandBuffer commands, const Image &texture, std::uint32_t width,
+                  std::uint32_t height, VkBuffer pixels, std::uint32_t firstRow,
+                  std::uint32_t toRow);
+// A texture of `pixels`, ready for shaders to sample (as the other
+// backends' textures)
 Image makeTexture(std::uint32_t width, std::uint32_t height, const void *pixels);
 
 // A barrier taking `image` from one layout to another, after the work in

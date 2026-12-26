@@ -74,8 +74,12 @@ public:
   // for pictures that come and go (a close-up), as a DS can't give texture
   // memory back. `image` is the texture's width, and its rows go from row
   // `firstRow`: all of them (the default), or a band, so a big picture can
-  // be drawn and sent a band at a time on a device short of memory. False
-  // if it couldn't be (another width, rows past the bottom, no such texture)
+  // be drawn and sent a band at a time on a device short of memory. In the
+  // middle of a frame, what's drawn with it after shows the new picture, and
+  // on a desktop what's drawn before keeps the old one, but for a see-through
+  // mesh, drawn at its view's end; a DS and 3DS draw the whole frame at its
+  // end, with the new one. False if it couldn't be (another width, rows past
+  // the bottom, no such texture)
   bool replace(Texture texture, const TextureImage &image, int firstRow = 0);
 
   // Starts a frame: clears it to the environment's background, the camera

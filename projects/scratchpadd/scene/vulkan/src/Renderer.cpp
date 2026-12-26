@@ -312,22 +312,27 @@ void setColour(DrawConstants &draw, const Colour &colour, float alpha) {
 } // namespace
 
 // A texture's image and its set (set 1 of the scene's layout)
-Renderer::Backend::LoadedTexture Renderer::Backend::makeLoadedTexture(int width, int height,
-                                                                      const Colour *pixels,
+Renderer::Backend::LoadedTexture Renderer::Backend::makeLoadedTexture(Vulkan::Image image,
                                                                       VkSampler sampler) {
-  LoadedTexture loaded;
-  loaded.image = Vulkan::makeTexture(static_cast<std::uint32_t>(width),
-                                     static_cast<std::uint32_t>(height), pixels);
+  LoadedTexture loaded{.image = image};
+  const VkDescriptorPoolSize one{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1};
+  const VkDescriptorPoolCreateInfo pool{.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+                                        .maxSets = 1,
+                                        .poolSizeCount = 1,
+                                        .pPoolSizes = &one};
+  if (vkCreateDescriptorPool(device(), &pool, nullptr, &loaded.pool) != VK_SUCCESS) {
+    destroy(loaded);
+    return {};
+  }
   const VkDescriptorSetAllocateInfo allocate{.sType =
                                                  VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-                                             .descriptorPool = texturePool,
+                                             .descriptorPool = loaded.pool,
                                              .descriptorSetCount = 1,
                                              .pSetLayouts = &textureLayout};
   if (vkAllocateDescriptorSets(device(), &allocate, &loaded.set) != VK_SUCCESS) {
-    Vulkan::destroy(loaded.image);
+    destroy(loaded);
     return {};
   }
-  ++textureSets;
   const VkDescriptorImageInfo info{sampler, loaded.image.view,
                                    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
   const VkWriteDescriptorSet write{.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
@@ -420,17 +425,8 @@ Renderer::Backend::Backend(Display &display)
                                      .pBufferInfo = &bufferInfo};
     vkUpdateDescriptorSets(device(), 1, &write, 0, nullptr);
   }
-  // Textures' sets (one each, kMostTextures at most), their sampler, the
-  // blank one for materials without a texture, and the overlay font's
-  const VkDescriptorPoolSize texturePoolSize{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                                             kMostTextureSets};
-  const VkDescriptorPoolCreateInfo texturePoolInfo{
-      .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
-      .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
-      .maxSets = kMostTextureSets,
-      .poolSizeCount = 1,
-      .pPoolSizes = &texturePoolSize};
-  vkCreateDescriptorPool(device(), &texturePoolInfo, nullptr, &texturePool);
+  // Textures' sampler, the blank one for materials without a texture, and
+  // the overlay font's
   const VkSamplerCreateInfo smooth{.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
                                    .magFilter = VK_FILTER_LINEAR,
                                    .minFilter = VK_FILTER_LINEAR,
@@ -452,10 +448,12 @@ Renderer::Backend::Backend(Display &display)
   vkCreateSampler(device(), &sharp, nullptr, &nearestSampler);
   if (Vulkan::context()) {
     const Colour white;
-    blank = makeLoadedTexture(1, 1, &white, textureSampler);
+    blank = makeLoadedTexture(Vulkan::makeTexture(1, 1, &white), textureSampler);
     const FontAtlas atlas = Font::platform().atlas();
-    fontAtlas =
-        makeLoadedTexture(atlas.width, atlas.height, atlasPixels(atlas).data(), textureSampler);
+    fontAtlas = makeLoadedTexture(Vulkan::makeTexture(static_cast<std::uint32_t>(atlas.width),
+                                                      static_cast<std::uint32_t>(atlas.height),
+                                                      atlasPixels(atlas).data()),
+                                  textureSampler);
   }
 
   if (!sceneVertex || !sceneFragment || !overlayVertex || !overlayFragment)
@@ -523,11 +521,10 @@ Renderer::Backend::~Backend() {
     if (module)
       vkDestroyShaderModule(device(), module, nullptr);
   for (LoadedTexture &texture : textures)
-    Vulkan::destroy(texture.image);
-  Vulkan::destroy(blank.image);
-  Vulkan::destroy(fontAtlas.image);
-  if (texturePool)
-    vkDestroyDescriptorPool(device(), texturePool, nullptr);
+    destroy(texture);
+  destroy(blank);
+  destroy(fontAtlas);
+  Vulkan::freeCommandBuffer(uploads);
   if (textureSampler)
     vkDestroySampler(device(), textureSampler, nullptr);
   if (nearestSampler)
@@ -584,12 +581,11 @@ void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Materia
   draw.worldSnap = worldSnap;
   draw.screenSnap = screenSnap;
   // Its texture as set 1 (the blank one when it has none)
-  VkDescriptorSet image = blank.set;
-  if (material.texture && material.texture.id <= textures.size() &&
-      textures[material.texture.id - 1].set) {
-    image = textures[material.texture.id - 1].set;
+  VkDescriptorSet image = readyToDraw(material.texture);
+  if (image)
     draw.textured = 1;
-  }
+  else
+    image = blank.set;
   vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, sceneLayout, 1, 1, &image, 0,
                           nullptr);
   vkCmdPushConstants(commands, sceneLayout,
@@ -816,8 +812,7 @@ Mesh Renderer::load(const MeshData &mesh) {
 }
 
 Texture Renderer::load(const TextureImage &image) {
-  if (!canLoad(image) || backend_->textureSets >= Backend::kMostTextureSets ||
-      !takeRoom(backend_->textureBudget, image))
+  if (!canLoad(image) || !takeRoom(backend_->textureBudget, image))
     return {};
   const std::size_t count =
       static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height);
@@ -828,8 +823,10 @@ Texture Renderer::load(const TextureImage &image) {
           ? std::vector<Colour>(count, Colour{0, 0, 0, 0})
           : std::vector<Colour>(image.pixels.begin(),
                                 image.pixels.begin() + static_cast<std::ptrdiff_t>(count))};
-  Backend::LoadedTexture loaded = backend_->makeLoadedTexture(
-      image.width, image.height, kept.pixels.data(), backend_->textureSampler);
+  const Backend::LoadedTexture loaded = backend_->makeLoadedTexture(
+      Vulkan::makeTexture(static_cast<std::uint32_t>(image.width),
+                          static_cast<std::uint32_t>(image.height), kept.pixels.data()),
+      backend_->textureSampler);
   if (!loaded.set)
     return {};
   backend_->textures.push_back(loaded);
@@ -843,14 +840,63 @@ bool Renderer::replace(Texture texture, const TextureImage &image, int firstRow)
   Backend::KeptPixels &kept = backend_->kept[texture.id - 1];
   if (!canReplace(kept.width, kept.height, image, firstRow))
     return false;
-  // (the band into the kept pixels, then the texture made again from them)
+  // (into the kept pixels; the rows are sent when it's next drawn: readyToDraw)
   std::copy(image.pixels.begin(),
             image.pixels.begin() + static_cast<std::ptrdiff_t>(image.width) * image.height,
             kept.pixels.begin() + static_cast<std::ptrdiff_t>(firstRow) * kept.width);
-  backend_->letGo(backend_->textures[texture.id - 1]);
-  backend_->textures[texture.id - 1] = backend_->makeLoadedTexture(
-      kept.width, kept.height, kept.pixels.data(), backend_->samplerFor(texture.id));
-  return backend_->textures[texture.id - 1].set;
+  kept.changedFrom = kept.changedTo > 0 ? std::min(kept.changedFrom, firstRow) : firstRow;
+  kept.changedTo = std::max(kept.changedTo, firstRow + image.height);
+  return true;
+}
+
+VkDescriptorSet Renderer::Backend::readyToDraw(Texture texture) {
+  if (!texture || texture.id > textures.size() || !textures[texture.id - 1].set)
+    return VK_NULL_HANDLE;
+  LoadedTexture &loaded = textures[texture.id - 1];
+  KeptPixels &pixels = kept[texture.id - 1];
+  if (pixels.changedTo > 0) {
+    // (what this frame drew with it before shows what it showed then)
+    if (loaded.drawn)
+      remake(texture.id);
+    if (!loaded.set)
+      return VK_NULL_HANDLE; // (no memory for another)
+    if (!uploading) {
+      if (!uploads)
+        uploads = Vulkan::makeCommandBuffer();
+      const VkCommandBufferBeginInfo begin{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+                                           .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+      vkResetCommandBuffer(uploads, 0);
+      vkBeginCommandBuffer(uploads, &begin);
+      uploading = true;
+    }
+    if (!loaded.staging.buffer)
+      loaded.staging = Vulkan::makeBuffer(pixels.pixels.size() * sizeof(Colour),
+                                          VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+    const auto rowOf = [&](int row) {
+      return static_cast<std::size_t>(row) * static_cast<std::size_t>(pixels.width);
+    };
+    std::copy(pixels.pixels.data() + rowOf(pixels.changedFrom),
+              pixels.pixels.data() + rowOf(pixels.changedTo),
+              static_cast<Colour *>(loaded.staging.mapped) + rowOf(pixels.changedFrom));
+    Vulkan::writeTexture(uploads, loaded.image, static_cast<std::uint32_t>(pixels.width),
+                         static_cast<std::uint32_t>(pixels.height), loaded.staging.buffer,
+                         static_cast<std::uint32_t>(pixels.changedFrom),
+                         static_cast<std::uint32_t>(pixels.changedTo));
+    pixels.changedFrom = pixels.changedTo = 0;
+  }
+  loaded.drawn = true;
+  return loaded.set;
+}
+
+void Renderer::Backend::remake(std::uint32_t id) {
+  KeptPixels &pixels = kept[id - 1];
+  letGo(textures[id - 1]);
+  textures[id - 1] =
+      makeLoadedTexture(Vulkan::makeTextureImage(static_cast<std::uint32_t>(pixels.width),
+                                                 static_cast<std::uint32_t>(pixels.height)),
+                        samplerFor(id));
+  pixels.changedFrom = 0;
+  pixels.changedTo = pixels.height;
 }
 
 void Renderer::unload(Texture texture) {
@@ -872,9 +918,10 @@ void Renderer::Backend::letGo(LoadedTexture &texture) {
 }
 
 void Renderer::Backend::destroy(LoadedTexture &texture) {
-  vkFreeDescriptorSets(device(), texturePool, 1, &texture.set);
-  --textureSets;
+  if (texture.pool)
+    vkDestroyDescriptorPool(device(), texture.pool, nullptr); // (its set with it)
   Vulkan::destroy(texture.image);
+  Vulkan::destroy(texture.staging);
 }
 
 void Renderer::Backend::destroy(LoadedMesh &mesh) {
@@ -912,6 +959,8 @@ void Renderer::beginFrame(const Camera &camera, const Environment &environment) 
   for (Backend::LoadedMesh &mesh : b.meshesUnloaded)
     b.destroy(mesh);
   b.meshesUnloaded.clear();
+  for (Backend::LoadedTexture &texture : b.textures)
+    texture.drawn = false;
   b.frameBufferAt = 0;
   b.frameBufferUsed = 0;
   b.later.clear();
@@ -1216,16 +1265,27 @@ void Renderer::endFrame() {
   }
   vkEndCommandBuffer(s.commands);
 
-  const VkPipelineStageFlags waitStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
-  const VkSubmitInfo submit{.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
-                            .waitSemaphoreCount = presenting ? 1u : 0u,
-                            .pWaitSemaphores = &s.acquired,
-                            .pWaitDstStageMask = &waitStage,
+  // The changed pictures (apart from the frame, so they needn't wait for the
+  // swapchain's image), then the frame
+  VkSubmitInfo submits[2];
+  std::uint32_t submitted = 0;
+  if (b.uploading) {
+    vkEndCommandBuffer(b.uploads);
+    b.uploading = false;
+    submits[submitted++] = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
                             .commandBufferCount = 1,
-                            .pCommandBuffers = &s.commands,
-                            .signalSemaphoreCount = presenting ? 1u : 0u,
-                            .pSignalSemaphores = presenting ? &s.rendered[image] : nullptr};
-  vkQueueSubmit(Vulkan::context()->queue, 1, &submit, s.done);
+                            .pCommandBuffers = &b.uploads};
+  }
+  const VkPipelineStageFlags waitStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+  submits[submitted++] = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
+                          .waitSemaphoreCount = presenting ? 1u : 0u,
+                          .pWaitSemaphores = &s.acquired,
+                          .pWaitDstStageMask = &waitStage,
+                          .commandBufferCount = 1,
+                          .pCommandBuffers = &s.commands,
+                          .signalSemaphoreCount = presenting ? 1u : 0u,
+                          .pSignalSemaphores = presenting ? &s.rendered[image] : nullptr};
+  vkQueueSubmit(Vulkan::context()->queue, submitted, submits, s.done);
   s.submitted = true;
   if (presenting) {
     const VkPresentInfoKHR present{.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
