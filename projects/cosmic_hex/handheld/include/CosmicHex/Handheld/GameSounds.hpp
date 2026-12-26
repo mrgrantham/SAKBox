@@ -3,10 +3,10 @@
 // knocking, a card flipped and landing, a piece built, a banner, the roll's
 // result, the win's fanfare; a tile turned face up, the home die spinning,
 // settling and set back in its place, a ship or the blockade flying, a
-// card stolen from you, your turn), each with its sound (one of the eleven
-// made, the knocks one of three takes for how hard the die hit; or the
-// instrument's note: no sample of its own), its loudness, its
-// pitch and how much that varies, its priority when every voice is in use
+// card stolen from you, your turn, a roll's dice warping away), each with
+// its sound (one of the eleven made, the knocks one of three takes for how
+// hard the die hit; or the instrument's note: no sample of its own), its
+// loudness, its pitch and how much that varies, its priority when every voice is in use
 // (AudioPadd: Voice.hpp's whichGivesWay) and how many may sound at once;
 // and the player of them: each moment asked for, played (sent to AudioPadd
 // as PlaySound, the fanfare a tune on the instrument) unless the settings
@@ -66,8 +66,9 @@ enum class SoundMoment : std::uint8_t {
   YourTurn,   // your turn starting: a figure on the instrument's note, as its banner comes in
   Point,      // a point won, its dash popping in: the note, a step higher for each of the total
   Badge,      // a badge won, popping in: a quick pair on the note, higher (ScorePops)
+  DiceWarp,   // a roll's dice warping up into its badge (RollExit)
 };
-inline constexpr std::size_t kSoundMoments = 19;
+inline constexpr std::size_t kSoundMoments = 20;
 std::string_view nameOf(SoundMoment moment);
 
 // What a moment is to the settings: a touch's answer (always, at once), a

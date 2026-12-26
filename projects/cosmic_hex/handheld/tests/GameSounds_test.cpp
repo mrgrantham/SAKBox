@@ -8,6 +8,7 @@
 // the music, tunes on the instrument at their settings' levels; a bot's
 // shows softer with quieter bots; the shows that were silent given sounds
 // already made, each soft at the pitch it plays
+#include <CosmicHex/Handheld/DiceExits.hpp>
 #include <CosmicHex/Handheld/GameSoundSamples.hpp>
 #include <CosmicHex/Handheld/GameSounds.hpp>
 #include <CosmicHex/Handheld/PlatformProfile.hpp>
@@ -33,7 +34,7 @@ constexpr std::array<SoundMoment, kSoundMoments - 1> kMoments{
     SoundMoment::CardFlip, SoundMoment::RollResult, SoundMoment::CardLand,  SoundMoment::Build,
     SoundMoment::Banner,   SoundMoment::Find,       SoundMoment::DieSpin,   SoundMoment::DieSettle,
     SoundMoment::Seat,     SoundMoment::Flight,     SoundMoment::Steal,     SoundMoment::YourTurn,
-    SoundMoment::Point,    SoundMoment::Badge};
+    SoundMoment::Point,    SoundMoment::Badge,      SoundMoment::DiceWarp};
 
 // The sounds sent, kept
 struct Heard {
@@ -117,6 +118,24 @@ TEST(GameSoundsTest, TheSilentShowsSoundWithWhatsThere) {
   EXPECT_EQ(heard.plays[0].name, "refusal");
   EXPECT_FLOAT_EQ(heard.plays[0].settings.pitch, cueOf(SoundMoment::Steal).pitch);
   EXPECT_LT(heard.plays[0].settings.pitch, 1); // (a low "no")
+}
+
+// A roll's dice warping up into its badge: the ship's flight, higher, so
+// quicker and gone within the exit (its beats: RollExit), as loud as the
+// shows' small sounds, well under the roll's result; no sample of its own
+TEST(GameSoundsTest, TheDiceWarpWithTheShipsFlight) {
+  const SoundCue &warp = cueOf(SoundMoment::DiceWarp), &flight = cueOf(SoundMoment::Flight),
+                 &result = cueOf(SoundMoment::RollResult);
+  EXPECT_EQ(warp.sound, flight.sound);
+  EXPECT_GT(warp.pitch, 1.5f * flight.pitch);
+  EXPECT_LT(warp.volume, 0.6f * result.volume);
+  EXPECT_LT(warp.priority, result.priority);
+  EXPECT_EQ(warp.role, SoundRole::Show);
+  EXPECT_EQ(warp.mostAtOnce, 1);
+  const GameSoundSamples::Rendered *sound = GameSoundSamples::find(warp.sound);
+  ASSERT_NE(sound, nullptr);
+  const double lowest = warp.pitch * (1 - warp.pitchSpread);
+  EXPECT_LT(RollExit::kSoundAt + GameSoundSamples::seconds(*sound) / lowest, RollExit::kSeconds);
 }
 
 // A point and a badge won sound on the instrument's note (no sample of

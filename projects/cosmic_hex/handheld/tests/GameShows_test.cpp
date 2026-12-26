@@ -7,6 +7,7 @@
 #include <CosmicHex/Handheld/BoardPieces.hpp>
 #include <CosmicHex/Handheld/BoardView.hpp>
 #include <CosmicHex/Handheld/BottomScreen.hpp>
+#include <CosmicHex/Handheld/DiceExits.hpp>
 #include <CosmicHex/Handheld/GameShows.hpp>
 #include <CosmicHex/Handheld/Tips.hpp>
 #include <CosmicHex/Handheld/WaitingWords.hpp>
@@ -1912,6 +1913,43 @@ TEST(GameShowsTest, TheDiceSoundWithTheirShow) {
   EXPECT_TRUE(soundsOutOfLine(stage.log, stage.soundLog, kFrame).empty());
 }
 
+// The dice's warp sounds once, as they crouch under the badge about to go up
+// (RollExit::kSoundAt into their leaving), within their show; at Animations
+// Quick, at the quicker time
+TEST(GameShowsTest, TheDiceSoundAsTheyWarp) {
+  for (const Animations pace : {Animations::Full, Animations::Quick}) {
+    Stage stage;
+    stage.shows.setAnimations(pace);
+    throwTheDice(stage);
+    ASSERT_TRUE(
+        stage.framesUntil([&] { return stage.shows.roll().stage() == RollDice::Stage::Leaving; }));
+    const double leftAt = stage.now;
+    EXPECT_TRUE(stage.heard(SoundMoment::DiceWarp).empty());
+    ASSERT_TRUE(stage.framesUntil([&] { return stage.shows.roll().idle(); }));
+    const auto warps = stage.heard(SoundMoment::DiceWarp);
+    ASSERT_EQ(warps.size(), 1u);
+    EXPECT_EQ(warps[0].show, ShowKind::Dice);
+    EXPECT_NEAR(warps[0].at - leftAt, RollExit::kSoundAt / rateOf(pace), 1.5 * kFrame);
+    EXPECT_LT(warps[0].volume, stage.heard(SoundMoment::RollResult)[0].volume);
+    stage.framesFor(1);
+    EXPECT_EQ(stage.heard(SoundMoment::DiceWarp).size(), 1u);
+    EXPECT_TRUE(soundsOutOfLine(stage.log, stage.soundLog, kFrame).empty());
+  }
+}
+
+// ...and not if B takes the dice away before then
+TEST(GameShowsTest, BTakesTheDiceAwayWithoutTheirWarp) {
+  Stage stage;
+  throwTheDice(stage);
+  ASSERT_TRUE(
+      stage.framesUntil([&] { return stage.shows.roll().stage() == RollDice::Stage::Leaving; }));
+  ASSERT_TRUE(stage.shows.skippable());
+  stage.shows.skip(true);
+  stage.framesFor(1);
+  EXPECT_TRUE(stage.shows.roll().idle());
+  EXPECT_TRUE(stage.heard(SoundMoment::DiceWarp).empty());
+}
+
 // B while the dice roll: straight to the roll, and only its sound (no
 // knocks for the bounces skipped)
 TEST(GameShowsTest, BPlaysOnlyTheSkippedShowsEnding) {
@@ -2220,6 +2258,7 @@ TEST(GameShowsTest, AnimationsOffSoundsOnlyTheResults) {
   EXPECT_EQ(stage.heard(SoundMoment::RollResult).size(), 1u);
   EXPECT_TRUE(stage.heard(SoundMoment::DiceThrow).empty());
   EXPECT_TRUE(stage.heard(SoundMoment::DiceKnock).empty());
+  EXPECT_TRUE(stage.heard(SoundMoment::DiceWarp).empty());
   EXPECT_TRUE(stage.heard(SoundMoment::CardFlip).empty());
   stage.shows.answerTouch(true);
   ASSERT_EQ(stage.heard(SoundMoment::No).size(), 1u);

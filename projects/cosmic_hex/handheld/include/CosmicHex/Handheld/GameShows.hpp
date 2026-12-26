@@ -409,7 +409,14 @@ private:
   // A moment's sound at once (the shows' own, from `show`)
   void sound(SoundMoment moment, SoundAsked asked = {});
   void soundShows();
-  void soundDice(bool wasRolling);
+  // The roll's dice before a frame (or a skip): whether they rolled, and how
+  // long they'd been leaving (below 0: they weren't)
+  struct DiceBefore {
+    bool rolling;
+    float left;
+  };
+  DiceBefore diceBefore() const;
+  void soundDice(DiceBefore before);
 
   Hooks hooks_;
   BottomScreen *bottomScreen_ = nullptr;

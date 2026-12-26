@@ -2,6 +2,7 @@
 
 #include <CosmicHex/Handheld/BoardPieces.hpp>
 #include <CosmicHex/Handheld/CardChoices.hpp>
+#include <CosmicHex/Handheld/DiceExits.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
 #include <CosmicHex/Handheld/PlatformProfile.hpp>
 #include <CosmicHex/Handheld/WaitingWords.hpp>
@@ -582,9 +583,9 @@ void GameShows::throwDice() {
   }
   // (stepped on the game's clock, their hits heard; the faces, once shown,
   // to the table)
-  const bool wasRolling = roll_.stage() == RollDice::Stage::Rolling;
+  const DiceBefore before = diceBefore();
   const auto faces = roll_.update(gameNow());
-  soundDice(wasRolling);
+  soundDice(before);
   if (faces && hooks_.diceRolled)
     hooks_.diceRolled(faces->first, faces->second);
 }
@@ -623,21 +624,30 @@ void GameShows::throwHostsDice() {
     game_.hostRoll.reset();
     sound(SoundMoment::DiceThrow, {.show = ShowKind::Dice});
   }
-  const bool wasRolling = roll_.stage() == RollDice::Stage::Rolling;
+  const DiceBefore before = diceBefore();
   roll_.update(gameNow()); // (its faces the host's, already played)
-  soundDice(wasRolling);
+  soundDice(before);
+}
+
+GameShows::DiceBefore GameShows::diceBefore() const {
+  return {.rolling = roll_.stage() == RollDice::Stage::Rolling,
+          .left = roll_.stage() == RollDice::Stage::Leaving ? roll_.leftSeconds() : -1};
 }
 
 // The dice's sounds this frame: each hit the physics heard (ImpactKnocks:
-// as loud as it was hard, panned to where it was), and the roll once they
-// settle (or B took them there)
-void GameShows::soundDice(bool wasRolling) {
+// as loud as it was hard, panned to where it was), the roll once they
+// settle (or B took them there), and their warp once they've been leaving
+// that long (RollExit::kSoundAt; not if B took them away)
+void GameShows::soundDice(DiceBefore before) {
   for (const Knock &knock : roll_.knocks())
     sound(
         SoundMoment::DiceKnock,
         {.loudness = knock.volume, .pan = knock.pan, .pitch = knock.pitch, .show = ShowKind::Dice});
-  if (wasRolling && roll_.stage() == RollDice::Stage::Showing)
+  if (before.rolling && roll_.stage() == RollDice::Stage::Showing)
     sound(SoundMoment::RollResult, {.show = ShowKind::Dice});
+  if (roll_.stage() == RollDice::Stage::Leaving && before.left < RollExit::kSoundAt &&
+      roll_.leftSeconds() >= RollExit::kSoundAt)
+    sound(SoundMoment::DiceWarp, {.show = ShowKind::Dice});
 }
 
 // ------------------------------------------------------------- Each frame
@@ -1181,10 +1191,10 @@ void GameShows::skip(bool pressed) {
   banner_.hurry(gameNow());  // (a prompt waiting for you stays)
   bannerHurried();           // (those waiting still to come, each after its gap)
   game_.tradeArrival.skip(); // (the trade screen in place)
-  const bool wasRolling = roll_.stage() == RollDice::Stage::Rolling;
+  const DiceBefore before = diceBefore();
   roll_.skip(gameNow());
   // (only the ending's sound of what was cut short: the roll)
-  soundDice(wasRolling);
+  soundDice(before);
   if (dealtWaits)
     game_.dealt.waitFor(showsNow());
   showSounds_.skipped();

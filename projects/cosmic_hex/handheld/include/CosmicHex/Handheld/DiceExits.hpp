@@ -64,6 +64,9 @@ struct RollExit {
   static constexpr float kSeconds = kSecondsPull + kSecondsCrouch + kSecondsWarp + kSecondsPop;
   // (the pull's first part: the beam reaching down, the dice winding up)
   static constexpr float kReachShare = 1.0f / 3;
+  // When its sound starts (SoundMoment::DiceWarp): as they crouch, so it
+  // swells as they spring up and is gone with the badge's pop
+  static constexpr float kSoundAt = kSecondsPull;
 
   struct Beat {
     Phase phase;

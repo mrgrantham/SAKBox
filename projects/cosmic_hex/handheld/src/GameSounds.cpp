@@ -91,7 +91,8 @@ constexpr std::array<SoundCue, kSoundMoments> kCues{{
     // The shows that were silent, each a made sound used again, softer and
     // most lower (the dice's rattle and clack for the home die, the build's
     // place for setting it or a tile back down, the banner's sweep for a
-    // flight), or the instrument's note (your turn): no new sample
+    // flight, and higher for the dice's warp), or the instrument's note
+    // (your turn): no new sample
     {.sound = "ping", // (a tile turned face up: a little brighter than the roll's)
      .volume = 0.32f,
      .pitch = 1.19f,
@@ -155,6 +156,13 @@ constexpr std::array<SoundCue, kSoundMoments> kCues{{
      .priority = 185,
      .mostAtOnce = 2,
      .role = SoundRole::Show},
+    {.sound = "sweep", // (the ship's flight again, higher, so quicker: 0.17 s)
+     .volume = 0.2f,
+     .pitch = 1.3f,
+     .pitchSpread = 0.04f,
+     .priority = 110,
+     .mostAtOnce = 1,
+     .role = SoundRole::Show},
 }};
 
 // The music's notes: below every sound, so on the DS a note gives way to
@@ -164,7 +172,7 @@ constexpr std::uint8_t kMusicPriority = 40;
 constexpr std::array<std::string_view, kSoundMoments> kMomentNames{
     "tap",    "no",     "dice throw", "dice knock", "card flip", "roll result", "card land",
     "build",  "banner", "fanfare",    "find",       "die spin",  "die settle",  "seat",
-    "flight", "steal",  "your turn",  "point",      "badge"};
+    "flight", "steal",  "your turn",  "point",      "badge",     "dice warp"};
 constexpr std::array<std::string_view, SoundLevel::kLoudest + 1> kLevelWords{"Off", "1", "2",
                                                                              "3",   "4", "5"};
 
