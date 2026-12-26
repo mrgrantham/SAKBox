@@ -15,6 +15,10 @@ void put32(std::string &out, std::uint32_t value) {
   for (int shift = 0; shift < 32; shift += 8)
     out += static_cast<char>((value >> shift) & 0xffu);
 }
+void put64(std::string &out, std::uint64_t value) {
+  put32(out, static_cast<std::uint32_t>(value));
+  put32(out, static_cast<std::uint32_t>(value >> 32));
+}
 void putText(std::string &out, std::string_view text) {
   const auto length = static_cast<std::uint16_t>(std::min<std::size_t>(text.size(), 0xffffu));
   out += static_cast<char>(length & 0xffu);
@@ -43,6 +47,10 @@ public:
     bytes_.remove_prefix(4);
     return value;
   }
+  std::uint64_t get64() {
+    const std::uint64_t low = get32();
+    return low | static_cast<std::uint64_t>(get32()) << 32;
+  }
   std::string_view take(std::size_t count) {
     if (!have(count))
       return {};
@@ -65,6 +73,7 @@ public:
     return move;
   }
   bool ok() const { return ok_; }
+  bool more() const { return ok_ && !bytes_.empty(); }
   bool whole() const { return ok_ && bytes_.empty(); }
 
 private:
@@ -86,12 +95,16 @@ std::string encode(const Hello &message) {
   std::string out;
   put32(out, static_cast<std::uint32_t>(message.rulesVersion));
   putText(out, message.name);
+  if (message.token != 0)
+    put64(out, message.token);
   return out;
 }
 template <> std::optional<Hello> decode<Hello>(std::string_view bytes) {
   Reader in(bytes);
   Hello hello{.rulesVersion = static_cast<std::int32_t>(in.get32()), .name = {}};
   hello.name = in.getText();
+  if (in.more())
+    hello.token = in.get64();
   return ifWhole(in, std::move(hello));
 }
 
@@ -166,6 +179,8 @@ std::string encode(const Start &message) {
       put8(out, face);
   }
   put32(out, message.checksum);
+  put32(out, static_cast<std::uint32_t>(message.botAfterSeconds));
+  put64(out, message.token);
   return out;
 }
 template <> std::optional<Start> decode<Start>(std::string_view bytes) {
@@ -185,6 +200,8 @@ template <> std::optional<Start> decode<Start>(std::string_view bytes) {
       face = in.get8();
   }
   start.checksum = in.get32();
+  start.botAfterSeconds = static_cast<std::int32_t>(in.get32());
+  start.token = in.get64();
   return ifWhole(in, std::move(start));
 }
 

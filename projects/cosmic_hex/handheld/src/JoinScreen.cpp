@@ -2,6 +2,9 @@
 #include <CosmicHex/Handheld/FootButtons.hpp>
 #include <CosmicHex/Handheld/JoinScreen.hpp>
 #include <CosmicHex/Handheld/Palette.hpp>
+#include <CosmicHex/Handheld/TextMeasure.hpp>
+
+#include <ScratchPadd/Scene/TextWrap.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -12,10 +15,11 @@ namespace CosmicHex::Handheld {
 namespace {
 // A DS's pixels: the list's heading and its first row, from one row to the
 // next and each row's height; the fields' labels, their boxes below them,
-// the code's box and the address's beside it; where it's got
+// the code's box and the address's beside it; where it's got, and the middle
+// of the room for it if it takes more than a line
 constexpr float kListTop = 28, kFirstRow = 38, kRowStep = 20, kRowHeight = 18, kFieldsTop = 102,
                 kFieldHeight = 22, kFieldLeft = 16, kCodeWidth = 56, kAddressLeft = 80,
-                kAddressWidth = 160, kStatusTop = 144;
+                kAddressWidth = 160, kStatusTop = 144, kStatusMiddle = 151;
 
 std::string upper(std::string text) {
   std::ranges::transform(text, text.begin(),
@@ -225,6 +229,29 @@ JoinScreen::Outcome JoinScreen::touch(int x, int y, double now) {
   return press(Key::Confirm, now);
 }
 
+// Where it's got: looking for the table, or why the host refused it
+std::vector<JoinScreen::StatusLine> JoinScreen::statusLines() const {
+  const float k = designScale(width_);
+  const std::string status = looking_            ? "Looking for the table at " + address_ + "..."
+                             : !refused_.empty() ? "The host said: " + refused_
+                                                 : std::string();
+  if (status.empty())
+    return {};
+  const TextMeasure measure;
+  const std::vector<std::string> words =
+      ScratchPadd::Scene::wrapText(status, static_cast<float>(width_) - 8 * k,
+                                   [&](std::string_view line) { return measure.width(line, 1); });
+  // (more than one: in the middle of the room there is)
+  const float middle = (words.size() > 1 ? kStatusMiddle : kStatusTop) * k;
+  const float first = middle - static_cast<float>(words.size() - 1) / 2 * measure.lineHeight(1);
+  std::vector<StatusLine> lines;
+  lines.reserve(words.size());
+  for (const std::string &line : words)
+    lines.push_back({.words = line,
+                     .middle = first + static_cast<float>(lines.size()) * measure.lineHeight(1)});
+  return lines;
+}
+
 void JoinScreen::draw(ScratchPadd::Canvas &canvas, double now) {
   if (keyboard_) {
     keyboard_->draw(canvas, {.keys = FootButtons::kMenuButtons}, now);
@@ -250,12 +277,8 @@ void JoinScreen::draw(ScratchPadd::Canvas &canvas, double now) {
   }
   canvas.text(kFieldLeft * k, kFieldsTop * k, "Code", Palette::kDimWords);
   canvas.text(kAddressLeft * k, kFieldsTop * k, "The host's address", Palette::kDimWords);
-  // Where it's got: looking for the table, or why the host refused it
-  const std::string status = looking_            ? "Looking for the table at " + address_ + "..."
-                             : !refused_.empty() ? "The host said: " + refused_
-                                                 : std::string();
-  if (!status.empty())
-    canvas.textCentred(middle, kStatusTop * k, status,
+  for (const StatusLine &line : statusLines())
+    canvas.textCentred(middle, line.middle, line.words,
                        refused_.empty() ? Palette::kSoftWords : Palette::kHighlight);
   buttons_.setTime(now);
   buttons_.draw(canvas, FootButtons::kMenuButtons);

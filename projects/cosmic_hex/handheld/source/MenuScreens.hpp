@@ -32,6 +32,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <span>
@@ -185,6 +186,12 @@ private:
   static constexpr const char *kMusicFile = "music.txt";
   static constexpr const char *kBotSoundsFile = "bot_sounds.txt";
   static constexpr const char *kHostAddressFile = "host_address.txt";
+  static constexpr const char *kTableTokenFile = "table_token.txt";
+  // The token of the last game joined between devices (TableNews::token),
+  // kept with its code: joined again with it, the app opened again or not, it's
+  // this device's seat (0: none for that code)
+  void keepToken(const TableNews &news);
+  std::uint64_t tokenKeptFor(std::string_view code) const;
 
   const ScreenFlow &flow_;
   Hooks hooks_;
@@ -215,6 +222,7 @@ private:
     LobbyScreen lobby{kTouchWidth, kTouchHeight};
     TableNews news;
     std::string note;
+    std::string tokenKept; // (as it's on the card: keepToken; empty: not read)
   };
   std::optional<Together> together_;
   std::string code_;    // (this run's, for a table hosted here)

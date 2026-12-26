@@ -698,9 +698,12 @@ void GameShows::followInfo() {
       others_.close(showsNow());
     }
     shownInfo_ = bottomScreen_->info();
-    if (inGame_)
-      holdFor(Hold::Info, shownInfo_ != BottomScreen::Info::None);
   }
+  // (opened as a game under way comes in: held by that alone, as in
+  // updateHolds, then by the view, or the others waited till it was closed)
+  const bool open = shownInfo_ != BottomScreen::Info::None;
+  if (inGame_ && !comingIn() && held(Hold::Info) != open)
+    holdFor(Hold::Info, open);
   // (another player chosen while the panel's open: their view; the next
   // player round the table comes in from the right, the one before from
   // the left)

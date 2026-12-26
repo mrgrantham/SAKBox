@@ -60,7 +60,7 @@ TEST(MoveCodecTest, WhatIsntAMoveIsRefused) {
 // A new kind of action changes what every device must understand: it comes
 // with a new rules version (and these numbers with it)
 TEST(MoveCodecTest, ANewKindOfActionNeedsANewRulesVersion) {
-  EXPECT_EQ(Game::kRulesVersion, 1);
+  EXPECT_EQ(Game::kRulesVersion, 2);
   EXPECT_EQ(static_cast<int>(kLastActionKind), 31);
   EXPECT_EQ(Game::readAction(Game::writeAction({kLastActionKind, 2})),
             (Action{kLastActionKind, 2}));

@@ -154,7 +154,7 @@ SeatTablePadd::SeatTablePadd(ScratchPadd::System *system)
   receive<Handheld::OpenTable>(
       [this](const Handheld::OpenTable &table) { open(table.name, true); });
   receive<Handheld::JoinTable>([this](const Handheld::JoinTable &table) {
-    open(table.name, false);
+    open(table.name, false, table.token);
     address_ = table.address;
     joinCode_ = table.code;
     send(Network::BridgeJoin{.address = table.address, .code = table.code, .port = table.port});
@@ -190,9 +190,14 @@ std::chrono::milliseconds SeatTablePadd::showingAMove() {
   return std::chrono::milliseconds(static_cast<int>(Handheld::kSecondsAMove * 1000));
 }
 
-void SeatTablePadd::open(const std::string &name, bool hosting) {
+void SeatTablePadd::open(const std::string &name, bool hosting, std::uint64_t token) {
   const Chooser chooser = chooser_; // (a scripted person's, if it has one)
-  configure({.name = name, .showFor = showFor_, .screens = true}, chooser);
+  configure({.name = name,
+             .showFor = showFor_,
+             .screens = true,
+             .token = token,
+             .hostGoneAfter = hostGoneAfter_},
+            chooser);
   screens_ = opened_ = true;
   hosting_ = hosting;
   address_ = hosting ? Network::deviceAddress() : std::string();
@@ -233,6 +238,7 @@ Handheld::TableNews SeatTablePadd::news() const {
     news.you = start.you;
     news.names = start.names;
     news.people = table_.people();
+    news.token = start.token;
   } else if (table_.lobby()) {
     news.stage = Stage::Lobby;
     news.lobby = *table_.lobby();

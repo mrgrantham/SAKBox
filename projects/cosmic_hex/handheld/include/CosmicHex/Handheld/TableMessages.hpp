@@ -73,7 +73,8 @@ struct LookForTables {
 };
 struct JoinTable {
   std::string address, code, name;
-  std::uint16_t port = 0; // (the host's, as it announced it; 0: the usual)
+  std::uint16_t port = 0;  // (the host's, as it announced it; 0: the usual)
+  std::uint64_t token = 0; // (TableNews::token, of a game joined with this code)
 };
 struct LeaveTable {};
 struct ChooseTable {
@@ -105,6 +106,9 @@ struct TableNews {
   int players = 0, you = -1;
   std::array<std::string, kMaxPlayers> names{};
   std::array<bool, kMaxPlayers> people{}; // (a person's seat; else a bot's)
+  // (this device's own, to keep: joining the game again with it, the seat is
+  // theirs whatever they're called by then. Never shown)
+  std::uint64_t token = 0;
   bool operator==(const TableNews &) const = default;
 };
 

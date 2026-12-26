@@ -6,8 +6,10 @@
 // to the same result; intents refused (stale, not theirs, not allowed)
 // without the game stopping; the order roll; a device away pausing the
 // game and catching up when it's back; a bot standing in after a while;
-// the bots waiting for the seats' screens; a checksum out of step caught
-// up; the host gone; another rules version refused.
+// an app opened again let into its own seat, by its token or its person's
+// name, and nobody else let in; a device whose person joined from another
+// told so; the bots waiting for the seats' screens; a checksum out of step
+// caught up; the host gone; another rules version refused.
 #include "ScriptedSeat.hpp"
 
 #include <CosmicHex/NetPlay/HostTable.hpp>
@@ -22,8 +24,10 @@
 #include <iostream>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 using namespace CosmicHex;
@@ -47,7 +51,9 @@ public:
 
   explicit DirectTable(const Options &options)
       : options_(options), host_(hostSettings(options), [this](DeviceSeat to, const ToSeat &m) {
-          if (linked_[to])
+          if (to == 0)
+            ++toEveryone;
+          else if (linked_[to])
             down_.emplace_back(to, m);
         }) {
     for (int person = 1; person <= options.people; ++person) {
@@ -60,7 +66,9 @@ public:
   // An app opened (again) on the device in a seat, by name: it knows nothing
   // of any game before. `screens`: it has them, and they say when they're in
   // the game (SeatSettings)
-  void open(DeviceSeat device, const std::string &name, bool screens = false) {
+  // ("token": what the app kept of a game it was in, if it has)
+  void open(DeviceSeat device, const std::string &name, bool screens = false,
+            std::uint64_t token = 0) {
     while (seats_.size() < device) {
       seats_.push_back(nullptr);
       players_.push_back(nullptr);
@@ -70,6 +78,7 @@ public:
                                                  .rulesVersion = Game::kRulesVersion,
                                                  .showFor = options_.showFor,
                                                  .screens = screens,
+                                                 .token = token,
                                                  .hostGoneAfter = 5s},
                                     [this, device](const ToHost &m) {
                                       if (linked_[device])
@@ -101,6 +110,8 @@ public:
   bool play = true;
   // Messages to a device dropped on their way (its checksum tampered with: false)
   std::function<bool(DeviceSeat, ToSeat &)> tamper;
+  // Messages the host sent to no seat: the bridge sends those to every device
+  int toEveryone = 0;
 
   // Every device seated and said hello, then the start
   void start() {
@@ -502,9 +513,36 @@ TEST(HostTableTest, AMoveKeptIsItsPlayersOwn) {
   EXPECT_EQ(table.host().moves(), made + 1);
 }
 
+// ...and goes with them: their device gone from the bridge and its seat there
+// given to someone else back, a bot playing for them, there's nobody to refuse
+// it to (it was refused to every device)
+TEST(HostTableTest, AMoveKeptGoesWithItsPlayer) {
+  DirectTable table({.people = 3, .players = 3, .seed = 9, .botTakesOverAfter = 1s});
+  table.start();
+  const DeviceSeat mover = table.untilAMoveWaits();
+  ASSERT_NE(mover, 0);
+  const DeviceSeat away = mover == 3 ? 2 : 3;
+  table.play = false;
+  const int player = table.seat(mover).you();
+  table.quiet(away, true);
+  table.tick();
+  EXPECT_TRUE(table.seat(mover).play(table.seat(mover).moves().front()));
+  table.deliver();
+  table.link(mover, false);
+  table.tick();
+  table.open(mover, "Person " + std::to_string(away));
+  table.link(mover, true);
+  ASSERT_NE(table.host().playerOf(mover), player);
+  table.tick(2s);
+  EXPECT_EQ(table.host().status().botsFor, 1u << player);
+  EXPECT_TRUE(table.host().refusals().empty()) << table.host().refusals().front();
+  EXPECT_EQ(table.toEveryone, 0);
+}
+
 // The screens are told whom a bot plays for, and how long the game waits
 // before one does (the lobby's choice), but never that it waits for their own
-// player: a device back hears so for a moment, of itself
+// player: a device back hears so for a moment, of itself. An app opened again
+// is told all the same, though it never saw the lobby
 TEST(HostTableTest, TheScreensAreToldWhomItWaitsFor) {
   DirectTable table({.people = 3, .players = 4, .seed = 6});
   for (DeviceSeat d = 1; d <= 3; ++d)
@@ -528,6 +566,12 @@ TEST(HostTableTest, TheScreensAreToldWhomItWaitsFor) {
   table.tick(31s);
   EXPECT_EQ(table.seat(1).snapshot().waitingFor, 0);
   EXPECT_EQ(table.seat(1).snapshot().botsFor, bit(2));
+  table.link(3, false);
+  table.tick();
+  table.open(3, "Person 3");
+  table.link(3, true);
+  EXPECT_EQ(table.seat(3).snapshot().botsFor, bit(2));
+  EXPECT_EQ(table.seat(3).snapshot().botAfterSeconds, 30);
 }
 
 // The screens of a device back in the game, told as each message comes
@@ -651,6 +695,33 @@ TEST(HostTableTest, APersonIsBackOnceTheirScreensAre) {
   }
 }
 
+// ...nor by their link going and coming as the game's told them, the last of
+// it not here: their screens have yet to open on it
+TEST(HostTableTest, ALinkLostAsTheGameComesDoesntCountThemBack) {
+  DirectTable table({.seed = 11});
+  table.start();
+  for (int i = 0; i < 60; ++i)
+    table.tick();
+  const auto bit = 1u << table.seat(2).you();
+  table.link(2, false);
+  table.tick();
+  table.open(2, "Person 2", true);
+  table.tamper = [](DeviceSeat to, ToSeat &message) {
+    return to != 2 || !std::holds_alternative<Status>(message);
+  };
+  table.link(2, true);
+  ASSERT_FALSE(table.seat(2).started());
+  table.tamper = nullptr;
+  table.link(2, false);
+  table.link(2, true);
+  ASSERT_TRUE(table.seat(2).started());
+  table.tick();
+  EXPECT_EQ(table.host().status().waitingFor, bit) << "counted back, its screens not in it";
+  table.seat(2).holdShown(false, table.now());
+  table.deliver();
+  EXPECT_FALSE(table.host().paused());
+}
+
 // A device back with its app still in the game is back at once, whatever its
 // screens are showing (a menu left open doesn't keep the others waiting)
 TEST(HostTableTest, ADeviceBackIsBackWhateverItsScreensShow) {
@@ -696,6 +767,114 @@ TEST(HostTableTest, AnAppOpenedAgainIsItsOwnPersons) {
   expectAllInStep(table, "after two apps opened again");
 }
 
+// Two of the same name, told apart in the lobby ("Ada" and "Ada 2"), both
+// away: whichever says "Ada" first gets the seat that's exactly hers, though
+// the bridge gave her the other's
+TEST(HostTableTest, ANameExactlyTheirsComesFirst) {
+  DirectTable table({.people = 3, .players = 3, .seed = 13});
+  table.open(2, "Ada");
+  table.open(3, "Ada");
+  table.start();
+  for (int i = 0; i < 60; ++i)
+    table.tick();
+  const int ada = table.seat(2).you(), second = table.seat(3).you();
+  table.link(2, false);
+  table.link(3, false);
+  table.tick();
+  table.open(2, "nobody"); // (no apps till they're opened)
+  table.open(3, "Ada");
+  table.link(3, true);
+  EXPECT_EQ(table.host().playerOf(3), ada);
+  table.open(2, "Ada");
+  table.link(2, true);
+  EXPECT_EQ(table.host().playerOf(2), second);
+  EXPECT_FALSE(table.host().paused());
+}
+
+// An app opened again that kept its token (Start::token) gets its own seat,
+// whatever its person's called now, whichever seat the bridge gives it, and
+// though its old link isn't seen to be gone; and two of the same name each
+// theirs. No device is told another's token
+TEST(HostTableTest, ATokenKeptIsItsOwnSeat) {
+  DirectTable table({.people = 4, .players = 4, .seed = 13});
+  table.open(2, "Ada");
+  table.open(3, "Ada");
+  table.open(4, "Bo");
+  std::map<std::uint64_t, std::set<DeviceSeat>> tokens;
+  table.tamper = [&](DeviceSeat to, ToSeat &message) {
+    if (const Start *start = std::get_if<Start>(&message))
+      tokens[start->token].insert(to);
+    return true;
+  };
+  table.start();
+  EXPECT_EQ(tokens.size(), 4u);
+  for (const auto &[token, devices] : tokens) {
+    EXPECT_NE(token, 0u);
+    EXPECT_EQ(devices.size(), 1u);
+  }
+  table.tamper = nullptr;
+  for (int i = 0; i < 60; ++i)
+    table.tick();
+  const auto kept = [&](DeviceSeat d) { return table.seat(d).start().token; };
+  const int first = table.seat(2).you(), second = table.seat(3).you(), bo = table.seat(4).you();
+  const std::uint64_t firsts = kept(2), seconds = kept(3), bos = kept(4);
+  table.link(2, false);
+  table.link(3, false);
+  table.tick();
+  table.open(2, "Ada", false, seconds);
+  table.open(3, "Ada", false, firsts);
+  table.link(2, true);
+  EXPECT_EQ(table.host().playerOf(2), second);
+  table.link(3, true);
+  EXPECT_EQ(table.host().playerOf(3), first);
+  EXPECT_FALSE(table.host().paused());
+  // (Bo's app closed and opened at once, his name changed)
+  table.open(5, "Zed", false, bos);
+  table.link(5, true);
+  EXPECT_EQ(table.seat(5).end(), SeatTable::End::Playing) << table.seat(5).why();
+  EXPECT_EQ(table.host().playerOf(5), bo);
+  EXPECT_EQ(table.seat(4).why(), "you joined from another device");
+  table.link(4, false);
+  // (another game's token is none: by name, as ever)
+  table.link(2, false);
+  table.tick();
+  table.open(2, "Ada", false, 12345);
+  table.link(2, true);
+  EXPECT_EQ(table.host().playerOf(2), second);
+  ASSERT_TRUE(table.playToTheEnd()) << table.said();
+  for (const DeviceSeat d : {DeviceSeat{2}, DeviceSeat{3}, DeviceSeat{5}}) {
+    EXPECT_EQ(table.seat(d).applied(), table.host().moves());
+    EXPECT_EQ(table.seat(d).mismatches(), 0);
+  }
+}
+
+// A device back by itself after its bridge seat went to another keeps the
+// game its screens have, and is told only what it missed, though its token's
+// a new one (someone had joined as them meanwhile, and gone)
+TEST(HostTableTest, BackAfterAnotherDeviceItsToldOnlyWhatItMissed) {
+  DirectTable table({.people = 3, .players = 3, .seed = 9});
+  table.start();
+  for (int i = 0; i < 60; ++i)
+    table.tick();
+  SeatTable &seat = table.seat(2);
+  const std::uint32_t had = seat.takeSnapshot().played.empty() ? 0 : seat.applied();
+  ASSERT_GT(had, 0u);
+  table.link(2, false);
+  table.tick();
+  table.open(4, "Person 2");
+  table.link(4, true);
+  for (int i = 0; i < 40; ++i)
+    table.tick();
+  table.link(4, false);
+  table.tick();
+  const std::uint64_t before = seat.start().token;
+  table.link(2, true);
+  ASSERT_EQ(seat.end(), SeatTable::End::Playing) << seat.why();
+  EXPECT_NE(seat.start().token, before);
+  ASSERT_TRUE(seat.screensBehind());
+  EXPECT_EQ(seat.takeSnapshot().played.size(), seat.applied() - had);
+}
+
 // A device that went without a goodbye (its power gone) stays seated at the
 // bridge a while, quiet: its app opened again gets another seat there, and is
 // let into the game all the same
@@ -718,6 +897,123 @@ TEST(HostTableTest, AnAppOpenedAgainWhileItsOldLinkIsQuietIsLetIn) {
   table.link(6, true);
   EXPECT_EQ(table.seat(6).end(), SeatTable::End::NotSeated);
   EXPECT_EQ(table.host().playerOf(6), -1);
+}
+
+// A name nobody away has, in a game that's going on: refused, and told whose
+// name would be let in, whichever seat at the bridge it's given (the lowest
+// free: the one of whoever's away) and whether the host has seen them gone
+// yet. It was given their cards and their turns, and they, back, were told the
+// game had started
+TEST(HostTableTest, AStrangerIsntGivenSomeonesSeat) {
+  for (const bool seenGone : {false, true}) {
+    DirectTable table({.people = 3, .players = 3, .seed = 9});
+    table.start();
+    for (int i = 0; i < 60; ++i)
+      table.tick();
+    const int player = table.seat(2).you();
+    table.link(2, false);
+    if (seenGone)
+      table.tick();
+    table.open(2, "Zoe");
+    table.link(2, true);
+    EXPECT_EQ(table.seat(2).end(), SeatTable::End::NotSeated) << seenGone;
+    EXPECT_EQ(table.seat(2).why(), "the game has started. If you're Person 2, join with that name");
+    EXPECT_FALSE(table.seat(2).started());
+    EXPECT_EQ(table.host().playerOf(2), -1);
+    // (nor does she count as them, or hear any more)
+    int toZoe = 0;
+    table.tamper = [&](DeviceSeat to, ToSeat &) {
+      toZoe += to == 2 ? 1 : 0;
+      return true;
+    };
+    const std::uint32_t made = table.host().moves();
+    for (int i = 0; i < 40; ++i)
+      table.tick();
+    EXPECT_EQ(table.host().status().waitingFor, 1u << player);
+    EXPECT_EQ(table.host().moves(), made);
+    EXPECT_EQ(toZoe, 0);
+    // They're let in still, at another seat
+    table.open(4, "Person 2");
+    table.link(4, true);
+    EXPECT_EQ(table.seat(4).end(), SeatTable::End::Playing) << table.seat(4).why();
+    EXPECT_EQ(table.host().playerOf(4), player);
+    EXPECT_FALSE(table.host().paused());
+    table.link(2, false);
+    ASSERT_TRUE(table.playToTheEnd()) << table.said();
+    EXPECT_EQ(table.seat(4).applied(), table.host().moves());
+    EXPECT_EQ(table.seat(4).mismatches(), 0);
+  }
+}
+
+// ...every name that would be let in, and none when nobody's away
+TEST(HostTableTest, AStrangerIsToldEveryNameThatsAway) {
+  DirectTable table({.people = 4, .players = 4, .seed = 9});
+  table.open(2, "Ada");
+  table.open(3, "Bo");
+  table.open(4, "Cy");
+  table.start();
+  const auto whyZoeIsnt = [&] {
+    table.open(5, "Zoe");
+    table.link(5, true);
+    const std::string why = table.seat(5).why();
+    table.link(5, false);
+    table.tick();
+    return why;
+  };
+  EXPECT_EQ(whyZoeIsnt(), "the game has started");
+  for (const DeviceSeat d : {DeviceSeat{2}, DeviceSeat{3}, DeviceSeat{4}})
+    table.quiet(d, true);
+  table.tick();
+  std::vector<std::string> names; // (in the seats' order)
+  for (const std::string &name : table.seat(1).start().names)
+    if (name == "Ada" || name == "Bo" || name == "Cy")
+      names.push_back(name);
+  ASSERT_EQ(names.size(), 3u);
+  EXPECT_EQ(whyZoeIsnt(), "the game has started. If you're " + names[0] + ", " + names[1] + " or " +
+                              names[2] + ", join with that name");
+}
+
+// Someone whose place in the game is taken from another device (the first
+// gone quiet: its lid shut, say) is told so on the first as it's heard again,
+// or as it's linked again; and that one takes nothing back by itself, the
+// other away too (it was left on its board for good, nothing on it alive)
+TEST(HostTableTest, TheDeviceTheyLeftIsToldTheyJoinedFromAnother) {
+  for (const bool linkLost : {false, true}) {
+    DirectTable table({.people = 3, .players = 3, .seed = 9});
+    table.start();
+    for (int i = 0; i < 60; ++i)
+      table.tick();
+    const int player = table.seat(2).you();
+    if (linkLost)
+      table.link(2, false);
+    else
+      table.quiet(2, true);
+    table.tick();
+    table.open(4, "Person 2");
+    table.link(4, true);
+    ASSERT_EQ(table.host().playerOf(4), player) << table.seat(4).why();
+    if (linkLost)
+      table.link(2, true);
+    else
+      table.quiet(2, false);
+    table.tick();
+    EXPECT_EQ(table.seat(2).end(), SeatTable::End::NotSeated) << linkLost;
+    EXPECT_EQ(table.seat(2).why(), "you joined from another device");
+    EXPECT_FALSE(table.host().paused());
+    // (the first linked again while the other's away)
+    table.link(4, false);
+    table.tick();
+    table.link(2, false);
+    table.link(2, true);
+    table.tick();
+    EXPECT_EQ(table.host().status().waitingFor, 1u << player);
+    table.link(4, true);
+    EXPECT_EQ(table.host().playerOf(4), player);
+    EXPECT_EQ(table.seat(4).end(), SeatTable::End::Playing) << table.seat(4).why();
+    table.link(2, false);
+    ASSERT_TRUE(table.playToTheEnd()) << table.said();
+    EXPECT_EQ(table.seat(4).mismatches(), 0);
+  }
 }
 
 // Another game sent to the same seat (its host heard again, a new table

@@ -40,10 +40,13 @@ inline constexpr DeviceSeat kHostDevice = 1;
 // Up to the host
 
 // A device taking its seat (and again whenever it comes back): its rules
-// version and its person's name
+// version, its person's name, and the token its Start had, if it's been in a
+// game here (Start::token; none: 0). With none, its bytes are the first
+// version's, so a host on that reads it and can say why it's refused
 struct Hello {
   std::int32_t rulesVersion = Game::kRulesVersion;
   std::string name;
+  std::uint64_t token = 0;
   bool operator==(const Hello &) const = default;
 };
 // A move its person would make, after the first `after` moves of the game
@@ -76,7 +79,10 @@ using LobbyState = Handheld::TableLobby;
 // settings (settingsLine), the players' names in their order (the roll's:
 // seat 0 first), whose seats are people's (bit p; the rest bots') and the
 // roll's dice by seat, each round (0: not rolling), and the open state's
-// checksum, to check the start it builds
+// checksum, to check the start it builds. How long the game waits for someone
+// away before a bot plays for them (0: until they're back). And this device's
+// token, a random number told to no other: said in its hello, the seat is its
+// own, whatever its name and wherever the bridge seats it
 struct Start {
   std::uint8_t you = 0;
   std::uint8_t players = 0;
@@ -86,6 +92,8 @@ struct Start {
   std::uint8_t people = 0;
   std::vector<std::vector<std::uint8_t>> orderRolls;
   std::uint32_t checksum = 0;
+  std::int32_t botAfterSeconds = 0;
+  std::uint64_t token = 0;
   bool operator==(const Start &) const = default;
 };
 // One move, as the seat may see it (NumberedMove: redactFor, then
@@ -100,7 +108,7 @@ struct Refused {
   bool operator==(const Refused &) const = default;
 };
 // The host won't seat this device, and why (another version of Cosmic Hex,
-// or the game started without it)
+// the game started without it, or its person joined from another device)
 struct NotSeated {
   std::string why;
   bool operator==(const NotSeated &) const = default;

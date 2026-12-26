@@ -170,7 +170,7 @@ void ScreenPadd::drawBoard(const State *shown) {
     descentStarted_.reset();
     // (down: a moment to look at the board, the game still held, then who
     // goes first; A goes on at once; under the pause menu, once it closes)
-    if (flow_.screen() == ScreenFlow::Screen::Game || flow_.screen() == ScreenFlow::Screen::Paused)
+    if (flow_.gameOn())
       shows_.boardDown();
   }
   // (the game's camera, following the corner you've chosen: CameraFollow;

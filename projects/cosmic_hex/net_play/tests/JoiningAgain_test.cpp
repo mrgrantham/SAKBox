@@ -3,9 +3,10 @@
 // (GameShows) and the demo that taps as a person does (DemoRunPadd), over the
 // bridge on localhost. An app closed in mid game and opened again is in the
 // game once its address and code are typed, on the board as it is; so is one
-// sent back to Play together, its host out of reach too long. (The app's
-// ScreenPadd, which draws them, is built into no test: its part here is
-// AppScreens.)
+// sent back to Play together, its host out of reach too long. Someone else
+// with the code stays at the join screen; and a device whose person joins from
+// another goes back to Play together. (The app's ScreenPadd, which draws them,
+// is built into no test: its part here is AppScreens.)
 #include "ScriptedSeat.hpp"
 
 #include <DemoRunPadd.hpp>
@@ -28,6 +29,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -85,6 +87,10 @@ public:
 [[maybe_unused]] const auto *const kOwnFolder =
     ::testing::AddGlobalTestEnvironment(std::make_unique<OwnFolder>().release());
 
+// Where the app keeps a file of its own
+std::string kept(const char *file) { return ScratchPadd::Storage::Folders::forApp().files + file; }
+constexpr const char *kAddressFile = "host_address.txt", *kTokenFile = "table_token.txt";
+
 class TestBridge : public TableBridge {
 public:
   explicit TestBridge(ScratchPadd::System *system) : TableBridge(system, gPort) {}
@@ -99,12 +105,13 @@ public:
     std::vector<Screen> screens; // (each it's been on)
     std::optional<TableSnapshot> first;
     std::size_t played = 0; // (moves told since)
+    std::string why;        // (the last the table ended for it, or refused it)
   };
 
   explicit AppScreens(ScratchPadd::System *system)
       : Base(system), menus_(flow_, {.step = [this](ScreenFlow::Event event) { step(event); },
                                      .settingsChanged = {},
-                                     .save = [](const char *, std::string_view) {},
+                                     .save = &AppScreens::keep,
                                      .table =
                                          [this](const Handheld::App::TableAsk &ask) {
                                            std::visit([this](const auto &m) { send(m); }, ask);
@@ -112,7 +119,11 @@ public:
     menus_.offerTogether();
     shows_.setAnimations(Handheld::Animations::Off);
     shows_.setHooks({.hold = [this](bool on) { send(Handheld::SetHold{on}); }});
-    receive<TableNews>([this](const TableNews &news) { menus_.tableNews(news); });
+    receive<TableNews>([this](const TableNews &news) {
+      menus_.tableNews(news);
+      const std::lock_guard lock(mutex_);
+      seen_.why = news.why.empty() ? seen_.why : news.why;
+    });
     receive<TableSnapshot>([this](const TableSnapshot &snapshot) {
       shows_.setNow(std::chrono::steady_clock::now());
       shows_.arrive(snapshot);
@@ -135,8 +146,17 @@ public:
     const std::lock_guard lock(mutex_);
     return seen_;
   }
+  // (on its thread)
+  void tap(int x, int y) { menus_.tap(x, y, 0); }
 
 private:
+  // (what the app keeps, in the test's folder)
+  static void keep(const char *file, std::string_view bytes) {
+    std::string error;
+    EXPECT_TRUE(ScratchPadd::Storage::saveFile(
+        kept(file), std::vector<std::uint8_t>(bytes.begin(), bytes.end()), error))
+        << error;
+  }
   // (ScreenPadd::apply, and its startNetworkedGame)
   void step(ScreenFlow::Event event) {
     const ScreenFlow::Step step = flow_.on(event);
@@ -221,10 +241,11 @@ private:
   HostDevice device_;
 };
 
-// Ada's app, opened: joining by the address and the code, tapped as a person
-// would; in the game, the scripted player
-std::unique_ptr<JoinerDevice> adasApp() {
-  DemoRunPadd::ask({.name = "Ada",
+// Ada's app, opened (or another's): joining by the address and the code,
+// tapped as a person would; in the game, the scripted player. Every app here
+// is on the one device: what one keeps, the next finds
+std::unique_ptr<JoinerDevice> adasApp(const std::string &name = "Ada") {
+  DemoRunPadd::ask({.name = name,
                     .demo = DemoRun::Demo::Join,
                     .code = kCode,
                     .address = kAddress,
@@ -233,9 +254,85 @@ std::unique_ptr<JoinerDevice> adasApp() {
   onPaddThread(app->padd<SeatTablePadd>(), [](SeatTablePadd &p) {
     p.configure({}, person(2));
     p.showEachMoveFor(0ms);
+    p.giveUpHostAfter(400ms);
   });
   return app;
 }
+
+// The touch panel tapped as a person would, each tap in the middle of what's
+// there
+class Taps {
+public:
+  explicit Taps(std::function<void(int x, int y)> tap) : tap_(std::move(tap)) {}
+  // The `button`th of a menu of `buttons`
+  void menu(std::size_t buttons, std::size_t button) const {
+    middle(Handheld::ButtonMenu{std::vector<std::string>(buttons)}.buttons(
+        Handheld::App::kTouchWidth, Handheld::App::kTouchHeight)[button]);
+  }
+  // The join screen's (JoinScreen::Id)
+  void join(int id) const {
+    const Handheld::JoinScreen join(Handheld::App::kTouchWidth, Handheld::App::kTouchHeight);
+    for (const auto &button : join.buttons())
+      if (button.id == id)
+        middle(button.area);
+  }
+  // On its keyboard, then Done
+  void type(const std::string &text) const {
+    using Keyboard = ScratchPadd::OnScreenKeyboard;
+    Keyboard keyboard({}, 40, Keyboard::Keys::WithDigits);
+    keyboard.layOut(Handheld::App::kTouchWidth, Handheld::App::kTouchHeight);
+    for (const int key : std::vector<int>(text.begin(), text.end()))
+      for (const auto &button : keyboard.keys())
+        if (button.id == key)
+          middle(button.area);
+    for (const auto &button : keyboard.keys())
+      if (button.id == Keyboard::KeyDone)
+        middle(button.area);
+  }
+
+private:
+  template <typename Area> void middle(const Area &area) const {
+    tap_(static_cast<int>(area.x + area.width / 2), static_cast<int>(area.y + area.height / 2));
+  }
+  std::function<void(int x, int y)> tap_;
+};
+
+// A game of three on: Lee hosting, Ada in it, a bot, some moves made
+class GameWithAda {
+public:
+  GameWithAda() {
+    std::remove(kept(kTokenFile).c_str());
+    gPort = freshPort();
+    gPlayUpTo = 60;
+    host = std::make_unique<Host>();
+    ada = adasApp();
+    EXPECT_TRUE(eventually([&] { return host->screens().inLobby() == 2; }, 30s));
+    host->screens().ask(Handheld::ChooseTable{.players = 3});
+    host->screens().ask(Handheld::StartTable{});
+    EXPECT_TRUE(eventually([&] { return on(*ada).screen == Screen::Game; }));
+    EXPECT_TRUE(eventually([&] { return host->moves() >= gPlayUpTo; }, 30s));
+    player = playerOn(*ada);
+  }
+  static AppScreens::Seen on(JoinerDevice &app) { return app.padd<AppScreens>().seen(); }
+  static int playerOn(JoinerDevice &app) {
+    return onPaddThread(app.padd<SeatTablePadd>(),
+                        [](SeatTablePadd &p) { return p.table().you(); });
+  }
+  std::uint8_t bit() const { return static_cast<std::uint8_t>(1u << player); }
+  // Both people playing on, this many more moves
+  bool goesOn(std::uint32_t moves) {
+    gPlayUpTo = host->moves() + moves;
+    return eventually([&] { return host->moves() >= gPlayUpTo; }, 30s);
+  }
+  // Someone at the table, on their board
+  static bool inTheGame(JoinerDevice &app) {
+    return eventually([&] { return on(app).screen == Screen::Game && on(app).first; }, 30s);
+  }
+
+  std::unique_ptr<Host> host;
+  std::unique_ptr<JoinerDevice> ada;
+  int player = -1;
+};
 
 } // namespace
 
@@ -285,20 +382,99 @@ TEST(JoiningAgainTest, AnAppClosedInMidGameIsInItAgain) {
   });
 }
 
+// ...and by any name: the app kept the token the host gave it, so the seat is
+// Ada's though she's changed her name since
+TEST(JoiningAgainTest, AnAppOpenedAgainIsInItByAnyName) {
+  GameWithAda game;
+  game.ada.reset();
+  ASSERT_TRUE(eventually([&] { return game.host->status().botsFor == game.bit(); }));
+  game.ada = adasApp("Zed");
+  ASSERT_TRUE(GameWithAda::inTheGame(*game.ada)) << GameWithAda::on(*game.ada).why;
+  EXPECT_EQ(GameWithAda::playerOn(*game.ada), game.player);
+  EXPECT_TRUE(eventually([&] { return game.host->status() == Status{}; }));
+  EXPECT_TRUE(game.goesOn(30));
+}
+
+// Someone else joining while Ada's away: they stay at the join screen, told
+// whose name would be let in, and Ada's let in though they're there still
+TEST(JoiningAgainTest, AStrangerStaysAtTheJoinScreen) {
+  GameWithAda game;
+  game.ada.reset();
+  ASSERT_TRUE(eventually([&] { return game.host->status().botsFor == game.bit(); }));
+  std::remove(kept(kTokenFile).c_str()); // (another device: it has kept nothing)
+  const auto zoe = adasApp("Zoe");
+  ASSERT_TRUE(eventually([&] { return !GameWithAda::on(*zoe).why.empty(); }, 30s));
+  EXPECT_EQ(GameWithAda::on(*zoe).why, "the game has started. If you're Ada, join with that name");
+  EXPECT_EQ(GameWithAda::on(*zoe).screen, Screen::Join);
+  EXPECT_EQ(game.host->status().botsFor, game.bit());
+  game.ada = adasApp();
+  ASSERT_TRUE(GameWithAda::inTheGame(*game.ada)) << GameWithAda::on(*game.ada).why;
+  EXPECT_EQ(GameWithAda::playerOn(*game.ada), game.player);
+  EXPECT_TRUE(eventually([&] { return game.host->status() == Status{}; }));
+  EXPECT_TRUE(game.goesOn(30));
+  EXPECT_EQ(GameWithAda::on(*zoe).screen, Screen::Join);
+  EXPECT_FALSE(GameWithAda::on(*zoe).first.has_value());
+}
+
+// Ada joining from another device while her first is in the game still: the
+// first goes back to Play together and says why, and the other plays on
+TEST(JoiningAgainTest, TheDeviceTheyLeftGoesBackToPlayTogether) {
+  GameWithAda game;
+  const auto second = adasApp();
+  ASSERT_TRUE(GameWithAda::inTheGame(*second)) << GameWithAda::on(*second).why;
+  EXPECT_EQ(GameWithAda::playerOn(*second), game.player);
+  ASSERT_TRUE(eventually([&] { return GameWithAda::on(*game.ada).screen == Screen::Together; }))
+      << "left on its board";
+  EXPECT_EQ(GameWithAda::on(*game.ada).why, "you joined from another device");
+  EXPECT_TRUE(eventually([&] { return game.host->status() == Status{}; }));
+  EXPECT_TRUE(game.goesOn(30));
+  EXPECT_EQ(GameWithAda::on(*second).screen, Screen::Game);
+}
+
+// Out of the host's reach too long, the app open: back to Play together, and
+// from there in the game again, the address and the code still there; and
+// once more
+TEST(JoiningAgainTest, OutOfReachTooLongTheyJoinItAgain) {
+  GameWithAda game;
+  AppScreens &screens = game.ada->padd<AppScreens>();
+  const Taps taps(
+      [&](int x, int y) { onPaddThread(screens, [&](AppScreens &p) { p.tap(x, y); }); });
+  for (int again = 0; again < 2; ++again) {
+    onPaddThread(game.ada->padd<SeatTablePadd>(),
+                 [](SeatTablePadd &p) { EXPECT_EQ(p.table().end(), SeatTable::End::Playing); });
+    onPaddThread(screens, [](AppScreens &p) {
+      ScratchPadd::PaddTestAccess::send(p, Network::BridgeLeave{});
+    });
+    ASSERT_TRUE(eventually([&] { return screens.seen().screen == Screen::Together; })) << again;
+    EXPECT_EQ(screens.seen().why, "the host left");
+    ASSERT_TRUE(eventually([&] { return game.host->status().botsFor == game.bit(); })) << again;
+    EXPECT_TRUE(game.goesOn(10));
+    const std::size_t played = screens.seen().played;
+    const std::uint32_t moves = game.host->moves();
+    taps.menu(3, 1);
+    ASSERT_EQ(screens.seen().screen, Screen::Join);
+    taps.join(Handheld::JoinScreen::IdJoin);
+    ASSERT_TRUE(eventually([&] { return screens.seen().screen == Screen::Game; })) << again;
+    ASSERT_TRUE(eventually([&] { return game.host->status() == Status{}; })) << "not counted back";
+    EXPECT_EQ(GameWithAda::playerOn(*game.ada), game.player);
+    EXPECT_LE(screens.seen().played - played, game.host->moves() - moves) << "told the game again";
+    EXPECT_TRUE(game.goesOn(20)) << "the game stopped";
+  }
+}
+
 // The demo's address (--address) is the one joined, whatever the last one
 // joined was: it was typed after that, kept on the card, and neither was found
 TEST(JoiningAgainTest, TheDemoJoinsByItsOwnAddress) {
-  const std::string kept = ScratchPadd::Storage::Folders::forApp().files + "host_address.txt";
   const std::string last = "10.0.0.9";
   std::string error;
   ASSERT_TRUE(ScratchPadd::Storage::saveFile(
-      kept, std::vector<std::uint8_t>(last.begin(), last.end()), error))
+      kept(kAddressFile), std::vector<std::uint8_t>(last.begin(), last.end()), error))
       << error;
   gPort = freshPort();
   Host host;
   const auto ada = adasApp();
   EXPECT_TRUE(eventually([&] { return host.screens().inLobby() == 2; }, 30s));
-  std::remove(kept.c_str());
+  std::remove(kept(kAddressFile).c_str());
 }
 
 // Out of the host's reach too long, the app open: its screens go back to Play
@@ -314,47 +490,20 @@ TEST(JoiningAgainTest, SentBackToPlayTogetherTheyJoinItAgain) {
                      .save = [](const char *, std::string_view) {},
                      .table = [&](const Handheld::App::TableAsk &ask) { asked.push_back(ask); }});
   menus.offerTogether();
-  const auto tapMiddle = [&](const auto &area) {
-    const int x = static_cast<int>(area.x + area.width / 2);
-    const int y = static_cast<int>(area.y + area.height / 2);
-    menus.tap(x, y, 0.0);
-  };
-  const auto tapMenu = [&](std::size_t buttons, std::size_t button) {
-    const auto at = Handheld::ButtonMenu{std::vector<std::string>(buttons)}.buttons(
-        Handheld::App::kTouchWidth, Handheld::App::kTouchHeight)[button];
-    tapMiddle(at);
-  };
-  const auto tapJoin = [&](int id) {
-    const Handheld::JoinScreen join(Handheld::App::kTouchWidth, Handheld::App::kTouchHeight);
-    for (const auto &button : join.buttons())
-      if (button.id == id)
-        tapMiddle(button.area);
-  };
-  const auto type = [&](const std::string &text) {
-    using Keyboard = ScratchPadd::OnScreenKeyboard;
-    Keyboard keyboard({}, 40, Keyboard::Keys::WithDigits);
-    keyboard.layOut(Handheld::App::kTouchWidth, Handheld::App::kTouchHeight);
-    for (const int key : std::vector<int>(text.begin(), text.end()))
-      for (const auto &button : keyboard.keys())
-        if (button.id == key)
-          tapMiddle(button.area);
-    for (const auto &button : keyboard.keys())
-      if (button.id == Keyboard::KeyDone)
-        tapMiddle(button.area);
-  };
-  tapMenu(5, 1);
-  tapMenu(3, 1);
+  const Taps taps([&](int x, int y) { menus.tap(x, y, 0.0); });
+  taps.menu(5, 1);
+  taps.menu(3, 1);
   ASSERT_EQ(flow.screen(), Screen::Join);
-  tapJoin(Handheld::JoinScreen::IdCode);
-  type(kCode);
-  tapJoin(Handheld::JoinScreen::IdAddress);
-  type(kAddress);
+  taps.join(Handheld::JoinScreen::IdCode);
+  taps.type(kCode);
+  taps.join(Handheld::JoinScreen::IdAddress);
+  taps.type(kAddress);
   TableNews playing{.stage = TableNews::Stage::Playing, .players = 3, .you = 1};
   playing.names = {"Lee", "Ada", "Vega"};
   playing.people = {true, true, false};
   for (int again = 0; again < 3; ++again) {
     asked.clear();
-    tapJoin(Handheld::JoinScreen::IdJoin);
+    taps.join(Handheld::JoinScreen::IdJoin);
     ASSERT_EQ(asked.size(), 1u) << again;
     const auto *join = std::get_if<Handheld::JoinTable>(&asked[0]);
     ASSERT_NE(join, nullptr);
@@ -372,7 +521,7 @@ TEST(JoiningAgainTest, SentBackToPlayTogetherTheyJoinItAgain) {
     EXPECT_FALSE(std::get<Handheld::LookForTables>(asked[1]).on);
     menus.tableNews({.stage = TableNews::Stage::Ended, .why = "the host left"});
     EXPECT_EQ(flow.screen(), Screen::Together);
-    tapMenu(3, 1);
+    taps.menu(3, 1);
     ASSERT_EQ(flow.screen(), Screen::Join);
   }
 }

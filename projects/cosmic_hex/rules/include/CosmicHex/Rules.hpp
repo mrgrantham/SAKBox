@@ -633,7 +633,7 @@ struct Game {
   using State = CosmicHex::State;
   using Action = CosmicHex::Action;
   static constexpr std::string_view kName = "cosmic_hex";
-  static constexpr int kRulesVersion = 1;
+  static constexpr int kRulesVersion = 2;
 
   static bool apply(State &state, const Action &action);
   static std::vector<Action> legalActions(const State &state);

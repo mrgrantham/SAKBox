@@ -3,12 +3,13 @@
 // the board one for the count, what happens when one drops), Leave and
 // Start, and a joiner's view with nothing to change; joining (JoinScreen),
 // the code and the host's address typed on the keyboard with digits, Join
-// once both are there, and where it's got (looking, refused); the tables
-// heard nearby, one picked filling in where it is, those that can't be
-// joined dimmed, a few at a time. Their pictures, on a DS's screen and a
-// 3DS's, written out to look at
+// once both are there, and where it's got (looking, refused, in as many
+// lines as it takes); the tables heard nearby, one picked filling in where
+// it is, those that can't be joined dimmed, a few at a time. Their pictures,
+// on a DS's screen and a 3DS's, written out to look at
 #include <CosmicHex/Handheld/JoinScreen.hpp>
 #include <CosmicHex/Handheld/LobbyScreen.hpp>
+#include <CosmicHex/Handheld/TextMeasure.hpp>
 
 #include "TestPictures.hpp"
 
@@ -265,6 +266,51 @@ TEST(JoinScreenTest, ManyTablesAFewAtATime) {
   screen.press(JoinScreen::Key::Up, 0);
   EXPECT_EQ(screen.press(JoinScreen::Key::Confirm, 0), JoinScreen::Outcome::Picked);
   EXPECT_FALSE(screen.address().empty());
+}
+
+// Why the host refused it, all of it on the screen between the fields and the
+// foot's buttons, however many names it says and however long they are; and
+// where it's looking, the longest address too
+TEST(JoinScreenTest, WhyItWasRefusedFits) {
+  const std::string looking = "2001:0db8:85a3:0000:0000:8a2e:0370:7334";
+  const char *const threeAway = "the game has started. If you're Maximilian, Wilhelmina or "
+                                "Wilhelmina 2, join with that name";
+  for (const auto &[width, height] : {std::pair{256, 192}, std::pair{320, 240}}) {
+    const TestPictures::AsConsole asConsole(width);
+    const TextMeasure measure;
+    JoinScreen screen(width, height);
+    for (const std::string why :
+         {"", "wrong code", "you joined from another device",
+          "the game has started. If you're Bo, join with that name", threeAway}) {
+      screen.open("K7QM", why.empty() ? looking : "192.168.4.45");
+      screen.setLooking(why.empty());
+      if (!why.empty())
+        screen.setRefused(why);
+      float fieldsBottom = 0, footTop = static_cast<float>(height);
+      for (const auto &button : screen.buttons()) {
+        if (button.id == JoinScreen::IdAddress)
+          fieldsBottom = button.area.y + button.area.height;
+        if (button.id == JoinScreen::IdBack)
+          footTop = button.area.y;
+      }
+      const float tall = measure.lineHeight(1);
+      float above = fieldsBottom;
+      std::string all;
+      for (const JoinScreen::StatusLine &line : screen.statusLines()) {
+        EXPECT_LE(measure.width(line.words, 1), static_cast<float>(width) - 8) << line.words;
+        EXPECT_GE(line.middle - tall / 2, above) << line.words;
+        above = line.middle + tall / 2;
+        all += (all.empty() ? "" : " ") + line.words;
+      }
+      EXPECT_LE(above, footTop) << why;
+      EXPECT_EQ(all, why.empty() ? "Looking for the table at " + looking + "..."
+                                 : "The host said: " + why);
+      ScratchPadd::Canvas canvas(width, height);
+      screen.draw(canvas, 0);
+      TestPictures::writeOut(canvas, "join_status_" + std::to_string(width) + "_" +
+                                         std::to_string(why.size()) + ".ppm");
+    }
+  }
 }
 
 // The lobby (the host's and a joiner's) and joining, on both consoles'

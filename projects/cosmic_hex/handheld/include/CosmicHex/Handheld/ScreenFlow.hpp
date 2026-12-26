@@ -100,6 +100,8 @@ public:
   Screen screen() const { return screen_; }
   // Whether the game (or the lobby) is between devices
   bool networked() const { return networked_; }
+  // Whether a game's on: on the stage, the pause menu below it or not
+  bool gameOn() const { return screen_ == Screen::Game || screen_ == Screen::Paused; }
 
   // An event: the step it makes, or nothing if it means nothing here
   Step on(Event event);

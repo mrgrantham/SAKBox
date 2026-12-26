@@ -11,14 +11,31 @@
 
 #include <algorithm>
 #include <memory>
+#include <random>
 #include <utility>
 
 namespace CosmicHex::NetPlay {
 
 using Handheld::Seat;
 
+namespace {
+// (not from the game's seed, which no device may work out; the clock too, in
+// case a console's random device gives the same each time)
+SeededRandom::Generator tokensOfItsOwn() {
+  std::random_device device;
+  return SeededRandom::Generator(
+      device(), static_cast<std::uint64_t>(Clock::now().time_since_epoch().count()));
+}
+} // namespace
+
 HostTable::HostTable(HostSettings settings, Send send)
-    : settings_(std::move(settings)), send_(std::move(send)) {}
+    : settings_(std::move(settings)), send_(std::move(send)), tokens_(tokensOfItsOwn()) {}
+
+std::uint64_t HostTable::newToken() {
+  const std::uint64_t high = tokens_.next();
+  const std::uint64_t low = tokens_.next();
+  return std::max<std::uint64_t>(high << 32 | low, 1); // (0: none)
+}
 
 std::uint32_t HostTable::moves() const {
   return game_ ? static_cast<std::uint32_t>(game_->played().size()) : 0;
@@ -42,7 +59,16 @@ HostTable::Person HostTable::joinedFrom(DeviceSeat device) {
   Person person;
   person.remote = person.greeted = person.inGame = person.linked = true;
   person.device = device;
+  person.token = newToken();
   return person;
+}
+
+// Their device gone from the bridge: it says hello again when it's back, a
+// move they'd made while the game waited theirs to make again
+void HostTable::gone(Person &person) {
+  person.greeted = person.linked = false;
+  if (kept_ && personAt(kept_->player) == &person)
+    kept_.reset();
 }
 
 void HostTable::hello(DeviceSeat from, const Hello &hello, Clock::time_point now) {
@@ -53,10 +79,22 @@ void HostTable::hello(DeviceSeat from, const Hello &hello, Clock::time_point now
       return send_(from, NotSeated{.why = *why});
     return sendLobby();
   }
-  const int player = playerBack(from, hello.name);
+  const int player = playerBack(from, hello);
+  // (whoever had this seat at the bridge has gone, and has none till they're back)
+  if (Person *before = personAt(playerOf(from)); before && playerOf(from) != player) {
+    gone(*before);
+    before->device = 0;
+  }
   Person *person = personAt(player);
   if (!person)
-    return send_(from, NotSeated{.why = "the game has started"});
+    return send_(from, NotSeated{.why = whyNotSeated(hello)});
+  if (person->device != from) {
+    if (person->greeted) // (quiet, or there still: told as it's heard again)
+      send_(person->device, NotSeated{.why = kJoinedElsewhere});
+    person->device = from;
+  }
+  if (hello.token != person->token) // (another device: the last one's no good now)
+    person->lastToken = std::exchange(person->token, newToken());
   if (kept_ && kept_->player == player)
     kept_.reset(); // (it's theirs to make again: SeatTable::begin)
   person->greeted = person->linked = true;
@@ -69,30 +107,51 @@ void HostTable::hello(DeviceSeat from, const Hello &hello, Clock::time_point now
     send_(from, gameOver());
 }
 
-// Back in the game: in its own seat at the bridge, which it gets back if it's
-// free; else, its app opened again and given another, by its name, for a
-// person whose device is away (left, or quiet: gone without a goodbye, it
-// stays at the bridge a while); else, a name nobody has, whoever's that seat was
-int HostTable::playerBack(DeviceSeat from, std::string_view name) {
-  const int seated = playerOf(from);
-  const auto called = [&](int player) {
-    return Lobby::isNameOf(name, start_.names[static_cast<std::size_t>(player)]);
+// Back in the game: whose token it says. With none (an app that didn't keep
+// it, or another device), whoever's away with the name it says, those with
+// just that name before "Ada 2"; or whose seat at the bridge it has, its link
+// gone and back before the host saw it go
+int HostTable::playerBack(DeviceSeat from, const Hello &hello) const {
+  const auto findPerson = [&](auto &&is) {
+    for (std::size_t p = 0; p < people_.size(); ++p)
+      if (people_[p].remote && is(people_[p], start_.names[p]))
+        return static_cast<int>(p);
+    return -1;
   };
-  if (seated >= 0 && called(seated))
-    return seated;
-  const auto missing = std::ranges::find_if(people_, [&](const Person &person) {
-    return person.remote && !(person.greeted && person.linked) &&
-           called(static_cast<int>(&person - people_.data()));
+  const int own = findPerson([&](const Person &person, const std::string &) {
+    return hello.token != 0 && person.token == hello.token;
   });
-  if (missing == people_.end())
-    return seated;
-  // (whose seat it was: away still, and with none till they're back)
-  if (Person *other = personAt(seated)) {
-    other->device = 0;
-    other->greeted = other->linked = false;
-  }
-  missing->device = from;
-  return static_cast<int>(missing - people_.begin());
+  if (own >= 0 || joinedElsewhere(hello))
+    return own;
+  const auto mayBe = [&](const Person &person) { return person.away() || person.device == from; };
+  const int exactly = findPerson([&](const Person &person, const std::string &name) {
+    return mayBe(person) && Handheld::PlayerNames::sameName(hello.name, name);
+  });
+  return exactly >= 0 ? exactly : findPerson([&](const Person &person, const std::string &name) {
+    return mayBe(person) && Lobby::isNameOf(hello.name, name);
+  });
+}
+
+// Whether it's the device someone was on before the one they're on now
+bool HostTable::joinedElsewhere(const Hello &hello) const {
+  return hello.token != 0 && std::ranges::any_of(people_, [&](const Person &person) {
+           return person.remote && person.lastToken == hello.token && !person.away();
+         });
+}
+
+// Why a device has no seat in the game: its person's on another now, or it's
+// nobody who's away. Someone whose name has changed since is told what to type
+std::string HostTable::whyNotSeated(const Hello &hello) const {
+  if (joinedElsewhere(hello))
+    return kJoinedElsewhere;
+  std::vector<std::string> away;
+  for (std::size_t p = 0; p < people_.size(); ++p)
+    if (people_[p].remote && people_[p].away())
+      away.push_back(start_.names[p]);
+  std::string why = "the game has started";
+  for (std::size_t i = 0; i < away.size(); ++i)
+    why += (i == 0 ? ". If you're " : i + 1 == away.size() ? " or " : ", ") + away[i];
+  return away.empty() ? why : why + ", join with that name";
 }
 
 // Every device in the lobby told it, as it sees it
@@ -160,7 +219,8 @@ bool HostTable::start(int players, Clock::time_point now) {
                  .settings = settingsLine(game_->state().settings),
                  .names = {},
                  .orderRolls = {},
-                 .checksum = publicChecksum(game_->state())};
+                 .checksum = publicChecksum(game_->state()),
+                 .botAfterSeconds = botAfterSeconds()};
   for (int p = 0; p < players; ++p) {
     const auto joined = static_cast<std::size_t>(roll.order[static_cast<std::size_t>(p)]);
     start_.names[static_cast<std::size_t>(p)] = named[p];
@@ -184,12 +244,21 @@ bool HostTable::start(int players, Clock::time_point now) {
   return true;
 }
 
+// How long the game waits before a bot plays for someone away, in whole
+// seconds, a part of one as one (0: until they're back)
+std::int32_t HostTable::botAfterSeconds() const {
+  using std::chrono::seconds;
+  const auto after = settings_.botTakesOverAfter;
+  return after ? static_cast<std::int32_t>(std::chrono::ceil<seconds>(*after).count()) : 0;
+}
+
 // The game so far, for a person's device: its start, then its whole stream
 // (none at the start)
 void HostTable::sendGame(int player) {
   const Person *person = personAt(player);
   Start start = start_;
   start.you = static_cast<std::uint8_t>(player);
+  start.token = person->token;
   send_(person->device, start);
   if (moves() == 0)
     return;
@@ -279,7 +348,7 @@ void HostTable::presence(std::uint32_t taken, std::uint32_t quiet, Clock::time_p
     const std::uint32_t bit = 1u << person.device;
     person.linked = (taken & bit) != 0 && (quiet & bit) == 0;
     if ((taken & bit) == 0)
-      person.greeted = false; // (it left: it says hello again when it's back)
+      gone(person);
   }
   updateStatus(now);
 }

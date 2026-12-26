@@ -691,6 +691,60 @@ TEST(GameShowsTest, AGameUnderWayGoesOnFromHowItIs) {
   EXPECT_FALSE(stage.holds.back());
 }
 
+// ...and a view opened as the board comes down (Show resources) doesn't keep
+// the others waiting: the table hears these screens are in the game once the
+// board's been looked at, and only then that the view holds it, as it would
+// any time (they were never counted back till it was closed)
+TEST(GameShowsTest, AViewOpenedAsTheBoardComesDownIsntWaitedFor) {
+  Stage stage(true);
+  BottomScreen screen(256, 192);
+  stage.shows.setBottomScreen(&screen);
+  stage.shows.startGame(true, namesOf(true), true);
+  TableSnapshot asItIs = TestTables::snapshotWith(mainPart(1));
+  asItIs.underWay = true;
+  stage.arrive(asItIs);
+  stage.frame();
+  screen.tap(10, 10, std::nullopt);
+  stage.frame();
+  ASSERT_EQ(screen.info(), BottomScreen::Info::Resources);
+  stage.shows.boardDown();
+  stage.holds.clear();
+  stage.framesFor(kSecondsLookingAtBoard + 0.5);
+  EXPECT_EQ(screen.info(), BottomScreen::Info::Resources);
+  EXPECT_EQ(stage.holds, (std::vector<bool>{false, true}));
+  EXPECT_TRUE(stage.shows.held(Hold::Info));
+  screen.tap(10, 10, std::nullopt);
+  ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
+}
+
+// The pause menu opened while the board still comes down: the board's down
+// behind it, and once it closes the game goes on as it would have, one on this
+// device to who goes first, one between devices to whose turn it is (the
+// board down unheard under the menu, the game stayed held for good)
+TEST(GameShowsTest, PausingAsTheBoardComesDownOnlyPutsItOff) {
+  for (const bool underWay : {false, true}) {
+    Stage stage(true);
+    stage.shows.startGame(true, namesOf(true), true);
+    TableSnapshot first = TestTables::snapshotWith(mainPart(1));
+    first.underWay = underWay;
+    first.firstRoll = {.first = 0, .rounds = {{6, 5, 4, 3}}, .ordersEveryone = true};
+    stage.arrive(first);
+    stage.framesFor(0.3);
+    stage.shows.setInGame(false);
+    stage.shows.holdFor(Hold::Menu, true);
+    stage.framesFor(0.5);
+    stage.shows.boardDown();
+    stage.framesFor(2 * kSecondsLookingAtBoard);
+    EXPECT_TRUE(stage.shows.held(Hold::Start));
+    EXPECT_FALSE(stage.shows.firstRoll().on());
+    stage.shows.setInGame(true);
+    stage.shows.holdFor(Hold::Menu, false);
+    stage.frame();
+    EXPECT_EQ(stage.shows.firstRoll().on(), !underWay);
+    EXPECT_TRUE(stage.framesUntil([&] { return !stage.shows.held(Hold::Start); }, 20)) << underWay;
+  }
+}
+
 // ...in the placing, whose place it is; in the final round, its music; and
 // the pause menu opened as the board's looked at only puts it off
 TEST(GameShowsTest, AGameUnderWayIsInWhateverItsPart) {

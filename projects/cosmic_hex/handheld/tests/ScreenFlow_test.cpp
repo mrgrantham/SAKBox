@@ -75,6 +75,21 @@ TEST(ScreenFlowTest, ThePauseMenu) {
   EXPECT_TRUE(flow.on(Event::Quit).quit); // (from the title)
 }
 
+// A game's on under its pause menu too: its board goes on coming down there
+// (BoardDrawing), and the game must hear when it's down
+TEST(ScreenFlowTest, AGamePausedIsStillOn) {
+  ScreenFlow flow;
+  EXPECT_FALSE(flow.gameOn());
+  flow.on(Event::Play);
+  EXPECT_FALSE(flow.gameOn());
+  flow.on(Event::Start);
+  EXPECT_TRUE(flow.gameOn());
+  flow.on(Event::Pause);
+  EXPECT_TRUE(flow.gameOn());
+  flow.on(Event::ToTitle);
+  EXPECT_FALSE(flow.gameOn());
+}
+
 TEST(ScreenFlowTest, QuittingFromThePauseMenu) {
   ScreenFlow flow;
   flow.on(Event::Play);

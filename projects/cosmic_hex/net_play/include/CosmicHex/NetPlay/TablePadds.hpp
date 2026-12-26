@@ -143,10 +143,14 @@ public:
   // headless screens, none
   static std::chrono::milliseconds showingAMove();
   void showEachMoveFor(std::chrono::milliseconds showFor) { showFor_ = showFor; }
+  // How long its link to the host may be gone before the game's over for it
+  // (SeatSettings::hostGoneAfter), for a table the screens join; a test's, less
+  void giveUpHostAfter(std::chrono::milliseconds gone) { hostGoneAfter_ = gone; }
 
 private:
   // From the screens: a table hosted or joined as `name`, or left
-  void open(const std::string &name, bool hosting);
+  // (`token`: a joiner's, of a game it's been in there: JoinTable)
+  void open(const std::string &name, bool hosting, std::uint64_t token = 0);
   void leaveTable();
   // To the screens: where it's got, and the game as its person sees it
   Handheld::TableNews news() const;
@@ -169,6 +173,7 @@ private:
   // (the screens': whether they follow it, whether it hosts, its address;
   // what they were last told)
   std::chrono::milliseconds showFor_ = showingAMove();
+  std::chrono::milliseconds hostGoneAfter_ = SeatSettings{}.hostGoneAfter;
   bool screens_ = false, opened_ = false, hosting_ = false;
   std::string address_, joinCode_, refused_;
   std::string hostCode_; // (its host's table's here, if it's hosting: news)

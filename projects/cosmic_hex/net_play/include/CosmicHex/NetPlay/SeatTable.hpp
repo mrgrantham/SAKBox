@@ -58,6 +58,8 @@ struct SeatSettings {
   // Whether it has screens, which let the game go (holdShown) once they're in
   // it: joining a game under way, it says nothing's shown till they have
   bool screens = false;
+  // What it kept of a game it was in (Start::token; none: 0), said in its hello
+  std::uint64_t token = 0;
   // Its link to the host gone this long: the game's over for it (in the
   // lobby: the bridge's quiet time)
   std::chrono::milliseconds hostGoneAfter{30000};

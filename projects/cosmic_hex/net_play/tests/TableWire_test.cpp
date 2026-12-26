@@ -32,6 +32,7 @@ const Action kMove{.kind = Action::Kind::OfferTrade, .a = 0x11, .b = -1, .c = 70
 TEST(TableWireTest, EveryMessageCrossesExactly) {
   expectRoundTrip(Hello{.rulesVersion = Game::kRulesVersion, .name = "Vega"});
   expectRoundTrip(Hello{.rulesVersion = -3, .name = ""});
+  expectRoundTrip(Hello{.name = "Vega", .token = 0xfedcba9876543210u});
   expectRoundTrip(Intent{.after = 412, .action = kMove});
   expectRoundTrip(Shown{.upTo = 0xfffffffeu});
   expectRoundTrip(Start{.you = 2,
@@ -41,7 +42,9 @@ TEST(TableWireTest, EveryMessageCrossesExactly) {
                         .names = {"Vega", "Lyra", "James", "Lee 2"},
                         .people = 0b1100,
                         .orderRolls = {{5, 5, 2, 1}, {6, 3, 0, 0}},
-                        .checksum = 0xdeadbeef});
+                        .checksum = 0xdeadbeef,
+                        .botAfterSeconds = 60,
+                        .token = 0x0123456789abcdefu});
   expectRoundTrip(LobbyState{
       .players = 3, .board = "T5", .botAfterSeconds = 30, .people = {"James", "Lee"}, .you = 0});
   expectRoundTrip(Move{.number = 7, .action = kMove, .checksum = 99});
@@ -63,6 +66,15 @@ TEST(TableWireTest, AnIntentsBytesArePinned) {
   EXPECT_EQ(bytes.substr(4), encodeAction(kMove));
   EXPECT_EQ(encode(Shown{.upTo = 1}).size(), 4u);
   EXPECT_EQ(encode(Move{}).size(), kNumberedMoveBytes);
+}
+
+// A hello from a device that's been in no game here is the first version's: its
+// number, then its person's name. A host on that version, which reads no
+// other, can still say it's another version; any longer, it heard nothing
+TEST(TableWireTest, AHelloWithNoTokenIsAsItEverWas) {
+  EXPECT_EQ(encode(Hello{.rulesVersion = 2, .name = "Ada"}), std::string("\x02\0\0\0\x03\0Ada", 9));
+  EXPECT_EQ(encode(Hello{.rulesVersion = 2, .name = "Ada", .token = 0x0102}),
+            std::string("\x02\0\0\0\x03\0Ada\x02\x01\0\0\0\0\0\0", 17));
 }
 
 // A move that isn't one (a kind past the last) isn't an intent either

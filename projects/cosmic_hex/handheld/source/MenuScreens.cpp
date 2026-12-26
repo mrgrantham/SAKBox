@@ -7,6 +7,8 @@
 #include <ScratchPadd/Storage/Folders.hpp>
 
 #include <array>
+#include <cctype>
+#include <charconv>
 #include <utility>
 
 namespace CosmicHex::Handheld::App {
@@ -90,14 +92,20 @@ void MenuScreens::followTable(const TableNews &news) {
   using Event = ScreenFlow::Event;
   if (!together_)
     return;
-  together_->news = news;
-  JoinScreen &join = together_->join;
-  std::string &note = together_->note;
+  Together &together = *together_;
+  together.news = news;
+  if (news.stage == Stage::Playing && !news.hosting)
+    keepToken(news);
+  JoinScreen &join = together.join;
+  std::string &note = together.note;
   const Screen screen = flow_.screen();
   const bool ended = news.stage == Stage::Ended;
   if (ended && (screen == Screen::Join || screen == Screen::Lobby || screen == Screen::Game ||
                 screen == Screen::Paused)) {
-    note = "The table ended: " + news.why;
+    // (each reason's a sentence of its own: "You joined from another device")
+    note = news.why;
+    if (!note.empty())
+      note.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(note.front())));
     if (screen == Screen::Join) {
       join.setRefused(news.why);
       note.clear();
@@ -115,7 +123,7 @@ void MenuScreens::followTable(const TableNews &news) {
   }
   if (flow_.screen() == Screen::Lobby &&
       (news.stage == Stage::Lobby || news.stage == Stage::Joining)) {
-    together_->lobby.show(news.lobby, news.hosting, news.code, news.address);
+    together.lobby.show(news.lobby, news.hosting, news.code, news.address);
     // (the lobby's board on the stage)
     if (!news.lobby.board.empty())
       for (const NamedBoard &board : boardChoices(news.lobby.players))
@@ -365,12 +373,38 @@ void MenuScreens::joinOutcome(JoinScreen::Outcome outcome) {
   if (outcome == JoinScreen::Outcome::Join) {
     hooks_.save(kHostAddressFile, join.address());
     join.setLooking(true);
-    ask(JoinTable{
-        .address = join.address(), .code = join.code(), .name = yourName_, .port = join.port()});
+    ask(JoinTable{.address = join.address(),
+                  .code = join.code(),
+                  .name = yourName_,
+                  .port = join.port(),
+                  .token = tokenKeptFor(join.code())});
   } else if (outcome == JoinScreen::Outcome::Back) {
     ask(LookForTables{.on = false});
     hooks_.step(ScreenFlow::Event::Back);
   }
+}
+
+// ("K7QM 1f3a...": the game's code, a space, the token in hex)
+void MenuScreens::keepToken(const TableNews &news) {
+  if (!together_)
+    return;
+  std::array<char, 16> digits{};
+  const auto end = std::to_chars(digits.begin(), digits.end(), news.token, 16).ptr;
+  std::string word = news.code + " " + std::string(digits.begin(), end);
+  if (word == together_->tokenKept)
+    return;
+  together_->tokenKept = std::move(word);
+  hooks_.save(kTableTokenFile, together_->tokenKept);
+}
+
+std::uint64_t MenuScreens::tokenKeptFor(std::string_view code) const {
+  const std::string word = together_ && !together_->tokenKept.empty()
+                               ? together_->tokenKept
+                               : savedWord(kTableTokenFile).value_or("");
+  std::uint64_t token = 0;
+  if (word.size() > code.size() && word.starts_with(code) && word[code.size()] == ' ')
+    std::from_chars(word.data() + code.size() + 1, word.data() + word.size(), token, 16);
+  return token;
 }
 
 void MenuScreens::lobbyOutcome(LobbyScreen::Outcome outcome) {

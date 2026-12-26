@@ -58,6 +58,13 @@ public:
   void setLooking(bool looking);
   void setRefused(std::string why);
   bool looking() const { return looking_; }
+  // What it says of that, over the foot's buttons, a line each: its words and
+  // the middle of its letters down the screen
+  struct StatusLine {
+    std::string words;
+    float middle = 0;
+  };
+  std::vector<StatusLine> statusLines() const;
 
   using Key = ScratchPadd::OnScreenKeyboard::Key;
   enum class Outcome : std::uint8_t { None, Back, Picked, Join };

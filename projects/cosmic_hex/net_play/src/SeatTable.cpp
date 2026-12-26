@@ -28,7 +28,11 @@ void SeatTable::linked(bool seated, Clock::time_point now) {
   lostSince_.reset();
   if (pending_)
     moveNotTaken(); // (lost with the link)
-  send_(Hello{.rulesVersion = settings_.rulesVersion, .name = settings_.name});
+  if (end_ == End::NotSeated)
+    return; // (nor will it be, till it's joined again)
+  send_(Hello{.rulesVersion = settings_.rulesVersion,
+              .name = settings_.name,
+              .token = started_ ? start_.token : settings_.token});
 }
 
 void SeatTable::receive(const ToSeat &message, Clock::time_point now) {
@@ -73,13 +77,18 @@ void SeatTable::begin(const Start &start) {
   const State whole = newGame(start.players, *settings, start.first);
   if (publicChecksum(whole) != start.checksum)
     ++mismatches_;
-  if (start != start_)
-    playedTold_ = 0; // (another game: its screens have had none of it)
+  // (another game: its screens have had none of it. The same one, its token
+  // can be new: someone joined as its person meanwhile)
+  Start last = start_;
+  last.token = start.token;
+  if (start != last)
+    playedTold_ = 0;
   // (no lobby before it: a game under way, joined. Back in one its screens
-  // have been in all along, it's here at once, whatever they show)
+  // have been in all along, it's here at once, whatever they show; not if its
+  // link went before they were)
   if (!started_ && !lobby_)
     comingIn_ = underWay_ = true;
-  else if (started_ && !screensToCome_)
+  else if (started_ && !comingIn_ && !screensToCome_)
     send_(Shown{.upTo = 0});
   start_ = start;
   end_ = End::Playing; // (back after the host seemed gone: it's still there)
@@ -276,7 +285,7 @@ Handheld::TableSnapshot SeatTable::snapshot() const {
     snapshot.waitingFor = static_cast<std::uint8_t>(status_.waitingFor & ~(1u << you()));
     snapshot.botsFor = status_.botsFor;
   }
-  snapshot.botAfterSeconds = lobby_ ? lobby_->botAfterSeconds : 0;
+  snapshot.botAfterSeconds = start_.botAfterSeconds;
   return snapshot;
 }
 
