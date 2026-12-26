@@ -15,12 +15,13 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-# Where an image's pixels go in a texture (TextureTiles.hpp): no citro3d,
+# An image's pixels written into a texture (TextureTiles.hpp): no citro3d,
 # so the order the GPU reads them in is tested on desktops
 cc_library(
     name = "texture_tiles",
     hdrs = ["include/ScratchPadd/Scene/3DS/TextureTiles.hpp"],
     strip_include_prefix = "include/",
+    deps = ["//projects/scratchpadd/scene"],
 )
 
 # What's unloaded, kept until the GPU has drawn it (Unloaded.hpp): no
@@ -29,6 +30,24 @@ cc_library(
     name = "unloaded",
     hdrs = ["src/Unloaded.hpp"],
     strip_include_prefix = "src/",
+)
+
+# What's been replaced, used again once the GPU has drawn it (Spares.hpp):
+# no citro3d, so when that is is tested on desktops
+cc_library(
+    name = "spares",
+    hdrs = ["src/Spares.hpp"],
+    strip_include_prefix = "src/",
+)
+
+cc_test(
+    name = "Spares_test",
+    size = "small",
+    srcs = ["tests/Spares_test.cpp"],
+    deps = [
+        ":spares",
+        "@gtest//:gtest_main",
+    ],
 )
 
 cc_test(

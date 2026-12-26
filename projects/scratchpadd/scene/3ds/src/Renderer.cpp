@@ -52,18 +52,35 @@ void describeSceneVertices(C3D_AttrInfo &attributes) {
   AttrInfo_AddLoader(&attributes, 3, GPU_FLOAT, 2);
 }
 
-// An image's pixels in the GPU's order (TextureTiles.hpp: last row first)
-// for a GPU_RGBA8 texture, each pixel as bytes A, B, G, R
-void tilePixels(const Colour *pixels, int width, int height, std::uint8_t *out) {
-  for (int y = 0; y < height; ++y)
-    for (int x = 0; x < width; ++x) {
-      std::uint8_t *at = out + tiledIndex(x, y, width, height) * 4;
-      const Colour &c = pixels[static_cast<std::size_t>(y) * width + x];
-      at[0] = c.a;
-      at[1] = c.b;
-      at[2] = c.g;
-      at[3] = c.r;
-    }
+// A texture for a material's picture, with room for its smaller copies and
+// nothing in it yet; none if the GPU can't have that size, or there's no
+// room
+std::optional<C3D_Tex> makeTexture(int width, int height) {
+  C3D_Tex texture;
+  const auto w = static_cast<u16>(width), h = static_cast<u16>(height);
+  // (its copies go down to 8 a side, the smallest tile)
+  if (!(std::min(width, height) >= 16 ? C3D_TexInitMipmap(&texture, w, h, GPU_RGBA8)
+                                      : C3D_TexInit(&texture, w, h, GPU_RGBA8)))
+    return std::nullopt;
+  C3D_TexSetFilter(&texture, GPU_LINEAR, GPU_LINEAR);
+  C3D_TexSetFilterMipmap(&texture, GPU_LINEAR);
+  C3D_TexSetWrap(&texture, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+  return texture;
+}
+
+// Its bytes, with its smaller copies'
+std::size_t bytesOf(const C3D_Tex &texture) {
+  return C3D_TexCalcTotalSize(texture.size, texture.maxLevel);
+}
+
+// Rows of a picture written straight into its texture, from `firstRow`
+// (TextureTiles.hpp), and its smaller copies made again from them
+void write(C3D_Tex &texture, const Colour *pixels, int firstRow, int rows) {
+  writeRows(pixels, texture.width, texture.height, texture.maxLevel + 1, firstRow, rows,
+            static_cast<std::uint32_t *>(texture.data),
+            [](const std::uint32_t *from, std::size_t count) {
+              GSPGPU_FlushDataCache(from, count * sizeof(std::uint32_t));
+            });
 }
 
 // The overlay font's atlas as a GPU_A8 texture (its alpha alone: 1 byte a
@@ -83,30 +100,6 @@ std::optional<C3D_Tex> makeFontAtlas() {
   C3D_TexSetFilter(&texture, GPU_LINEAR, GPU_LINEAR);
   C3D_TexSetWrap(&texture, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
   return texture;
-}
-
-// The next mipmap level of an image: each pixel the average of four
-std::vector<Colour> halved(const std::vector<Colour> &image, int width, int height) {
-  const int w = std::max(width / 2, 1), h = std::max(height / 2, 1);
-  std::vector<Colour> out(static_cast<std::size_t>(w) * h);
-  for (int y = 0; y < h; ++y)
-    for (int x = 0; x < w; ++x) {
-      int sum[4] = {0, 0, 0, 0};
-      for (int dy = 0; dy < 2; ++dy)
-        for (int dx = 0; dx < 2; ++dx) {
-          const Colour &c =
-              image[static_cast<std::size_t>(std::min(y * 2 + dy, height - 1)) * width +
-                    std::min(x * 2 + dx, width - 1)];
-          sum[0] += c.r;
-          sum[1] += c.g;
-          sum[2] += c.b;
-          sum[3] += c.a;
-        }
-      out[static_cast<std::size_t>(y) * w + x] = {
-          static_cast<std::uint8_t>(sum[0] / 4), static_cast<std::uint8_t>(sum[1] / 4),
-          static_cast<std::uint8_t>(sum[2] / 4), static_cast<std::uint8_t>(sum[3] / 4)};
-    }
-  return out;
 }
 
 // A transform as citro3d's 4 x 4 matrix
@@ -269,9 +262,10 @@ Renderer::Backend::~Backend() {
   waitForTheGpu();
   unloaded.frameSent(); // (one that was never ended won't be)
   unloaded.freeDrawn();
-  for (std::optional<C3D_Tex> &texture : textures)
-    if (texture)
-      C3D_TexDelete(&*texture);
+  for (std::optional<LoadedTexture> &loaded : textures)
+    if (loaded)
+      C3D_TexDelete(&loaded->texture);
+  spareTextures.freeAll([](C3D_Tex &spare) { C3D_TexDelete(&spare); });
   if (fontAtlas)
     C3D_TexDelete(&*fontAtlas);
   for (LoadedMesh &mesh : meshes)
@@ -443,7 +437,9 @@ void Renderer::Backend::useTexture(const Material *material) {
   if (!material || !material->texture || material->texture.id > textures.size() ||
       !textures[material->texture.id - 1])
     return;
-  C3D_TexBind(0, &*textures[material->texture.id - 1]);
+  LoadedTexture &loaded = *textures[material->texture.id - 1];
+  loaded.drawn = true;
+  C3D_TexBind(0, &loaded.texture);
   C3D_TexEnvSrc(stage, C3D_Both, GPU_PREVIOUS, GPU_TEXTURE0, GPU_PRIMARY_COLOR);
   C3D_TexEnvFunc(stage, C3D_Both, GPU_MODULATE);
 }
@@ -869,83 +865,64 @@ Texture Renderer::load(const TextureImage &image) {
   if (!fits(image.width) || !fits(image.height) ||
       (!image.pixels.empty() && image.pixels.size() < count))
     return {};
-  // Its mipmap levels down to 8 a side (the smallest tile), each tiled and
-  // loaded in turn
-  int levels = 1;
-  while ((image.width >> levels) >= 8 && (image.height >> levels) >= 8)
-    ++levels;
-  C3D_Tex texture;
-  const auto make = [&] {
-    return levels > 1 ? C3D_TexInitMipmap(&texture, static_cast<u16>(image.width),
-                                          static_cast<u16>(image.height), GPU_RGBA8)
-                      : C3D_TexInit(&texture, static_cast<u16>(image.width),
-                                    static_cast<u16>(image.height), GPU_RGBA8);
-  };
-  if (!backend_->allocated(make))
+  Backend &b = *backend_;
+  std::optional<C3D_Tex> made;
+  if (!b.allocated([&] { return (made = makeTexture(image.width, image.height)).has_value(); }))
     return {};
-  texture.maxLevel = static_cast<u8>(levels - 1);
-  // (a blank one: see-through, filled later by replace)
-  std::vector<Colour> level =
-      image.pixels.empty()
-          ? std::vector<Colour>(count, Colour{0, 0, 0, 0})
-          : std::vector<Colour>(image.pixels.begin(),
-                                image.pixels.begin() + static_cast<std::ptrdiff_t>(count));
-  backend_->keptPending = {image.width, image.height, level};
-  int width = image.width, height = image.height;
-  std::vector<std::uint8_t> tiled;
-  for (int i = 0; i < levels; ++i) {
-    tiled.assign(static_cast<std::size_t>(width) * height * 4, 0);
-    tilePixels(level.data(), width, height, tiled.data());
-    C3D_TexLoadImage(&texture, tiled.data(), GPU_TEXFACE_2D, i);
-    if (i + 1 < levels) {
-      level = halved(level, width, height);
-      width /= 2;
-      height /= 2;
-    }
+  if (image.pixels.empty()) {
+    // (a blank one: see-through, filled later by replace)
+    std::memset(made->data, 0, bytesOf(*made));
+    C3D_TexFlush(&*made);
+  } else {
+    write(*made, image.pixels.data(), 0, image.height);
   }
-  C3D_TexSetFilter(&texture, GPU_LINEAR, GPU_LINEAR);
-  C3D_TexSetFilterMipmap(&texture, GPU_LINEAR);
-  C3D_TexSetWrap(&texture, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
-  backend_->textures.push_back(texture);
-  backend_->kept.push_back(std::move(backend_->keptPending));
-  return {static_cast<std::uint32_t>(backend_->textures.size())};
+  b.textures.push_back(Backend::LoadedTexture{.texture = *made});
+  return {static_cast<std::uint32_t>(b.textures.size())};
 }
 
 bool Renderer::replace(Texture texture, const TextureImage &image, int firstRow) {
-  if (!texture || texture.id > backend_->textures.size() || !backend_->textures[texture.id - 1] ||
-      firstRow < 0 ||
+  Backend &b = *backend_;
+  if (!texture || texture.id > b.textures.size() || !b.textures[texture.id - 1] ||
+      b.textures[texture.id - 1]->unloaded)
+    return false;
+  Backend::LoadedTexture &loaded = *b.textures[texture.id - 1];
+  const int width = loaded.texture.width, height = loaded.texture.height;
+  if (image.width != width || image.height <= 0 || firstRow < 0 ||
+      image.height > height - firstRow ||
       image.pixels.size() <
           static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height))
     return false;
-  // The band into the kept pixels; then made as a new texture from them,
-  // moved into this one's place
-  const Backend::KeptPixels &kept = backend_->kept[texture.id - 1];
-  if (image.width != kept.width || firstRow + image.height > kept.height)
-    return false;
-  std::vector<Colour> whole = kept.pixels;
-  std::copy(image.pixels.begin(),
-            image.pixels.begin() + static_cast<std::ptrdiff_t>(image.width) * image.height,
-            whole.begin() + static_cast<std::ptrdiff_t>(firstRow) * kept.width);
-  const Texture made = load({kept.width, kept.height, whole});
-  if (!made)
-    return false;
-  // (the frame being drawn may use the old one)
-  backend_->unloaded.add(
-      [old = *backend_->textures[texture.id - 1]]() mutable { C3D_TexDelete(&old); });
-  backend_->textures[texture.id - 1] = backend_->textures[made.id - 1];
-  backend_->kept[texture.id - 1] = std::move(backend_->kept[made.id - 1]);
-  backend_->textures.pop_back(); // (made was the last)
-  backend_->kept.pop_back();
+  if (loaded.drawn) {
+    // The GPU may be reading it for the last frame: the picture goes in
+    // another, a spare one if there is, and with no room for one the GPU is
+    // waited for
+    std::optional<C3D_Tex> other = b.spareTextures.take([&](const C3D_Tex &spare) {
+      return spare.width == loaded.texture.width && spare.height == loaded.texture.height;
+    });
+    if (!other)
+      other = makeTexture(width, height);
+    if (other) {
+      if (image.height < height) { // (a band: the rest as it was)
+        std::memcpy(other->data, loaded.texture.data, bytesOf(loaded.texture));
+        C3D_TexFlush(&*other);
+      }
+      b.spareTextures.add(std::exchange(loaded.texture, *other));
+    } else {
+      Backend::waitForTheGpu();
+    }
+    loaded.drawn = false;
+  }
+  write(loaded.texture, image.pixels.data(), firstRow, image.height);
   return true;
 }
 
 void Renderer::unload(Texture texture) {
   Backend &b = *backend_;
-  if (!texture || texture.id > b.textures.size() || b.kept[texture.id - 1].width == 0)
+  if (!texture || texture.id > b.textures.size() || !b.textures[texture.id - 1] ||
+      std::exchange(b.textures[texture.id - 1]->unloaded, true))
     return;
-  b.kept[texture.id - 1] = {}; // (the CPU's copy: no frame draws it)
   b.unloaded.add([&b, id = texture.id] {
-    C3D_TexDelete(&*b.textures[id - 1]);
+    C3D_TexDelete(&b.textures[id - 1]->texture);
     b.textures[id - 1].reset();
   });
 }
@@ -1080,6 +1057,10 @@ void Renderer::endFrame() {
   const float separation = debug.stereo ? osGet3DSliderState() / 3 : 0;
   C3D_FrameBegin(C3D_FRAME_SYNCDRAW); // (the GPU's done with the last frame)
   b.unloaded.freeDrawn();
+  b.spareTextures.gpuFinished([](C3D_Tex &spare) { C3D_TexDelete(&spare); });
+  for (std::optional<Backend::LoadedTexture> &loaded : b.textures)
+    if (loaded)
+      loaded->drawn = false;
   b.copyFrameVertices();
   b.bound = nullptr;
   b.eye = 1;

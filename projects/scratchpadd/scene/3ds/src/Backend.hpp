@@ -2,6 +2,7 @@
 // the backend)
 #pragma once
 
+#include "Spares.hpp"
 #include "Unloaded.hpp"
 
 #include <ScratchPadd/Scene/3DS/Debug.hpp>
@@ -40,16 +41,15 @@ struct Renderer::Backend {
 
   // Materials' textures, by Texture::id - 1 (unloaded ones empty, once no
   // frame draws them)
-  std::vector<std::optional<C3D_Tex>> textures;
-  // Each texture's pixels, kept (by Texture::id - 1; an unloaded one's have
-  // no width): replace sends a band into them and makes the texture again
-  // from them
-  struct KeptPixels {
-    int width = 0, height = 0;
-    std::vector<Colour> pixels;
+  struct LoadedTexture {
+    C3D_Tex texture;
+    bool drawn = false;    // by the last frame sent: the GPU may be reading it
+    bool unloaded = false; // (not replaced again; here until its draws are done)
   };
-  std::vector<KeptPixels> kept;
-  KeptPixels keptPending; // (load's, until its texture is made)
+  std::vector<std::optional<LoadedTexture>> textures;
+  // Those the last frame drew as their pictures were replaced, for the next
+  // pictures of their size
+  Spares<C3D_Tex> spareTextures;
   // The combiner's texture stage for `material` (none: passed on)
   void useTexture(const Material *material);
 
@@ -106,12 +106,14 @@ struct Renderer::Backend {
   // Waits until the GPU has finished every frame it was sent
   static void waitForTheGpu();
   // Tries `allocate` (true: it had room) and, if there wasn't room, once
-  // more without what's been unloaded and only waits to be freed
+  // more without what's been unloaded or replaced and only waits to be freed
   template <typename Allocate> bool allocated(Allocate allocate) {
     if (allocate())
       return true;
     waitForTheGpu();
-    return unloaded.freeDrawn() && allocate();
+    const bool unloadedAny = unloaded.freeDrawn();
+    const bool sparesAny = spareTextures.freeAll([](C3D_Tex &spare) { C3D_TexDelete(&spare); });
+    return (unloadedAny || sparesAny) && allocate();
   }
   // Linear memory, or null if there's no room
   void *linear(std::size_t bytes);
