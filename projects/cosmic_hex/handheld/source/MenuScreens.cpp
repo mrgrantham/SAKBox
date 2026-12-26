@@ -389,8 +389,9 @@ void MenuScreens::keepToken(const TableNews &news) {
   if (!together_)
     return;
   std::array<char, 16> digits{};
-  const auto end = std::to_chars(digits.begin(), digits.end(), news.token, 16).ptr;
-  std::string word = news.code + " " + std::string(digits.begin(), end);
+  // (by pointers: on Windows an array's iterator isn't one)
+  char *const end = std::to_chars(digits.data(), digits.data() + digits.size(), news.token, 16).ptr;
+  std::string word = news.code + " " + std::string(digits.data(), end);
   if (word == together_->tokenKept)
     return;
   together_->tokenKept = std::move(word);
