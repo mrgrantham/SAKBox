@@ -1,7 +1,7 @@
 // What the padds' work queues allocate, with the counting allocator linked:
 // nothing on a pass with no work, as most of a console app's padds have in
-// most frames, nor once a queue has its room for a job a pass. Built twice,
-// as basis's Driven_test is: with threads and without.
+// most frames; one small block for a job, and none of it kept after. Built
+// twice, as basis's Driven_test is: with threads and without.
 #include <ScratchPadd/MemoryStats.hpp>
 #include <ScratchPadd/ScratchPadd.hpp>
 
@@ -89,16 +89,18 @@ TEST(WorkQueueMemoryTest, APassWithNoWorkAllocatesNothing) {
   EXPECT_EQ(reader.take().all.allocations, 0u);
 }
 
-TEST(WorkQueueMemoryTest, AJobAPassAllocatesNothing) {
+TEST(WorkQueueMemoryTest, AJobAPassAllocatesOnce) {
   Driven<FramesPadd> app;
   app.passes(3);
   MS::Reader reader;
   app.passes(100);
-  EXPECT_EQ(reader.take().all.allocations, 0u);
+  const MS::Counts counts = reader.take().all;
+  EXPECT_LE(counts.allocations, 100u);
+  EXPECT_LE(counts.bytesAllocated, 100u * 64); // (each a job's size, no more)
   EXPECT_EQ(app.padd().frames, 103);
 }
 
-TEST(WorkQueueMemoryTest, ARepeatAllocatesNothing) {
+TEST(WorkQueueMemoryTest, ARepeatAllocatesOnce) {
   Driven<RepeatingPadd> app;
   const auto repeatsTo = [&](int repeats) {
     const auto giveUpAt = std::chrono::steady_clock::now() + std::chrono::seconds(10);
@@ -110,11 +112,13 @@ TEST(WorkQueueMemoryTest, ARepeatAllocatesNothing) {
   };
   repeatsTo(5);
   MS::Reader reader;
+  const int before = app.padd().repeats;
   repeatsTo(25);
-  EXPECT_EQ(reader.take().all.allocations, 0u);
+  // (and one more, should its timer have queued the next already)
+  EXPECT_LE(reader.take().all.allocations, static_cast<unsigned>(app.padd().repeats - before) + 1);
 }
 
-// The room a burst of work took is given back, not kept for good
+// The room a burst of work took is given back
 TEST(WorkQueueMemoryTest, ABurstsRoomIsGivenBack) {
   Driven<FramesPadd> app;
   app.passes(3);
@@ -123,5 +127,5 @@ TEST(WorkQueueMemoryTest, ABurstsRoomIsGivenBack) {
   app.passes(1);
   EXPECT_GT(reader.take().all.inUse, 1000 * 16);
   app.passes(3);
-  EXPECT_LT(reader.take().all.inUse, 2048);
+  EXPECT_LE(reader.take().all.inUse, 64); // (the next frame's job at most)
 }

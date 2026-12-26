@@ -9,7 +9,6 @@
 
 #include <chrono>
 #include <condition_variable>
-#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <mutex>
@@ -105,34 +104,22 @@ public:
   }
 
   // Removes and returns every queued job, oldest first. The caller runs them
-  // without holding the lock, so a job can push more work, then gives the
-  // list back (giveBack).
+  // without holding the lock, so a job can push more work.
   std::vector<Job> takeAll() {
     std::vector<Job> jobs;
     std::lock_guard<std::mutex> lk(mutex_);
-    if (!jobs_.empty()) {
-      jobs = std::exchange(jobs_, std::exchange(spare_, {}));
-    }
+    jobs.swap(jobs_);
     return jobs;
   }
 
-  // A list from takeAll() whose jobs have run: its jobs let go of, and its
-  // room kept for later ones, so a queue in steady use, or with nothing in
-  // it, allocates nothing (on a console a main-thread padd's is taken every
-  // frame). A burst's room isn't kept. From takeAll()'s thread only.
-  void giveBack(std::vector<Job> jobs) {
-    jobs.clear();
-    if (jobs.capacity() > spare_.capacity() && jobs.capacity() <= kRoomKept)
-      spare_ = std::move(jobs);
-  }
-
 private:
-  static constexpr std::size_t kRoomKept = 16; // jobs (512 bytes on a console)
-
   WakeSignal *signal_;
   std::mutex mutex_;
-  std::vector<Job> jobs_;  // those queued
-  std::vector<Job> spare_; // empty: the next to queue into (takeAll()'s thread's, no lock)
+  // (a vector, as an empty one allocates nothing: a console's main-thread
+  // padds have theirs taken every frame, most with nothing in them, and an
+  // empty std::deque allocates twice there. No room is kept between passes:
+  // a DS has none to spare for every padd's)
+  std::vector<Job> jobs_;
   bool closed_ = false;
 };
 

@@ -119,7 +119,7 @@ A padd says how its work runs by what its `runs()` returns, a `ScratchPadd::Runs
 | `Runs::Steadily` (the default, where there are threads) | on a thread of its own, just behind the main thread, so the screens and buttons come first |
 | `Runs::WhenIdle` | on a thread of its own, only when nothing else has work |
 
-A padd with a thread of its own processes its work queue there: incoming messages and `repeat()` calls, one at a time, in order. The queue keeps a little room (up to 16 jobs), so taking its work allocates nothing, whether there was any or not.
+A padd with a thread of its own processes its work queue there: incoming messages and `repeat()` calls, one at a time, in order. A padd with nothing to do allocates nothing.
 
 ```cpp
 class DisplayPadd : public ScratchPadd::Base {
@@ -838,7 +838,7 @@ Each test file is named after what it tests, as `<Source>_test.cpp` (see the top
 - **`basis:ActivityPadd_test`**: A padd's busy and wait graphs appearing once it works, its busy share between 0 and 100%, a 0 added in a second it's idle, and messages a second, one value a second. Also ran 10 times under ThreadSanitizer
 - **`memory_stats:MemoryStats_test`**: With the counting allocator linked: nothing counted with nobody reading; allocations put down to the slot marked on the thread, another thread's to its own; frees bringing in-use down and the padd's peak kept; a frame arena's frame, and one inside another part of the outer one; the heap's own figures on macOS and Linux; a heap budget failing an allocation past it (the nothrow kind too) and taking frees back. Also ran 10 times under ThreadSanitizer
 - **`memory_stats:ActivityPaddMemory_test`**: ActivityPadd with the counting allocator: allocations a second in all and a padd's own graph appearing once it allocates in a job; the heap in use. Also ran 10 times under ThreadSanitizer
-- **`memory_stats:WorkQueueMemory_test`, `memory_stats:WorkQueueMemoryUnthreaded_test`**: What a padd's work queue allocates, with threads and without: nothing on a pass with no work, nor once it's going with a job a pass or a `repeat()`; and the room a burst of 1,000 jobs took given back
+- **`memory_stats:WorkQueueMemory_test`, `memory_stats:WorkQueueMemoryUnthreaded_test`**: What a padd's work queue allocates, with threads and without: nothing on a pass with no work; one block of a job's size for a job a pass or a `repeat()`; and the room a burst of 1,000 jobs took given back
 - **`basis:StackDepth_test`**: A painted stack read back: nothing used when freshly painted, the deepest word written is the depth, the far end written is all of it; off a DS nothing is painted
 - **`basis:MessageStats_test`**:
   - Nothing counted until someone reads
