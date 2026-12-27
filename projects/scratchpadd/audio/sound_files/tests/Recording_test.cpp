@@ -114,6 +114,16 @@ TEST(RecordingTest, WhatsWrongIsSaid) {
   for (const double bad : {std::nan(""), std::numeric_limits<double>::infinity()})
     expectSays(problemOf(Wav{.samples = {0, bad, 0}, .bits = 64, .floating = true}.bytes()),
                "aren't numbers");
+  // (numbers, but none that a sound has: a filter's sums went past a float's)
+  for (const double bad : {2e38, -2e38, 1e300})
+    expectSays(problemOf(Wav{.samples = {0, bad, 0}, .bits = 64, .floating = true}.bytes()),
+               "far louder than any sound");
+  // ...where some programs' floats go as high as their whole numbers would
+  const Recording high =
+      readOk(Wav{.samples = tone(440, 0.05, 48000, 0x1p31), .bits = 32, .floating = true}.bytes());
+  const std::vector<std::int16_t> ready = madeReady(high, 12000);
+  const std::vector<std::int16_t> middle(ready.begin() + 60, ready.end() - 60); // (not its fades)
+  EXPECT_NEAR(strengthAt(440, middle, 12000, 32767), 1, 0.05);
 }
 
 // A length past the file's end is a file cut short; the ones programs write

@@ -14,6 +14,10 @@ namespace {
 
 constexpr std::uint16_t kPcm = 1, kFloat = 3, kExtensible = 0xFFFE;
 constexpr std::uint32_t kLowestRate = 1000, kHighestRate = 400000;
+// Full scale is 1, but some programs write floats as high as whole numbers
+// of 32 bits go (2^31); nothing means more than this, and a sum of samples
+// near a float's end would go past it
+constexpr double kLoudest = 1e10;
 // A length written before the end was known (a program writing to a pipe):
 // the samples are whatever follows
 constexpr std::uint32_t kLengthNotKnown = 0x7FFFF000;
@@ -167,12 +171,14 @@ std::optional<Recording> readWav(std::span<const std::uint8_t> file, double most
       sum += sampleAt(data.data() + frame * format->frameBytes +
                           channel * static_cast<std::size_t>(format->sampleBytes()),
                       *format);
-    const auto sample = static_cast<float>(sum / format->channels);
-    if (!std::isfinite(sample)) {
-      problem = "has samples that aren't numbers: save it again as a 16-bit PCM WAV";
+    const double sample = sum / format->channels;
+    if (!(std::abs(sample) <= kLoudest)) {
+      problem = std::isfinite(sample) ? "has samples far louder than any sound's, so it's damaged"
+                                      : "has samples that aren't numbers";
+      problem += ": save it again as a 16-bit PCM WAV";
       return std::nullopt;
     }
-    recording.samples.push_back(sample);
+    recording.samples.push_back(static_cast<float>(sample));
   }
   return recording;
 }
