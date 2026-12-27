@@ -54,15 +54,15 @@ constexpr DieShape kGone{.along = 1, .rise = 1, .light = 1, .shown = 0};
 
 #if !defined(COSMIC_HEX_CONSOLE)
 // How far over a piece's top they're carried (the floor's units): a die leans
-// as it's dragged, and a streak's foot dips as it stretches
-constexpr float kClearOver = 0.25f;
+// as it's dragged, and one left propped on an edge reaches lower as it
+// crouches
+constexpr float kClearOver = 0.4f;
 
 // Whether a die going from `a` to `b` (its middle, the floor's units; its
 // height left out) goes over `piece`: the way cut to the piece's sides, let
-// out by how far a die turned any way reaches (a slab at a time)
+// out by how far the die reaches (a slab at a time)
 bool passesOver(const Scene::Vector3 &a, const Scene::Vector3 &b, const Dice::Obstacle &piece,
-                float halfDie) {
-  const float reach = 1.42f * halfDie;
+                float reach) {
   float from = 0, to = 1;
   const auto cut = [&](float start, float end, double at, double half) {
     const auto low = static_cast<float>(at - half) - reach,
@@ -82,12 +82,15 @@ bool passesOver(const Scene::Vector3 &a, const Scene::Vector3 &b, const Dice::Ob
   return from <= to;
 }
 
-// The tallest of `standing` in the way of a die pulled from `from` to
-// `under` and warped up to `into` (the floor's units: `under` as high as
+// The tallest of `standing` in the way of a die wound back from `from`, pulled
+// to `under` and warped up to `into` (the floor's units: `under` as high as
 // it's carried); 0 if none is
 float tallestInTheWay(const Scene::Vector3 &from, const Scene::Vector3 &under,
                       const Scene::Vector3 &into, std::span<const Dice::Obstacle> standing,
                       float halfDie) {
+  const Scene::Vector3 back = lerp(from, under, -kWindBack);
+  // (a die turned any way, and squashed as it crouches)
+  const float reach = 1.42f * halfDie, crouching = (1 + kSpread) * reach;
   float tallest = 0;
   for (const Dice::Obstacle &piece : standing) {
     const auto top = static_cast<float>(piece.height);
@@ -96,8 +99,8 @@ float tallestInTheWay(const Scene::Vector3 &from, const Scene::Vector3 &under,
     // (up into the badge: only as far as it's still lower than the piece)
     const float climb = std::max(into.y - under.y, 1e-3f);
     const float low = std::clamp((top + kClearOver + halfDie - under.y) / climb, 0.0f, 1.0f);
-    if (passesOver(from, under, piece, halfDie) ||
-        passesOver(under, lerp(under, into, low), piece, halfDie))
+    if (passesOver(back, under, piece, reach) ||
+        passesOver(under, lerp(under, into, low), piece, crouching))
       tallest = top;
   }
   return tallest;

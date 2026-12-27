@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <optional>
 #include <span>
 #include <vector>
@@ -295,7 +296,7 @@ TEST(DiceExits, TheyreCarriedOverThePiecesInTheirWay) {
     for (const CosmicHex::Dice::Obstacle &piece : pieces)
       tallest = std::max(tallest, piece.height * static_cast<double>(right.length()));
     EXPECT_GT(over.over, tallest) << i;
-    EXPECT_LT(over.over, tallest + 0.2) << i;
+    EXPECT_LT(over.over, tallest + 0.25) << i;
     for (std::size_t d = 0; d < 2; ++d) {
       // (seen in the same places under the badge and in it)
       const auto under = screenOf(f, over.under[d]), was = screenOf(f, along.under[d]);
@@ -314,6 +315,62 @@ TEST(DiceExits, TheyreCarriedOverThePiecesInTheirWay) {
         EXPECT_LT(foot.y, along.from[d].y - along.halfDie + 0.01f) << i << " " << s;
       }
     }
+  }
+}
+
+// A piece just behind a die, with nothing before it: they don't wind up into
+// it (it's in their way too)
+TEST(DiceExits, TheyDontWindUpIntoAPieceBehindThem) {
+  const Floor f = desktopTable();
+  const auto poses = posesOf(f, kResting);
+  const RollExitPlaces along =
+      rollExitPlaces(f.camera, f.width, f.height, f.floor, kResting, kHalfDie, f.badge);
+  const auto unit = static_cast<float>(f.floor.applyToDirection({1, 0, 0}).length());
+  for (std::size_t d = 0; d < 2; ++d) {
+    const Scene::Vector3 back = (along.from[d] - along.under[d]).normalised();
+    for (const float gap : {0.05f, 0.2f, 0.35f}) {
+      const Scene::Vector3 at =
+          along.from[d] + back * (unit * (kHalfDie * 1.42f + 0.4f + gap)) - f.floor.position();
+      const std::vector<CosmicHex::Dice::Obstacle> pieces{
+          colonyAt(static_cast<double>(at.x / unit), static_cast<double>(at.z / unit))};
+      const RollExitPlaces places =
+          rollExitPlaces(f.camera, f.width, f.height, f.floor, kResting, kHalfDie, f.badge, pieces);
+      EXPECT_FLOAT_EQ(mostInside(f, places, poses, pieces), 0) << d << " " << gap;
+    }
+  }
+}
+
+// Squashed as they crouch they spread, and one left propped on an edge reaches
+// lower: clear of a piece beside where they stop, or under it (real throws,
+// each of which grazed its piece before)
+TEST(DiceExits, TheyCrouchClearOfAPieceWhereTheyStop) {
+  struct Throw {
+    CosmicHex::Dice::Obstacle piece;
+    std::array<Scene::Vector3, 2> resting;
+    std::array<std::array<float, 4>, 2> turned;
+  };
+  const Throw throws[] = {
+      {colonyAt(-1.976, 1.467),
+       {{{1.5322f, 0.6f, -0.3276f}, {3.0636f, 0.6f, 2.2381f}}},
+       {{{0, 0.939f, 0, 0.344f}, {0.4754f, -0.4754f, 0.5234f, 0.5234f}}}},
+      {colonyAt(0.618, 2.325),
+       {{{-1.733f, 0.6f, -0.0093f}, {-3.1471f, 0.6f, 2.2885f}}},
+       {{{0.624f, -0.624f, 0.3326f, 0.3326f}, {0.4831f, -0.5163f, -0.5163f, 0.4831f}}}},
+      {stationAt(0.499, 2.485),
+       {{{1.3815f, 1.1737f, -1.5894f}, {-0.0603f, 0.6f, 1.3208f}}},
+       {{{-0.3583f, -0.5335f, -0.6363f, 0.4266f}, {-0.6013f, 0, 0.799f, 0}}}},
+      {stationAt(-0.773, 1.497),
+       {{{1.3868f, 1.0411f, -1.5759f}, {1.1954f, 0.9095f, -0.1144f}}},
+       {{{0.6069f, -0.4585f, 0.6014f, 0.2445f}, {0.3792f, -0.0571f, 0.6511f, -0.6549f}}}}};
+  const Floor f = desktopTable();
+  for (const Throw &one : throws) {
+    const std::vector<CosmicHex::Dice::Obstacle> pieces{one.piece};
+    const RollExitPlaces places = rollExitPlaces(f.camera, f.width, f.height, f.floor, one.resting,
+                                                 kHalfDie, f.badge, pieces);
+    const std::array<Scene::Transform, 2> poses{
+        dieOnGlass(f.floor, one.resting[0], one.turned[0], 0),
+        dieOnGlass(f.floor, one.resting[1], one.turned[1], 0)};
+    EXPECT_FLOAT_EQ(mostInside(f, places, poses, pieces), 0) << one.piece.x << ", " << one.piece.z;
   }
 }
 
