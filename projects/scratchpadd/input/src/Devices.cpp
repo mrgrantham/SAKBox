@@ -221,9 +221,11 @@ void setHeld(Gamepad &pad, Button button, bool down) {
 // one, reports BTN_X and BTN_Y (xpad.c); Sony's drivers and Nintendo's go by
 // position (hid-playstation.c, hid-sony.c, hid-nintendo.c). By Bluetooth a
 // Microsoft pad has another driver, which passes on the pad's own numbers for
-// its buttons, X's being BTN_X's.
+// its buttons, X's being BTN_X's. Valve's pads report BTN_X and BTN_Y too
+// (hid-steam.c), and so does the pad Steam makes of any other, which has
+// Valve's vendor and no driver (SDL's list of pads has its X at that code).
 EvdevPad::EvdevPad(std::uint16_t vendor, std::string_view driver)
-    : leftIsBtnX_(driver == "xpad" || vendor == 0x045e) {
+    : leftIsBtnX_(driver == "xpad" || vendor == 0x045e || vendor == 0x28de) {
   const Kind kind = vendor == 0x054c   ? Kind::PlayStation
                     : vendor == 0x045e ? Kind::Xbox
                     : vendor == 0x057e ? Kind::SwitchPro

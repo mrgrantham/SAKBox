@@ -200,7 +200,8 @@ TEST(InputTest, Evdev) {
 }
 
 // The two face buttons whose codes have two names each. Xbox pads' driver
-// (xpad.c) reports X, on the left, as BTN_X, and Y, at the top, as BTN_Y;
+// (xpad.c) and Valve's (hid-steam.c) report X, on the left, as BTN_X, and Y, at
+// the top, as BTN_Y;
 // input-event-codes.h has those as BTN_NORTH and BTN_WEST, which PlayStation's
 // and Nintendo's drivers report for the top button and the left.
 TEST(InputTest, EvdevLeftAndTopButtons) {
@@ -209,7 +210,8 @@ TEST(InputTest, EvdevLeftAndTopButtons) {
     pad.apply(kEvKey, code, 1);
     return pad.pad().held;
   };
-  constexpr std::uint16_t kSony = 0x054c, kNintendo = 0x057e, kMicrosoft = 0x045e, kHori = 0x0f0d;
+  constexpr std::uint16_t kSony = 0x054c, kNintendo = 0x057e, kMicrosoft = 0x045e, kHori = 0x0f0d,
+                          kValve = 0x28de;
   using Pad = std::pair<std::uint16_t, std::string_view>;
   for (const auto &[vendor, driver] :
        {Pad{kSony, "playstation"}, Pad{kSony, "sony"}, Pad{kSony, ""}, Pad{kNintendo, "nintendo"},
@@ -218,9 +220,11 @@ TEST(InputTest, EvdevLeftAndTopButtons) {
     EXPECT_EQ(heldBy(vendor, driver, kBtnWestOrY), bitOf(Button::FaceLeft)) << vendor << driver;
   }
   // By USB, whoever made it; and by Bluetooth, where another driver passes on
-  // the pad's own numbers, the same ones
-  for (const auto &[vendor, driver] : {Pad{kMicrosoft, "xpad"}, Pad{kHori, "xpad"},
-                                       Pad{kMicrosoft, "microsoft"}, Pad{kMicrosoft, ""}}) {
+  // the pad's own numbers, the same ones. Valve's, and the pad Steam makes of
+  // another, which has no driver
+  for (const auto &[vendor, driver] :
+       {Pad{kMicrosoft, "xpad"}, Pad{kHori, "xpad"}, Pad{kMicrosoft, "microsoft"},
+        Pad{kMicrosoft, ""}, Pad{kValve, "hid-steam"}, Pad{kValve, ""}}) {
     EXPECT_EQ(heldBy(vendor, driver, kBtnNorthOrX), bitOf(Button::FaceLeft)) << vendor << driver;
     EXPECT_EQ(heldBy(vendor, driver, kBtnWestOrY), bitOf(Button::FaceTop)) << vendor << driver;
   }
