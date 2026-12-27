@@ -41,6 +41,22 @@ cc_library(
     }),
 )
 
+# A picture replaced waits for nothing: Vulkan's calls counted as it's done. It
+# opens a hidden window (as Renderer_vulkan_test, which checks the pixels)
+cc_test(
+    name = "Replace_test",
+    size = "small",
+    srcs = ["tests/Replace_test.cpp"],
+    tags = ["display"],
+    deps = [
+        ":vulkan",
+        "//projects/expected_capabilities",
+        "//projects/scratchpadd/scene",
+        "//projects/scratchpadd/scene/desktop:window",
+        "@gtest//:gtest_main",
+    ],
+)
+
 # ShaderPanels on Vulkan: every shader of the shader playground made into a
 # pipeline and drawn. Needs no window; skipped where there's no Vulkan
 # (see projects/expected_capabilities).
