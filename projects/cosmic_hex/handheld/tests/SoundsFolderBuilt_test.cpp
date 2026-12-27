@@ -41,7 +41,8 @@ void expectHeard(SoundMoment moment, std::string_view file, std::uint32_t rate) 
 // The title's tune is the test's: its keys, half a second apart
 void expectTune() {
   std::vector<int> keys;
-  for (const auto &timed : sequenceOf(Tune::Title)->events)
+  const auto title = sequenceOf(Tune::Title); // (kept while it's gone through)
+  for (const auto &timed : title->events)
     if (timed.event.kind() == ScratchPadd::Audio::MidiEvent::NoteOn) {
       EXPECT_EQ(timed.frame, keys.size() * kTuneTicksPerSecond / 2);
       keys.push_back(timed.event.data1);

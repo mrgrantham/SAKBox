@@ -558,7 +558,7 @@ TEST(SoundsFolderTest, TooMuchTogetherIsSaid) {
   folder.packed(Platform::Desktop);
   // ...and past a megabyte on a 3DS
   Folder big;
-  for (const std::string &name : {"tap.3ds.wav", "no.3ds.wav", "build.3ds.wav"})
+  for (const char *name : {"tap.3ds.wav", "no.3ds.wav", "build.3ds.wav"})
     big.addTone(name, 700, 1.9);
   EXPECT_TRUE(has(big.problem(Platform::ThreeDs), "bytes on the 3DS, which has 1,048,576"));
   big.packed(Platform::Ds);
