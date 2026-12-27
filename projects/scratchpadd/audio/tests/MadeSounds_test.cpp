@@ -46,6 +46,12 @@ const std::vector<Made> kSounds = {
     {"land", MadeSounds::land, 0.06f},
     {"place", MadeSounds::place, 0.14f},
     {"sweep", MadeSounds::sweep, 0.22f},
+    {"drips", MadeSounds::drips, 0.62f},
+    {"flame", MadeSounds::flame, 0.5f},
+    {"glass", MadeSounds::glass, 0.75f},
+    {"plucks", MadeSounds::plucks, 0.5f},
+    {"stones", MadeSounds::stones, 0.62f},
+    {"runUp", MadeSounds::runUp, 0.48f},
 };
 
 const std::vector<Made> kLoops = {
@@ -127,7 +133,8 @@ TEST(MadeSoundsTest, LoopsJoinWithoutAClick) {
 TEST(MadeSoundsTest, AGamesSoundsAreSoft) {
   constexpr std::uint32_t kGameRate = 12000, kNoteRate = 16384;
   const std::set<std::string> games{"tap",   "refusal", "rattle", "softClack", "clack", "hardClack",
-                                    "flick", "ping",    "land",   "place",     "sweep"};
+                                    "flick", "ping",    "land",   "place",     "sweep", "drips",
+                                    "flame", "glass",   "plucks", "stones",    "runUp"};
   for (const Made &sound : kSounds) {
     if (!games.contains(sound.name))
       continue;
@@ -152,21 +159,54 @@ TEST(MadeSoundsTest, MadeByName) {
   EXPECT_TRUE(MadeSounds::made("no such sound", 12000).empty());
 }
 
+// The things a sound is made of are each heard: this many swells, one after
+// another (drops, glass rings, plucks, stones), where they should come
+TEST(MadeSoundsTest, EachPartOfASoundIsHeard) {
+  constexpr std::uint32_t kRate = 48000;
+  struct Parts {
+    std::vector<float> (*make)(std::uint32_t);
+    std::vector<float> at; // (seconds)
+  };
+  for (const Parts &parts : {Parts{MadeSounds::drips, {0.10f, 0.20f, 0.29f, 0.42f}},
+                             Parts{MadeSounds::glass, {0.03f, 0.15f, 0.27f, 0.39f}},
+                             Parts{MadeSounds::plucks, {0.02f, 0.11f, 0.20f}},
+                             Parts{MadeSounds::stones, {0.01f, 0.27f, 0.34f, 0.41f, 0.50f}},
+                             Parts{MadeSounds::runUp, {0.035f, 0.07f, 0.11f}}}) {
+    const std::vector<float> samples = parts.make(kRate);
+    // (the loudest in the 6 ms before a part starts, and in its first 15)
+    const auto loudest = [&](float from, float seconds) {
+      const auto first = static_cast<std::size_t>(from * kRate);
+      const auto last = first + static_cast<std::size_t>(seconds * kRate);
+      float peak = 0;
+      for (std::size_t i = first; i < last; ++i)
+        peak = std::max(peak, std::abs(samples[i]));
+      return peak;
+    };
+    for (const float at : parts.at)
+      EXPECT_GT(loudest(at, 0.015f), 1.15f * loudest(at - 0.006f, 0.006f)) << "the one at " << at;
+  }
+}
+
 // The game's sounds made at a mixer's rate are the same sounds as at the
 // DS's 12 kHz: their noise as loud beside their rings (white noise
 // spreads over a wider band at a higher rate), so the energy below 2 kHz
 // is within a decibel or so
 TEST(MadeSoundsTest, TheSameSoundAtAnyRate) {
+  const auto lowEnergy = [](const char *name, std::uint32_t rate) {
+    const std::vector<float> samples = MadeSounds::made(name, rate);
+    double all = 0;
+    for (const float sample : samples)
+      all += static_cast<double>(sample) * sample;
+    return (1 - energyAbove(samples, rate, 2000)) * all / rate;
+  };
   for (const char *name : {"tap", "flick", "land", "place", "sweep", "rattle", "clack"}) {
-    const auto lowEnergy = [&](std::uint32_t rate) {
-      const std::vector<float> samples = MadeSounds::made(name, rate);
-      double all = 0;
-      for (const float sample : samples)
-        all += static_cast<double>(sample) * sample;
-      return (1 - energyAbove(samples, rate, 2000)) * all / rate;
-    };
-    const double ratio = lowEnergy(48000) / lowEnergy(12000);
+    const double ratio = lowEnergy(name, 48000) / lowEnergy(name, 12000);
     EXPECT_NEAR(10 * std::log10(ratio), 0, 1.5) << name;
+  }
+  // (and at a 3DS's mixer's, those a DS doesn't carry)
+  for (const char *name : {"flame", "plucks"}) {
+    const double ratio = lowEnergy(name, 48000) / lowEnergy(name, 32728);
+    EXPECT_NEAR(10 * std::log10(ratio), 0, 0.5) << name;
   }
 }
 

@@ -84,6 +84,30 @@ std::vector<float> place(std::uint32_t sampleRate);
 // rising (0.22 s)
 std::vector<float> sweep(std::uint32_t sampleRate);
 
+// Things of several parts one after another, as long as a small picture of
+// them takes (Cosmic Hex's planets turned over), each as gentle as those
+// above
+
+// Four drops letting go: each a round "bloop", its pitch sliding up (0.62 s)
+std::vector<float> drips(std::uint32_t sampleRate);
+
+// A small flame catching: a soft puff, and six sparks in it (0.5 s)
+std::vector<float> flame(std::uint32_t sampleRate);
+
+// Four small glass rings, each with a partial a little off the octave, as
+// glass has (0.75 s)
+std::vector<float> glass(std::uint32_t sampleRate);
+
+// Three wooden plucks, each higher than the last and bent up as it springs
+// (0.5 s)
+std::vector<float> plucks(std::uint32_t sampleRate);
+
+// Chips of stone landing: five small, dull knocks, thinning out (0.62 s)
+std::vector<float> stones(std::uint32_t sampleRate);
+
+// A quick, bright run up: four soft bells, G5 to G6 (0.48 s)
+std::vector<float> runUp(std::uint32_t sampleRate);
+
 // Dice, made as a struck thing sounds (modal synthesis, as van den Doel,
 // Kry and Pai's FoleyAutomatic; Gregory, Game Engine Architecture 15.6's
 // "physically-based sound synthesis"): a hit is a push, half a sine as
