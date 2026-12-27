@@ -119,9 +119,10 @@ public:
   std::optional<VoiceId> playMidi(std::shared_ptr<const MidiSequence> sequence,
                                   const VoiceSettings &settings, std::string &error);
 
-  // Volumes: one per group, under a master volume (1 as recorded)
-  void setGroupVolume(Group group, float volume);
-  void setMasterVolume(float volume);
+  // Volumes: one per group, under a master volume (1 as recorded). False if
+  // `volume` isn't a number: it stays as it was.
+  bool setGroupVolume(Group group, float volume);
+  bool setMasterVolume(float volume);
 
   // Call often (every few tens of milliseconds): decodes music ahead, sends
   // commands that didn't fit the queue, and collects what the audio thread

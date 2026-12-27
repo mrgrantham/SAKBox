@@ -67,9 +67,18 @@ public:
     channels_.flush(instrument_.knock.data(), instrument_.knock.bytes());
   }
 
-  // The levels from now on, applied to what's playing
+  // The levels from now on, applied to what's playing. A volume that isn't a
+  // number is refused, as in playable(): that one stays as it was
   void setLevels(const Levels &levels) {
-    levels_ = levels;
+    const auto take = [](float &level, float given) {
+      if (std::isfinite(given)) {
+        level = given;
+      }
+    };
+    take(levels_.master, levels.master);
+    take(levels_.sounds, levels.sounds);
+    take(levels_.music, levels.music);
+    levels_.mute = levels.mute;
     for (auto &[id, voice] : voices_) {
       apply(voice);
     }

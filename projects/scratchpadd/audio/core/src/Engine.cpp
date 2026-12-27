@@ -315,12 +315,21 @@ std::optional<VoiceId> Engine::playMidi(std::shared_ptr<const MidiSequence> sequ
   return voice;
 }
 
-void Engine::setGroupVolume(Group group, float volume) {
+// (one that isn't a number would silence everything it's a volume of: as playable())
+bool Engine::setGroupVolume(Group group, float volume) {
+  if (!std::isfinite(volume)) {
+    return false;
+  }
   send({.kind = Command::Kind::SetGain, .group = group, .gain = volume});
+  return true;
 }
 
-void Engine::setMasterVolume(float volume) {
+bool Engine::setMasterVolume(float volume) {
+  if (!std::isfinite(volume)) {
+    return false;
+  }
   send({.kind = Command::Kind::SetGain, .master = true, .gain = volume});
+  return true;
 }
 
 std::vector<VoiceId> Engine::update() {

@@ -341,6 +341,24 @@ TEST(MixerTest, SettingsThatArentNumbersAreRefused) {
   EXPECT_EQ(offline.render(256), constant(256, 0.25f));
 }
 
+// Nor is a group's volume or the master's one: the last it was given stays
+TEST(MixerTest, VolumesThatArentNumbersAreRefused) {
+  Offline offline;
+  offline.load("hum", constant(64, 1.0f));
+  offline.engine.setMasterVolume(0.5f);
+  offline.engine.setGroupVolume(Group::Sounds, 0.5f);
+  offline.engine.play("hum", {.loop = true});
+  for (const float bad :
+       {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+        -std::numeric_limits<float>::infinity()}) {
+    EXPECT_FALSE(offline.engine.setMasterVolume(bad));
+    EXPECT_FALSE(offline.engine.setGroupVolume(Group::Sounds, bad));
+    EXPECT_EQ(offline.render(64), constant(64, 0.25f));
+  }
+  EXPECT_TRUE(offline.engine.setMasterVolume(0));
+  EXPECT_TRUE(offline.engine.setGroupVolume(Group::Sounds, 1));
+}
+
 // Volume changes ramp across a block rather than jump
 TEST(MixerTest, VolumeChangesRamp) {
   Offline offline;

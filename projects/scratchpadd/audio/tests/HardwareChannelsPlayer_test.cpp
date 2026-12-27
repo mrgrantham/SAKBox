@@ -105,6 +105,20 @@ TEST(HardwareChannelsPlayerTest, SettingsThatArentNumbersAreRefused) {
   EXPECT_EQ(played.channels.calls().size(), before);
 }
 
+// Nor is a level one: each that isn't stays as it was, and the others change
+TEST(HardwareChannelsPlayerTest, LevelsThatArentNumbersAreRefused) {
+  Played played;
+  ASSERT_EQ(played.player.load(aTenthOf("tap")), "");
+  constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
+  constexpr float kInfinity = std::numeric_limits<float>::infinity();
+  played.player.setLevels({.master = 0.5f, .sounds = 0.5f});
+  played.player.setLevels({.master = kNaN, .sounds = kInfinity, .music = kNaN});
+  ASSERT_TRUE(played.player.play(PlaySound{.name = "tap"}, {}, played.now()).voice);
+  EXPECT_EQ(played.channels.calls().back().sample.volume, 31); // (a quarter of 127)
+  played.player.setLevels({.master = 1, .sounds = kNaN});
+  EXPECT_EQ(played.channels.calls().back().sample.volume, 63);
+}
+
 TEST(HardwareChannelsPlayerTest, ASequencePlaysItsNotesAtTheirTimes) {
   Played played;
   auto sequence = std::make_shared<MidiSequence>();
