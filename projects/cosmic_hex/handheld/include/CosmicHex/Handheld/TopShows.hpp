@@ -164,8 +164,8 @@ public:
   static constexpr float kWordsDim = 0.8f;    // how far the find's words dim
 
   // The moves made since the last look and the game they made: a salvage
-  // begun (the phase turned Salvage, or a pick came: whose, and how many it
-  // takes), and each pick taken (TakeSalvage), in order; `you` the player
+  // begun (the phase turned Salvage, or a pick came: whose, and how many are
+  // still to come), and each pick taken (TakeSalvage), in order; `you` the player
   // picking on this console's picker (-1 watching: every pick a bot's)
   void saw(const std::vector<TableGame::Played> &moves, const State &state, int you, double now);
   // From `now` its cards can show (the find's tile facing you, its words

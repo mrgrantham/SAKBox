@@ -343,11 +343,28 @@ void SalvageShow::start(int player, int howMany, int you) {
 
 void SalvageShow::saw(const std::vector<TableGame::Played> &moves, const State &state, int you,
                       double now) {
-  for (const TableGame::Played &move : moves) {
+  // (a salvage takes the picks still to come: every one, seen from its start;
+  // fewer found part way through, by an app opened between two, or as another's
+  // cards have only just landed. Those before are never seen, and it's over
+  // without them: nothing else has the stage till it is)
+  const auto leftTo = [&](int player) {
+    return state.phase == Phase::Salvage && state.turn == player ? state.salvageLeft : 0;
+  };
+  for (std::size_t i = 0; i < moves.size(); ++i) {
+    const TableGame::Played &move = moves[i];
     if (move.action.kind != Action::Kind::TakeSalvage)
       continue;
-    if (!on())
-      start(move.player, state.settings.salvageResources, you);
+    if (!on()) {
+      const auto toCome = std::ranges::count_if(
+          moves.begin() + static_cast<std::ptrdiff_t>(i), moves.end(),
+          [&](const TableGame::Played &later) {
+            return later.action.kind == Action::Kind::TakeSalvage && later.player == move.player;
+          });
+      start(
+          move.player,
+          std::min(static_cast<int>(toCome) + leftTo(move.player), state.settings.salvageResources),
+          you);
+    }
     if (move.player != player_)
       continue;
     const auto resource = static_cast<Resource>(move.action.a);
@@ -363,7 +380,7 @@ void SalvageShow::saw(const std::vector<TableGame::Played> &moves, const State &
     }
   }
   if (state.phase == Phase::Salvage && !on())
-    start(state.turn, state.settings.salvageResources, you);
+    start(state.turn, leftTo(state.turn), you);
 }
 
 void SalvageShow::begin(double now) {

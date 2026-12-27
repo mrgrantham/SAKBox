@@ -1152,6 +1152,28 @@ TEST(GameShowsTest, BetweenDevicesARollAsYouComeBackIsShown) {
   EXPECT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
 }
 
+// An app opened between a salvage's picks, one of them made before it was
+// there: its cards show and go, and the next roll's dice are thrown
+TEST(GameShowsTest, BetweenDevicesASalvageJoinedPartWayEnds) {
+  Stage stage(true);
+  stage.shows.startGame(true, namesOf(true), true);
+  State salvaging = mainPart(1);
+  salvaging.phase = Phase::Salvage;
+  salvaging.salvageLeft = salvaging.settings.salvageResources - 1;
+  ASSERT_EQ(salvaging.salvageLeft, 1);
+  TableSnapshot asItIs = fromTheHost(salvaging);
+  asItIs.underWay = true;
+  stage.arrive(asItIs);
+  stage.shows.boardDown();
+  stage.framesFor(3);
+  stage.arrive(fromTheHost(mainPart(1), {{1, {Kind::TakeSalvage, 0}}}));
+  stage.arrive(fromTheHost(mainPart(2), {{1, {Kind::EndTurn}}}));
+  stage.arrive(hostsRoll(2, 4, 3));
+  EXPECT_TRUE(
+      stage.framesUntil([&] { return stage.shows.roll().stage() == RollDice::Stage::Showing; }));
+  EXPECT_FALSE(stage.shows.salvage().on());
+}
+
 // A roll pressed for and kept, then thrown for you (a bot standing in while
 // your device was away): the press was for that roll, not your next
 TEST(GameShowsTest, BetweenDevicesAPressIsForTheRollThatWaited) {

@@ -302,6 +302,35 @@ TEST(TopShowsTest, ASalvageFindChosenQuicklyDoesntWait) {
   EXPECT_FALSE(holdsGame(show, Discovery::kSeconds + 0.01));
 }
 
+// A salvage found part way through (an app opened between its picks, or its
+// start come while another's cards still showed) takes the picks still to come,
+// and is over once they've landed: it waited for as many as a whole one has,
+// and nothing else had the stage again
+TEST(TopShowsTest, ASalvageFoundPartWayThroughEnds) {
+  const auto [before, start] = aFindTurnedOver(Find::Salvage, 2);
+  const TableGame::Played pick{2, Action{Action::Kind::TakeSalvage, 1}};
+  State oneLeft = start, done = start;
+  oneLeft.salvageLeft = 1;
+  done.salvageLeft = 0;
+  done.phase = Phase::Main;
+  // (the last pick seen, then another player's salvage begun, all at once)
+  State others = start;
+  others.turn = 1;
+  const auto endsAfter = [&](const State &seen, const State &then) {
+    SalvageShow show;
+    show.saw({}, seen, 0, 0);
+    show.begin(0);
+    show.saw({pick}, then, 0, 1);
+    show.begin(1);
+    show.update(10);
+    return !show.on();
+  };
+  EXPECT_TRUE(endsAfter(oneLeft, done)); // (joined with one to come)
+  EXPECT_TRUE(endsAfter(before, done));  // (its last pick the first seen)
+  EXPECT_TRUE(endsAfter(before, others));
+  EXPECT_FALSE(endsAfter(start, oneLeft)); // (a whole one: its second still to come)
+}
+
 // Your salvage: begun when the find's words are in; your picks shown as you
 // make them (one changed comes in afresh, the order kept), the words
 // dimming; taken, the game held while they're seen and fly off one after
