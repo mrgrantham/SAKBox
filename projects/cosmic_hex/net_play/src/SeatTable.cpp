@@ -96,6 +96,7 @@ void SeatTable::begin(const Start &start) {
   startView_ = view_ = viewFor(whole, start.you);
   played_.clear();
   stream_.clear();
+  beforeLastRoll_.reset();
   turnLog_ = Handheld::TurnLog(
       Handheld::PlayerNames::ofTable(start.players, start.names, people(), you()).cast());
   started_ = true;
@@ -129,6 +130,7 @@ void SeatTable::replay(const MovesLog &log, Clock::time_point now) {
   view_ = startView_;
   played_.clear();
   stream_.clear();
+  beforeLastRoll_.reset();
   turnLog_ = Handheld::TurnLog(
       Handheld::PlayerNames::ofTable(start_.players, start_.names, people(), you()).cast());
   catchingUp_ = false;
@@ -145,6 +147,9 @@ void SeatTable::replay(const MovesLog &log, Clock::time_point now) {
 bool SeatTable::apply(const NumberedMove &move) {
   const int turn = view_.turn;
   const State before = view_;
+  // (a roll with moves before it the screens haven't had: takeSnapshot)
+  if (move.action.kind == Action::Kind::Roll && !comingIn_ && played_.size() > playedTold_)
+    beforeLastRoll_ = snapshot();
   if (!Game::apply(view_, move.action))
     return false;
   turnLog_.record(before, move.action, view_);
@@ -305,12 +310,21 @@ bool SeatTable::screensBehind() const {
 }
 
 Handheld::TableSnapshot SeatTable::takeSnapshot() {
-  told_ = toTell();
-  Handheld::TableSnapshot now = snapshot();
-  now.played.erase(now.played.begin(),
-                   now.played.begin() + static_cast<std::ptrdiff_t>(playedTold_));
-  playedTold_ = played_.size();
-  return now;
+  Handheld::TableSnapshot next;
+  if (auto before = std::exchange(beforeLastRoll_, std::nullopt)) {
+    // (gone on from since: none of it theirs to make)
+    next = *std::move(before);
+    next.yourMove = next.waitingForDice = false;
+    next.moves.clear();
+    next.waitingFor = 0;
+    told_.reset(); // (the roll, and what came after it, still to tell)
+  } else {
+    next = snapshot();
+    told_ = toTell();
+  }
+  const std::size_t had = std::exchange(playedTold_, next.played.size());
+  next.played.erase(next.played.begin(), next.played.begin() + static_cast<std::ptrdiff_t>(had));
+  return next;
 }
 
 } // namespace CosmicHex::NetPlay

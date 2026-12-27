@@ -6,6 +6,7 @@
 // shows queue as they never do in a game on one device: none may stop the
 // game, nor hide a player's own dice from them. A device's link can go, and
 // come back.
+#include <CosmicHex/Handheld/BoardButtons.hpp>
 #include <CosmicHex/Handheld/BoardPicture.hpp>
 #include <CosmicHex/Handheld/BottomScreen.hpp>
 #include <CosmicHex/Handheld/GameShows.hpp>
@@ -17,6 +18,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -24,7 +26,10 @@
 #include <deque>
 #include <functional>
 #include <memory>
+#include <numeric>
 #include <optional>
+#include <random>
+#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -53,6 +58,12 @@ struct Options {
   DeviceSeat devices = 2;
 };
 
+// How a person can be away from their device: all of it asleep (its host's
+// messages wait for it), its screens stuck (a window being dragged, say: its
+// table still follows the game), left behind a view of the cards or the pause
+// menu, its link lost, or its app closed and opened again
+enum class Away : std::uint8_t { Asleep, ScreensStuck, View, Menu, LinkLost, AppClosed };
+
 // One device: its seat's table, and its screens as the app runs them
 // (SeatTablePadd's and ScreenPadd's parts, without the padds)
 class Device {
@@ -74,20 +85,21 @@ public:
     Handheld::Tips tips;
     tips.setOn(true);
     shows.setTips(tips);
-    shows.setHooks(
-        {.hold =
-             [this](bool on) {
-               toTable_.push_back({now_ + kMessage, [this, on] { seat.holdShown(on, now_); }});
-             },
-         .play =
-             [this](const Action &move) {
-               toTable_.push_back(
-                   {now_ + kMessage, [this, move] { movesNotTaken += seat.play(move) ? 0 : 1; }});
-             },
-         .diceRolled = {},
-         .closeUpTile = {},
-         .tipsSeen = {},
-         .takeConsole = {}});
+    shows.setHooks({.hold =
+                        [this](bool on) {
+                          toTable_.push_back(
+                              {now_ + kMessage, [this, on] { seat.holdShown(on, now_); }});
+                        },
+                    .play =
+                        [this](const Action &move) {
+                          toTable_.push_back({now_ + kMessage, [this, move] {
+                                                ++(seat.play(move) ? movesMade : movesNotTaken);
+                                              }});
+                        },
+                    .diceRolled = {},
+                    .closeUpTile = {},
+                    .tipsSeen = {},
+                    .takeConsole = {}});
   }
   // (its hooks hold on to it: it stays where it's made)
   Device(const Device &) = delete;
@@ -98,7 +110,7 @@ public:
     handOn(toTable_);
     seat.advance(now_);
     tellScreens();
-    if (!seat.started() || now_ < nextFrame_)
+    if (!seat.started() || now_ < nextFrame_ || away_ == Away::ScreensStuck)
       return;
     nextFrame_ = now_ + frame_;
     shows.setNow(now_);
@@ -110,7 +122,10 @@ public:
     screen_.setTime(std::chrono::duration<double>(now_ - Time{}).count(), shows.showsNow());
     // (the player heard before the shows' frame, as ScreenPadd's are)
     const bool waits = (shows.showsPlaying() && !shows.dealt().on()) || shows.yourChoiceWaits();
-    if (impatient_ && now_ >= nextInput_ && shows.skippable() && !std::exchange(skipped_, true))
+    if (away_)
+      lookElsewhere(*away_);
+    else if (impatient_ && now_ >= nextInput_ && shows.skippable() &&
+             !std::exchange(skipped_, true))
       play({.kind = ScriptedInput::Kind::Press, .key = BottomScreen::Key::Back});
     else if (!waits && now_ >= nextInput_) {
       play(player_.next(*shows.latest(), screen_, map_, shows.yourRollWaits()));
@@ -119,6 +134,18 @@ public:
     shows.frame();
     noteNumberShown();
   }
+  // Its person away from it, its app still open (the rest of it Table's), and
+  // back
+  void leave(Away how) { away_ = how; }
+  void comeBack() {
+    if (away_ == Away::Menu) {
+      shows.holdFor(GameShows::Hold::Menu, false);
+      shows.setInGame(true);
+    }
+    screen_.lookAway();
+    away_.reset();
+  }
+  bool asleep() const { return away_ == Away::Asleep; }
   // Its person's roll waits, asked for already or not, with their turn's
   // banner or their home's pay still to finish
   bool rollWaitsForShows() const {
@@ -133,8 +160,8 @@ public:
   int peoplesRolls = 0, rollsUnseen = 0;
   // Rolls come and not shown yet
   std::size_t rollsToSee() const { return rollsToSee_.size(); }
-  // Its person's moves its table wouldn't take
-  int movesNotTaken = 0;
+  // Its person's moves, and those its table wouldn't take
+  int movesMade = 0, movesNotTaken = 0;
 
 private:
   struct Later {
@@ -148,6 +175,16 @@ private:
       act();
     }
   }
+  // The view or the menu its person's left it behind, opened once it can be
+  void lookElsewhere(Away how) {
+    if (how == Away::Menu) {
+      shows.setInGame(false);
+      shows.holdFor(GameShows::Hold::Menu, true);
+    } else if (how == Away::View && screen_.info() == BottomScreen::Info::None) {
+      if (const auto at = screen_.buttonAt(Handheld::BoardButtons::Button::ShowResources))
+        screen_.tap((*at)[0], (*at)[1], std::nullopt);
+    }
+  }
   void begin() {
     begun_ = true;
     Handheld::PlayerNames names = Handheld::PlayerNames::ofTable(
@@ -158,12 +195,11 @@ private:
   }
   // Each new state, its moves since the last (SeatTablePadd::tellScreens)
   void tellScreens() {
-    if (!seat.screensBehind())
-      return;
-    toScreens_.push_back({now_ + kMessage, [this, snapshot = seat.takeSnapshot()] {
-                            noteRolls(snapshot);
-                            shows.arrive(snapshot);
-                          }});
+    while (seat.screensBehind())
+      toScreens_.push_back({now_ + kMessage, [this, snapshot = seat.takeSnapshot()] {
+                              noteRolls(snapshot);
+                              shows.arrive(snapshot);
+                            }});
   }
   void noteRolls(const Handheld::TableSnapshot &snapshot) {
     for (const Handheld::TableGame::Played &move : snapshot.played) {
@@ -217,6 +253,7 @@ private:
   Time now_{}, nextFrame_{}, nextInput_{};
   std::deque<Later> toTable_, toScreens_;
   bool begun_ = false, impatient_ = false, skipped_ = false;
+  std::optional<Away> away_;
   std::deque<std::pair<int, int>> rollsToSee_; // (their faces, as they came)
   bool numberShown_ = false;
 };
@@ -258,6 +295,19 @@ public:
     }
     return false;
   }
+  // A device left as `how` for `time`, and come back to
+  void leave(DeviceSeat device, Away how, Clock::duration time) {
+    if (how == Away::AppClosed)
+      return reopen(device, time);
+    if (how == Away::LinkLost)
+      link(device, false);
+    devices[device - 1u]->leave(how);
+    playFor(time);
+    devices[device - 1u]->comeBack();
+    if (how == Away::LinkLost)
+      link(device, true);
+    deliver();
+  }
   bool playPast(int round) {
     return playUntil([&] { return host.over() || host.game()->state().round > round; });
   }
@@ -298,18 +348,28 @@ private:
   bool linked(DeviceSeat device) const { return links_[device - 1u]; }
   void tick() {
     now_ += 5ms;
-    for (const std::unique_ptr<Device> &device : devices) {
-      device->tick(now_);
+    std::uint32_t seated = 0, quiet = 0;
+    for (DeviceSeat device = 1; device <= options_.devices; ++device) {
+      seated |= linked(device) ? 1u << device : 0u;
+      if (devices[device - 1u]->asleep()) {
+        quiet |= 1u << device;
+        continue;
+      }
+      devices[device - 1u]->tick(now_);
       deliver();
     }
-    std::uint32_t seated = 0;
-    for (DeviceSeat device = 1; device <= options_.devices; ++device)
-      seated |= linked(device) ? 1u << device : 0u;
-    host.presence(seated, 0, now_);
+    host.presence(seated, quiet, now_);
     host.advance(now_);
     deliver();
   }
   void deliver() {
+    // (a device awake again: what came while it slept, first)
+    for (DeviceSeat device = 1; device <= options_.devices; ++device)
+      if (!devices[device - 1u]->asleep()) {
+        std::vector<ToSeat> &kept = unread_[device - 1u];
+        for (const ToSeat &message : std::exchange(kept, {}))
+          devices[device - 1u]->seat.receive(message, now_);
+      }
     while (!up_.empty() || !down_.empty()) {
       if (!up_.empty()) {
         const auto [from, message] = std::move(up_.front());
@@ -318,7 +378,10 @@ private:
       } else {
         const auto [to, message] = std::move(down_.front());
         down_.pop_front();
-        devices[to - 1u]->seat.receive(message, now_);
+        if (devices[to - 1u]->asleep())
+          unread_[to - 1u].push_back(message);
+        else
+          devices[to - 1u]->seat.receive(message, now_);
       }
     }
   }
@@ -332,6 +395,7 @@ private:
   std::array<bool, 2> links_{true, true};
   std::deque<std::pair<DeviceSeat, ToHost>> up_;
   std::deque<std::pair<DeviceSeat, ToSeat>> down_;
+  std::array<std::vector<ToSeat>, 2> unread_; // (those asleep haven't)
 };
 
 } // namespace
@@ -508,5 +572,51 @@ TEST(ScreensBetweenDevicesTest, ABotStandsInWhileARollWaits) {
     table.link(gone, true);
     EXPECT_TRUE(table.playPast(table.host.game()->state().round + 2))
         << "stopped at move " << table.host.moves();
+  }
+}
+
+namespace {
+// A game with its people away from their devices at any moment, however a
+// device can be, for a moment or for minutes, a bot standing in: each time,
+// everyone then gets to their turn and moves
+void playWithPeopleAway(std::uint64_t seed) {
+  std::mt19937_64 random(seed);
+  const auto below = [&](std::uint64_t n) { return random() % n; };
+  Options options{.seed = seed, .botTakesOverAfter = 2s};
+  options.animations = std::array{Handheld::Animations::Full, Handheld::Animations::Full,
+                                  Handheld::Animations::Quick, Handheld::Animations::Off}[below(4)];
+  options.impatient = below(4) == 0;
+  options.seats = 3 + static_cast<int>(below(2));
+  Table table(options);
+  for (int time = 0; time < 8 && !table.host.over(); ++time) {
+    table.playFor(std::chrono::milliseconds(200 + below(20000)));
+    const auto device = static_cast<DeviceSeat>(1 + below(2));
+    const auto how = static_cast<Away>(below(6));
+    const std::chrono::milliseconds away{below(2) == 0 ? 200 + below(5000) : 5000 + below(90000)};
+    const std::uint32_t from = table.host.moves();
+    table.leave(device, how, away);
+    for (const std::unique_ptr<Device> &any : table.devices) {
+      const int before = any->movesMade;
+      ASSERT_TRUE(
+          table.playUntil([&] { return table.host.over() || any->movesMade > before; }, 300s))
+          << "time " << time << ": away as " << static_cast<int>(how) << " for " << away.count()
+          << " ms from move " << from << ", stopped at " << table.host.moves();
+    }
+  }
+}
+} // namespace
+
+// However a device's person leaves it (asleep, its screens stuck, behind a view
+// or the pause menu, its link lost, its app closed and opened again), the game
+// never stops for good: nothing its screens wait for is behind what they wait
+// to take (GameShows::takeKept)
+TEST(ScreensBetweenDevicesTest, EveryoneGetsToTheirTurnHoweverTheyWereAway) {
+  std::vector<std::uint64_t> seeds(24);
+  std::iota(seeds.begin(), seeds.end(), 1u);
+  // (and some that once stopped)
+  seeds.insert(seeds.end(), {136, 354, 466, 538, 692, 794});
+  for (const std::uint64_t seed : seeds) {
+    SCOPED_TRACE("seed " + std::to_string(seed));
+    playWithPeopleAway(seed);
   }
 }

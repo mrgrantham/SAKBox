@@ -1111,8 +1111,8 @@ TEST(GameShowsTest, BetweenDevicesARollMadeForYouTakesThePromptAway) {
 
 // A game under way joined again as a roll comes: the board as it was comes
 // down, whose turn it is, then the dice and their number, and only then what
-// they paid; and one that comes with moves before it (a device back after a
-// while) shows them first, its dice still thrown
+// they paid; and one made while the device was away again shows after what came
+// before it
 TEST(GameShowsTest, BetweenDevicesARollAsYouComeBackIsShown) {
   Stage stage(true);
   stage.shows.startGame(true, namesOf(true), true);
@@ -1138,13 +1138,16 @@ TEST(GameShowsTest, BetweenDevicesARollAsYouComeBackIsShown) {
   EXPECT_EQ(stage.shows.latest()->lastMoves, asItIs.lastMoves);
   ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
   EXPECT_EQ(stage.shows.latest()->lastMoves, rolled.lastMoves);
-  // (the end of their turn, your home's pay and the roll made for you, at once)
-  TableSnapshot back = hostsRoll(0, 5, 5);
-  back.played = {kTurnBeforeEnded, kYourHomePays, {0, {Kind::Roll, 5, 5}}};
-  stage.arrive(back);
+  // (the end of their turn and your home's pay, then the roll made for you, at
+  // once)
+  TableSnapshot missed = fromTheHost(mainPart(0), {kTurnBeforeEnded, kYourHomePays});
+  missed.lastMoves = {"Your home pays"};
+  stage.arrive(missed);
+  stage.arrive(hostsRoll(0, 5, 5));
   bool homePay = false;
   ASSERT_TRUE(stage.framesUntil([&] {
     homePay = homePay || stage.shows.homePay().current() != nullptr;
+    EXPECT_NE(stage.shows.latest()->lastMoves.back(), "Roll: 5 + 5") << "at " << stage.now;
     return stage.shows.roll().stage() == RollDice::Stage::Showing;
   }));
   EXPECT_TRUE(homePay);
@@ -1172,6 +1175,31 @@ TEST(GameShowsTest, BetweenDevicesASalvageJoinedPartWayEnds) {
   EXPECT_TRUE(
       stage.framesUntil([&] { return stage.shows.roll().stage() == RollDice::Stage::Showing; }));
   EXPECT_FALSE(stage.shows.salvage().on());
+}
+
+// All a device back after a while missed can come in one state, a roll among it
+// and the turn after stopped at a choice, taken while an earlier roll's still
+// to show: the choice's answer, kept behind it, is taken as the home's die
+// waits for it. (Its dice were to be thrown once that pay had shown, and what
+// was kept waited for the dice: the device never moved again, and at its
+// person's turn nor did the game)
+TEST(GameShowsTest, BetweenDevicesAnAnswerBehindARollMissedIsTaken) {
+  Stage stage(true);
+  stage.arrive(fromTheHost(mainPart(3)));
+  stage.frame();
+  stage.arrive(hostsRoll(3, 4, 5));
+  State choosing = mainPart(2);
+  choosing.phase = Phase::HomeIncome;
+  stage.arrive(fromTheHost(choosing, {{3, {Kind::EndTurn}},
+                                      {1, {Kind::Roll, 6, 1}},
+                                      {1, {Kind::EndTurn}},
+                                      {2, {Kind::RollHomeDie, kResources}}}));
+  State chosen = mainPart(2);
+  chosen.phase = Phase::RollDraw;
+  stage.arrive(fromTheHost(chosen, {{2, {Kind::ChooseHome, 0}}}));
+  EXPECT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }, 60));
+  EXPECT_EQ(stage.shows.latest()->state.phase, Phase::RollDraw);
+  EXPECT_EQ(stage.shows.homePay().current(), nullptr);
 }
 
 // A roll pressed for and kept, then thrown for you (a bot standing in while

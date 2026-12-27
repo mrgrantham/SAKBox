@@ -147,21 +147,23 @@ std::string movesOf(const TableSnapshot &snapshot) {
   return words;
 }
 
-// The host's roll these moves bring, if they do (the last, of several)
-std::optional<std::pair<int, int>> hostRollIn(const TableSnapshot &snapshot) {
-  std::optional<std::pair<int, int>> roll;
-  if (snapshot.hostRolls)
-    for (const TableGame::Played &move : snapshot.played)
-      if (move.action.kind == Action::Kind::Roll)
-        roll = std::pair{move.action.a, move.action.b};
-  return roll;
+// The host's rolls among these moves
+std::ptrdiff_t hostRollsIn(const TableSnapshot &snapshot) {
+  if (!snapshot.hostRolls)
+    return 0;
+  return std::ranges::count_if(snapshot.played, [](const TableGame::Played &move) {
+    return move.action.kind == Action::Kind::Roll;
+  });
 }
-// Whether they begin with it, as a roll that's just been made does. (A device
-// back after a while gets all it missed in one, and one that doesn't begin with
-// a roll isn't kept for it: the choice a show waits for can be among its moves)
-bool rollsFirst(const TableSnapshot &snapshot) {
-  return snapshot.hostRolls && !snapshot.played.empty() &&
-         snapshot.played.front().action.kind == Action::Kind::Roll;
+// The roll they bring, its dice to throw and its number to show before the rest
+// is taken: the first of them, as the host has just made it. (Those a device
+// missed while it was away come behind other moves, all in one state, which
+// tells them: SeatTable::takeSnapshot gives the last its own)
+std::optional<std::pair<int, int>> rollBrought(const TableSnapshot &snapshot) {
+  if (hostRollsIn(snapshot) != 1 || snapshot.played.front().action.kind != Action::Kind::Roll)
+    return std::nullopt;
+  const Action &roll = snapshot.played.front().action;
+  return std::pair{roll.a, roll.b};
 }
 } // namespace
 
@@ -170,7 +172,7 @@ void GameShows::arrive(const TableSnapshot &snapshot) {
   if (game_.waitingSaid != 0 && snapshot.waitingFor != game_.waitingSaid)
     endWaitingWords();
   if constexpr (kThisPlatform.network)
-    if (!game_.kept.empty() || (game_.latest && rollsFirst(snapshot))) {
+    if (!game_.kept.empty() || (game_.latest && rollBrought(snapshot))) {
       // (made for you, a bot standing in: Roll's button goes)
       if (game_.latest && yourRollWaits() && bottomScreen_) {
         bottomScreen_->update(game_.latest->state, game_.latest->moves, false, false);
@@ -193,14 +195,26 @@ void GameShows::takeFirstKept() {
 // Each frame: those kept behind a roll taken in turn, each once what's before
 // it has shown and nothing else holds the game, as the table would have waited
 // (the host goes on after a while whatever these screens show); a roll's dice
-// thrown first, and it's taken as their number has been shown
+// thrown first, and it's taken as their number has been shown.
+//
+// It must never wait for something only one of those kept can bring, or these
+// screens stop for good, and the game with them at their person's turn. What it
+// waits for:
+// - Dice, shows, pieces and banners, over in their own time; and the board
+//   coming down, a view open and the pause menu, the person's.
+// - Not a show that itself waits for the game: a home's die for the star's
+//   choice or its next roll, a find for its salvage's picks (stageWaitsForGame:
+//   none of the holds is on for it), as those are among the kept.
+// - The dice do wait for such a show to be over (shownBeforeRoll). They're only
+//   ever thrown for the first kept, all before it taken, and by the rules every
+//   choice before a roll is made by then: the home's pay comes before it, and
+//   the last turn ended. A roll behind other moves in its state throws none:
+//   the choice after it can be among the kept
 void GameShows::takeKept() {
   while (!game_.kept.empty() && !game_.hostRoll && roll_.idle() && !stillShowing()) {
-    if (rollsFirst(game_.kept.front())) {
-      game_.hostRoll = hostRollIn(game_.kept.front());
-      game_.keptsRoll = true;
+    game_.hostRoll = rollBrought(game_.kept.front());
+    if (game_.hostRoll)
       return;
-    }
     takeFirstKept();
   }
 }
@@ -217,14 +231,6 @@ void GameShows::take(const TableSnapshot &snapshot) {
   // (whose turn it is now: the shows it brings at their pace)
   if (snapshot.state.turn != pacedTurn_)
     pace(snapshot.state.turn);
-  // (the host's roll, its dice thrown here to land on it: throwHostsDice; one
-  // kept has had them)
-  if constexpr (kThisPlatform.network)
-    if (!rollsFirst(snapshot) || !game_.latest)
-      if (const auto roll = hostRollIn(snapshot)) {
-        game_.hostRoll = roll;
-        game_.keptsRoll = false;
-      }
   const bool moved = startMotion(snapshot);
   startBanners(snapshot);
   startShows(snapshot);
@@ -674,7 +680,7 @@ void GameShows::throwHostsDice() {
   }
   if (roll_.idle() && game_.hostRoll && ready) {
     // (how they fly is this device's own: a seed from where the game is)
-    const State &state = game_.keptsRoll ? game_.kept.front().state : latest.state;
+    const State &state = game_.kept.front().state;
     const auto seed =
         static_cast<std::uint64_t>(state.round) * 101u +
         static_cast<std::uint64_t>(state.turn) * 7u +
@@ -686,7 +692,7 @@ void GameShows::throwHostsDice() {
   const DiceBefore before = diceBefore();
   const bool shown = roll_.update(gameNow()).has_value(); // (its faces the host's, played there)
   soundDice(before);
-  if (shown && std::exchange(game_.keptsRoll, false))
+  if (shown)
     takeFirstKept();
 }
 

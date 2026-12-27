@@ -468,13 +468,12 @@ private:
     // The roll you've said to throw (Roll or A), by its seed: said for that
     // one, never the next, if a bot threw it for you meanwhile
     std::optional<std::uint64_t> rollAsked;
-    // A roll the host threw (a game between devices: TableSnapshot::hostRolls),
-    // its dice still to throw here, landing on it
-    std::optional<std::pair<int, int>> hostRoll;
-    // ...and what it sent from that roll on, not taken yet (arrive): the
-    // roll's own first till its number has been shown
+    // What the host sent from a roll on, not taken yet (a game between devices:
+    // arrive, TableSnapshot::hostRolls): the roll's own first till its number
+    // has been shown
     std::vector<TableSnapshot> kept;
-    bool keptsRoll = false;            // (hostRoll, or the dice out for it, the first kept's)
+    // ...the first's roll, its dice still to throw here, landing on it
+    std::optional<std::pair<int, int>> hostRoll;
     std::optional<Action> moveWaiting; // (your move, sent once the pieces have landed)
     bool rollPrompted = false;         // (the banner says ROLL THE DICE, until you do)
     // Whom the banner says the game waits for (TableSnapshot::waitingFor; 0:

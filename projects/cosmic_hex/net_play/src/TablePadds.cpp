@@ -276,7 +276,7 @@ void SeatTablePadd::tellScreens() {
     toldNews_ = now;
     send(std::move(now));
   }
-  if (table_.screensBehind())
+  while (table_.screensBehind())
     sendMade<Handheld::TableSnapshot>([this] { return table_.takeSnapshot(); });
 }
 

@@ -18,12 +18,16 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <deque>
 #include <functional>
 #include <iostream>
 #include <map>
 #include <memory>
+#include <optional>
+#include <ranges>
 #include <set>
 #include <string>
 #include <utility>
@@ -278,6 +282,21 @@ void expectAllInStep(DirectTable &table, const std::string &what) {
   }
 }
 
+// All a seat's screens have still to be told, as its padd tells them, and how
+// many moves they come to
+std::vector<Handheld::TableSnapshot> toldTo(SeatTable &seat) {
+  std::vector<Handheld::TableSnapshot> told;
+  while (seat.screensBehind())
+    told.push_back(seat.takeSnapshot());
+  return told;
+}
+std::size_t movesIn(const std::vector<Handheld::TableSnapshot> &told) {
+  std::size_t moves = 0;
+  for (const Handheld::TableSnapshot &snapshot : told)
+    moves += snapshot.played.size();
+  return moves;
+}
+
 } // namespace
 
 // Four people, each on a device, the host's own person one of them: whole
@@ -417,16 +436,16 @@ TEST(HostTableTest, ARollLostWithItsLinkIsAskedForAgain) {
   SeatTable &seat = table.seat(roller);
   table.play = false;
   const std::uint32_t made = table.host().moves();
-  const std::uint64_t first = seat.takeSnapshot().diceSeed;
+  const std::uint64_t first = toldTo(seat).back().diceSeed;
   const Action roll{.kind = Action::Kind::Roll};
   EXPECT_TRUE(seat.play(roll));
   ASSERT_TRUE(seat.screensBehind());
-  EXPECT_FALSE(seat.takeSnapshot().waitingForDice);
+  EXPECT_FALSE(toldTo(seat).back().waitingForDice);
   table.link(roller, false);
   table.link(roller, true);
   EXPECT_EQ(table.host().moves(), made);
   ASSERT_TRUE(seat.screensBehind());
-  const Handheld::TableSnapshot back = seat.takeSnapshot();
+  const Handheld::TableSnapshot back = toldTo(seat).back();
   EXPECT_TRUE(back.waitingForDice);
   EXPECT_NE(back.diceSeed, first);
   // (and taken, it's made)
@@ -449,12 +468,12 @@ TEST(HostTableTest, AMoveMadeWhileTheGameWaitsIsMadeOnceItGoesOn) {
     SeatTable &seat = table.seat(mover);
     table.play = false;
     const std::uint32_t made = table.host().moves();
-    const Handheld::TableSnapshot before = seat.takeSnapshot();
+    const Handheld::TableSnapshot before = toldTo(seat).back();
     EXPECT_EQ(before.waitingFor, 0);
     table.quiet(other, true);
     table.tick();
     ASSERT_TRUE(seat.screensBehind());
-    const Handheld::TableSnapshot waiting = seat.takeSnapshot();
+    const Handheld::TableSnapshot waiting = toldTo(seat).back();
     EXPECT_EQ(waiting.waitingFor, 1u << table.seat(other).you());
     EXPECT_EQ(waiting.waitingForDice, rolls);
     EXPECT_EQ(waiting.diceSeed, before.diceSeed);
@@ -474,7 +493,7 @@ TEST(HostTableTest, AMoveMadeWhileTheGameWaitsIsMadeOnceItGoesOn) {
     EXPECT_EQ(table.host().game()->played()[made].action.kind, move.kind);
     EXPECT_EQ(table.host().game()->played()[made].player, seat.you());
     EXPECT_TRUE(table.host().refusals().empty());
-    EXPECT_EQ(seat.takeSnapshot().waitingFor, 0);
+    EXPECT_EQ(toldTo(seat).back().waitingFor, 0);
     table.play = true;
     ASSERT_TRUE(table.playToTheEnd()) << table.said();
     expectAllInStep(table, "after a move kept");
@@ -507,7 +526,7 @@ TEST(HostTableTest, AMoveKeptIsItsPlayersOwn) {
   table.tick();
   EXPECT_FALSE(table.host().paused());
   EXPECT_EQ(table.host().moves(), made);
-  EXPECT_TRUE(table.seat(roller).takeSnapshot().waitingForDice);
+  EXPECT_TRUE(toldTo(table.seat(roller)).back().waitingForDice);
   EXPECT_TRUE(table.seat(roller).play(roll));
   table.deliver();
   EXPECT_EQ(table.host().moves(), made + 1);
@@ -586,10 +605,7 @@ TEST(HostTableTest, ADeviceBackIsToldOnlyWhatItMissed) {
   SeatTable &seat = table.seat(3);
   const std::uint32_t had = seat.applied();
   std::size_t told = 0;
-  const auto tellScreens = [&] {
-    if (seat.screensBehind())
-      told += seat.takeSnapshot().played.size();
-  };
+  const auto tellScreens = [&] { told += movesIn(toldTo(seat)); };
   tellScreens();
   ASSERT_EQ(told, had);
   table.link(3, false);
@@ -604,6 +620,53 @@ TEST(HostTableTest, ADeviceBackIsToldOnlyWhatItMissed) {
   tellScreens();
   EXPECT_GT(seat.applied(), had);
   EXPECT_EQ(told, seat.applied());
+}
+
+// What a device back in the game missed is told as it was just before the last
+// roll it missed, and then from that roll on: the roll's first of its moves, so
+// its number can be shown before anything tells it, and nothing that came before
+// it says what it was, nor asks its person for what's been made since
+TEST(HostTableTest, TheLastRollMissedIsToldByItself) {
+  int rolls = 0;
+  for (int away = 10; away <= 200; away += 10) {
+    DirectTable table({.seed = 9, .botTakesOverAfter = 1s});
+    table.start();
+    for (int i = 0; i < 60; ++i)
+      table.tick();
+    SeatTable &seat = table.seat(3);
+    toldTo(seat);
+    const std::size_t had = seat.applied();
+    table.link(3, false);
+    for (int i = 0; i < away; ++i)
+      table.tick();
+    table.link(3, true);
+    const std::vector<Handheld::TableGame::Played> missed(
+        seat.played().begin() + static_cast<std::ptrdiff_t>(had), seat.played().end());
+    const auto isRoll = [](const Handheld::TableGame::Played &move) {
+      return move.action.kind == Action::Kind::Roll;
+    };
+    const auto last = std::ranges::find_last_if(missed, isRoll).begin();
+    const std::vector<Handheld::TableSnapshot> told = toldTo(seat);
+    ASSERT_FALSE(told.empty()) << away;
+    EXPECT_EQ(told.back().state, seat.view()) << away;
+    EXPECT_EQ(movesIn(told), missed.size()) << away;
+    if (last == missed.end() || last == missed.begin()) {
+      EXPECT_EQ(told.size(), 1u) << away;
+      continue;
+    }
+    ++rolls;
+    ASSERT_EQ(told.size(), 2u) << away;
+    constexpr auto kAction = &Handheld::TableGame::Played::action;
+    EXPECT_TRUE(std::ranges::equal(told[0].played, std::ranges::subrange(missed.begin(), last), {},
+                                   kAction, kAction));
+    EXPECT_TRUE(std::ranges::equal(told[1].played, std::ranges::subrange(last, missed.end()), {},
+                                   kAction, kAction));
+    EXPECT_EQ(told[0].state.phase, Phase::RollDraw) << away;
+    EXPECT_LE(told[0].turnsEnded, told[1].turnsEnded) << away;
+    EXPECT_FALSE(told[0].yourMove || told[0].waitingForDice) << away;
+    EXPECT_TRUE(told[0].moves.empty()) << away;
+  }
+  EXPECT_GE(rolls, 8);
 }
 
 // An app closed and opened again, joining its game (a new seat, which knows
@@ -622,7 +685,7 @@ TEST(HostTableTest, AnAppOpenedAgainIsToldTheGameAsItIs) {
   const std::uint32_t moves = table.host().moves();
   std::vector<Handheld::TableSnapshot> told;
   const auto tellScreens = [&] {
-    if (table.seat(3).screensBehind())
+    while (table.seat(3).screensBehind())
       told.push_back(table.seat(3).takeSnapshot());
   };
   table.tamper = [&](DeviceSeat, ToSeat &) { // (as each message comes: SeatTablePadd)
@@ -857,8 +920,9 @@ TEST(HostTableTest, BackAfterAnotherDeviceItsToldOnlyWhatItMissed) {
   for (int i = 0; i < 60; ++i)
     table.tick();
   SeatTable &seat = table.seat(2);
-  const std::uint32_t had = seat.takeSnapshot().played.empty() ? 0 : seat.applied();
+  const std::size_t had = movesIn(toldTo(seat));
   ASSERT_GT(had, 0u);
+  ASSERT_EQ(had, seat.applied());
   table.link(2, false);
   table.tick();
   table.open(4, "Person 2");
@@ -872,7 +936,7 @@ TEST(HostTableTest, BackAfterAnotherDeviceItsToldOnlyWhatItMissed) {
   ASSERT_EQ(seat.end(), SeatTable::End::Playing) << seat.why();
   EXPECT_NE(seat.start().token, before);
   ASSERT_TRUE(seat.screensBehind());
-  EXPECT_EQ(seat.takeSnapshot().played.size(), seat.applied() - had);
+  EXPECT_EQ(movesIn(toldTo(seat)), seat.applied() - had);
 }
 
 // A device that went without a goodbye (its power gone) stays seated at the
@@ -1025,7 +1089,7 @@ TEST(HostTableTest, AnotherGameIsToldFromItsStart) {
     table.tick();
   SeatTable &seat = table.seat(3);
   ASSERT_TRUE(seat.screensBehind());
-  const std::size_t told = seat.takeSnapshot().played.size();
+  const std::size_t told = movesIn(toldTo(seat));
   other.tamper = [&](DeviceSeat to, ToSeat &message) {
     if (to == 3)
       seat.receive(message, other.now());
@@ -1037,7 +1101,7 @@ TEST(HostTableTest, AnotherGameIsToldFromItsStart) {
   ASSERT_GT(seat.applied(), 0u);
   ASSERT_LT(seat.applied(), told);
   ASSERT_TRUE(seat.screensBehind());
-  EXPECT_EQ(seat.takeSnapshot().played.size(), seat.applied());
+  EXPECT_EQ(movesIn(toldTo(seat)), seat.applied());
 }
 
 // A device gone quiet (still seated: out of range, say) pauses the game
@@ -1146,7 +1210,7 @@ TEST(HostTableTest, ABoardOutOfStepIsNeverShown) {
   std::uint32_t wrongAt = 0;
   std::optional<Handheld::TableSnapshot> told;
   const auto tellScreens = [&] {
-    if (table.seat(2).screensBehind())
+    while (table.seat(2).screensBehind())
       told = table.seat(2).takeSnapshot();
   };
   table.tamper = [&](DeviceSeat to, ToSeat &message) {
