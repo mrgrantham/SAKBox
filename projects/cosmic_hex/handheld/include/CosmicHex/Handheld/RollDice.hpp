@@ -93,6 +93,7 @@ private:
   Stage stage_ = Stage::Idle;
   std::uint64_t seed_ = 0;
   double owed_ = 0, last_ = 0, thrownAt_ = 0;
+  double rolledFor_ = 0;                  // (how long the physics have been stepped for)
   double stageAt_ = 0, stageSeconds_ = 0; // (since when, and how long)
   std::pair<int, int> rolled_{};
   std::vector<Knock> knocks_;

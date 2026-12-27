@@ -52,6 +52,7 @@ constexpr auto kMessage = 5ms;             // (a message between two threads)
 struct Options {
   std::uint64_t seed = 1;
   Handheld::Animations animations = Handheld::Animations::Full;
+  Handheld::Bots bots = Handheld::Bots::Normal;
   bool impatient = false; // (B at every other input, while something can be skipped)
   std::optional<std::chrono::milliseconds> botTakesOverAfter;
   int seats = 3; // (those with nobody on a device are bots')
@@ -82,6 +83,7 @@ public:
     shows.setInGame(true);
     shows.setCloseUps(Handheld::CloseUps::Everyone);
     shows.setAnimations(options.animations);
+    shows.setBots(options.bots);
     Handheld::Tips tips;
     tips.setOn(true);
     shows.setTips(tips);
@@ -421,7 +423,12 @@ TEST(ScreensBetweenDevicesTest, AMoveAlwaysComesAndEveryRollIsSeen) {
                                     {.seed = 13, .seats = 4},
                                     {.seed = 14, .seats = 4, .devices = 1},
                                     {.seed = 15, .seats = 4, .devices = 1},
-                                    {.seed = 16, .impatient = true, .seats = 4, .devices = 1}};
+                                    {.seed = 16, .impatient = true, .seats = 4, .devices = 1},
+                                    {.seed = 17,
+                                     .animations = Handheld::Animations::Quick,
+                                     .bots = Handheld::Bots::Quick,
+                                     .seats = 4,
+                                     .devices = 1}};
   for (const Options &options : tables) {
     Table table(options);
     EXPECT_TRUE(table.playPast(options.devices == 1 ? 14 : 6))
@@ -587,6 +594,7 @@ void playWithPeopleAway(std::uint64_t seed) {
                                   Handheld::Animations::Quick, Handheld::Animations::Off}[below(4)];
   options.impatient = below(4) == 0;
   options.seats = 3 + static_cast<int>(below(2));
+  options.bots = seed % 4 == 1 ? Handheld::Bots::Quick : Handheld::Bots::Normal;
   Table table(options);
   for (int time = 0; time < 8 && !table.host.over(); ++time) {
     table.playFor(std::chrono::milliseconds(200 + below(20000)));

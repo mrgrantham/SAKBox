@@ -106,6 +106,26 @@ TEST(RollDiceTest, TheDiceRestOnceTheyLookStillTheSameRoll) {
   EXPECT_GT(sooner / 40, 0.4); // (on average)
 }
 
+// On a slow screen the dice roll slowly, as many steps a frame as they may take
+// falling behind the clock, and still land: at 10 frames a second with both
+// Animations and Bots at Quick (0.4 s of the game's clock a frame) every roll
+// was taken for one that wouldn't settle and thrown again, for ever, and the
+// game stopped there
+TEST(RollDiceTest, TheDiceLandOnASlowScreenToo) {
+  for (const double frame : {0.1, 0.4, 1.0})
+    for (std::uint64_t seed = 1; seed <= 20; ++seed) {
+      RollDice whole(kFrame, 4), dice(kFrame, 4);
+      whole.throwFrom(seed, 0);
+      dice.throwFrom(seed, 0);
+      untilStage(whole, Stage::Showing, 0);
+      int frames = 0;
+      for (double now = 0; dice.stage() != Stage::Showing && frames < 200; ++frames)
+        dice.update(now += frame);
+      ASSERT_EQ(dice.stage(), Stage::Showing) << "seed " << seed << ", " << frame << " s a frame";
+      EXPECT_EQ(dice.rolled(), whole.rolled()) << "seed " << seed << ", " << frame << " s a frame";
+    }
+}
+
 // Skipped at any stage before the number, it's straight to the number, whole
 // (the same roll, never sent unseen); from the number, on
 TEST(RollDiceTest, SkippingGoesToTheNumberAndThenOn) {

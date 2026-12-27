@@ -62,7 +62,7 @@ void RollDice::throwTray(double now) {
     tray_->throwDice(seed_);
   }
   enter(Stage::Rolling, now);
-  owed_ = 0;
+  owed_ = rolledFor_ = 0;
   last_ = thrownAt_ = now;
   tray_->takeKnocks(knocks_); // (any from the last throw's end: not this one's)
   knocks_.clear();
@@ -118,6 +118,7 @@ std::optional<std::pair<int, int>> RollDice::update(double now) {
   for (; owed_ >= step_ && steps < mostSteps_; ++steps) {
     tray_->step(step_);
     owed_ -= step_;
+    rolledFor_ += step_;
   }
   if (steps == mostSteps_)
     owed_ = 0; // (behind: let it go)
@@ -130,7 +131,9 @@ std::optional<std::pair<int, int>> RollDice::update(double now) {
   // roll can't hold the game up (none of 2.4 million test throws needed it,
   // in the three arithmetics at 30 and 60 steps a second: they looked
   // still within 7.3 s)
-  if (stage_ == Stage::Rolling && !tray_->looksStill() && now - thrownAt_ > kMostSecondsRolling) {
+  // (by the time they've been stepped, not the clock's: on a slow screen they
+  // fall behind it, and were thrown again for ever)
+  if (stage_ == Stage::Rolling && !tray_->looksStill() && rolledFor_ > kMostSecondsRolling) {
     ++seed_;
     throwTray(now);
     return std::nullopt;
