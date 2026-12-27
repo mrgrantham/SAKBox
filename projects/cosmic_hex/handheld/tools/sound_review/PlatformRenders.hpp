@@ -27,6 +27,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -41,10 +42,19 @@ std::string_view nameOf(Platform platform);
 // rounded to 16 bits and coded as IMA-ADPCM in the DS's layout; and the
 // 16-bit samples they were coded from (to measure the coding's noise)
 inline constexpr std::uint32_t kRate = 12000; // (GameSoundSamples::kRate)
+// ...and a person's own from the sounds folder, as it's packed for the
+// platform (GameSoundSamples: IMA-ADPCM on a DS, 16-bit elsewhere)
+struct FileSound {
+  std::string name;
+  std::span<const std::uint8_t> bytes;
+  std::uint32_t rate = kRate;
+  bool imaAdpcm = true;
+};
 struct Bank {
   Version version = Version::Game;
   std::map<std::string, std::vector<std::uint8_t>, std::less<>> imaAdpcm;
   std::map<std::string, std::vector<std::int16_t>, std::less<>> pcm16;
+  std::vector<FileSound> files;
   std::size_t bytes() const;
 };
 Bank makeBank(Version version);

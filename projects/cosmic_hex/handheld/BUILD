@@ -1,5 +1,6 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("//projects/scratchpadd/audio/sound_files:sound_pack.bzl", "sound_pack")
+load("//tools/embed_file:embed_file.bzl", "embed_file")
 
 # The game's sounds as a table (GameSounds' moments, their names and how each
 # plays; its tunes' names; each platform's share of memory for them), with no
@@ -27,7 +28,7 @@ cc_library(
 
 # The sounds folder made into each platform's sounds: the program the build
 # runs (//projects/cosmic_hex/sounds), and what it does, as a library for its
-# tests
+# tests and for `hear`
 cc_library(
     name = "sounds_folder",
     srcs = ["tools/sounds_folder/PackSounds.cpp"],
@@ -982,6 +983,28 @@ cc_test(
     ],
 )
 
+# ...its README: a line for every moment and tune, and its numbers right
+cc_test(
+    name = "SoundsReadme_test",
+    size = "small",
+    srcs = ["tests/SoundsReadme_test.cpp"],
+    deps = [
+        ":handheld",
+        ":sounds_folder",
+        ":sounds_readme",
+        "@gtest//:gtest_main",
+    ],
+)
+
+# (compiled in, so it's found the same on every computer)
+embed_file(
+    name = "sounds_readme",
+    testonly = True,
+    src = "//projects/cosmic_hex/sounds:README.md",
+    namespace = "CosmicHex::SoundsFolder::Readme",
+    symbol = "kReadme",
+)
+
 # ...and as it's built: test files made in code, packed by the same rule as
 # the game's folder (//projects/cosmic_hex/sounds) and compiled in
 cc_binary(
@@ -1324,26 +1347,53 @@ cc_binary(
 # (bazel run //projects/cosmic_hex/handheld:sound_review -- OUT_DIR [GAMES])
 cc_binary(
     name = "sound_review",
+    srcs = ["tools/sound_review/sound_review.cpp"],
+    deps = [
+        ":handheld",
+        ":platform_renders",
+        "//projects/cosmic_hex/sounds:made",
+        "//projects/scratchpadd/audio:audio_made_sounds",
+        "//projects/scratchpadd/audio/made_sounds_pcm16:made_sounds_ima_adpcm",
+        "//projects/scratchpadd/audio/wav_reader",
+    ],
+)
+
+# ...a sound as each platform plays it, and its measures
+cc_library(
+    name = "platform_renders",
     srcs = [
         "tools/sound_review/BeforeSounds.cpp",
         "tools/sound_review/BeforeSounds.hpp",
         "tools/sound_review/DiceVariants.cpp",
         "tools/sound_review/DiceVariants.hpp",
         "tools/sound_review/PlatformRenders.cpp",
-        "tools/sound_review/PlatformRenders.hpp",
         "tools/sound_review/SoundAnalysis.cpp",
-        "tools/sound_review/SoundAnalysis.hpp",
         "tools/sound_review/Versions.cpp",
+    ],
+    hdrs = [
+        "tools/sound_review/PlatformRenders.hpp",
+        "tools/sound_review/SoundAnalysis.hpp",
         "tools/sound_review/Versions.hpp",
-        "tools/sound_review/sound_review.cpp",
     ],
     deps = [
         ":handheld",
-        "//projects/cosmic_hex/sounds:made",
         "//projects/scratchpadd/audio:audio_core",
         "//projects/scratchpadd/audio:audio_made_sounds",
         "//projects/scratchpadd/audio:hardware_channels_audio_padd",
         "//projects/scratchpadd/audio/made_sounds_pcm16:made_sounds_ima_adpcm",
+    ],
+)
+
+# A person's sound or tune heard as each platform will play it, before the
+# game's built (//projects/cosmic_hex/sounds:hear, as its README says)
+cc_binary(
+    name = "hear",
+    srcs = ["tools/sounds_folder/hear.cpp"],
+    visibility = ["//projects/cosmic_hex/sounds:__pkg__"],
+    deps = [
+        ":handheld",
+        ":platform_renders",
+        ":sounds_folder",
         "//projects/scratchpadd/audio/wav_reader",
     ],
 )

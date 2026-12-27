@@ -5,7 +5,8 @@
 // file it is. The names come from the game's own table (GameSounds), so a
 // moment added there can have a file at once.
 //
-// Run as the game is built (pack_sounds).
+// Run as the game is built (pack_sounds), and by `hear`, so a file's heard
+// as the build will make it.
 //
 //   std::vector<std::string> problems;
 //   const Packed packed = pack(Platform::Ds, files, problems);

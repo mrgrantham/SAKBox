@@ -142,6 +142,8 @@ Stereo renderDs(const Bank &bank, const Score &score) {
   HardwareChannelsPlayer player(channels, {});
   for (const auto &[name, bytes] : bank.imaAdpcm)
     player.load(LoadSoundImaAdpcm{.name = name, .bytes = bytes, .rate = kRate});
+  for (const FileSound &file : bank.files)
+    player.load(LoadSoundImaAdpcm{.name = file.name, .bytes = file.bytes, .rate = file.rate});
   player.load(LoadSoundImaAdpcm{
       .name = "note", .bytes = MadeSoundsImaAdpcm::note(), .rate = MadeSoundsImaAdpcm::kRate});
   const auto clock = [&] {
@@ -176,6 +178,13 @@ Stereo renderDs(const Bank &bank, const Score &score) {
 // decoded from the DS's IMA-ADPCM at its rate (Before), or made from their
 // recipes at the mixer's rate (the game's now: LoadMadeSound)
 void loadSounds(Engine &engine, const Bank &bank) {
+  for (const FileSound &file : bank.files) {
+    std::vector<std::int16_t> samples(file.bytes.size() / 2);
+    for (std::size_t i = 0; i < samples.size(); ++i)
+      samples[i] = static_cast<std::int16_t>(file.bytes[2 * i] | (file.bytes[2 * i + 1] << 8));
+    const std::vector<float> asFloats = floats(samples);
+    engine.loadSamples(file.name, asFloats.data(), asFloats.size(), file.rate, 1);
+  }
   const bool madeAtLoad = bank.version != Version::Before;
   const std::uint32_t rate = engine.sampleRate();
   for (const auto &[name, bytes] : bank.imaAdpcm) {

@@ -1,9 +1,9 @@
 // The sounds folder (projects/cosmic_hex/sounds): a person's file for a
 // moment plays there in place of the made sound, as long and as high as it
 // was on every platform, the other moments as they were; a MIDI file, its
-// tune; a platform's own version; a made sound nothing plays any more not carried; and what's said
-// of a file that can't be used, or files that are too much together. The
-// files are made here, in code.
+// tune; a platform's own version; a made sound nothing plays any more not
+// carried; and what's said of a file that can't be used, or files that are too
+// much together. The files are made here, in code.
 #include "../tools/sounds_folder/PackSounds.hpp"
 #include "SoundTestFiles.hpp"
 
