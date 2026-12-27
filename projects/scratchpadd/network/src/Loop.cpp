@@ -123,13 +123,14 @@ void Loop::open(Attached &attached) {
   std::string error;
   if (attached.listens()) {
     // (a port in use may be let go: another app's, quit since)
-    attached.listening = Socket::listenTcp(attached.endpoint.port, error);
+    ListenProblem why = ListenProblem::None;
+    attached.listening = Socket::listenTcp(attached.endpoint.port, error, &why);
     const bool open = attached.listening.valid();
     if (!open)
       attached.retryAt = std::chrono::steady_clock::now() + kRetry;
     if (const std::string state = open ? "listening" : error; state != attached.state) {
       attached.state = state;
-      attached.service->listening(open ? "" : error);
+      attached.service->listening(why, open ? "" : error);
     }
     return;
   }

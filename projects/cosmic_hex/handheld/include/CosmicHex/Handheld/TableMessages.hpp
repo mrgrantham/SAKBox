@@ -97,13 +97,17 @@ struct TablesNearby {
 // (the roll's order) and which seat is this device's. The game's states
 // follow as TableSnapshots
 struct TableNews {
+  // (`problem`, in a player's words, each of which fits the lobby's line on a
+  // 3DS: LobbyScreens_test. The system's are on the bridge's tab and in the log)
+  static std::string portInUse(int port) { return "port " + std::to_string(port) + " is in use"; }
+  static constexpr const char *kNoNetwork = "there's no network";
+  static constexpr const char *kSomethingElse = "something went wrong";
   enum class Stage : std::uint8_t { Off, Joining, Lobby, Playing, Ended };
   Stage stage = Stage::Off;
   bool hosting = false;
   std::string code, address;
-  std::string why; // (Ended: "wrong code", "the host left", ...)
-  // (hosting: why no one can join yet, "port 5007 is in use"; none: they can)
-  std::string problem;
+  std::string why;     // (Ended: "wrong code", "the host left", ...)
+  std::string problem; // (hosting: why no one can join yet; none: they can)
   TableLobby lobby;
   int players = 0, you = -1;
   std::array<std::string, kMaxPlayers> names{};

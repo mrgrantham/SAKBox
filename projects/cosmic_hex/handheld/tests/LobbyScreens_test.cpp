@@ -9,6 +9,7 @@
 // on a DS's screen and a 3DS's, written out to look at
 #include <CosmicHex/Handheld/JoinScreen.hpp>
 #include <CosmicHex/Handheld/LobbyScreen.hpp>
+#include <CosmicHex/Handheld/TableMessages.hpp>
 #include <CosmicHex/Handheld/TextMeasure.hpp>
 
 #include "TestPictures.hpp"
@@ -20,6 +21,7 @@
 
 #include <algorithm>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace CosmicHex;
@@ -313,6 +315,28 @@ TEST(JoinScreenTest, WhyItWasRefusedFits) {
   }
 }
 
+// Why no one can join yet, whichever it is, in one line over the code on both
+// consoles' screens (the longest port too), written out to look at
+TEST(LobbyScreenTest, WhyNoOneCanJoinFits) {
+  const std::vector<std::pair<std::string, std::string>> reasons{
+      {"port_in_use", TableNews::portInUse(65535)},
+      {"no_network", TableNews::kNoNetwork},
+      {"something_else", TableNews::kSomethingElse}};
+  for (const auto &[width, height] : {std::pair{256, 192}, std::pair{320, 240}}) {
+    const TestPictures::AsConsole asConsole(width);
+    const TextMeasure measure;
+    for (const auto &[name, words] : reasons) {
+      LobbyScreen lobby(width, height);
+      lobby.show(kTwoIn, true, "K7QM", "192.168.4.45", words);
+      EXPECT_EQ(lobby.lineOverCode(), "No one can join yet: " + words);
+      EXPECT_LE(measure.width(lobby.lineOverCode(), 1), static_cast<float>(width) - 8) << words;
+      ScratchPadd::Canvas canvas(width, height);
+      lobby.draw(canvas, 0);
+      TestPictures::writeOut(canvas, "lobby_host_" + name + "_" + std::to_string(width) + ".ppm");
+    }
+  }
+}
+
 // The lobby (the host's and a joiner's) and joining, on both consoles'
 // screens in their fonts, written out to look at
 TEST(LobbyScreenTest, Pictures) {
@@ -324,9 +348,6 @@ TEST(LobbyScreenTest, Pictures) {
     lobby.show(kTwoIn, true, "K7QM", "192.168.4.45");
     lobby.draw(canvas, 0);
     TestPictures::writeOut(canvas, "lobby_host_" + size + ".ppm");
-    lobby.show(kTwoIn, true, "K7QM", "192.168.4.45", "port 5007 is in use");
-    lobby.draw(canvas, 0);
-    TestPictures::writeOut(canvas, "lobby_host_port_in_use_" + size + ".ppm");
     TableLobby seen = kTwoIn;
     seen.you = 1;
     seen.botAfterSeconds = 60;

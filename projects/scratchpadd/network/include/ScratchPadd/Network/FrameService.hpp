@@ -54,7 +54,7 @@ class FrameService final : public Service {
 public:
   struct Handlers {
     // (listening) its port is open (no problem), or why it can't be yet
-    std::function<void(std::string problem)> onListening;
+    std::function<void(ListenProblem why, std::string error)> onListening;
     std::function<void(std::uint32_t connection, std::string frame)> onFrame;
     std::function<void(std::uint32_t connection)> onConnected;
     std::function<void(std::uint32_t connection)> onDisconnected;
@@ -92,9 +92,9 @@ public:
     return connections_.size();
   }
 
-  void listening(const std::string &problem) override {
+  void listening(ListenProblem why, const std::string &error) override {
     if (handlers_.onListening)
-      handlers_.onListening(problem);
+      handlers_.onListening(why, error);
   }
   void connected(Connection &connection) override {
     {

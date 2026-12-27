@@ -1,12 +1,18 @@
 // The address a device shows others nearby (nearbyAddress, deviceAddress's
 // choice): the Wi-Fi's or LAN's, the one its broadcasts go out on, even
-// when a VPN takes the route to the outside
+// when a VPN takes the route to the outside. And which of the reasons it is
+// that a port can't be listened on
 #include <ScratchPadd/Network/Sockets.hpp>
 
 #include <gtest/gtest.h>
 
+#if !defined(_WIN32)
+#include <sys/resource.h>
+#endif
+
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -67,6 +73,33 @@ TEST(SocketsTest, ThisDevicesAddressIsOneOfItsOwn) {
   EXPECT_TRUE(std::ranges::any_of(networks, [&](const std::string &network) {
     return network.starts_with(mine + ",");
   })) << mine;
+}
+
+// Why a port can't be listened on: something's on it already, or another reason
+// (here, that no more files may be opened: a limit Windows doesn't have). In a
+// process of its own, as the limit's the whole process's
+TEST(SocketsTest, WhyAPortCannotBeListenedOn) {
+  std::string error;
+  ListenProblem why = ListenProblem::Other;
+  const Socket listening = Socket::listenTcp(0, error, &why);
+  ASSERT_TRUE(listening.valid()) << error;
+  EXPECT_EQ(why, ListenProblem::None);
+  EXPECT_FALSE(Socket::listenTcp(listening.port(), error, &why).valid());
+  EXPECT_EQ(why, ListenProblem::PortInUse) << error;
+#if !defined(_WIN32)
+  const auto withNoMoreFiles = [] {
+    rlimit files{};
+    if (::getrlimit(RLIMIT_NOFILE, &files) != 0)
+      std::exit(2);
+    files.rlim_cur = 0;
+    std::string noFile;
+    ListenProblem other = ListenProblem::None;
+    if (::setrlimit(RLIMIT_NOFILE, &files) != 0 || Socket::listenTcp(0, noFile, &other).valid())
+      std::exit(2);
+    std::exit(other == ListenProblem::Other && !noFile.empty() ? 0 : 1);
+  };
+  EXPECT_EXIT(withNoMoreFiles(), testing::ExitedWithCode(0), "");
+#endif
 }
 
 TEST(SocketsTest, NamesAreLookedUpAndAddressesAreAsTheyAre) {

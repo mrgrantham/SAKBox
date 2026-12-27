@@ -36,9 +36,10 @@ public:
 
   void starting() override {
     std::string error;
-    if (!loop_.start(error)) {
+    if (!startLoop(error)) {
       setControl(kAddress, ControlType::Info("no network: " + error));
       logger().warn("No network: {}", error);
+      nothingListens(error);
       return;
     }
     setControl(kAddress, ControlType::Info(deviceAddress()));
@@ -80,7 +81,26 @@ public:
     }
   }
 
+protected:
+  // The network and the loop, started; false, with `error`, if there's no
+  // network (a test's device can have none)
+  virtual bool startLoop(std::string &error) { return loop_.start(error); }
+
 private:
+  // With no network, no loop runs to tell the services that would listen that
+  // they can't: told here, those there are and any that come
+  static void nothingListens(const std::string &error) {
+    const auto tell = [error](Service &service) {
+      if (service.endpoint().host.empty())
+        service.listening(ListenProblem::NoNetwork, error);
+    };
+    services().listen([tell](Service *added, Service *) {
+      if (added)
+        tell(*added);
+    });
+    services().forEach(tell);
+  }
+
   static constexpr const char *kAddress = "Address";
   static constexpr const char *kWaking = "Woken"; // (shown only without a wake socket)
   Loop loop_;

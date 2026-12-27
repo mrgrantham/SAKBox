@@ -75,6 +75,15 @@ bool isAddress(const std::string &host);
 // half a minute for a name nobody answers to
 std::string lookUp(const std::string &host, std::string &error);
 
+// Why a port can't be listened on, for an app to say in words of its own (the
+// error's are the system's)
+enum class ListenProblem : std::uint8_t {
+  None,
+  PortInUse, // something else listens on it
+  NoNetwork, // this device has none (a 3DS's Wi-Fi off)
+  Other,     // (the error says)
+};
+
 class Socket {
 public:
 #if defined(_WIN32)
@@ -92,8 +101,9 @@ public:
   Socket &operator=(const Socket &) = delete;
 
   // A TCP socket listening on `port` (0: any free one, port() says which),
-  // on every address; or an invalid one, with `error`
-  static Socket listenTcp(std::uint16_t port, std::string &error);
+  // on every address; or an invalid one, with `error` (and `why`, which a
+  // listening one has as None)
+  static Socket listenTcp(std::uint16_t port, std::string &error, ListenProblem *why = nullptr);
   // A TCP connection to `host` (a dotted address or a name) on `port`. With
   // `pending`, it doesn't wait: the connection is started, and *pending says
   // whether it's still on its way (the socket becomes writable when it's

@@ -504,6 +504,29 @@ TEST(BridgeTest, ARefusalFromAHostLeftBehindIsIgnored) {
   EXPECT_EQ(player.bridge().seat, 2);
 }
 
+namespace {
+
+// What a bridge's tab says it's doing
+std::string tabOf(GameBridge &bridge) {
+  return ScratchPadd::onPaddThread(bridge, [](GameBridge &b) {
+    return ScratchPadd::PaddTestAccess::control<ScratchPadd::ControlType::Info>(b, "Linked").value;
+  });
+}
+
+// A network that can't start (a 3DS's, its Wi-Fi off)
+class NoNetworkPadd : public Network::NetworkPadd {
+public:
+  using NetworkPadd::NetworkPadd;
+
+protected:
+  bool startLoop(std::string &error) override {
+    error = "no network (Wi-Fi off?)";
+    return false;
+  }
+};
+
+} // namespace
+
 // A host whose port another app has says so, in its state and on its tab,
 // rather than that it's hosting; it hosts once the port's free
 TEST(BridgeTest, AHostSaysItsPortIsTaken) {
@@ -514,24 +537,44 @@ TEST(BridgeTest, AHostSaysItsPortIsTaken) {
   Running<Network::NetworkPadd, GameBridge, PlayerPadd<1>> host;
   Running<GameBridge, PlayerPadd<2>> second;
   auto &one = host.padd<PlayerPadd<1>>();
-  const auto tab = [&] {
-    return ScratchPadd::onPaddThread(host.padd<GameBridge>(), [](GameBridge &bridge) {
-      return ScratchPadd::PaddTestAccess::control<ScratchPadd::ControlType::Info>(bridge, "Linked")
-          .value;
-    });
-  };
+  const auto tab = [&] { return tabOf(host.padd<GameBridge>()); };
   using Listening = Network::BridgeState::Listening;
   one.say(Network::BridgeHost{.code = "K7QM"});
   EXPECT_TRUE(eventually([&] { return one.bridge().listening == Listening::Failed; }, 2s));
+  EXPECT_EQ(one.bridge().problem, Network::ListenProblem::PortInUse);
   EXPECT_EQ(one.bridge().role, Network::BridgeState::Role::Hosting); // (still means to)
   EXPECT_EQ(tab().find("hosting on port"), std::string::npos) << tab();
   EXPECT_NE(tab().find("port " + std::to_string(gPort) + ": "), std::string::npos) << tab();
 
   holding.close();
   EXPECT_TRUE(eventually([&] { return one.bridge().listening == Listening::Yes; }));
+  EXPECT_EQ(one.bridge().problem, Network::ListenProblem::None);
   EXPECT_NE(tab().find("hosting on port"), std::string::npos) << tab();
   second.padd<PlayerPadd<2>>().say(Network::BridgeJoin{.address = "127.0.0.1", .code = "K7QM"});
   EXPECT_TRUE(eventually([&] { return one.bridge().players() == 2; }));
+}
+
+// A host with no network says that, in its state and on its tab; so does any
+// service that would listen, one made before the network's padd starts too
+TEST(BridgeTest, AHostWithNoNetworkSaysSo) {
+  gPort = freshPort();
+  std::atomic<Network::ListenProblem> told = Network::ListenProblem::None;
+  Network::FrameService before(
+      "before", {.port = gPort},
+      {.onListening = [&](Network::ListenProblem why, const std::string &) { told = why; }});
+  Network::services().add(&before);
+  {
+    Running<NoNetworkPadd, GameBridge, PlayerPadd<1>> host;
+    EXPECT_EQ(told.load(), Network::ListenProblem::NoNetwork);
+    auto &one = host.padd<PlayerPadd<1>>();
+    one.say(Network::BridgeHost{.code = "K7QM"});
+    EXPECT_TRUE(eventually(
+        [&] { return one.bridge().listening == Network::BridgeState::Listening::Failed; }, 2s));
+    EXPECT_EQ(one.bridge().problem, Network::ListenProblem::NoNetwork);
+    // (nor that it's trying again: nothing is)
+    EXPECT_EQ(tabOf(host.padd<GameBridge>()), "can't host yet: no network (Wi-Fi off?)");
+  }
+  Network::services().remove(&before);
 }
 
 // A service removed as NetworkPadd stops: remove() returns only once the

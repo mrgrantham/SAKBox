@@ -121,9 +121,11 @@ struct BridgeState {
   // has the host's seat here.
   std::uint32_t quiet = 0;
   // Hosting: whether its port is open, so others can join. Failed: it can't
-  // be (another app has it, say): its tab says why, and it tries again every 2 s
+  // be, and why, for an app to tell its person (its tab has the system's own
+  // words); it tries again every 2 s, while there's a network
   enum class Listening : std::uint8_t { NotYet, Yes, Failed };
   Listening listening = Listening::NotYet;
+  ListenProblem problem = ListenProblem::None;
 
   bool taken(Seat which) const { return which < 32 && (seats & (1u << which)) != 0; }
   bool isQuiet(Seat which) const { return which < 32 && (quiet & (1u << which)) != 0; }
@@ -285,7 +287,8 @@ private:
     quietSeats_ = 0;
     hostQuiet_ = false;
     listening_ = BridgeState::Listening::NotYet;
-    problem_.clear();
+    problem_ = ListenProblem::None;
+    error_.clear();
     publish();
   }
   void start(BridgeState::Role role, Service::Endpoint endpoint) {
@@ -306,8 +309,8 @@ private:
         "bridge", std::move(endpoint),
         FrameService::Handlers{
             .onListening =
-                [this, handOn](std::string problem) {
-                  handOn([this, problem = std::move(problem)] { listening(problem); });
+                [this, handOn](ListenProblem why, std::string error) {
+                  handOn([this, why, error = std::move(error)] { listening(why, error); });
                 },
             .onFrame =
                 [this, handOn](std::uint32_t from, std::string frame) {
@@ -331,15 +334,22 @@ private:
   }
 
   // (hosting) its port is open, or why it can't be
-  void listening(const std::string &problem) {
+  void listening(ListenProblem why, const std::string &error) {
     using Listening = BridgeState::Listening;
-    if (!problem.empty())
-      logger().warn("Can't host yet: {} (trying again every 2 s)", problem);
-    else if (listening_ == Listening::Failed)
+    const bool open = why == ListenProblem::None, failed = listening_ == Listening::Failed;
+    listening_ = open ? Listening::Yes : Listening::Failed;
+    problem_ = why;
+    error_ = error;
+    if (!open)
+      logger().warn("Can't host yet: {}", errorWords());
+    else if (failed)
       logger().info("Hosting now: port {} is open", port_);
-    listening_ = problem.empty() ? Listening::Yes : Listening::Failed;
-    problem_ = problem;
     publish();
+  }
+  // The error, and that it's tried again (not said with no network, as
+  // nothing may be running to try)
+  std::string errorWords() const {
+    return error_ + (problem_ == ListenProblem::NoNetwork ? "" : " (trying again every 2 s)");
   }
   void connected(std::uint32_t) {
     if (role_ == BridgeState::Role::Joining && service_) {
@@ -609,7 +619,8 @@ private:
                                 role_ == BridgeState::Role::Off ? std::uint16_t(0) : activePort_,
                             .seats = takenSeats(),
                             .quiet = quietSeats(),
-                            .listening = listening_};
+                            .listening = listening_,
+                            .problem = problem_};
     publishState(state);
     if (state != published_) {
       published_ = state;
@@ -618,8 +629,8 @@ private:
     std::string status;
     switch (role_) {
     case BridgeState::Role::Hosting:
-      if (!problem_.empty()) {
-        status = "can't host yet: " + problem_ + " (trying again every 2 s)";
+      if (listening_ == BridgeState::Listening::Failed) {
+        status = "can't host yet: " + errorWords();
         break;
       }
       status = "hosting on port " + std::to_string(port_) +
@@ -656,7 +667,8 @@ private:
   std::string code_;
   std::string refused_; // why the host refused this device, while it's off
   BridgeState::Listening listening_ = BridgeState::Listening::NotYet; // (the host) its port
-  std::string problem_;                                               // ...and why it can't be open
+  ListenProblem problem_ = ListenProblem::None;                       // ...and why it can't be open
+  std::string error_;                                                 // ...as the system says it
   std::uint32_t joinerSeats_ = 0; // (a joiner: the seats the host last sent)
   std::uint32_t quietSeats_ = 0;  // (the host: seats gone quiet; a joiner: as the host last sent)
   bool hostQuiet_ = false;        // (a joiner) its link to the host gone quiet

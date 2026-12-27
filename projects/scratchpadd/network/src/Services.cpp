@@ -35,6 +35,12 @@ std::vector<Service *> Services::all() const {
   return services_;
 }
 
+void Services::forEach(const std::function<void(Service &)> &what) const {
+  std::lock_guard lock(mutex_);
+  for (Service *service : services_)
+    what(*service);
+}
+
 void Services::listen(std::function<void(Service *, Service *)> onChange) {
   std::lock_guard lock(mutex_);
   onChange_ = std::move(onChange);

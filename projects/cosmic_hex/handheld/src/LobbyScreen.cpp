@@ -133,6 +133,10 @@ LobbyScreen::Outcome LobbyScreen::touch(int x, int y, double now) {
   return press(Key::Confirm, now);
 }
 
+std::string LobbyScreen::lineOverCode() const {
+  return problem_.empty() ? "Others join with this code" : "No one can join yet: " + problem_;
+}
+
 void LobbyScreen::draw(ScratchPadd::Canvas &canvas, double now) {
   const float k = designScale(width_), middle = static_cast<float>(width_) / 2;
   const float big = k >= 1.2f ? 2.5f : 2;
@@ -141,10 +145,8 @@ void LobbyScreen::draw(ScratchPadd::Canvas &canvas, double now) {
   // The host's code, big, for the others to type; or whose table this is
   if (hosting_) {
     canvas.textCentred(middle, 10 * k, "YOUR TABLE", Palette::kWords, big);
-    if (problem_.empty())
-      canvas.textCentred(middle, 25 * k, "Others join with this code", Palette::kDimWords);
-    else
-      canvas.textCentred(middle, 25 * k, "No one can join yet: " + problem_, Palette::kHighlight);
+    canvas.textCentred(middle, 25 * k, lineOverCode(),
+                       problem_.empty() ? Palette::kDimWords : Palette::kHighlight);
     canvas.textCentred(middle, 39 * k, code_, Palette::kHighlight, big + 0.5f);
     canvas.textCentred(middle, 54 * k, "at " + address_, Palette::kSoftWords);
   } else {

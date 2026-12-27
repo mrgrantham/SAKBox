@@ -53,6 +53,19 @@ std::string describeError(int code) {
 #endif
 }
 
+// What an error means to someone listening on a port. (Windows' WSAEACCES isn't
+// taken for one in use: it's given for a port Windows keeps back, too)
+ListenProblem listenProblemOf(int code) {
+#if defined(_WIN32)
+  constexpr int kInUse = WSAEADDRINUSE, kNetworkDown = WSAENETDOWN;
+#else
+  constexpr int kInUse = EADDRINUSE, kNetworkDown = ENETDOWN;
+#endif
+  if (code == kInUse)
+    return ListenProblem::PortInUse;
+  return code == kNetworkDown ? ListenProblem::NoNetwork : ListenProblem::Other;
+}
+
 // (Winsock's SOCKET, or a file descriptor, as the platform's call takes it)
 auto native(Socket::Handle handle) {
 #if defined(_WIN32)
@@ -291,12 +304,20 @@ void Socket::close() {
     closeHandle(std::exchange(handle_, kNone));
 }
 
-Socket Socket::listenTcp(std::uint16_t port, std::string &error) {
-  if (!start(error))
+Socket Socket::listenTcp(std::uint16_t port, std::string &error, ListenProblem *why) {
+  const auto say = [why](ListenProblem problem) {
+    if (why)
+      *why = problem;
+  };
+  if (!start(error)) {
+    say(ListenProblem::NoNetwork);
     return {};
+  }
   Socket socket(static_cast<Handle>(::socket(AF_INET, SOCK_STREAM, 0)));
   if (!socket.valid()) {
-    error = "no socket: " + describeError(lastError());
+    const int code = lastError();
+    error = "no socket: " + describeError(code);
+    say(listenProblemOf(code));
     return {};
   }
   int yes = 1;
@@ -318,9 +339,12 @@ Socket Socket::listenTcp(std::uint16_t port, std::string &error) {
   sockaddr_in at = addressOf(INADDR_ANY, port);
   if (::bind(native(socket.handle_), reinterpret_cast<sockaddr *>(&at), sizeof at) != 0 ||
       ::listen(native(socket.handle_), 4) != 0) {
-    error = "port " + std::to_string(port) + ": " + describeError(lastError());
+    const int code = lastError();
+    error = "port " + std::to_string(port) + ": " + describeError(code);
+    say(listenProblemOf(code));
     return {};
   }
+  say(ListenProblem::None);
   socket.setNonBlocking();
   return socket;
 }

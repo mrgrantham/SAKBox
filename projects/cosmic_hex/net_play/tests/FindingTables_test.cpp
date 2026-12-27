@@ -25,6 +25,7 @@
 #include <chrono>
 #include <mutex>
 #include <string>
+#include <tuple>
 #include <vector>
 
 using namespace CosmicHex;
@@ -89,6 +90,20 @@ private:
   std::mutex mutex_;
   Handheld::TableNews news_;
   std::vector<Handheld::TableNearby> nearby_;
+};
+
+// The network played by the test: whatever would listen can't, for this reason
+class NothingListens {
+public:
+  NothingListens(Network::ListenProblem why, const std::string &error) {
+    Network::services().listen([why, error](Network::Service *added, Network::Service *) {
+      if (added)
+        added->listening(why, error);
+    });
+  }
+  ~NothingListens() { Network::services().listen(nullptr); }
+  NothingListens(const NothingListens &) = delete;
+  NothingListens &operator=(const NothingListens &) = delete;
 };
 
 using HostDevice = Running<Network::NetworkPadd, TestBridge, TestBeacon, HostTablePadd,
@@ -197,9 +212,34 @@ TEST(FindingTablesTest, ATableNoOneCanReachIsntAnnounced) {
     const Handheld::TableNews news = hostScreens.news();
     return news.stage == Stage::Lobby && !news.problem.empty();
   }));
+  EXPECT_EQ(hostScreens.news().problem, Handheld::TableNews::portInUse(gPort));
   EXPECT_FALSE(eventually([&] { return !joinerScreens.nearby().empty(); }, 1s));
 
   holding.close();
   EXPECT_TRUE(eventually([&] { return joinerScreens.nearby().size() == 1; }));
   EXPECT_EQ(hostScreens.news().problem, "");
+}
+
+// A table no one can reach for another reason than its port: its host's screen
+// says which it is in a player's words, never that the port's in use, nor the
+// system's own words
+TEST(FindingTablesTest, AHostIsToldWhyNoOneCanJoin) {
+  gPort = 5007;
+  gBeaconPort = freshUdpPort();
+  using Problem = Network::ListenProblem;
+  for (const auto &[why, error, words] :
+       {std::tuple{Problem::Other, "port 5007: Permission denied",
+                   Handheld::TableNews::kSomethingElse},
+        std::tuple{Problem::Other, "no socket: Too many open files",
+                   Handheld::TableNews::kSomethingElse},
+        std::tuple{Problem::NoNetwork, "no network (Wi-Fi off?)",
+                   Handheld::TableNews::kNoNetwork}}) {
+    const NothingListens network(why, error);
+    Running<TestBridge, TestBeacon, HostTablePadd, SeatTablePadd, ScreensPadd> host;
+    ScreensPadd &screens = host.padd<ScreensPadd>();
+    onPaddThread(host.padd<HostTablePadd>(), [](HostTablePadd &p) { p.openWith({}); });
+    screens.ask(Handheld::OpenTable{.name = "James", .code = kCode});
+    EXPECT_TRUE(eventually([&] { return !screens.news().problem.empty(); })) << error;
+    EXPECT_EQ(screens.news().problem, words) << error;
+  }
 }

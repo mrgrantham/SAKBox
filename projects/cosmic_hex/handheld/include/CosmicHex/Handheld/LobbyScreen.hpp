@@ -55,6 +55,8 @@ public:
   TableLobby choices() const { return chosen_; }
 
   void draw(ScratchPadd::Canvas &canvas, double now);
+  // The host's line over the code: to join with it, or why no one can yet
+  std::string lineOverCode() const;
   const std::vector<ScratchPadd::Buttons::Button> &buttons() const { return buttons_.buttons(); }
   // Whether a button's press glow is still fading
   bool pressing(double now) const { return buttons_.pressing(now); }

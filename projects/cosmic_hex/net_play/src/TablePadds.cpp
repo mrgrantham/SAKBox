@@ -319,15 +319,32 @@ void SeatTablePadd::sendNow(const ToHost &message) {
       message);
 }
 
+namespace {
+
+// Why no one can join the table hosted here, in a player's words
+std::string whyNoOneCanJoin(const Network::BridgeState &bridge) {
+  switch (bridge.problem) {
+  case Network::ListenProblem::None:
+    return {};
+  case Network::ListenProblem::PortInUse:
+    return Handheld::TableNews::portInUse(bridge.port);
+  case Network::ListenProblem::NoNetwork:
+    return Handheld::TableNews::kNoNetwork;
+  case Network::ListenProblem::Other:
+    break;
+  }
+  return Handheld::TableNews::kSomethingElse;
+}
+
+} // namespace
+
 void SeatTablePadd::repeat() {
   const Network::BridgeState bridge = currentState<Network::BridgeState>().value;
   const bool seated =
       bridge.seat != Network::kNoSeat && (bridge.role == Network::BridgeState::Role::Joined ||
                                           bridge.role == Network::BridgeState::Role::Hosting);
   table_.linked(seated, Clock::now());
-  problem_ = bridge.listening == Network::BridgeState::Listening::Failed
-                 ? "port " + std::to_string(bridge.port) + " is in use"
-                 : std::string();
+  problem_ = whyNoOneCanJoin(bridge);
   onward();
 }
 

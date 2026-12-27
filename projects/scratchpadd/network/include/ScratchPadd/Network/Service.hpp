@@ -13,6 +13,8 @@
 // services(), where NetworkPadd finds them, as Storage's sources are.
 #pragma once
 
+#include <ScratchPadd/Network/Sockets.hpp>
+
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -76,10 +78,11 @@ public:
   virtual Endpoint endpoint() const = 0;
 
   // On the loop's thread
-  // (a listening service) its port is open: an empty `problem`; or it can't
-  // be, and why ("port 5007: Address already in use"), told once: the loop
-  // tries again every Loop::kRetry, and tells it when it's open
-  virtual void listening(const std::string & /*problem*/) {}
+  // (a listening service) its port is open: no problem, and no error; or it
+  // can't be, and why ("port 5007: Address already in use"), told once: the
+  // loop tries again every Loop::kRetry, and tells it when it's open. (With no
+  // network there's no loop: NetworkPadd tells it, on a padd's thread)
+  virtual void listening(ListenProblem /*why*/, const std::string & /*error*/) {}
   virtual void connected(Connection &) {}
   virtual void received(Connection &, std::string_view) {}
   virtual void pump(Connection &) {}
@@ -111,6 +114,8 @@ public:
   void add(Service *service);
   void remove(Service *service);
   std::vector<Service *> all() const;
+  // Each, none of them let go of meanwhile (`what` adds and removes none)
+  void forEach(const std::function<void(Service &)> &what) const;
   void listen(std::function<void(Service *added, Service *removed)> onChange);
 
 private:
