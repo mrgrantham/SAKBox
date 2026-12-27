@@ -61,8 +61,9 @@ std::string testTag() {
 }
 std::string keyboardName() { return "SAKBox key " + testTag(); }
 
-template <typename Condition> bool eventually(Condition condition) {
-  const auto deadline = std::chrono::steady_clock::now() + 5s;
+template <typename Condition>
+bool eventually(Condition condition, std::chrono::seconds within = 5s) {
+  const auto deadline = std::chrono::steady_clock::now() + within;
   while (!condition()) {
     if (std::chrono::steady_clock::now() > deadline)
       return false;
@@ -165,8 +166,9 @@ public:
                                        std::regex(R"(Association Id\s+(\{[0-9A-Fa-f-]+\}))")))
       return nullptr;
     auto keyboard = std::unique_ptr<LoopbackKeyboard>(new LoopbackKeyboard(association[1]));
-    // Its A side, once this program's MIDI sees it
-    if (!eventually([&] { return keyboard->openPortNamed(sender); }))
+    // Its A side, once this program's MIDI sees it (the first after Windows
+    // starts waits for its MIDI service to: over 5 s on a busy machine)
+    if (!eventually([&] { return keyboard->openPortNamed(sender); }, 30s))
       return nullptr;
     return keyboard;
   }

@@ -19,8 +19,10 @@
 namespace {
 
 namespace MS = ScratchPadd::MemoryStats;
-// (its std::function's size is the library's: 64 bytes with Microsoft's)
-constexpr std::size_t kJobBytes = sizeof(ScratchPadd::WorkQueue::Job);
+// The most a job takes: its own size, which is the library's (std::function is
+// twice as big with Microsoft's), and what an allocator rounds that up by
+// (glibc's gives 56 bytes for 48). Two jobs' room would be more.
+constexpr std::size_t kJobBytes = sizeof(ScratchPadd::WorkQueue::Job) + 16;
 
 class MainThreadPadd : public ScratchPadd::Base {
 public:
