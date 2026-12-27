@@ -347,7 +347,7 @@ private:
   void placeOnBoard(std::vector<Action> places, bool endsTrading);
   bool startPlacing_ = false;    // (Placing: the start's)
   bool blockadePlacing_ = false; // (Placing: the blockade's planet)
-  bool blockadeSaid_ = false;    // (nowhere to go: said once, the move queued)
+  bool blockadeSaid_ = false;    // (nowhere to go: said, the move queued, once while it's yours)
   void followBlockade(const State &state, const std::vector<Action> &legal);
   std::optional<Action> chosen_; // (Placing: touched, for Confirm to place)
   bool pointerAway_ = false;     // (pointerPlace: put away, until the next touch or press)

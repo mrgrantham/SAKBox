@@ -102,6 +102,7 @@ void BottomScreen::follow(const State &state, const std::vector<Action> &legal, 
       mode_ = Mode::Board;
     startPlacing_ = false;
     chosen_.reset();
+    blockadeSaid_ = false; // (still to move when it's yours again: its move was lost on its way)
     return;
   }
   // An offer to you, or a counter to yours: the trade room, by itself, to

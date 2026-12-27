@@ -941,6 +941,25 @@ TEST(BottomScreenTest, TheTradeRoomMakesABankTrade) {
   }
 }
 
+// A 7 with no planet turned over yet: the blockade stays, the only move, made
+// for you: once, however often the panel's told the same state; and again when
+// it's still yours after that (a move lost with its link, between devices: sent
+// once only, the game stopped for good)
+TEST(BottomScreenTest, ABlockadeWithNowhereToGoIsMadeAgainIfItWasLost) {
+  State state = TestTables::playedUntil([](const State &s) { return s.phase == Phase::Main; });
+  state.phase = Phase::Blockade;
+  const std::vector<Action> stays{{Kind::MoveBlockade, -1, -1}};
+  BottomScreen screen(kWidth, kHeight);
+  for (int time = 0; time < 2; ++time) {
+    screen.update(state, stays, true);
+    screen.update(state, stays, true);
+    EXPECT_EQ(screen.nextQueued(), stays.front()) << time;
+    screen.update(state, stays, true);
+    EXPECT_EQ(screen.nextQueued(), std::nullopt) << time;
+    screen.update(state, {}, false); // (on its way; then lost)
+  }
+}
+
 // The blockade (a 7): the planets it can go to marked; a touch on one
 // chooses it, Confirm moves it (or asks whom to steal from). With nowhere
 // to go, the only move is queued for the app, and it says so
