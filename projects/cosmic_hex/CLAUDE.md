@@ -19,11 +19,10 @@ bazel run //projects/cosmic_hex/3ds:cosmic-hex-3ds      # Azahar
 - `cosmic-hex-ds-watch` and `cosmic-hex-3ds-watch` play four bots by themselves and show frame costs and memory.
 - A console build can take 10 minutes when much has changed.
 
-**Record it on a Mac**, playing itself against a bot with no window shown, ten frames a second at most as PNGs, until it's stopped:
+**Record it on a Mac**, playing itself against a bot with no window shown, ten frames a second as PNGs, until it's stopped:
 
 ```sh
 bazel build -c opt //projects/cosmic_hex/desktop:cosmic_hex
-mkdir -p /tmp/frames
 bazel-bin/projects/cosmic_hex/desktop/cosmic_hex --size 1440,900 --record /tmp/frames \
     --demo host --code K7QM --people 1 --after 20
 ```
