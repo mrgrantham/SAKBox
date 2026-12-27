@@ -4,20 +4,34 @@ Put a WAV file here, named after a moment of the game, and the game plays it the
 
 Type the commands here in a terminal, from the repository's top folder (the one with `projects` in it). [Its README](../../../README.md) says what to install first.
 
+A WAV from an MP3 (or an M4A, an AIFF, a FLAC), with what a Mac has:
+
 ```sh
-# A WAV from an MP3 (or an M4A, an AIFF, a FLAC), with what a Mac has:
 afconvert -f WAVE -d LEI16@48000 ~/Desktop/throw.mp3 ~/Desktop/dice-throw.wav
+```
 
-# How it will sound on each platform, before building the game:
+How it will sound on each platform, before building the game:
+
+```sh
 bazel run //projects/cosmic_hex/sounds:hear -- ~/Desktop/dice-throw.wav
+```
 
-# Into the game:
+Into the game:
+
+```sh
 cp ~/Desktop/dice-throw.wav projects/cosmic_hex/sounds/
+```
 
-# ...and the game built with it, and started:
-bazel run -c opt //projects/cosmic_hex/desktop:cosmic_hex    # on this computer
-bazel run //projects/cosmic_hex/ds:cosmic-hex-ds             # the DS's, in an emulator
-bazel run //projects/cosmic_hex/3ds:cosmic-hex-3ds           # the 3DS's, in an emulator
+Then the game built with it, and started. One of these: on this computer, on a DS in an emulator, or on a 3DS in an emulator.
+
+```sh
+bazel run -c opt //projects/cosmic_hex/desktop:cosmic_hex
+```
+```sh
+bazel run //projects/cosmic_hex/ds:cosmic-hex-ds
+```
+```sh
+bazel run //projects/cosmic_hex/3ds:cosmic-hex-3ds
 ```
 
 The DS's and the 3DS's need Docker running (`colima start` on a Mac), and can take ten minutes the first time.
@@ -94,10 +108,16 @@ The game's own tunes are on the vibraphone everywhere (MIDI's instrument 12): as
 
 ## Hear it first
 
+For the moment a file's named after; for another moment (`dice-throw`, or `dice-throw.ds` for the DS's own); and for everything in this folder:
+
 ```sh
-bazel run //projects/cosmic_hex/sounds:hear -- FILE          # for the moment it's named after
-bazel run //projects/cosmic_hex/sounds:hear -- FILE NAME     # for another: dice-throw, or dice-throw.ds
-bazel run //projects/cosmic_hex/sounds:hear                  # everything in this folder
+bazel run //projects/cosmic_hex/sounds:hear -- FILE
+```
+```sh
+bazel run //projects/cosmic_hex/sounds:hear -- FILE NAME
+```
+```sh
+bazel run //projects/cosmic_hex/sounds:hear
 ```
 
 It makes what the build would make, puts it through each platform's own player, writes what comes out of each as a WAV to listen to (in `.audio-samples/cosmic_hex`), and says how long it is, how loud beside the game's own, and what room is left.
