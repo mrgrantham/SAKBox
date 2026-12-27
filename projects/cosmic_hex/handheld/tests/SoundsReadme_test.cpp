@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <optional>
 #include <string>
@@ -110,8 +111,10 @@ TEST(SoundsReadmeTest, SaysWhatIsLeftOnEachPlatform) {
        {std::tuple{Platform::ThreeDs, SoundBudget::kThreeDsRate, "1 MB"},
         std::tuple{Platform::Desktop, SoundBudget::kDesktopRate, "1.5 MB"}}) {
     const Packed packed = withNoFiles(platform);
-    const double seconds = static_cast<double>(packed.share - packed.takes) /
-                           static_cast<double>(SoundBudget::kMixedFrameBytes) / rate;
+    const std::size_t frame =
+        SoundBudget::kMixedFrameBytes + (platform == Platform::ThreeDs ? sizeof(std::int16_t) : 0);
+    const double seconds =
+        static_cast<double>(packed.share - packed.takes) / static_cast<double>(frame) / rate;
     const std::string words = std::string(room) + ", " +
                               printed("%.1f", std::floor(seconds * 10) / 10) + " s of sound left";
     EXPECT_TRUE(says(words)) << words;

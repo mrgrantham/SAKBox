@@ -81,7 +81,7 @@ The game's own tunes are on the vibraphone everywhere (MIDI's instrument 12): as
 | Samples a second | 12,000 | 32,728 | 48,000 |
 | So it holds sound up to | 5.5 kHz: hisses and clicks go dull | 15 kHz | 22 kHz |
 | Kept as | 4 bits a sample, a little hiss of its own | 16 bits | 16 bits |
-| Room for every sound together | 24 KB, 1,264 bytes of it left | 1 MB, 1.2 s of sound left | 1.5 MB, 1.3 s of sound left |
+| Room for every sound together | 24 KB, 1,264 bytes of it left | 1 MB, 0.9 s of sound left | 1.5 MB, 1.3 s of sound left |
 | A tune | Its notes' starts only: each rings for a second and a half | All of it | All of it |
 | A tune's instruments | One, and one knock for the drums | Its own, simply made, and a drum kit | The same as a 3DS |
 

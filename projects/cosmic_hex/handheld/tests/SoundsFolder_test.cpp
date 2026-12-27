@@ -303,6 +303,28 @@ TEST(SoundsFolderTest, AMadeSoundNothingPlaysIsntCarried) {
   EXPECT_EQ(soundNamed(folder.packed(Platform::Ds), "place"), nullptr);
 }
 
+// What a file takes of its platform's share: on a DS its 4 bits a sample; on a
+// desktop as the mixer holds it; on a 3DS, with little memory and the program
+// in it, its 16 bits there as well
+TEST(SoundsFolderTest, WhatAFileTakes) {
+  Folder folder;
+  folder.addTone("tap.wav", 700, 0.1);
+  const auto takenOn = [&](Platform platform) {
+    const Packed packed = folder.packed(platform);
+    const PackedSound *file = soundNamed(packed, "tap.wav");
+    return file ? std::pair{file->takes, file->bytes.size()}
+                : std::pair<std::size_t, std::size_t>{};
+  };
+  const auto [ds, dsBytes] = takenOn(Platform::Ds);
+  EXPECT_EQ(ds, dsBytes + 76);
+  const auto [threeDs, threeDsBytes] = takenOn(Platform::ThreeDs);
+  EXPECT_EQ(threeDsBytes, 2u * 3273);
+  EXPECT_EQ(threeDs, 3273u * (8 + 2) + 256);
+  const auto [desktop, desktopBytes] = takenOn(Platform::Desktop);
+  EXPECT_EQ(desktopBytes, 2u * 4800);
+  EXPECT_EQ(desktop, 4800u * 8 + 256);
+}
+
 TEST(SoundsFolderTest, WhatsWrongWithAFileIsSaid) {
   const auto saidOf = [](const std::string &name, const std::vector<std::uint8_t> &bytes) {
     Folder folder;
@@ -501,11 +523,11 @@ TEST(SoundsFolderTest, WhatNoPlatformCanPlayIsSaid) {
 TEST(SoundsFolderTest, TooMuchTogetherIsSaid) {
   Folder folder;
   folder.addTone("banner.wav", 700, 0.3);
-  folder.addTone("build.wav", 700, 0.9);
+  folder.addTone("build.wav", 700, 0.5);
   const std::string said = folder.problem(Platform::Ds);
   EXPECT_TRUE(has(said, "together the sounds take")) << said;
   EXPECT_TRUE(has(said, "bytes on the DS, which has 24,576 for them")) << said;
-  EXPECT_TRUE(has(said, "build.wav 5,480 (0.90 s) and banner.wav")) << said; // (the largest first)
+  EXPECT_TRUE(has(said, "build.wav 3,080 (0.50 s) and banner.wav")) << said; // (the largest first)
   EXPECT_TRUE(has(said, "a smaller one of its own (build.ds.wav)")) << said;
   folder.packed(Platform::ThreeDs);
   folder.packed(Platform::Desktop);

@@ -127,6 +127,9 @@ std::optional<PackedSound> filesSound(Platform platform, SoundMoment moment,
     sound.bytes = SoundFiles::bytesOf(samples);
     sound.seconds = static_cast<double>(samples.size()) / sound.rate;
     sound.takes = mixedBytes(samples.size());
+    // (a 3DS's program is in the same memory, this in it; a desktop has plenty)
+    if (platform == Platform::ThreeDs)
+      sound.takes += sound.bytes.size();
   }
   return sound;
 }

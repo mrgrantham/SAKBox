@@ -15,7 +15,8 @@ inline constexpr std::size_t kDsBytes = 24 * 1024;
 // The 3DS's and a desktop's: the sounds as the mixer holds them, in float,
 // stereo, at its rate: four seconds of sound in each (a desktop's rate is
 // half as high again, so its share is too: at 1 MB the made sounds were
-// 9 KB over)
+// 9 KB over); a 3DS's with a person's files as the program carries them too,
+// 16 bits a sample, as that's the same memory
 inline constexpr std::size_t kThreeDsBytes = 1024 * 1024;
 inline constexpr std::size_t kDesktopBytes = 1536 * 1024;
 inline constexpr std::size_t kMixedFrameBytes = 2 * sizeof(float);
