@@ -74,8 +74,9 @@ selects.config_setting_group(
 # its keyboard and mouse, and the backend hooks it calls
 # (WindowBackend.hpp); the extras' API (Desktop.hpp), which each backend
 # defines; what they work out the same way before a GPU has any part in it
-# (TextureChecks.hpp, Loaded.hpp, View.hpp, FrameDraws.hpp); and the overlay's text and its
-# font (//projects/scratchpadd/scene/overlay_text, shared with the 3DS)
+# (TextureChecks.hpp, Loaded.hpp, View.hpp, FrameDraws.hpp,
+# FrameUniforms.hpp); and the overlay's text and its font
+# (//projects/scratchpadd/scene/overlay_text, shared with the 3DS)
 cc_library(
     name = "window",
     # The desktop's Display (its GLFW window and input). On the web there's no
@@ -130,6 +131,7 @@ cc_library(
     ],
 ) for name in [
     "FrameDraws",
+    "FrameUniforms",
     "Loaded",
     "View",
 ]]

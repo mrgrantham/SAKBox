@@ -6,6 +6,7 @@
 
 #include <ScratchPadd/Scene/Desktop/Display.hpp>
 #include <ScratchPadd/Scene/Desktop/FrameDraws.hpp>
+#include <ScratchPadd/Scene/Desktop/FrameUniforms.hpp>
 #include <ScratchPadd/Scene/Desktop/Loaded.hpp>
 #include <ScratchPadd/Scene/Desktop/View.hpp>
 #include <ScratchPadd/Scene/OutlineHull.hpp>
@@ -170,22 +171,10 @@ struct Renderer::Backend {
   // Destroys a texture once nothing draws it: the frame being recorded, if
   // there's one, may
   void letGo(LoadedTexture &texture);
-  Environment environment; // (toon bands, outlines)
-  View view;               // what's drawn next is seen in it (beginFrame's, beginView's)
-  // The uniforms each draw shares (the shaders' Frame), and Desktop.hpp's
-  // vertex snapping, for the rest of the frame
-  struct FrameUniforms {
-    float viewProj[16];
-    float viewport[2];
-    float pad0[2];
-    float ambient[4];
-    float lightDirections[4][4];
-    float lightColours[4][4];
-    float fogColour[4];
-    float fogDensity;
-    int lightCount;
-    float pad1[2];
-  } frameUniforms{}; // (this frame's; each view's camera written into it)
+  Environment environment;       // (toon bands, outlines)
+  View view;                     // what's drawn next is seen in it (beginFrame's, beginView's)
+  FrameUniforms frameUniforms{}; // this frame's, with the view's camera in it
+  // Desktop.hpp's vertex snapping, for the rest of the frame
   float worldSnap = 0, screenSnap = 0;
 };
 

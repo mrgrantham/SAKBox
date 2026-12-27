@@ -22,9 +22,9 @@ namespace ScratchPadd::Scene {
 
 namespace {
 
-// Frame matches Backend::FrameUniforms; Draw, the push constants,
-// DrawConstants below. y is up in clip space, as OpenGL has it: the
-// viewport is flipped to match.
+// Frame matches FrameUniforms (FrameUniforms.hpp); Draw, the push constants,
+// DrawConstants below. y is up in clip space, as OpenGL has it: the viewport
+// is flipped to match.
 const char *kSceneVertex = R"(#version 450
 layout(set = 0, binding = 0) uniform Frame {
   mat4 viewProj;
@@ -952,26 +952,7 @@ void Renderer::beginFrame(const Camera &camera, const Environment &environment) 
   const int width = b.display.pixelWidth(), height = b.display.pixelHeight();
   s.resize(width, height);
 
-  Backend::FrameUniforms &f = b.frameUniforms;
-  f = {};
-  const glm::vec3 ambient = toGlm(environment.ambient);
-  f.ambient[0] = ambient.r;
-  f.ambient[1] = ambient.g;
-  f.ambient[2] = ambient.b;
-  for (unsigned i = 0; i < environment.lightCount; ++i) {
-    const glm::vec3 direction = glm::normalize(toGlm(environment.lights[i].direction));
-    const glm::vec3 lightColour = toGlm(environment.lights[i].colour);
-    for (int c = 0; c < 3; ++c) {
-      f.lightDirections[i][c] = direction[c];
-      f.lightColours[i][c] = lightColour[c];
-    }
-  }
-  f.lightCount = static_cast<int>(environment.lightCount);
-  const glm::vec3 fog = toGlm(environment.fog.colour);
-  f.fogColour[0] = fog.r;
-  f.fogColour[1] = fog.g;
-  f.fogColour[2] = fog.b;
-  f.fogDensity = environment.fog.density;
+  b.frameUniforms = FrameUniforms::of(environment);
 
   const VkCommandBufferBeginInfo begin{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
                                        .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
@@ -1062,15 +1043,12 @@ void Renderer::beginFrame(const Camera &camera, const Environment &environment) 
 
 void Renderer::Backend::useCamera(const Camera &camera, PixelRect rect) {
   view = View(camera, rect, DepthRange::ZeroToOne);
-  FrameUniforms &f = frameUniforms;
-  std::memcpy(f.viewProj, glm::value_ptr(view.viewProj), sizeof(f.viewProj));
-  f.viewport[0] = static_cast<float>(rect.width);
-  f.viewport[1] = static_cast<float>(rect.height);
+  frameUniforms.seenIn(view);
   const int slot = std::min(views, kMostViews - 1);
   views = std::min(views + 1, kMostViews);
   std::memcpy(static_cast<std::byte *>(frameUniformBuffer.mapped) +
                   kViewStride * static_cast<VkDeviceSize>(slot),
-              &f, sizeof(f));
+              &frameUniforms, sizeof(frameUniforms));
   VkCommandBuffer commands = surface.commands;
   vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, sceneLayout, 0, 1,
                           &frameSets[static_cast<std::size_t>(slot)], 0, nullptr);

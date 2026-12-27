@@ -22,7 +22,7 @@ namespace ScratchPadd::Scene {
 namespace {
 
 // The backend's shaders, in Metal's shading language: the OpenGL backend's,
-// translated by hand. Frame and Draw match Backend::FrameUniforms and
+// translated by hand. Frame matches FrameUniforms (FrameUniforms.hpp); Draw,
 // DrawUniforms below.
 const char *kShaders = R"(
 #include <metal_stdlib>
@@ -766,43 +766,21 @@ void Renderer::beginFrame(const Camera &camera, const Environment &environment) 
   depth->setClearDepth(1.0);
   b.encoder = b.commands->renderCommandEncoder(pass)->retain();
 
-  Backend::FrameUniforms &f = b.frameUniforms;
-  f = {};
-  const glm::vec3 ambient = toGlm(environment.ambient);
-  f.ambient[0] = ambient.r;
-  f.ambient[1] = ambient.g;
-  f.ambient[2] = ambient.b;
-  for (unsigned i = 0; i < environment.lightCount; ++i) {
-    const glm::vec3 direction = glm::normalize(toGlm(environment.lights[i].direction));
-    const glm::vec3 lightColour = toGlm(environment.lights[i].colour);
-    for (int c = 0; c < 3; ++c) {
-      f.lightDirections[i][c] = direction[c];
-      f.lightColours[i][c] = lightColour[c];
-    }
-  }
-  f.lightCount = static_cast<int>(environment.lightCount);
-  const glm::vec3 fog = toGlm(environment.fog.colour);
-  f.fogColour[0] = fog.r;
-  f.fogColour[1] = fog.g;
-  f.fogColour[2] = fog.b;
-  f.fogDensity = environment.fog.density;
+  b.frameUniforms = FrameUniforms::of(environment);
   b.useCamera(camera, {0, 0, width, height});
 }
 
 void Renderer::Backend::useCamera(const Camera &camera, PixelRect rect) {
   view = View(camera, rect, DepthRange::ZeroToOne);
-  FrameUniforms &f = frameUniforms;
-  std::memcpy(f.viewProj, glm::value_ptr(view.viewProj), sizeof(f.viewProj));
-  f.viewport[0] = static_cast<float>(rect.width);
-  f.viewport[1] = static_cast<float>(rect.height);
+  frameUniforms.seenIn(view);
   encoder->setViewport(MTL::Viewport{static_cast<double>(rect.x), static_cast<double>(rect.y),
                                      static_cast<double>(rect.width),
                                      static_cast<double>(rect.height), 0.0, 1.0});
   encoder->setScissorRect(MTL::ScissorRect{
       static_cast<NS::UInteger>(rect.x), static_cast<NS::UInteger>(rect.y),
       static_cast<NS::UInteger>(rect.width), static_cast<NS::UInteger>(rect.height)});
-  encoder->setVertexBytes(&f, sizeof(f), kFrameBuffer);
-  encoder->setFragmentBytes(&f, sizeof(f), kFrameBuffer);
+  encoder->setVertexBytes(&frameUniforms, sizeof(frameUniforms), kFrameBuffer);
+  encoder->setFragmentBytes(&frameUniforms, sizeof(frameUniforms), kFrameBuffer);
 }
 
 void Renderer::Backend::drawLater() {
