@@ -59,7 +59,12 @@ A tune's file is `NAME.mid`:
 - **How long:** about as long as the game's own. The moments come quickly, and a long one is still going when the next starts.
 - **How loud:** as you'd save any sound, its loudest just under full. The game plays each moment at a level of its own, so a touch stays softer than a roll, and doesn't make a quiet file louder. `hear` says how yours compares with the game's own; within about 3 dB it sits well with the rest. To change it, use the program you made it in (GarageBand or Audacity, say).
 
-**A tune: a MIDI file**, as music programs export it (MuseScore, Logic). The notes, their lengths and how hard they're played are kept; which instruments it asks for isn't: the game has one, like a vibraphone, and percussion plays its knock. A looping tune starts again where the file ends. A recording can't be a tune.
+**A tune: a MIDI file**, as music programs export it (MuseScore, Logic). A looping tune starts again where the file ends. A recording can't be a tune. What plays it isn't what you heard in that program:
+
+- **A Mac, Windows, Linux and a 3DS** play all of it, its fades, bends and pedal too, on the game's own simple instruments: the nearest of 16 kinds to each it asks for (piano, guitar, bass, strings, brass and so on), or a piano where it asks for none. Its drums (MIDI's channel 10) are a drum kit.
+- **A DS** plays every note on one instrument, like a vibraphone, whichever the file asks for, and every drum as the same knock. A fade, a bend or the pedal does nothing there; how hard each note is played does.
+
+The game's own tunes are on the vibraphone everywhere (MIDI's instrument 12): ask for that to sound like them.
 
 ## What each platform makes of it
 
@@ -70,6 +75,7 @@ A tune's file is `NAME.mid`:
 | Kept as | 4 bits a sample, a little hiss of its own | 16 bits | 16 bits |
 | Room for every sound together | 24 KB, 1,264 bytes of it left | 1 MB, 1.2 s of sound left | 1.5 MB, 1.3 s of sound left |
 | A tune | Its notes' starts only: each rings for a second and a half | All of it | All of it |
+| A tune's instruments | One, and one knock for the drums | Its own, simply made, and a drum kit | The same as a 3DS |
 
 **The DS has very little left.** A tenth of a second takes 600 bytes there and each sound 80 more, so what's left is about 0.2 s. To make room:
 
