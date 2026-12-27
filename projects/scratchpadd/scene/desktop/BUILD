@@ -73,7 +73,8 @@ selects.config_setting_group(
 # What every desktop backend shares, for the backends: the window (GLFW),
 # its keyboard and mouse, and the backend hooks it calls
 # (WindowBackend.hpp); the extras' API (Desktop.hpp), which each backend
-# defines; and the overlay's text and its font
+# defines; what they work out the same way before a GPU has any part in it
+# (TextureChecks.hpp, View.hpp); and the overlay's text and its font
 # (//projects/scratchpadd/scene/overlay_text, shared with the 3DS)
 cc_library(
     name = "window",
@@ -108,12 +109,26 @@ cc_library(
         "//projects/scratchpadd/input",
         "//projects/scratchpadd/scene",
         "//projects/scratchpadd/scene/overlay_text",
+        "@glm",
     ] + select({
         # No GLFW on the web: the window's hooks come from the WebGL backend
         "@platforms//os:emscripten": [],
         "//conditions:default": ["@glfw"],
     }),
 )
+
+# What the backends work out the same way: no GPU and no window
+[cc_test(
+    name = name + "_test",
+    size = "small",
+    srcs = ["tests/" + name + "_test.cpp"],
+    deps = [
+        ":window",
+        "//projects/scratchpadd/scene",
+        "@glm",
+        "@gtest//:gtest_main",
+    ],
+) for name in ["View"]]
 
 # Each backend drawing scenes into a hidden window, its pixels read back, so
 # it needs a display: it runs on desktops, not in the headless Linux check

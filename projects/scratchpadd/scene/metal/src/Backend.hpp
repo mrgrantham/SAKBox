@@ -6,6 +6,7 @@
 
 #include <ScratchPadd/Scene/Culling.hpp>
 #include <ScratchPadd/Scene/Desktop/Display.hpp>
+#include <ScratchPadd/Scene/Desktop/View.hpp>
 #include <ScratchPadd/Scene/OutlineHull.hpp>
 #include <ScratchPadd/Scene/OverlayText.hpp>
 #include <ScratchPadd/Scene/Primitives.hpp>
@@ -102,10 +103,7 @@ struct Renderer::Backend {
   // what it uses waits for it instead: buffers, texturesUnloaded)
   void waitForTheGpu();
   Environment environment; // this frame's (toon bands, outlines)
-  glm::vec3 eye{0.0f};
-  glm::mat4 viewProj{1.0f};
-  std::optional<Frustum> frustum; // this view's
-  PixelRect view;                 // this view's, in pixels
+  View view;               // what's drawn next is seen in it (beginFrame's, beginView's)
   // The uniforms each draw shares (the shaders' Frame), and Desktop.hpp's
   // vertex snapping, for the rest of the frame
   struct FrameUniforms {

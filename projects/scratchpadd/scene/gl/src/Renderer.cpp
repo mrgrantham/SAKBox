@@ -8,7 +8,6 @@
 #include <ScratchPadd/Scene/OverlayText.hpp>
 
 #include <glm/gtc/matrix_inverse.hpp>
-#include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
@@ -198,17 +197,6 @@ GLuint compileShader(GLenum type, const char *source, std::string &log) {
     log += std::string(type == GL_VERTEX_SHADER ? "vertex shader: " : "fragment shader: ") + text;
   }
   return shader;
-}
-
-glm::vec3 toGlm(const Vector3 &v) { return {v.x, v.y, v.z}; }
-glm::vec3 toGlm(const Colour &c) { return glm::vec3(c.r, c.g, c.b) / 255.0f; }
-
-glm::mat4 toGlm(const Transform &t) {
-  glm::mat4 m(1.0f);
-  for (int row = 0; row < 3; ++row)
-    for (int column = 0; column < 4; ++column)
-      m[column][row] = t.m[row][column]; // glm is column-major
-  return m;
 }
 
 } // namespace
@@ -686,22 +674,14 @@ void Renderer::Backend::drawLater() {
 
 void Renderer::Backend::useCamera(const Camera &seen, PixelRect rect) {
   camera = seen;
-  view = rect;
-  const float aspect =
-      static_cast<float>(rect.width) / static_cast<float>(std::max(rect.height, 1));
-  eye = toGlm(seen.eye);
-  const glm::mat4 look = glm::lookAt(eye, toGlm(seen.target), toGlm(seen.up));
-  const glm::mat4 projection =
-      glm::perspective(glm::radians(seen.fieldOfView), aspect, seen.nearPlane, seen.farPlane);
-  viewProj = projection * look;
-  frustum.emplace(seen, aspect);
+  view = View(seen, rect, DepthRange::MinusOneToOne);
   // (GL counts up from the bottom)
   const int fromBottom = display.pixelHeight() - rect.y - rect.height;
   glViewport(rect.x, fromBottom, rect.width, rect.height);
   glEnable(GL_SCISSOR_TEST);
   glScissor(rect.x, fromBottom, rect.width, rect.height);
   glUseProgram(program);
-  glUniformMatrix4fv(uniform.viewProj, 1, GL_FALSE, glm::value_ptr(viewProj));
+  glUniformMatrix4fv(uniform.viewProj, 1, GL_FALSE, glm::value_ptr(view.viewProj));
   glUniform2f(uniform.viewport, static_cast<float>(rect.width), static_cast<float>(rect.height));
 }
 
@@ -715,15 +695,15 @@ void Renderer::beginView(const Camera &camera, const Viewport &viewport) {
 void Renderer::draw(Mesh mesh, const Transform &where, const Material &material) {
   const auto &meshes = backend_->meshes;
   // Wholly out of view: not drawn (Culling.hpp)
-  if (mesh && mesh.id <= meshes.size() && backend_->frustum &&
-      backend_->frustum->outside(meshes[mesh.id - 1].bounds, where)) {
+  if (mesh && mesh.id <= meshes.size() && backend_->view.frustum &&
+      backend_->view.frustum->outside(meshes[mesh.id - 1].bounds, where)) {
     ++backend_->counting.culled;
     return;
   }
   if (material.alpha < 31 ||
       (mesh && mesh.id <= meshes.size() && meshes[mesh.id - 1].translucent)) {
     const glm::vec3 position = toGlm(where.position());
-    backend_->later.push_back({mesh, where, material, glm::length(position - backend_->eye)});
+    backend_->later.push_back({mesh, where, material, glm::length(position - backend_->view.eye)});
     return;
   }
   backend_->useContext();
@@ -778,19 +758,7 @@ void Renderer::endFrame() {
 
 bool Renderer::toScreen(const Vector3 &point, float &x, float &y) const {
   const Backend &b = *backend_;
-  const glm::vec4 clip = b.viewProj * glm::vec4(toGlm(point), 1.0f);
-  if (clip.w <= 0)
-    return false;
-  // (in the view, then from pixels to the overlay's points)
-  const float points = static_cast<float>(b.display.width()) /
-                       static_cast<float>(std::max(b.display.pixelWidth(), 1));
-  x = (static_cast<float>(b.view.x) +
-       (clip.x / clip.w * 0.5f + 0.5f) * static_cast<float>(b.view.width)) *
-      points;
-  y = (static_cast<float>(b.view.y) +
-       (0.5f - clip.y / clip.w * 0.5f) * static_cast<float>(b.view.height)) *
-      points;
-  return true;
+  return b.view.toScreen(point, b.display.width(), b.display.pixelWidth(), x, y);
 }
 
 Capabilities Renderer::capabilities() const { return {}; }

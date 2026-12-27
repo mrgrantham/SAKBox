@@ -6,6 +6,7 @@
 
 #include <ScratchPadd/Scene/Culling.hpp>
 #include <ScratchPadd/Scene/Desktop/Display.hpp>
+#include <ScratchPadd/Scene/Desktop/View.hpp>
 #include <ScratchPadd/Scene/OutlineHull.hpp>
 #include <ScratchPadd/Scene/OverlayText.hpp>
 #include <ScratchPadd/Scene/Primitives.hpp>
@@ -105,10 +106,7 @@ struct Renderer::Backend {
   GLuint edgeFramebuffer = 0, edgeTextures[3] = {0, 0, 0};
   int edgeWidth = 0, edgeHeight = 0;
   GLuint edgeProgram = 0, edgeVao = 0;
-  glm::vec3 eye{0.0f};
-  glm::mat4 viewProj{1.0f}; // this view's
-  std::optional<Frustum> frustum;
-  PixelRect view; // this view's, in pixels
+  View view; // what's drawn next is seen in it (beginFrame's, beginView's)
   // Desktop.hpp's vertex snapping, for the rest of the frame
   float worldSnap = 0, screenSnap = 0;
 };
