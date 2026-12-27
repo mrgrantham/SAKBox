@@ -1931,6 +1931,33 @@ TEST(GameShowsTest, TheStarsChoiceOpensOnceTheDieHasLanded) {
   EXPECT_FALSE(stage.shows.banner().moving(stage.shows.gameNow()));
 }
 
+// The star's choice waits for you with a card played queued behind its home's
+// die (all a device back after a while missed can come in one state: two cards,
+// then your home's roll): the card isn't playing either, however long the choice
+// takes, so a player waiting for the shows to finish makes it
+TEST(GameShowsTest, ACardPlayedBehindTheStarDoesntHoldUpItsChoice) {
+  Stage stage(true);
+  BottomScreen screen(256, 192);
+  stage.shows.setBottomScreen(&screen);
+  TableSnapshot choosing = yourChoiceAt(Phase::HomeIncome);
+  const int turn = choosing.state.turn, before = (turn + 3) % 4;
+  choosing.played = {{before, {Kind::PlayEnforcer}},
+                     {before, {Kind::PlayEnforcer}},
+                     {turn, {Kind::RollHomeDie, kResources}}};
+  stage.arrive(TestTables::snapshotWith(choosing.state));
+  stage.frame();
+  stage.arrive(choosing);
+  ASSERT_TRUE(stage.framesUntil(
+      [&] { return stage.shows.homePay().waitingForChoice(stage.shows.showsNow()); }));
+  ASSERT_NE(stage.shows.cardPlay().current(), nullptr); // (still to come)
+  for (int i = 0; i < 60; ++i) {
+    stage.betweenFrames();
+    ASSERT_FALSE(stage.shows.showsPlaying()) << "at " << stage.now;
+    stage.frame();
+  }
+  EXPECT_EQ(screen.mode(), BottomScreen::Mode::Resources);
+}
+
 // CHOOSE A RESOURCE seen for one frame (0.02 s, in many scripted games):
 // the scripted player answered the star's choice in the frame its banner
 // came in, which then went at once; and a state the table sent before it

@@ -1363,11 +1363,14 @@ bool GameShows::showsPlayingButTheDeal() const {
   // the shows, the scripted one, from ever choosing)
   const bool homePay =
       game_.homePay.moving(t) && !game_.homePay.waitingForGame(t) && !onStage(ShowKind::Discovery);
+  // (...nor a card played behind either: one behind your star did the same)
+  const bool cardPlay =
+      game_.cardPlay.moving(t) && !onStage(ShowKind::Discovery) && !onStage(ShowKind::HomePay);
   // (a find waiting for its choice: the game goes on, for it to be made)
   const bool discovery = (game_.discovery.moving(t) && !game_.discovery.waitingForChoice(t)) ||
                          game_.discovery.aboutToStart();
   return !roll_.idle() || piecesMoving() || discovery || game_.salvage.moving(t) || homePay ||
-         game_.rollPay.moving(t) || game_.cardPlay.moving(t) || firstRoll_.on();
+         game_.rollPay.moving(t) || cardPlay || firstRoll_.on();
 }
 
 bool GameShows::moving() const {
