@@ -3,27 +3,12 @@
 #pragma once
 
 #include <ScratchPadd/Scene/Metal/Metal.hpp>
+#include <ScratchPadd/Scene/Metal/Pool.hpp>
 
 #include <Metal/Metal.hpp>
 #include <QuartzCore/QuartzCore.hpp>
 
 namespace ScratchPadd::Scene::Metal {
-
-// An autorelease pool for as long as it's in scope. Metal hands back much of
-// what it makes (a frame's command buffer, its passes, a string) already
-// autoreleased, and a C++ app has no pool of its own to release it, so it
-// would never go. Each of the backend's calls that makes such things opens one
-// of these first; what's kept past the call is retained.
-class Pool {
-public:
-  Pool() : pool_(NS::AutoreleasePool::alloc()->init()) {}
-  ~Pool() { pool_->release(); }
-  Pool(const Pool &) = delete;
-  Pool &operator=(const Pool &) = delete;
-
-private:
-  NS::AutoreleasePool *pool_;
-};
 
 constexpr MTL::PixelFormat kColourFormat = MTL::PixelFormatBGRA8Unorm;
 constexpr MTL::PixelFormat kDepthFormat = MTL::PixelFormatDepth32Float;

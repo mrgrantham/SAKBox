@@ -1,53 +1,25 @@
 // The Metal backend leaves nothing autoreleased for its caller's pool, which
-// a C++ app hasn't got: what's autoreleased with no pool in place is never
-// released. The Objective-C runtime says so of each such object while
-// OBJC_DEBUG_MISSING_POOLS is YES (the BUILD target sets it), and this test,
-// with no pool of its own, reads what it says while every part of the
-// backend is used.
+// a C++ app hasn't got (LeakedWithoutAPool.hpp): this test, with no pool of
+// its own, uses every part of the backend.
 #include <ExpectedCapabilities/ExpectedCapabilities.hpp>
 #include <ScratchPadd/Scene/Desktop/Desktop.hpp>
 #include <ScratchPadd/Scene/Desktop/Display.hpp>
 #include <ScratchPadd/Scene/Primitives.hpp>
 #include <ScratchPadd/Scene/Scene.hpp>
 
-#include <Metal/Metal.hpp>
+#include <LeakedWithoutAPool.hpp>
 
 #include <gtest/gtest.h>
 
-#include <pthread.h>
-
-#include <functional>
 #include <memory>
-#include <sstream>
 #include <string>
 #include <vector>
 
 using namespace ScratchPadd::Scene;
+using Metal::leakedWithoutAPool;
 
 namespace {
 
-// What the runtime says is leaked for want of a pool on this thread while
-// `use` runs, a line an object (Metal's own threads leak some of theirs, and
-// aren't the backend's to mend). An object of the test's own is leaked after
-// it: said, it shows the runtime is listening, and it has the runtime say what
-// it was still holding back (an object a call has just returned, until the
-// next).
-std::vector<std::string> leakedBy(const std::function<void()> &use) {
-  std::ostringstream thisThread;
-  thisThread << "MISSING POOLS: (" << static_cast<const void *>(pthread_self()) << ")";
-  testing::internal::CaptureStderr();
-  use();
-  MTL::TextureDescriptor::alloc()->init()->autorelease();
-  std::istringstream said(testing::internal::GetCapturedStderr());
-  std::vector<std::string> leaked;
-  for (std::string line; std::getline(said, line);)
-    if (line.find(thisThread.str()) != std::string::npos)
-      leaked.push_back(line);
-  if (leaked.empty())
-    return {"the runtime isn't listening"};
-  leaked.pop_back(); // (the test's own)
-  return leaked;
-}
 const std::vector<std::string> kNothing;
 
 const char *kVertexShader = R"(#version 330 core
@@ -66,22 +38,22 @@ TEST(AutoreleasePoolsTest, TheBackendLeavesNothingForItsCallersPool) {
   const Display first(320, 240, "AutoreleasePools_test", false);
   if (!first.isOpen())
     SKIP_OR_FAIL_WITHOUT("display", "no window to draw in: " + first.error());
-  leakedBy([] {});
-  ASSERT_EQ(leakedBy([] {}), kNothing);
+  leakedWithoutAPool([] {});
+  ASSERT_EQ(leakedWithoutAPool([] {}), kNothing);
 
   std::unique_ptr<Display> display;
-  EXPECT_EQ(leakedBy([&] {
+  EXPECT_EQ(leakedWithoutAPool([&] {
               display = std::make_unique<Display>(320, 240, "AutoreleasePools_test", false);
             }),
             kNothing);
   ASSERT_TRUE(display->isOpen()) << display->error();
   std::unique_ptr<Renderer> renderer;
-  EXPECT_EQ(leakedBy([&] { renderer = std::make_unique<Renderer>(*display); }), kNothing);
+  EXPECT_EQ(leakedWithoutAPool([&] { renderer = std::make_unique<Renderer>(*display); }), kNothing);
 
   Mesh box;
   Texture texture;
   const std::vector<Colour> pixels(16 * 16, Colour{255, 0, 0});
-  EXPECT_EQ(leakedBy([&] {
+  EXPECT_EQ(leakedWithoutAPool([&] {
               box = renderer->load(MeshBuilder().box({}, {1, 1, 1}).data());
               texture = renderer->load(TextureImage{16, 16, pixels});
               Desktop::sampleNearest(*renderer, texture);
@@ -94,7 +66,7 @@ TEST(AutoreleasePoolsTest, TheBackendLeavesNothingForItsCallersPool) {
   for (const Outline::Style style : {Outline::Style::Hull, Outline::Style::ScreenSpace}) {
     Environment environment;
     environment.outline.style = style;
-    EXPECT_EQ(leakedBy([&] {
+    EXPECT_EQ(leakedWithoutAPool([&] {
                 renderer->beginFrame(camera, environment);
                 renderer->draw(box, Transform::identity(), {.texture = texture, .outline = true});
                 renderer->draw(box, Transform::identity(), {.alpha = 15});
@@ -110,7 +82,7 @@ TEST(AutoreleasePoolsTest, TheBackendLeavesNothingForItsCallersPool) {
   }
 
   std::unique_ptr<Desktop::ShaderPanel> panel;
-  EXPECT_EQ(leakedBy([&] {
+  EXPECT_EQ(leakedWithoutAPool([&] {
               const MeshBuilder quad = MeshBuilder().quad({-1, -1, 0}, {1, -1, 0}, {1, 1, 0},
                                                           {-1, 1, 0}, {255, 255, 255, 255});
               panel = std::make_unique<Desktop::ShaderPanel>(64, 64, kVertexShader, kFragmentShader,
@@ -120,7 +92,7 @@ TEST(AutoreleasePoolsTest, TheBackendLeavesNothingForItsCallersPool) {
             kNothing);
   EXPECT_TRUE(panel->ok()) << panel->error();
 
-  EXPECT_EQ(leakedBy([&] {
+  EXPECT_EQ(leakedWithoutAPool([&] {
               panel.reset();
               renderer->unload(texture);
               renderer->unload(box);

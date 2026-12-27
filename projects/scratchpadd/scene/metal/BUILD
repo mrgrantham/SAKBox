@@ -60,9 +60,23 @@ cc_library(
     ],
 )
 
-# Nothing the backend makes is left for its caller's autorelease pool, which a
-# C++ app hasn't got: the runtime says of each such object that it's leaked,
-# and the test reads that. It opens a hidden window
+# For tests that nothing is left for the caller's autorelease pool, which a C++
+# app hasn't got: the runtime says of each such object that it's leaked, if the
+# test's env has it asked, and this reads that
+cc_library(
+    name = "leaked_without_a_pool",
+    testonly = True,
+    hdrs = ["tests/LeakedWithoutAPool.hpp"],
+    strip_include_prefix = "tests/",
+    target_compatible_with = ["@platforms//os:macos"],
+    visibility = ["//projects/scratchpadd:__subpackages__"],
+    deps = [
+        "@gtest//:gtest",
+        "@metal-cpp",
+    ],
+)
+
+# The backend leaves nothing there. It opens a hidden window
 cc_test(
     name = "AutoreleasePools_test",
     size = "small",
@@ -71,11 +85,11 @@ cc_test(
     tags = ["display"],
     target_compatible_with = ["@platforms//os:macos"],
     deps = [
+        ":leaked_without_a_pool",
         ":metal",
         "//projects/expected_capabilities",
         "//projects/scratchpadd/scene",
         "@gtest//:gtest_main",
-        "@metal-cpp",
     ],
 )
 

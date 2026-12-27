@@ -109,6 +109,29 @@ cc_test(
     ],
 )
 
+# ImGui on Metal leaves nothing for its caller's autorelease pool: only in a
+# build whose desktop backend is Metal. It opens a hidden window
+cc_test(
+    name = "ImGuiPools_test",
+    size = "small",
+    srcs = ["tests/ImGuiPools_test.cpp"],
+    env = {"OBJC_DEBUG_MISSING_POOLS": "YES"},
+    tags = ["display"],
+    target_compatible_with = select({
+        "//projects/scratchpadd/scene/desktop:metal": ["@platforms//os:macos"],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    deps = [
+        ":debug_ui",
+        "//projects/expected_capabilities",
+        "//projects/scratchpadd/scene",
+        "//projects/scratchpadd/scene/desktop",
+        "//projects/scratchpadd/scene/metal:leaked_without_a_pool",
+        "@gtest//:gtest_main",
+        "@imgui",
+    ],
+)
+
 cc_test(
     name = "ControlPanels_test",
     size = "small",

@@ -881,6 +881,7 @@ Each test file is named after what it tests, as `<Source>_test.cpp` (see the top
   - it skips without those tools. Under ThreadSanitizer it uses `tests/tsan_suppressions.txt`, which hides races TSan reports inside RtMidi's Core MIDI callback because it can't see Core MIDI's own ordering
 - **`debug_ui:Theme_test`**: The compiled-in fonts are TrueType fonts; the theme sets the text and title fonts (different ones), the spacing, and the dark and light palettes
 - **`debug_ui:DebugUi_test`**: ImGui drawn over its own window's frames, and let go of, with another window opened since and drawn in between, with the build's desktop backend. Tagged `display`
+- **`debug_ui:ImGuiPools_test`**: ImGui on Metal leaving nothing autoreleased for its caller's pool (as `scene/metal:AutoreleasePools_test`, below): started, a few frames, and let go of. Only in builds with Metal, tagged `display`
 - **`debug_ui:ControlPanels_test`**:
   - A window's controls: a tab per padd in the order they first answered, updated in place, removed when the padd has no controls left
   - tabs labelled without "Padd"
