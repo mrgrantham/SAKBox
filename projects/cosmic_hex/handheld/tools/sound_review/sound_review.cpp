@@ -29,6 +29,7 @@
 #include "SoundAnalysis.hpp"
 #include "Versions.hpp"
 
+#include <CosmicHex/Handheld/GameSoundSamples.hpp>
 #include <CosmicHex/Handheld/GameTunes.hpp>
 #include <CosmicHex/Handheld/ScriptedGame.hpp>
 #include <ScratchPadd/Audio/ImaAdpcm.hpp>
@@ -607,6 +608,8 @@ int main(int argc, char **argv) {
     std::fprintf(stderr, "usage: %s OUT_DIR [GAMES]\n", argv[0]);
     return 1;
   }
+  // (the game's own sounds, whatever's in the sounds folder)
+  CosmicHex::Handheld::GameSoundSamples::use(CosmicHex::Handheld::GameSoundSamples::Packs::kMade);
   const std::filesystem::path outDir = argv[1];
   const auto gameCount = argc > 2 ? std::strtol(argv[2], nullptr, 10) : 3L;
   std::filesystem::create_directories(outDir);

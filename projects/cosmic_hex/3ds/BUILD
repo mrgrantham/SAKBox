@@ -53,7 +53,7 @@ SOURCES = {
     "//projects/scratchpadd/audio/3ds/output:ndsp_output_sources": "scratchpadd_audio_3ds/output",
     "@miniaudio//:sources": "third_party/miniaudio",
     "@tinysoundfont//:sources": "third_party/tinysoundfont",
-    "//projects/cosmic_hex/handheld:sound_sources": "cosmic_hex/sounds",
+    "//projects/cosmic_hex/sounds:3ds_source": "cosmic_hex/sounds",
     # (the instrument's note, a sound too: GameSoundSamples)
     "//projects/scratchpadd/audio/made_sounds_pcm16:ima_adpcm_sources": "scratchpadd_audio_ima_adpcm",
     "@spdlog//:sources": "third_party/spdlog",

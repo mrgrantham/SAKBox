@@ -102,6 +102,8 @@ private:
 } // namespace
 
 int main(int argc, char **argv) {
+  // (heard as a DS plays it: its sounds, the folder's too)
+  CosmicHex::Handheld::GameSoundSamples::use(CosmicHex::Handheld::GameSoundSamples::Packs::kDs);
   int games = 10;
   std::uint64_t first = 1;
   ScriptedGameSettings settings;

@@ -194,11 +194,6 @@ std::shared_ptr<const MidiSequence> made(const Score &score) {
 
 } // namespace
 
-std::string_view nameOf(Tune tune) {
-  constexpr std::array<std::string_view, kTunes> kNames{"title", "game", "final round", "fanfare"};
-  return kNames[static_cast<std::size_t>(tune)];
-}
-
 std::shared_ptr<const MidiSequence> sequenceOf(Tune tune) {
   static const std::array<std::shared_ptr<const MidiSequence>, kTunes> kSequences{
       made(scoreOf(Tune::Title)), made(scoreOf(Tune::Game)), made(scoreOf(Tune::FinalRound)),

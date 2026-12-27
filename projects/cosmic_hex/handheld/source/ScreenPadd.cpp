@@ -80,10 +80,11 @@ void ScreenPadd::driveFromOutside() {
   receive<ThisRun>([this](const ThisRun &run) { menus_.thisRun(run); });
 }
 
-// The game's sounds, made in code (GameSoundSamples), given to AudioPadd:
-// on a DS as rendered when it was built, IMA-ADPCM compiled in, which it
-// plays from where it is (no float work, no copy); elsewhere made again
-// as they load, at the mixer's rate (PlatformProfile's soundsMadeAsTheyLoad)
+// The game's sounds (GameSoundSamples) given to AudioPadd: on a DS as made
+// ready when it was built, IMA-ADPCM compiled in, which it plays from where
+// it is (no float work, no copy); elsewhere the ones made in code made again
+// as they load, at the mixer's rate (PlatformProfile's
+// soundsMadeAsTheyLoad), and a person's own (the sounds folder) in 16 bits
 void ScreenPadd::prepare() {
   // A game between devices, where the app lists a table for one
   if constexpr (kThisPlatform.network)
@@ -93,12 +94,18 @@ void ScreenPadd::prepare() {
   if (!audio_)
     return;
   for (const GameSoundSamples::Rendered &sound : GameSoundSamples::all()) {
-    if constexpr (kThisPlatform.soundsMadeAsTheyLoad)
-      sendTo(audio_, ScratchPadd::Audio::LoadMadeSound{.name = std::string(sound.name)});
-    else
+    if constexpr (!kThisPlatform.soundsMadeAsTheyLoad)
       sendTo(audio_, ScratchPadd::Audio::LoadSoundImaAdpcm{.name = std::string(sound.name),
                                                            .bytes = sound.bytes,
                                                            .rate = sound.rate});
+    else if (sound.file())
+      sendTo(audio_, ScratchPadd::Audio::LoadSoundPcm16{
+                         .name = std::string(sound.name),
+                         .samples = std::make_shared<const std::vector<std::int16_t>>(
+                             GameSoundSamples::samples(sound)),
+                         .rate = sound.rate});
+    else
+      sendTo(audio_, ScratchPadd::Audio::LoadMadeSound{.name = std::string(sound.name)});
   }
 }
 

@@ -28,6 +28,13 @@ using namespace CosmicHex::Handheld;
 using ScratchPadd::Audio::PlaySound;
 
 namespace {
+// The game's own sounds, whatever's in the sounds folder (SoundsFolder_test
+// has a person's)
+[[maybe_unused]] const bool kMadeSounds = [] {
+  GameSoundSamples::use(GameSoundSamples::Packs::kMade);
+  return true;
+}();
+
 // (each played as a sound: all but the fanfare, a tune)
 constexpr std::array<SoundMoment, kSoundMoments - 1> kMoments{
     SoundMoment::Tap,      SoundMoment::No,         SoundMoment::DiceThrow, SoundMoment::DiceKnock,

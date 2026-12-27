@@ -1,64 +1,57 @@
 #include <CosmicHex/Handheld/GameSoundSamples.hpp>
 
 #include <ScratchPadd/Audio/ImaAdpcm.hpp>
-#include <ScratchPadd/Audio/MadeSoundsImaAdpcm.hpp>
-
-#include <array>
-
-// The rendered sounds, compiled in (BUILD: embed_file)
-namespace CosmicHex::Handheld::GameSoundSamples::Bytes {
-extern const unsigned char kTap[], kRefusal[], kRattle[], kSoftClack[], kClack[], kHardClack[],
-    kFlick[], kPing[], kLand[], kPlace[], kSweep[];
-extern const std::size_t kTapSize, kRefusalSize, kRattleSize, kSoftClackSize, kClackSize,
-    kHardClackSize, kFlickSize, kPingSize, kLandSize, kPlaceSize, kSweepSize;
-} // namespace CosmicHex::Handheld::GameSoundSamples::Bytes
 
 namespace CosmicHex::Handheld::GameSoundSamples {
 
 namespace {
-const std::array<Rendered, 12> &rendered() {
-  static const std::array<Rendered, 12> kSounds{{
-      {"tap", {Bytes::kTap, Bytes::kTapSize}},
-      {"refusal", {Bytes::kRefusal, Bytes::kRefusalSize}},
-      {"rattle", {Bytes::kRattle, Bytes::kRattleSize}},
-      {"softClack", {Bytes::kSoftClack, Bytes::kSoftClackSize}},
-      {"clack", {Bytes::kClack, Bytes::kClackSize}},
-      {"hardClack", {Bytes::kHardClack, Bytes::kHardClackSize}},
-      {"flick", {Bytes::kFlick, Bytes::kFlickSize}},
-      {"ping", {Bytes::kPing, Bytes::kPingSize}},
-      {"land", {Bytes::kLand, Bytes::kLandSize}},
-      {"place", {Bytes::kPlace, Bytes::kPlaceSize}},
-      {"sweep", {Bytes::kSweep, Bytes::kSweepSize}},
-      {.name = "note",
-       .bytes = ScratchPadd::Audio::MadeSoundsImaAdpcm::note(),
-       .rate = ScratchPadd::Audio::MadeSoundsImaAdpcm::kRate,
-       .instruments = true},
-  }};
-  return kSounds;
-}
+#if defined(__NDS__)
+const Pack *inUse = &Packs::kDs;
+#elif defined(__3DS__)
+const Pack *inUse = &Packs::kThreeDs;
+#else
+const Pack *inUse = &Packs::kDesktop;
+#endif
 } // namespace
 
-std::span<const Rendered> all() { return rendered(); }
+const Pack &pack() { return *inUse; }
+void use(const Pack &pack) { inUse = &pack; }
+
+std::span<const Rendered> all() { return inUse->sounds; }
 
 const Rendered *find(std::string_view name) {
-  for (const Rendered &sound : rendered())
+  for (const Rendered &sound : all())
     if (sound.name == name)
       return &sound;
   return nullptr;
 }
 
+const Rendered *fileFor(SoundMoment moment) {
+  for (const Rendered &sound : all())
+    if (sound.moment == static_cast<int>(moment))
+      return &sound;
+  return nullptr;
+}
+
 std::vector<std::int16_t> samples(const Rendered &sound) {
-  return ScratchPadd::Audio::ImaAdpcm::fromDs(sound.bytes);
+  if (sound.coding == Coding::ImaAdpcm)
+    return ScratchPadd::Audio::ImaAdpcm::fromDs(sound.bytes);
+  std::vector<std::int16_t> out(sound.bytes.size() / 2);
+  for (std::size_t i = 0; i < out.size(); ++i)
+    out[i] = static_cast<std::int16_t>(sound.bytes[2 * i] | (sound.bytes[2 * i + 1] << 8));
+  return out;
 }
 
 double seconds(const Rendered &sound) {
-  return static_cast<double>(ScratchPadd::Audio::ImaAdpcm::dsFrames(sound.bytes.size())) /
-         sound.rate;
+  const std::size_t frames = sound.coding == Coding::ImaAdpcm
+                                 ? ScratchPadd::Audio::ImaAdpcm::dsFrames(sound.bytes.size())
+                                 : sound.bytes.size() / 2;
+  return static_cast<double>(frames) / sound.rate;
 }
 
 std::size_t bytes() {
   std::size_t all = 0;
-  for (const Rendered &sound : rendered())
+  for (const Rendered &sound : GameSoundSamples::all())
     if (!sound.instruments)
       all += sound.bytes.size();
   return all;

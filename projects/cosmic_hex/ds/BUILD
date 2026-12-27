@@ -47,7 +47,7 @@ SOURCES = {
     "//projects/scratchpadd/audio/wav_reader:sources": "scratchpadd_audio_wav",
     "//projects/scratchpadd/audio/made_sounds_pcm16:ima_adpcm_sources": "scratchpadd_audio_ima_adpcm",
     "@tinysoundfont//:sources": "third_party/tinysoundfont",
-    "//projects/cosmic_hex/handheld:sound_sources": "cosmic_hex/sounds",
+    "//projects/cosmic_hex/sounds:ds_source": "cosmic_hex/sounds",
     "@spdlog//:sources": "third_party/spdlog",
 }
 

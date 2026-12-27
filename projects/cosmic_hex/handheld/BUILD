@@ -1,46 +1,52 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
-load("//tools/embed_file:embed_file.bzl", "embed_file")
+load("//projects/scratchpadd/audio/sound_files:sound_pack.bzl", "sound_pack")
 
-# The game's sounds, made in code (ScratchPadd's MadeSounds) and rendered as
-# it's built: IMA-ADPCM in the DS's layout (ImaAdpcm.hpp), mono at 12000 a
-# second (GameSoundSamples.hpp's kRate), compiled in (GameSoundSamples.cpp)
-GAME_SOUNDS = [
-    "tap",
-    "refusal",
-    "rattle",
-    "softClack",
-    "clack",
-    "hardClack",
-    "flick",
-    "ping",
-    "land",
-    "place",
-    "sweep",
-]
-
-genrule(
-    name = "game_sounds_rendered",
-    outs = ["sounds/%s.ima" % sound for sound in GAME_SOUNDS],
-    cmd = "$(location //projects/scratchpadd/audio/made_sounds_pcm16:render_made_sounds) 12000 --ima-adpcm " +
-          " ".join([
-              "%s=$(location sounds/%s.ima)" % (sound, sound)
-              for sound in GAME_SOUNDS
-          ]),
-    tools = ["//projects/scratchpadd/audio/made_sounds_pcm16:render_made_sounds"],
+# The game's sounds as a table (GameSounds' moments, their names and how each
+# plays; its tunes' names; each platform's share of memory for them), with no
+# player: apart from the game, as the program that packs the sounds folder
+# (//projects/cosmic_hex/sounds) takes its names from here, before the game's
+# built with what it packs
+cc_library(
+    name = "sound_table",
+    srcs = ["src/GameSounds.cpp"],
+    hdrs = [
+        "include/CosmicHex/Handheld/GameSoundSamples.hpp",
+        "include/CosmicHex/Handheld/GameSounds.hpp",
+        "include/CosmicHex/Handheld/GameTunes.hpp",
+        "include/CosmicHex/Handheld/ShowLog.hpp",
+        "include/CosmicHex/Handheld/SoundBudget.hpp",
+    ],
+    strip_include_prefix = "include/",
+    visibility = ["//projects/cosmic_hex:__subpackages__"],
+    deps = [
+        "//projects/scratchpadd/audio:audio_messages",
+        "//projects/scratchpadd/audio:audio_midi_event",
+        "//projects/seeded_random",
+    ],
 )
 
-[embed_file(
-    name = "game_sound_" + sound,
-    src = "sounds/%s.ima" % sound,
-    namespace = "CosmicHex::Handheld::GameSoundSamples::Bytes",
-    symbol = "k" + sound[0].upper() + sound[1:],
-) for sound in GAME_SOUNDS]
+# The sounds folder made into each platform's sounds: the program the build
+# runs (//projects/cosmic_hex/sounds), and what it does, as a library for its
+# tests
+cc_library(
+    name = "sounds_folder",
+    srcs = ["tools/sounds_folder/PackSounds.cpp"],
+    hdrs = ["tools/sounds_folder/PackSounds.hpp"],
+    deps = [
+        ":sound_table",
+        "//projects/scratchpadd/audio:audio_made_sounds",
+        "//projects/scratchpadd/audio:audio_midi_event",
+        "//projects/scratchpadd/audio/made_sounds_pcm16:made_sounds_ima_adpcm",
+        "//projects/scratchpadd/audio/sound_files",
+        "//projects/scratchpadd/audio/wav_reader",
+    ],
+)
 
-# The rendered sounds' generated sources, for the consoles' Makefile builds
-filegroup(
-    name = "sound_sources",
-    srcs = [":game_sound_%s_source" % sound for sound in GAME_SOUNDS],
-    visibility = ["//visibility:public"],
+cc_binary(
+    name = "pack_sounds",
+    srcs = ["tools/sounds_folder/pack_sounds.cpp"],
+    visibility = ["//projects/cosmic_hex/sounds:__pkg__"],
+    deps = [":sounds_folder"],
 )
 
 # Cosmic Hex as the consoles play it, without the console: the game at the
@@ -76,7 +82,7 @@ cc_library(
         "src/GameShows.cpp",
         "src/GameShowsLog.cpp",
         "src/GameSoundSamples.cpp",
-        "src/GameSounds.cpp",
+        "src/GameSoundsPlayer.cpp",
         "src/GameTunes.cpp",
         "src/HowToPlay.cpp",
         "src/JoinScreen.cpp",
@@ -147,9 +153,6 @@ cc_library(
         "include/CosmicHex/Handheld/Discovery.hpp",
         "include/CosmicHex/Handheld/GameSettings.hpp",
         "include/CosmicHex/Handheld/GameShows.hpp",
-        "include/CosmicHex/Handheld/GameSoundSamples.hpp",
-        "include/CosmicHex/Handheld/GameSounds.hpp",
-        "include/CosmicHex/Handheld/GameTunes.hpp",
         "include/CosmicHex/Handheld/HowToPlay.hpp",
         "include/CosmicHex/Handheld/JoinScreen.hpp",
         "include/CosmicHex/Handheld/LobbyScreen.hpp",
@@ -179,7 +182,6 @@ cc_library(
         "include/CosmicHex/Handheld/Seating.hpp",
         "include/CosmicHex/Handheld/SettingsScreen.hpp",
         "include/CosmicHex/Handheld/ShowCamera.hpp",
-        "include/CosmicHex/Handheld/ShowLog.hpp",
         "include/CosmicHex/Handheld/ShowSounds.hpp",
         "include/CosmicHex/Handheld/ShipCloseUp.hpp",
         "include/CosmicHex/Handheld/ShowTimes.hpp",
@@ -202,6 +204,7 @@ cc_library(
     strip_include_prefix = "include/",
     visibility = ["//projects/cosmic_hex:__subpackages__", "//projects/animation_lab:__pkg__"],
     deps = [
+        ":sound_table",
         "//projects/scratchpadd/audio:audio_messages",
         "//projects/scratchpadd/banner",
         "//projects/scratchpadd/buttons",
@@ -222,9 +225,9 @@ cc_library(
         "//projects/scratchpadd/texture_recipe",
         "//projects/seeded_random",
         "//projects/scratchpadd/audio/wav_reader",
-        # (the instrument's note, loaded as a sound too: GameSoundSamples)
-        "//projects/scratchpadd/audio/made_sounds_pcm16:made_sounds_ima_adpcm",
-    ] + [":game_sound_" + sound for sound in GAME_SOUNDS],
+        # (the game's sounds, and the sounds folder's, as a desktop plays them)
+        "//projects/cosmic_hex/sounds:desktop",
+    ],
 )
 
 # The game's drawing on the top screen, the code that calls a renderer: the
@@ -958,15 +961,90 @@ cc_test(
     srcs = ["tests/GameSounds_test.cpp"],
     deps = [
         ":handheld",
+        "//projects/cosmic_hex/sounds:made",
         "//projects/scratchpadd/audio:sound_measures",
         "@gtest//:gtest_main",
     ],
 )
 
-# The game's sounds held to the DS's share of main memory for them
-# (PlatformProfile::soundBytes), by what a DS keeps for them (counted on it:
-# //projects/cosmic_hex/ds:cosmic-hex-ds-bench), checked still true by the
-# same count here (the counting allocator)
+# The sounds folder: a person's files made into each platform's sounds, and
+# what's said when one can't be
+cc_test(
+    name = "SoundsFolder_test",
+    size = "small",
+    srcs = ["tests/SoundsFolder_test.cpp"],
+    deps = [
+        ":handheld",
+        ":sounds_folder",
+        "//projects/scratchpadd/audio/sound_files:test_files",
+        "@gtest//:gtest_main",
+    ],
+)
+
+# ...and as it's built: test files made in code, packed by the same rule as
+# the game's folder (//projects/cosmic_hex/sounds) and compiled in
+cc_binary(
+    name = "write_test_sounds",
+    testonly = True,
+    srcs = [
+        "tests/sounds_folder/TestSounds.hpp",
+        "tests/sounds_folder/write_test_sounds.cpp",
+    ],
+    deps = ["//projects/scratchpadd/audio/sound_files:test_files"],
+)
+
+TEST_SOUNDS = [
+    "test_sounds/banner.wav",
+    "test_sounds/dice-throw.ds.wav",
+    "test_sounds/dice-throw.wav",
+    "test_sounds/tap.wav",
+]
+
+genrule(
+    name = "test_sounds",
+    testonly = True,
+    outs = TEST_SOUNDS,
+    cmd = "$(location :write_test_sounds) $(OUTS)",
+    tools = [":write_test_sounds"],
+)
+
+[sound_pack(
+    name = "test_sounds_" + platform,
+    testonly = True,
+    files = TEST_SOUNDS,
+    packer = ":pack_sounds",
+    platform = platform,
+    symbol = symbol,
+    deps = [
+        ":sound_table",
+        "//projects/scratchpadd/audio/made_sounds_pcm16:made_sounds_ima_adpcm",
+    ],
+) for platform, symbol in [
+    ("ds", "kDs"),
+    ("3ds", "kThreeDs"),
+]]
+
+cc_test(
+    name = "SoundsFolderBuilt_test",
+    size = "small",
+    srcs = [
+        "tests/SoundsFolderBuilt_test.cpp",
+        "tests/sounds_folder/TestSounds.hpp",
+    ],
+    deps = [
+        ":handheld",
+        ":test_sounds_3ds",
+        ":test_sounds_ds",
+        "//projects/scratchpadd/audio/sound_files:test_files",
+        "@gtest//:gtest_main",
+    ],
+)
+
+# The game's sounds, and the folder's, held to each platform's share of main
+# memory for them (SoundBudget): a DS's by what a DS keeps for them (counted
+# on it: //projects/cosmic_hex/ds:cosmic-hex-ds-bench), checked still true by
+# the same count here (the counting allocator); the 3DS's and a desktop's by
+# what the mixer keeps for them at their rates
 cc_test(
     name = "GameSoundsMemory_test",
     size = "small",
@@ -976,6 +1054,12 @@ cc_test(
     ],
     deps = [
         ":handheld",
+        ":sounds_folder",
+        "//projects/cosmic_hex/sounds:3ds",
+        "//projects/cosmic_hex/sounds:ds",
+        "//projects/cosmic_hex/sounds:made",
+        "//projects/scratchpadd/audio:audio_core",
+        "//projects/scratchpadd/audio:audio_made_sounds",
         "//projects/scratchpadd/audio:hardware_channels_audio_padd",
         "//projects/scratchpadd/audio/made_sounds_pcm16:made_sounds_ima_adpcm",
         "//projects/scratchpadd/basis",
@@ -1225,6 +1309,7 @@ cc_binary(
     srcs = ["tools/scripted_play.cpp"],
     deps = [
         ":handheld",
+        "//projects/cosmic_hex/sounds:ds",
         "//projects/scratchpadd/audio:hardware_channels_audio_padd",
         "//projects/scratchpadd/audio/wav_reader",
     ],
@@ -1252,6 +1337,7 @@ cc_binary(
     ],
     deps = [
         ":handheld",
+        "//projects/cosmic_hex/sounds:made",
         "//projects/scratchpadd/audio:audio_core",
         "//projects/scratchpadd/audio:audio_made_sounds",
         "//projects/scratchpadd/audio:hardware_channels_audio_padd",

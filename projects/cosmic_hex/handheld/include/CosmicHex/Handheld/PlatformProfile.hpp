@@ -9,6 +9,7 @@
 // rather than which console it's on.
 #pragma once
 
+#include <CosmicHex/Handheld/SoundBudget.hpp>
 #include <CosmicHex/Handheld/TableGame.hpp>
 #include <ScratchPadd/TextureRecipe/TextureRecipe.hpp>
 
@@ -71,7 +72,8 @@ struct PlatformProfile {
   // the instrument's, as AudioPadd holds them to play: on the DS,
   // IMA-ADPCM compiled into the program, a hardware channel reading them
   // there, and what AudioPadd keeps beside; on the 3DS, mixed in float,
-  // stereo at the DSP's rate)
+  // stereo at the DSP's rate; a desktop, whose mixer's rate is higher, has
+  // SoundBudget's kDesktopBytes)
   std::size_t soundBytes;
   // Whether the game's sounds are made from their recipes as they load, at
   // the mixer's rate in float (LoadMadeSound), or played from the
@@ -117,7 +119,7 @@ inline constexpr PlatformProfile kDsProfile{
     .closeUpBackSize = 64,
     .closeUpBandRows = 16,
     .cardIconWidth = 64,
-    .soundBytes = 24 * 1024,
+    .soundBytes = SoundBudget::kDsBytes,
     .soundsMadeAsTheyLoad = false, // (float takes a DS seconds)
     .diceStep = 1.0 / 30,
     .mostDiceSteps = 2,
@@ -148,7 +150,7 @@ inline constexpr PlatformProfile kThreeDsProfile{
     .closeUpBackSize = 128,
     .closeUpBandRows = 128,
     .cardIconWidth = 128,
-    .soundBytes = 1024 * 1024,
+    .soundBytes = SoundBudget::kThreeDsBytes,
     .soundsMadeAsTheyLoad = true,
     .diceStep = 1.0 / 60,
     .mostDiceSteps = 4,
