@@ -118,7 +118,22 @@ void SoundFontSynth::render(float *stereo, std::uint32_t frames) noexcept {
   tsf_render_float(font_, stereo, static_cast<int>(frames), /*flag_mixing=*/1);
 }
 
-void SoundFontSynth::allNotesOff() noexcept { tsf_note_off_all(font_); }
+void SoundFontSynth::resetChannel(int channel) noexcept {
+  // Its notes let go, then taken off it, so that what's set here (which
+  // TinySoundFont does to a channel's notes as well) leaves them as they are
+  tsf_channel_note_off_all(font_, channel);
+  for (tsf_voice *voice = font_->voices, *end = voice + font_->voiceNum; voice != end; ++voice) {
+    if (voice->playingChannel == channel) {
+      voice->playingChannel = -1;
+    }
+  }
+  // (its "reset controllers" does volume, expression, pan, bank, tuning and
+  // how far a bend goes; not the bend itself, the pedal or the instrument)
+  tsf_channel_midi_control(font_, channel, 121, 0);
+  tsf_channel_set_pitchwheel(font_, channel, 8192);
+  tsf_channel_set_sustain(font_, channel, 0);
+  tsf_channel_set_presetnumber(font_, channel, 0, channel == kDrumChannel);
+}
 
 std::uint32_t SoundFontSynth::notesSounding() const noexcept {
   return static_cast<std::uint32_t>(tsf_active_voice_count(font_));

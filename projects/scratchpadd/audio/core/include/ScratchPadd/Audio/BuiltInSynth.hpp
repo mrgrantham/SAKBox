@@ -23,7 +23,7 @@ public:
 
   void handle(const MidiEvent &event) noexcept override;
   void render(float *stereo, std::uint32_t frames) noexcept override;
-  void allNotesOff() noexcept override;
+  void resetChannel(int channel) noexcept override;
   std::uint32_t notesSounding() const noexcept override;
 
 private:
@@ -52,10 +52,13 @@ private:
     float bend = 1.0f;              // pitch bend, as a frequency ratio
     bool sustain = false;           // controller 64
   };
+  // (the channel of a note its own was reset under: it follows none now)
+  static constexpr std::uint8_t kNoChannel = 16;
   enum class Stage : std::uint8_t { Off, Attack, Decay, Release };
   struct Note {
     Stage stage = Stage::Off;
     std::uint8_t channel = 0, key = 0;
+    Channel left;           // on kNoChannel: its channel as it was
     bool sustained = false; // let go while the sustain pedal was down
     bool drum = false;
     std::uint32_t started = 0; // when, for stealing the oldest

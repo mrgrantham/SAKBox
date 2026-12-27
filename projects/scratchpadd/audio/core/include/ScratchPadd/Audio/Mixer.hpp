@@ -103,7 +103,8 @@ private:
     const Sound *sound = nullptr;
     StreamBuffer *stream = nullptr;
     const MidiSequence *sequence = nullptr;
-    std::size_t nextEvent = 0; // in `sequence`
+    std::size_t nextEvent = 0;  // in `sequence`
+    std::uint16_t channels = 0; // the instrument's it's played on this time round, a bit each
     VoiceSettings settings;
     Group group = Group::Sounds;
     double position = 0;    // in frames, into `sound` or `sequence`
@@ -125,6 +126,9 @@ private:
   // Plays `voice`'s sequence events due in the next `frames` frames;
   // returns false once it has ended
   bool advanceSequence(Voice &voice, std::uint32_t frames) noexcept;
+  // The channels `voice`'s sequence has played on left as new, their notes
+  // let go: it's over, stopped or coming round
+  void leaveChannels(Voice &voice) noexcept;
   // The limiter on the whole mix (see Mixer.cpp)
   void limit(float *out, std::uint32_t frames) noexcept;
   void finish(Voice &voice) noexcept;

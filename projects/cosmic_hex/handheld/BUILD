@@ -978,6 +978,7 @@ cc_test(
     deps = [
         ":handheld",
         ":sounds_folder",
+        "//projects/scratchpadd/audio:audio_core",
         "//projects/scratchpadd/audio/sound_files:test_files",
         "@gtest//:gtest_main",
     ],

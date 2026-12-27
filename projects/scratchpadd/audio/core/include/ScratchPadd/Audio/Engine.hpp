@@ -111,9 +111,11 @@ public:
   void midi(const MidiEvent &event);
 
   // Plays a MIDI file, or a sequence, on the instrument, in the Music
-  // group. One plays at a time: starting one stops the last. `settings`:
-  // volume and pan as for any voice, pitch is speed, and loop. Returns its
-  // voice, or nothing (with the reason in `error`).
+  // group. One plays at a time: starting one stops the last. Each channel it
+  // plays on starts as new (volume, pan, bend, instrument, ...), and again
+  // each time round, whatever was left on it. `settings`: volume and pan as
+  // for any voice, pitch is speed, and loop. Returns its voice, or nothing
+  // (with the reason in `error`).
   std::optional<VoiceId> playMidi(const std::string &path, const VoiceSettings &settings,
                                   std::string &error);
   std::optional<VoiceId> playMidi(std::shared_ptr<const MidiSequence> sequence,

@@ -234,10 +234,15 @@ void BuiltInSynth::controlChange(int channel, int controller, int value) noexcep
   }
 }
 
-void BuiltInSynth::allNotesOff() noexcept {
-  for (int channel = 0; channel < 16; ++channel) {
-    controlChange(channel, 123, 0);
+void BuiltInSynth::resetChannel(int channel) noexcept {
+  for (Note &note : notes_) {
+    if (note.stage != Stage::Off && note.channel == channel) {
+      release(note);
+      note.left = channels_[channel];
+      note.channel = kNoChannel;
+    }
   }
+  channels_[channel] = Channel{};
 }
 
 std::uint32_t BuiltInSynth::notesSounding() const noexcept {
@@ -316,7 +321,7 @@ void BuiltInSynth::render(float *stereo, std::uint32_t frames) noexcept {
 }
 
 void BuiltInSynth::renderNote(Note &note, float *stereo, std::uint32_t frames) noexcept {
-  const Channel &c = channels_[note.channel];
+  const Channel &c = note.channel == kNoChannel ? note.left : channels_[note.channel];
   const float gain = kOutputGain * (note.drum ? kDrumGain : 1.0f) * note.velocity * c.volume *
                      c.volume * c.expression * c.expression;
   const float left = gain * (c.pan > 0.0f ? 1.0f - c.pan : 1.0f);

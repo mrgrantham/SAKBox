@@ -71,8 +71,9 @@ inline Bytes midiFile(const std::vector<TimedBytes> &events) {
 // A SoundFont (.sf2) with one instrument, General MIDI's first (bank 0,
 // preset 0): a looped sine at 440 Hz, recorded at key 69 (A4), so key 69
 // plays 440 Hz. Its envelope is the SoundFont default: instant attack,
-// full sustain, instant release.
-inline Bytes soundFont() {
+// full sustain, instant release. `twoBanks`: with a second instrument, the
+// same an octave up, as preset 0 of bank 1.
+inline Bytes soundFont(bool twoBanks = false) {
   constexpr std::uint32_t kRate = 44000;
   constexpr std::uint32_t kLength = 1000; // ten cycles of 100 samples
   const auto chunk = [](const char *id, const Bytes &body) {
@@ -108,17 +109,22 @@ inline Bytes soundFont() {
   // The "hydra": presets, instruments and samples, each list ending with a
   // terminal record
   Bytes phdr, pbag, pmod(10, 0), pgen, inst, ibag, imod(10, 0), igen, shdr;
-  for (int i = 0; i < 2; ++i) { // the preset, then the terminal "EOP"
-    name(phdr, i == 0 ? "Sine" : "EOP");
-    putLittle(phdr, 0, 2);     // preset 0
-    putLittle(phdr, 0, 2);     // bank 0
-    putLittle(phdr, i, 2);     // its first bag
-    putLittle(phdr, 0, 4 * 3); // library, genre, morphology
+  const std::uint32_t presets = twoBanks ? 2 : 1;
+  for (std::uint32_t i = 0; i <= presets; ++i) { // the presets, then the terminal "EOP"
+    name(phdr, i < presets ? "Sine" : "EOP");
+    putLittle(phdr, 0, 2);                   // preset 0
+    putLittle(phdr, i < presets ? i : 0, 2); // bank 0, or 1
+    putLittle(phdr, i, 2);                   // its first bag
+    putLittle(phdr, 0, 4 * 3);               // library, genre, morphology
+    // Its bag: the generators from here (the second's has one before)
+    putLittle(pbag, i < 2 ? i : 3, 2), putLittle(pbag, 0, 2);
   }
-  putLittle(pbag, 0, 2), putLittle(pbag, 0, 2);  // the preset's bag: generators from 0
-  putLittle(pbag, 1, 2), putLittle(pbag, 0, 2);  // terminal
   putLittle(pgen, 41, 2), putLittle(pgen, 0, 2); // instrument 0
-  putLittle(pgen, 0, 4);                         // terminal
+  if (twoBanks) {
+    putLittle(pgen, 51, 2), putLittle(pgen, 12, 2); // twelve semitones up...
+    putLittle(pgen, 41, 2), putLittle(pgen, 0, 2);  // ...instrument 0 again
+  }
+  putLittle(pgen, 0, 4); // terminal
   name(inst, "Sine"), putLittle(inst, 0, 2);
   name(inst, "EOI"), putLittle(inst, 1, 2);
   putLittle(ibag, 0, 2), putLittle(ibag, 0, 2);

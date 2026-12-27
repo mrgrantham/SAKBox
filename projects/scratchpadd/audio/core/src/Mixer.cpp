@@ -143,9 +143,7 @@ void Mixer::mixBlock(float *out, std::uint32_t frames) noexcept {
     }
     if (voice.sequence) { // played by the instrument, in mixSynth
       if (voice.stopping) {
-        if (synth_) {
-          synth_->allNotesOff();
-        }
+        leaveChannels(voice);
         finish(voice);
       }
       continue;
@@ -210,7 +208,17 @@ bool Mixer::advanceSequence(Voice &voice, std::uint32_t frames) noexcept {
   for (;;) {
     while (voice.nextEvent < sequence.events.size() &&
            sequence.events[voice.nextEvent].frame < end) {
-      synth_->handle(sequence.events[voice.nextEvent].event);
+      const MidiEvent &event = sequence.events[voice.nextEvent].event;
+      // A tune is written for an instrument just turned on, so each channel
+      // is made as new as the tune comes to it, whatever was set on it before.
+      // (Not all of them at once: a channel the tune doesn't use may be
+      // someone's keyboard.)
+      const auto channel = static_cast<std::uint16_t>(1u << event.channel());
+      if ((voice.channels & channel) == 0) {
+        synth_->resetChannel(event.channel());
+        voice.channels = static_cast<std::uint16_t>(voice.channels | channel);
+      }
+      synth_->handle(event);
       ++voice.nextEvent;
     }
     if (end < sequence.frames) {
@@ -219,13 +227,22 @@ bool Mixer::advanceSequence(Voice &voice, std::uint32_t frames) noexcept {
     }
     // Past the end, every event played: over, or round again, without
     // notes left hanging
+    leaveChannels(voice);
     if (!voice.settings.loop || sequence.frames == 0) {
       return false;
     }
-    synth_->allNotesOff();
     end -= sequence.frames;
     voice.nextEvent = 0;
   }
+}
+
+void Mixer::leaveChannels(Voice &voice) noexcept {
+  for (int channel = 0; synth_ && channel < 16; ++channel) {
+    if ((voice.channels & (1u << channel)) != 0) {
+      synth_->resetChannel(channel);
+    }
+  }
+  voice.channels = 0;
 }
 
 bool Mixer::mixSound(Voice &voice, float *out, std::uint32_t frames,

@@ -274,8 +274,8 @@ TEST(BuiltInSynthTest, PlaysWithoutAllocating) {
       synth.handle(MidiEvent::controlChange(0, 7, key));
       synth.handle(MidiEvent::pitchBend(0, key * 100));
       synth.render(out.data(), 256);
+      synth.resetChannel(key % 16);
     }
-    synth.allNotesOff();
   }
   EXPECT_EQ(allocationsWhileMixing(), before);
 }
@@ -326,8 +326,8 @@ TEST(SoundFontSynthTest, PlaysWithoutAllocating) {
       synth->handle(MidiEvent::controlChange(key % 16, 7, key));
       synth->handle(MidiEvent::pitchBend(key % 16, key * 100));
       synth->render(out.data(), 256);
+      synth->resetChannel((key + 8) % 16);
     }
-    synth->allNotesOff();
     synth->render(out.data(), 256);
   }
   EXPECT_EQ(allocationsWhileMixing(), before);
@@ -398,6 +398,232 @@ TEST(EngineMidiTest, OneSequenceAtATime) {
   offline.render(1024);
   EXPECT_EQ(offline.engine.update(), std::vector<VoiceId>{first});
   EXPECT_TRUE(offline.engine.isPlaying(second));
+}
+
+// ---------------------------------------------------------------------------
+// A tune starts with its channels as new, whatever was left on them
+
+namespace {
+
+// A sequence of `events`, `frames` long
+std::shared_ptr<const MidiSequence> tune(std::vector<MidiSequence::Timed> events,
+                                         std::uint32_t frames) {
+  auto made = std::make_shared<MidiSequence>();
+  made->events = std::move(events);
+  made->frames = frames;
+  return made;
+}
+
+// The engine on the instrument a test asks for: the built-in one, or a
+// SoundFont (made in code, with a second instrument in its bank 1)
+struct OnInstrument : Offline {
+  explicit OnInstrument(bool soundFont) {
+    if (soundFont) {
+      const MidiTestData::Bytes font = MidiTestData::soundFont(/*twoBanks=*/true);
+      EXPECT_TRUE(engine.loadSoundFont(font.data(), font.size()).ok);
+    }
+  }
+  VoiceId play(const std::shared_ptr<const MidiSequence> &sequence, bool loop = false) {
+    std::string error;
+    return started(engine.playMidi(sequence, {.loop = loop}, error), error);
+  }
+};
+
+// What a MIDI file can leave set on a channel, each by its events
+struct Leftover {
+  const char *what;
+  std::vector<MidiEvent> events;
+};
+std::vector<Leftover> leftoversOn(int channel) {
+  const auto control = [channel](int controller, int value) {
+    return MidiEvent::controlChange(channel, controller, value);
+  };
+  return {{"nothing", {}},
+          {"volume", {control(7, 30)}},
+          {"expression, faded to nothing", {control(11, 0)}},
+          {"pan", {control(10, 0)}},
+          {"pitch bend", {MidiEvent::pitchBend(channel, -8192)}},
+          {"the sustain pedal", {control(64, 127)}},
+          {"an instrument", {MidiEvent::programChange(channel, kOrgan)}},
+          {"a bank", {control(0, 1), MidiEvent::programChange(channel, 0)}},
+          {"how far a bend goes", // (12 semitones; heard with a bend)
+           {control(101, 0), control(100, 0), control(6, 12)}},
+          {"tuning", {control(101, 0), control(100, 2), control(6, 70)}}};
+}
+
+} // namespace
+
+// Whatever's left on a channel, a tune starts with it as new: the very
+// samples it plays on an engine that has played nothing
+TEST(EngineMidiTest, ATuneStartsWithItsChannelsAsNew) {
+  constexpr int kChannel = 2;
+  // (a note let go, then one bent a little)
+  const auto after = tune({{0, MidiEvent::noteOn(kChannel, 69, 100)},
+                           {4800, MidiEvent::noteOff(kChannel, 69)},
+                           {9600, MidiEvent::pitchBend(kChannel, 4096)},
+                           {9600, MidiEvent::noteOn(kChannel, 64, 100)},
+                           {14400, MidiEvent::noteOff(kChannel, 64)}},
+                          24000);
+  for (const bool soundFont : {false, true}) {
+    OnInstrument fresh(soundFont);
+    fresh.play(after);
+    const std::vector<float> asNew = fresh.render(24000);
+    ASSERT_GT(peak(asNew, 0, 4800), 0.05f);
+    for (const Leftover &left : leftoversOn(kChannel))
+      for (const bool byATune : {true, false}) { // (or by events played now)
+        OnInstrument used(soundFont);
+        std::vector<MidiSequence::Timed> events{{0, MidiEvent::noteOn(kChannel, 60, 100)},
+                                                {480, MidiEvent::noteOff(kChannel, 60)}};
+        for (const MidiEvent &event : left.events)
+          if (byATune)
+            events.push_back({.frame = 960, .event = event});
+          else
+            used.engine.midi(event);
+        if (byATune)
+          used.play(tune(events, 1920));
+        used.render(4 * kRate); // (its note rung out)
+        ASSERT_EQ(used.engine.stats().notesSounding.load(), 0u);
+        used.play(after);
+        EXPECT_TRUE(used.render(24000) == asNew)
+            << left.what << (byATune ? ", by a tune" : ", by events")
+            << (soundFont ? ", on a SoundFont" : ", on the built-in instrument");
+      }
+  }
+}
+
+// A looping tune that fades, goes to one side, bends and changes instrument
+// sounds the same each time round
+TEST(EngineMidiTest, ALoopSoundsTheSameEachTimeRound) {
+  constexpr std::uint32_t kLong = 4 * kRate;
+  std::vector<MidiSequence::Timed> events{
+      {0, MidiEvent::noteOn(0, 69, 100)},          {4800, MidiEvent::noteOff(0, 69)},
+      {4800, MidiEvent::programChange(0, kOrgan)}, {4800, MidiEvent::controlChange(0, 10, 20)},
+      {4800, MidiEvent::pitchBend(0, 3000)},       {4800, MidiEvent::noteOn(0, 72, 100)}};
+  for (int step = 0; step <= 16; ++step)
+    events.push_back({.frame = 9600 + 480 * static_cast<std::uint32_t>(step),
+                      .event = MidiEvent::controlChange(0, 11, 127 - step * 127 / 16)});
+  events.push_back({.frame = 24000, .event = MidiEvent::noteOff(0, 72)});
+  const auto fading = tune(events, kLong);
+  for (const bool soundFont : {false, true}) {
+    OnInstrument offline(soundFont);
+    offline.play(fading, /*loop=*/true);
+    const std::vector<float> first = offline.render(kLong);
+    ASSERT_GT(peak(first, 0, 4800), 0.05f);
+    ASSERT_LT(peak(first, 20000, 24000), 0.001f); // (faded)
+    for (int round = 2; round <= 3; ++round)
+      EXPECT_TRUE(offline.render(kLong) == first) << "round " << round;
+  }
+}
+
+// Notes still ringing as a tune starts on their channel aren't cut, nor
+// changed: they die away as they would have, and one faded to nothing stays
+// so, for a tune stopped part way and for one coming round
+TEST(EngineMidiTest, WhatStillRingsKeepsHowItSounded) {
+  constexpr int kPad = 88; // (a General MIDI program that rings long after it's let go)
+  const auto part = [](int expression) {
+    return tune({{0, MidiEvent::programChange(0, kPad)},
+                 {0, MidiEvent::controlChange(0, 10, 0)}, // (all to the left)
+                 {0, MidiEvent::controlChange(0, 11, expression)},
+                 {0, MidiEvent::pitchBend(0, -5000)},
+                 {0, MidiEvent::noteOn(0, 60, 100)}},
+                9600);
+  };
+  // (one that only sets its channel up, for as long as the notes ring; and
+  // lets go of the key that rings, and lifts the pedal)
+  const auto quiet = tune({{0, MidiEvent::programChange(0, 0)},
+                           {0, MidiEvent::controlChange(0, 64, 127)},
+                           {480, MidiEvent::noteOff(0, 60)},
+                           {960, MidiEvent::controlChange(0, 64, 0)},
+                           {960, MidiEvent::pitchBend(0, 5000)}},
+                          kRate);
+  for (const int expression : {127, 0}) {
+    Offline alone, followed;
+    std::string error;
+    for (Offline *offline : {&alone, &followed}) {
+      const VoiceId voice =
+          started(offline->engine.playMidi(part(expression), {.loop = true}, error), error);
+      offline->render(9504); // (part way)
+      offline->engine.stop(voice);
+    }
+    started(followed.engine.playMidi(quiet, {}, error), error);
+    const std::vector<float> ringing = alone.render(kRate / 2);
+    EXPECT_TRUE(followed.render(kRate / 2) == ringing) << "expression " << expression;
+    EXPECT_EQ(peak(ringing, 0, 4800) > 0.01f, expression > 0);
+  }
+  // Coming round: a note let go at the end, all to the left, and the tune's
+  // start in the middle
+  Offline round;
+  std::string error;
+  started(round.engine.playMidi(tune({{0, MidiEvent::programChange(0, kPad)},
+                                      {4800, MidiEvent::controlChange(0, 10, 0)},
+                                      {4800, MidiEvent::noteOn(0, 60, 100)}},
+                                     9600),
+                                {.loop = true}, error),
+          error);
+  round.render(9600);
+  const std::vector<float> again = round.render(4800);
+  EXPECT_GT(peak(again, 0, 4800, 0), 0.01f);
+  EXPECT_EQ(peak(again, 0, 4800, 1), 0.0f);
+}
+
+// A tune that's over leaves nothing sounding: a note its file never lets go,
+// or one the pedal still holds
+TEST(EngineMidiTest, ATunesEndLetsItsNotesGo) {
+  for (const bool pedal : {false, true})
+    for (const bool soundFont : {false, true}) {
+      OnInstrument offline(soundFont);
+      std::vector<MidiSequence::Timed> events{{0, MidiEvent::programChange(5, kOrgan)},
+                                              {0, MidiEvent::noteOn(5, 60, 100)}};
+      if (pedal) {
+        events.push_back({.frame = 480, .event = MidiEvent::controlChange(5, 64, 127)});
+        events.push_back({.frame = 960, .event = MidiEvent::noteOff(5, 60)});
+      }
+      const VoiceId voice = offline.play(tune(events, 4800));
+      EXPECT_GT(peak(offline.render(4800), 0, 4800), 0.05f);
+      offline.render(kRate);
+      EXPECT_EQ(offline.engine.update(), std::vector<VoiceId>{voice});
+      EXPECT_EQ(offline.engine.stats().notesSounding.load(), 0u)
+          << (pedal ? "held by the pedal" : "never let go");
+    }
+}
+
+// The channels a tune doesn't play on are left alone as it starts, comes
+// round and stops: a keyboard played on one keeps the instrument chosen for
+// it, and a key held there is held
+TEST(EngineMidiTest, ATuneLeavesOtherChannelsAlone) {
+  OnInstrument with(false), without(false);
+  for (OnInstrument *offline : {&with, &without}) {
+    offline->engine.midi(MidiEvent::programChange(3, kOrgan));
+    offline->engine.midi(MidiEvent::controlChange(3, 10, 20));
+    offline->engine.midi(MidiEvent::noteOn(3, 69, 100));
+  }
+  // (one that makes no sound itself)
+  const VoiceId voice = with.play(tune({{0, MidiEvent::controlChange(0, 7, 0)}}, 480), true);
+  EXPECT_TRUE(with.render(4800) == without.render(4800));
+  with.engine.stop(voice);
+  for (OnInstrument *offline : {&with, &without})
+    offline->engine.midi(MidiEvent::noteOn(3, 72, 100));
+  EXPECT_TRUE(with.render(4800) == without.render(4800));
+}
+
+// A tune gives its channels back as new too: a key played after it, on a
+// channel it faded, is heard
+TEST(EngineMidiTest, ATunesChannelsAreAsNewAfterIt) {
+  for (const bool stopped : {false, true}) {
+    OnInstrument after(false), fresh(false);
+    const VoiceId voice = after.play(
+        tune({{0, MidiEvent::programChange(15, kOrgan)}, {0, MidiEvent::controlChange(15, 11, 0)}},
+             480),
+        stopped);
+    after.render(4800);
+    if (stopped)
+      after.engine.stop(voice);
+    for (OnInstrument *offline : {&after, &fresh})
+      offline->engine.midi(MidiEvent::noteOn(15, 69, 100));
+    const std::vector<float> heard = fresh.render(4800);
+    ASSERT_GT(peak(heard, 0, 4800), 0.05f);
+    EXPECT_TRUE(after.render(4800) == heard) << (stopped ? "stopped" : "over");
+  }
 }
 
 TEST(EngineMidiTest, MissingMidiFileIsAnError) {

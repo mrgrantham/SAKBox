@@ -33,7 +33,7 @@ public:
 
   void handle(const MidiEvent &event) noexcept override;
   void render(float *stereo, std::uint32_t frames) noexcept override;
-  void allNotesOff() noexcept override;
+  void resetChannel(int channel) noexcept override;
   std::uint32_t notesSounding() const noexcept override;
 
   // How many instruments (presets) it has

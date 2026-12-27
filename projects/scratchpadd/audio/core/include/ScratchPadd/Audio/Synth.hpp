@@ -17,8 +17,11 @@ public:
   virtual void handle(const MidiEvent &event) noexcept = 0;
   // Adds the next `frames` frames (interleaved stereo) to `stereo`
   virtual void render(float *stereo, std::uint32_t frames) noexcept = 0;
-  // Releases every note, as a MIDI "all notes off" on every channel
-  virtual void allNotesOff() noexcept = 0;
+  // Makes `channel` (0-15) as new: all that was set on it (volume, pan,
+  // bend, pedal, instrument, ...) is forgotten, and its notes are let go.
+  // What still rings keeps how it sounded, and nothing sent to the channel
+  // from now on changes it.
+  virtual void resetChannel(int channel) noexcept = 0;
   // Notes sounding now, release tails included
   virtual std::uint32_t notesSounding() const noexcept = 0;
 };

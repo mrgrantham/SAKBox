@@ -10,10 +10,13 @@
 #include <CosmicHex/Handheld/GameSoundSamples.hpp>
 #include <CosmicHex/Handheld/GameSounds.hpp>
 #include <CosmicHex/Handheld/SoundBudget.hpp>
+#include <ScratchPadd/Audio/Engine.hpp>
+#include <ScratchPadd/Audio/Output.hpp>
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -346,6 +349,50 @@ TEST(SoundsFolderTest, AMidiFileIsItsTune) {
     sounds.playMusic(Tune::Title);
     ASSERT_TRUE(sent);
     EXPECT_EQ(sent->events.size(), sequence->events.size());
+  }
+}
+
+// A tune's file can fade, turn down, go to one side, bend and change
+// instrument: the game's own tune after it sounds as it always does, on the
+// mixer's platforms (a DS plays only the notes' starts)
+TEST(SoundsFolderTest, TheGamesOwnTuneAfterAFileIsAsItWas) {
+  Folder folder;
+  folder.add("title.mid",
+             SoundTestFiles::Midi{
+                 .tracks = {{0,    0xC0, 48,                               // (strings)
+                             0,    0xB0, 7,    30,  0,    0xB0, 10,   0,   // quiet, to the left
+                             0,    0xE0, 0,    0,   0,    0x90, 60,   100, // bent down, a note
+                             0x83, 0x60, 0xB0, 11,  0,                     // faded to nothing
+                             0,    0xB0, 64,   127, 0x83, 0x60, 0x80, 60,  0}}} // the pedal down
+                 .bytes());
+  namespace Audio = ScratchPadd::Audio;
+  for (const auto &[platform, rate] : {std::pair{Platform::ThreeDs, SoundBudget::kThreeDsRate},
+                                       std::pair{Platform::Desktop, SoundBudget::kDesktopRate}}) {
+    const InUse inUse(folder.packed(platform));
+    const auto played = [rate](const std::vector<Tune> &tunes) {
+      Audio::OfflineOutput output(rate);
+      Audio::Engine engine(output);
+      std::string error;
+      EXPECT_TRUE(engine.start(error)) << error;
+      std::vector<float> heard(static_cast<std::size_t>(2 * rate) * 4); // (four seconds of each)
+      for (const Tune tune : tunes) {
+        EXPECT_TRUE(engine.playMidi(retimed(*sequenceOf(tune), kTuneTicksPerSecond, rate),
+                                    {.volume = volumeOf(tune), .loop = loops(tune)}, error))
+            << error;
+        output.render(heard.data(), static_cast<std::uint32_t>(heard.size() / 2));
+      }
+      // (past the mixer's first block, where the level moves to the tune's)
+      heard.erase(heard.begin(), heard.begin() + 2 * Audio::Mixer::kMaxBlock);
+      return heard;
+    };
+    const std::vector<float> alone = played({Tune::Game});
+    EXPECT_GT(std::ranges::max(alone), 0.01f);
+    // (to a float's rounding: the notes are added up in another order)
+    const std::vector<float> after = played({Tune::Title, Tune::Game});
+    float apart = 0;
+    for (std::size_t i = 0; i < alone.size(); ++i)
+      apart = std::max(apart, std::abs(after[i] - alone[i]));
+    EXPECT_LT(apart, 1e-6f) << nameOf(platform);
   }
 }
 
