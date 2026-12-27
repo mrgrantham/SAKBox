@@ -47,7 +47,7 @@ struct Crowd {
   std::uint32_t at = 0;
 };
 // Each ringing for `ringTicks` from its start, whenever it's let go
-// (`loops`: those from the time round before too)
+// (`loops`: those of every time round before too)
 Crowd mostRinging(const Tune &tune, std::uint32_t ringTicks, bool loops);
 // Each held from its start to its end
 Crowd mostHeld(const Tune &tune);

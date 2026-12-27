@@ -82,7 +82,7 @@ The game's own tunes are on the vibraphone everywhere (MIDI's instrument 12): as
 - Give a moment's every sharer a file, and the game's own sound they shared is left out: `no.wav` and `steal.wav` together give `refusal`'s 0.16 s back.
 - Give the DS a shorter version of its own (`build.ds.wav`), or one saved at 8,000 samples a second, a third smaller and duller: `afconvert -f WAVE -d LEI16@8000 build.wav build.ds.wav`.
 
-**A DS's tune is limited too:** at most 5 notes ringing at once (each for a second and a half, whatever its length; 8 in the fanfare), none above the C three octaves over middle C, and 1,000 notes in all your tunes together. The build says where a tune goes over; a simpler `title.ds.mid` leaves the others the full one.
+**A DS's tune is limited too:** at most 5 notes ringing at once (each for a second and a half, whatever its length, so a loop shorter than that rings over itself; 8 in the fanfare), none above the C three octaves over middle C, and 1,000 notes in all your tunes together. The build says where a tune goes over; a simpler `title.ds.mid` leaves the others the full one.
 
 ## Hear it first
 

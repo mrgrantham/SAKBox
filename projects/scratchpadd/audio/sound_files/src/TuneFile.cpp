@@ -235,18 +235,30 @@ std::vector<MidiSequence::Timed> startsOf(const Tune &tune) {
   return starts;
 }
 
+namespace {
+
+// How many of a note's starts still ring at `now`: its last, if there's been
+// one, and in a loop those of the times round before
+int stillRinging(std::uint32_t start, std::uint32_t now, std::uint32_t ringTicks,
+                 std::uint32_t length, bool loops) {
+  if (start > now && !loops)
+    return 0;
+  const std::uint64_t ago = start <= now ? now - start : std::uint64_t{now} + length - start;
+  if (ago >= ringTicks)
+    return 0;
+  return loops ? 1 + static_cast<int>((ringTicks - 1 - ago) / length) : 1;
+}
+
+} // namespace
+
 Crowd mostRinging(const Tune &tune, std::uint32_t ringTicks, bool loops) {
   const std::vector<MidiSequence::Timed> starts = startsOf(tune);
   Crowd most;
   for (std::size_t last = 0; last < starts.size(); ++last) {
     const std::uint32_t now = starts[last].frame;
     int ringing = 0;
-    for (const MidiSequence::Timed &one : starts) {
-      const bool thisTime = one.frame <= now && now - one.frame < ringTicks;
-      const bool roundBefore =
-          loops && static_cast<std::uint64_t>(now) + tune.length - one.frame < ringTicks;
-      ringing += (thisTime ? 1 : 0) + (roundBefore ? 1 : 0);
-    }
+    for (const MidiSequence::Timed &one : starts)
+      ringing += stillRinging(one.frame, now, ringTicks, tune.length, loops);
     if (ringing > most.notes)
       most = {.notes = ringing, .at = now};
   }

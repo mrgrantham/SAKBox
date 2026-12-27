@@ -434,6 +434,10 @@ TEST(SoundsFolderTest, MoreThanADsCanPlayIsSaid) {
       << high;
   const std::string many = saidOf("title.mid", midiOf({60}, 1001));
   EXPECT_TRUE(has(many, "title.mid has 1,001 notes, and the DS has room for 1,000")) << many;
+  // (one note, a tenth of a second long, round and round)
+  const std::string shortLoop = saidOf(
+      "title.mid", SoundTestFiles::Midi{.tracks = {{0, 0x90, 60, 100, 96, 0x80, 60, 0}}}.bytes());
+  EXPECT_TRUE(has(shortLoop, "title.mid has 15 notes ringing at once at 0:00")) << shortLoop;
   // Each few enough, together too many
   Folder two;
   two.add("title.mid", midiOf({60}, 600));

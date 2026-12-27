@@ -140,3 +140,19 @@ TEST(TuneFileTest, HowManyAtOnce) {
   EXPECT_EQ(mostRinging(tune, 1100, false).at, 1000u);
   EXPECT_EQ(mostRinging(tune, 900, true).notes, 4); // (the note at 1 s, as it starts over at 1.5)
 }
+
+// A short loop comes round many times while one note rings, and each time's
+// note is there
+TEST(TuneFileTest, AShortLoopRingsOverItself) {
+  // (a tenth of a second: a note as it starts, and one halfway)
+  const Tune one = readOk({.tracks = {{0x00, 0x90, 60, 100, 48, 60, 0}}, .restAtEnd = {48}});
+  ASSERT_EQ(one.length, 100u);
+  EXPECT_EQ(mostRinging(one, 1500, true).notes, 15);
+  EXPECT_EQ(mostRinging(one, 1501, true).notes, 16);
+  EXPECT_EQ(mostRinging(one, 1500, false).notes, 1);
+  const Tune two = readOk(
+      {.tracks = {{0x00, 0x90, 60, 100, 48, 64, 100, 24, 60, 0, 0, 64, 0}}, .restAtEnd = {24}});
+  ASSERT_EQ(two.length, 100u);
+  EXPECT_EQ(mostRinging(two, 120, true).notes, 3); // (two of one, one of the other)
+  EXPECT_EQ(mostRinging(two, 1500, true).notes, 30);
+}
