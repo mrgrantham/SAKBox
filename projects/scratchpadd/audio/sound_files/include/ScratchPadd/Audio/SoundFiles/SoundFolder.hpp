@@ -55,6 +55,11 @@ struct FolderFiles {
 FolderFiles filesFor(const FolderNames &names, std::string_view platform,
                      std::span<const FolderFile> files, std::vector<std::string> &problems);
 
+// `file` put among `files`, to try it there, in place of the one for the same
+// name and platform, if there is one: another platform's own stays that
+// platform's (tap.wav tried leaves tap.ds.wav, which the DS still plays)
+void putAmong(std::vector<FolderFile> &files, const FolderFile &file);
+
 // "a, b and c"
 std::string listed(std::span<const std::string> words);
 

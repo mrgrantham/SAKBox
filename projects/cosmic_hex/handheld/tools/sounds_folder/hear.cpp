@@ -178,17 +178,6 @@ std::vector<FolderFile> filesIn(const std::filesystem::path &folder) {
   return files;
 }
 
-// `file` put among them, in place of any the folder has for the same name (a
-// platform's own only in place of that platform's)
-void putAmong(std::vector<FolderFile> &files, const FolderFile &file) {
-  const auto base = [](const std::string &name) { return name.substr(0, name.find('.')); };
-  const bool everywhere = std::ranges::count(file.name, '.') < 2;
-  std::erase_if(files, [&](const FolderFile &one) {
-    return one.name == file.name || (everywhere && base(one.name) == base(file.name));
-  });
-  files.push_back(file);
-}
-
 } // namespace
 
 int main(int argc, char **argv) {
@@ -196,9 +185,10 @@ int main(int argc, char **argv) {
   const std::filesystem::path folder = repository / "projects" / "cosmic_hex" / "sounds";
   const std::filesystem::path out = repository / ".audio-samples" / "cosmic_hex";
   std::vector<FolderFile> files = filesIn(folder);
-  std::string tried; // (the name of the one being tried)
+  std::string tried; // (the name of the one being tried, and where it is)
+  std::filesystem::path path;
   if (argc > 1) {
-    const std::filesystem::path path = fromEnvironment("BUILD_WORKING_DIRECTORY") / argv[1];
+    path = fromEnvironment("BUILD_WORKING_DIRECTORY") / argv[1];
     if (!std::filesystem::is_regular_file(path)) {
       std::fprintf(stderr, "there's no file %s\n", path.string().c_str());
       return EXIT_FAILURE;
@@ -206,7 +196,7 @@ int main(int argc, char **argv) {
     FolderFile file(path);
     if (argc > 2)
       file.name = argv[2] + path.extension().string();
-    putAmong(files, file);
+    ScratchPadd::Audio::SoundFiles::putAmong(files, file);
     tried = file.name.substr(0, file.name.find('.'));
   } else if (files.empty()) {
     std::printf("There are no sounds in %s: the game plays its own. Its README says how to add "
@@ -229,6 +219,13 @@ int main(int argc, char **argv) {
         std::printf("%s\n\n", problem.c_str());
     }
     std::printf("%s\n", std::string(nameOf(platform)).c_str());
+    // (the folder may have this platform's own, or the only one for it)
+    const auto played = ScratchPadd::Audio::SoundFiles::filesFor(SoundsFolder::folderNames(),
+                                                                 nameOf(platform), files, none);
+    for (const auto *kind : {&played.sounds, &played.tunes})
+      if (const auto one = kind->find(tried); one != kind->end() && one->second != path)
+        std::printf("  plays the folder's own %s, not the file you're trying\n",
+                    one->second.filename().string().c_str());
     const auto hear = [&](const std::string &name, std::optional<SoundMoment> moment,
                           std::optional<Tune> tune, const std::string &takes) {
       const SoundReview::Stereo heard = heardAs(packed, moment, tune);

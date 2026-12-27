@@ -55,6 +55,15 @@ std::string fileNameOf(std::string_view name) {
   return file;
 }
 
+void putAmong(std::vector<FolderFile> &files, const FolderFile &file) {
+  // (what comes before its ending: a name, or a name and a platform)
+  const auto whatFor = [](const FolderFile &one) {
+    return one.name.substr(0, one.name.rfind('.'));
+  };
+  std::erase_if(files, [&](const FolderFile &one) { return whatFor(one) == whatFor(file); });
+  files.push_back(file);
+}
+
 std::string listed(std::span<const std::string> words) {
   std::string all;
   for (std::size_t i = 0; i < words.size(); ++i)

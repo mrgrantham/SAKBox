@@ -50,6 +50,26 @@ TEST(SoundFolderTest, APlatformsOwnComesFirst) {
   EXPECT_EQ(desktop.tunes, (Files{{"title", "s/title.desktop.mid"}}));
 }
 
+// One tried among them takes the place of the folder's for the same name and
+// platform, however it ends, and of no other
+TEST(SoundFolderTest, AFileTriedLeavesOtherPlatformsTheirOwn) {
+  std::vector<FolderFile> files;
+  for (const char *path : {"s/tap.wav", "s/tap.ds.wav", "s/no.wav"})
+    files.emplace_back(std::filesystem::path(path));
+  std::vector<std::string> problems;
+  const auto tapOn = [&](std::string_view platform) {
+    return filesFor(kNames, platform, files, problems).sounds.at("tap").generic_string();
+  };
+  putAmong(files, FolderFile("tap.wave", "new/tap.wave"));
+  EXPECT_EQ(tapOn("ds"), "s/tap.ds.wav");
+  EXPECT_EQ(tapOn("3ds"), "new/tap.wave");
+  putAmong(files, FolderFile("tap.ds.wav", "new/short.wav"));
+  EXPECT_EQ(tapOn("ds"), "new/short.wav");
+  EXPECT_EQ(tapOn("3ds"), "new/tap.wave");
+  EXPECT_EQ(files.size(), 3u); // (and the other as it was)
+  EXPECT_TRUE(problems.empty());
+}
+
 TEST(SoundFolderTest, WhatsWrongIsSaid) {
   EXPECT_EQ(saidOf("tap.wav"), "");
   EXPECT_EQ(saidOf("tap.3ds.wav"), "");
