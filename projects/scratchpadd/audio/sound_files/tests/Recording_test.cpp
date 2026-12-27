@@ -1,7 +1,7 @@
 // A person's WAV file read (every kind of sample, any channels), what's wrong
 // with one said, none of its sizes trusted, and a recording made ready for a
 // game: at another rate the same sound, what the rate can't hold gone, its
-// end faded, never past full scale
+// ends faded, never past full scale
 #include "SoundTestFiles.hpp"
 
 #include <ScratchPadd/Audio/SoundFiles/Recording.hpp>
@@ -182,18 +182,21 @@ TEST(RecordingTest, NothingFoldsBack) {
     ASSERT_LT(std::abs(sample), 0.001);
 }
 
-TEST(RecordingTest, MadeReadyFadesOutAndFits) {
-  // (loud to its very end, and at its loudest past full scale)
+TEST(RecordingTest, MadeReadyFadesAndFits) {
+  // (loud from its very start to its very end, as one cut from the middle of
+  // another, and at its loudest past full scale)
   const Recording recording{.samples = std::vector<float>(4800, 1.5f), .rate = 48000};
   const std::vector<std::int16_t> ready = madeReady(recording, 48000);
   ASSERT_EQ(ready.size(), 4800u);
-  EXPECT_EQ(ready.front(), 32767);
+  EXPECT_EQ(ready.front(), 0);
+  EXPECT_TRUE(std::is_sorted(ready.begin(), ready.begin() + 48));
+  EXPECT_EQ(ready[48], 32767);   // (its first 1 ms only)
   EXPECT_EQ(ready[4500], 32767); // (its last 5 ms only)
   EXPECT_EQ(ready.back(), 0);
   EXPECT_TRUE(std::is_sorted(ready.rbegin(), ready.rbegin() + 240));
   // A quiet one stays as quiet
   const Recording quiet{.samples = std::vector<float>(4800, 0.1f), .rate = 48000};
-  EXPECT_EQ(madeReady(quiet, 48000).front(), 3277);
+  EXPECT_EQ(madeReady(quiet, 48000)[2400], 3277);
   // ...and the shortest there can be is still one
   EXPECT_EQ(madeReady({.samples = {0.5f}, .rate = 48000}, 12000).size(), 1u);
 }

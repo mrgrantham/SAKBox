@@ -39,9 +39,9 @@ std::optional<Recording> readWav(std::span<const std::uint8_t> file, double most
 // taken out rather than folded back as noise (a windowed sinc)
 std::vector<float> resampled(std::span<const float> samples, std::uint32_t from, std::uint32_t to);
 
-// A recording as a game carries it: at `rate`, 16-bit, its last moment faded
-// out, so one cut short doesn't click, and brought down to fit if it went
-// past full scale; never made louder
+// A recording as a game carries it: at `rate`, 16-bit, faded in and out in a
+// moment, so one cut from the middle of another doesn't click, and brought
+// down to fit if it went past full scale; never made louder
 std::vector<std::int16_t> madeReady(const Recording &recording, std::uint32_t rate);
 
 } // namespace ScratchPadd::Audio::SoundFiles

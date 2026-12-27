@@ -209,12 +209,18 @@ std::vector<float> resampled(std::span<const float> samples, std::uint32_t from,
 
 std::vector<std::int16_t> madeReady(const Recording &recording, std::uint32_t rate) {
   std::vector<float> samples = resampled(recording.samples, recording.rate, rate);
-  // (the fade: 5 ms, or a tenth of a sound shorter than 50)
-  const std::size_t fade = std::min<std::size_t>(rate / 200, samples.size() / 10);
-  for (std::size_t i = 0; i < fade; ++i)
-    samples[samples.size() - 1 - i] *=
-        static_cast<float>(0.5 - 0.5 * std::cos(std::numbers::pi * static_cast<double>(i) /
-                                                static_cast<double>(fade)));
+  // (the fades: 1 ms in, which leaves a knock its edge, and 5 out, but no more
+  // than a tenth of a short one)
+  const std::size_t in = std::min<std::size_t>(rate / 1000, samples.size() / 10);
+  const std::size_t out = std::min<std::size_t>(rate / 200, samples.size() / 10);
+  const auto risen = [](std::size_t i, std::size_t of) {
+    return static_cast<float>(
+        0.5 - 0.5 * std::cos(std::numbers::pi * static_cast<double>(i) / static_cast<double>(of)));
+  };
+  for (std::size_t i = 0; i < in; ++i)
+    samples[i] *= risen(i, in);
+  for (std::size_t i = 0; i < out; ++i)
+    samples[samples.size() - 1 - i] *= risen(i, out);
   float peak = 1;
   for (const float sample : samples)
     peak = std::max(peak, std::abs(sample));
