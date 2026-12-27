@@ -203,8 +203,8 @@ std::optional<Tune> readTune(std::span<const std::uint8_t> file, std::uint32_t t
   tune.events.reserve(read.events.size());
   // (each time checked before it's made a whole number: a file can ask for years)
   const auto tooLong = [&](double seconds) {
-    char length[32];
-    std::snprintf(length, sizeof length, "%.0f", std::min(seconds, 1e9) / 60);
+    char length[32]; // (in tenths, a part of one counted: over the limit reads as over)
+    std::snprintf(length, sizeof length, "%.1f", std::ceil(std::min(seconds, 1e9) / 6) / 10);
     return no("is " + std::string(length) + " minutes long, and a tune can be " +
               std::to_string(static_cast<int>(mostSeconds / 60)) + " at most");
   };

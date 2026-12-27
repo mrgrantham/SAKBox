@@ -103,6 +103,9 @@ TEST(RecordingTest, WhatsWrongIsSaid) {
   expectSays(problemOf(Wav{.samples = {}}.bytes()), "holds no sound");
   expectSays(problemOf(Wav{.samples = tone(440, 2.5, 48000)}.bytes()),
              "is 2.5 s long, and a sound can be 2.0 s at most");
+  // (a little over never reads as if it weren't)
+  expectSays(problemOf(Wav{.samples = tone(440, 2.04, 48000)}.bytes()),
+             "is 2.1 s long, and a sound can be 2.0 s at most");
   expectSays(problemOf(Wav{.samples = samples, .saysFormat = 85}.bytes()), "format 85");
   expectSays(problemOf(Wav{.samples = samples, .saysChannels = 0}.bytes()), "no channels");
   expectSays(problemOf(Wav{.samples = samples, .saysChannels = 60000}.bytes()), "contradicts");

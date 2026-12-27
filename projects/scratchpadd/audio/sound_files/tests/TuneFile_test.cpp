@@ -93,6 +93,11 @@ TEST(TuneFileTest, WhatsWrongIsSaid) {
   for (int i = 0; i < 5; ++i)
     slow.insert(slow.end(), {0xFF, 0xFF, 0xFF, 0x7F, 0x90, 60, 100});
   expectProblem(Midi{.tracks = {slow}, .division = 1}.bytes(), "minutes long");
+  // (10:29, at a beat a second: a little over never reads as if it weren't)
+  Bytes over{0x00, 0xFF, 0x51, 3, 0x0F, 0x42, 0x40, 0x00, 0x90, 60, 100};
+  over.insert(over.end(), {0x84, 0x75, 0x80, 60, 0}); // (629 beats)
+  expectProblem(Midi{.tracks = {over}, .division = 1}.bytes(),
+                "is 10.5 minutes long, and a tune can be 10 at most");
 }
 
 // Cut at each byte, and each byte changed: read or refused with a reason,

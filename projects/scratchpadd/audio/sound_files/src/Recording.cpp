@@ -100,9 +100,10 @@ double sampleAt(const std::uint8_t *p, const Format &format) {
   return static_cast<double>(shifted) / 9223372036854775808.0; // (2^63)
 }
 
+// (a part of a tenth counts as one, so that what's over a limit reads as over)
 std::string inTenths(double value) {
   char text[32];
-  std::snprintf(text, sizeof text, "%.1f", value);
+  std::snprintf(text, sizeof text, "%.1f", std::ceil(value * 10) / 10);
   return text;
 }
 
