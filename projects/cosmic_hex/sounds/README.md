@@ -56,7 +56,7 @@ A tune's file is `NAME.mid`:
 
 - **From another kind of file:** `afconvert`, as above.
 - **Cut to length:** open it in QuickTime Player, Edit > Trim, then File > Export As > Audio Only, and `afconvert` what that gives. Cut off any quiet at the start, or the sound comes late.
-- **How long:** about as long as the game's own. The moments come quickly, and a long one is still going when the next starts.
+- **How long:** about as long as the game's own. The moments come quickly, and a long one is still going when the next starts. A touch's (`tap.wav` and `no.wav`) most of all: two taps sound at once at most, and one `no`, so while long ones play, the next touches go unanswered. Under 0.2 s is safe.
 - **How loud:** as you'd save any sound, its loudest just under full. The game plays each moment at a level of its own, so a touch stays softer than a roll, and doesn't make a quiet file louder. `hear` says how yours compares with the game's own; within about 3 dB it sits well with the rest. To change it, use the program you made it in (GarageBand or Audacity, say).
 
 **A tune: a MIDI file**, as music programs export it (MuseScore, Logic). A looping tune starts again where the file ends. A recording can't be a tune. What plays it isn't what you heard in that program:

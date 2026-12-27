@@ -122,6 +122,9 @@ TEST(SoundsReadmeTest, SaysTheLimits) {
   EXPECT_TRUE(says("up to " + printed("%.0f", kMostSoundSeconds) + " seconds long"));
   EXPECT_TRUE(says("at most " + std::to_string(kDsNotesAtOnce) + " notes ringing at once"));
   EXPECT_TRUE(says(std::to_string(kDsFanfareNotesAtOnce) + " in the fanfare"));
+  EXPECT_EQ(cueOf(SoundMoment::Tap).mostAtOnce, 2);
+  EXPECT_EQ(cueOf(SoundMoment::No).mostAtOnce, 1);
+  EXPECT_TRUE(says("two taps sound at once at most, and one `no`"));
   EXPECT_EQ(kDsTuneNotes, 1000u);
   EXPECT_TRUE(says("1,000 notes in all your tunes together"));
 }
