@@ -40,7 +40,7 @@
 //   is volume); notes on MIDI's drum channel (10) play a knock. A note rings
 //   out its decay: noteOff doesn't cut it short.
 // - SetVoice, StopVoice, StopAll and StopMusic change or stop sounds (and a
-//   MIDI file).
+//   MIDI file); StopTagged fades out the sounds played with its tag.
 // - SoundFonts aren't supported (too big for the DS, and played in float),
 //   and are answered with why.
 //
@@ -141,6 +141,8 @@ public:
     });
     receive<UseBuiltInInstrument>([](const UseBuiltInInstrument &) {}); // the only one
     receive<StopVoice>([this](const StopVoice &stop) { player_.stop(stop.voice); });
+    receive<StopTagged>(
+        [this](const StopTagged &stop) { player_.stopTagged(stop.tag, Clock::now()); });
     receive<SetVoice>([this](const SetVoice &set) { player_.set(set); });
     receive<StopMusic>([this](const StopMusic &) { player_.stopMusic(); });
     receive<StopAll>([this](const StopAll &) { player_.stopAll(); });

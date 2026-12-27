@@ -320,6 +320,28 @@ TEST(AudioPaddTest, Stopping) {
   ASSERT_TRUE(eventually([&] { return listener.finished().size() == 2; }));
 }
 
+// The sounds played with a tag stop together, each reported; one of another
+// tag, or of none, plays on
+TEST(AudioPaddTest, TheSoundsOfATagStopTogether) {
+  AudioSystem<Listener> running;
+  auto &listener = running.padd<Listener>();
+  listener.ask(constantSamples("hum", 4800, 0.125f));
+  for (const std::uint32_t tag : {7u, 7u, 8u, 0u})
+    listener.ask(PlaySound{.name = "hum", .settings = {.loop = true}, .tag = tag});
+  ASSERT_TRUE(running.settles());
+  EXPECT_FLOAT_EQ(running.render(16)[0], 0.5f);
+  listener.ask(StopTagged{.tag = 0}); // (no tag: nothing's)
+  listener.ask(StopTagged{.tag = 7});
+  ASSERT_TRUE(running.settles());
+  running.render(2048);
+  EXPECT_FLOAT_EQ(running.render(16)[0], 0.25f);
+  ASSERT_TRUE(eventually([&] { return listener.finished().size() == 2; }));
+  const std::vector<Playing> playing = listener.playing();
+  const std::vector<VoiceFinished> finished = listener.finished();
+  for (std::size_t i = 0; i < 2; ++i)
+    EXPECT_EQ(finished[i].voice, playing[i].voice);
+}
+
 // Four padds asking at once from their own threads, while the audio thread
 // mixes: every ask is answered once, and every voice that played is
 // reported finished once. (Run under ThreadSanitizer too.)

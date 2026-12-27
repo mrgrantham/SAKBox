@@ -143,6 +143,55 @@ TEST(HardwareChannelsPlayerTest, ASequencePlaysItsNotesAtTheirTimes) {
             1);
 }
 
+// Sounds played with a tag stop together: each fades out over a few updates
+// (killed at once, a channel clicks), and whoever played it is told once;
+// one of another tag, or none, and the instrument's notes play on
+TEST(HardwareChannelsPlayerTest, TheSoundsOfATagFadeOutTogether) {
+  Played played;
+  LoadSoundPcm16 second = aTenthOf("ring");
+  second.samples = std::make_shared<const std::vector<std::int16_t>>(12000, std::int16_t{16000});
+  ASSERT_EQ(played.player.load(second), "");
+  const auto ring = [&](std::uint32_t tag) {
+    const auto started = played.player.play(
+        PlaySound{.name = "ring", .settings = {.volume = 0.5f}, .tag = tag}, {}, played.now());
+    EXPECT_TRUE(started.voice);
+    return started.voice.value_or(0);
+  };
+  const std::vector<VoiceId> tagged{ring(7), ring(7)};
+  ring(8);
+  ring(0);
+  played.player.midi(MidiEvent::noteOn(0, 60, 100), played.now());
+  played.at(0.1);
+  played.player.stopTagged(7, played.now());
+  played.player.stopTagged(0, played.now()); // (no tag: nothing's)
+  for (int i = 1; i <= 10; ++i)
+    played.at(0.1 + 0.01 * i);
+  std::vector<int> softer; // (the first one's channel, as it's turned down)
+  std::vector<int> killed;
+  double killedAt = 0;
+  for (const Call &call : played.channels.calls()) {
+    if (call.kind == Call::Kind::Set) {
+      EXPECT_LT(call.channel, 2);
+      if (call.channel == 0)
+        softer.push_back(call.sample.volume);
+    }
+    if (call.kind == Call::Kind::Kill) {
+      killed.push_back(call.channel);
+      killedAt = call.at;
+    }
+  }
+  ASSERT_GE(softer.size(), 4u);
+  EXPECT_LT(softer.front(), 63); // (it began at half of 127)
+  EXPECT_TRUE(std::is_sorted(softer.rbegin(), softer.rend()));
+  EXPECT_LE(softer.back(), 16); // (nearly silent when it's killed)
+  EXPECT_EQ(killed, (std::vector<int>{0, 1}));
+  EXPECT_NEAR(killedAt, 0.1 + HardwareChannelsPlayer::kFadeSeconds, 0.011);
+  std::vector<VoiceId> told(played.finished.size());
+  std::transform(played.finished.begin(), played.finished.end(), told.begin(),
+                 [](const VoiceFinished &done) { return done.voice; });
+  EXPECT_EQ(told, tagged);
+}
+
 // Every channel ringing with the music's notes at a low priority: a sound
 // takes one; with sounds that matter more on all, a note isn't played
 TEST(HardwareChannelsPlayerTest, TheMusicsNotesGiveWayToSounds) {

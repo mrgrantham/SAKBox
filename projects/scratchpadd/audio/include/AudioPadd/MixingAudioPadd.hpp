@@ -112,7 +112,7 @@ public:
                                                : "every voice is in use";
         }
       }
-      answerPlay(from, play.name, voice, error);
+      answerPlay(from, play.name, voice, error, /*music=*/false, play.tag);
     });
     receive<PlayMusic>([this](const PlayMusic &play, ScratchPadd::PaddAddress from) {
       std::optional<VoiceId> voice;
@@ -158,6 +158,13 @@ public:
     receive<UseBuiltInInstrument>(
         [this](const UseBuiltInInstrument &) { engine_.useBuiltInInstrument(); });
     receive<StopVoice>([this](const StopVoice &stop) { engine_.stop(stop.voice); });
+    receive<StopTagged>([this](const StopTagged &stop) {
+      for (const auto &[voice, owner] : owners_) {
+        if (stop.tag != 0 && owner.tag == stop.tag) {
+          engine_.stop(voice);
+        }
+      }
+    });
     receive<SetVoice>([this](const SetVoice &set) { engine_.set(set.voice, set.settings); });
     receive<StopMusic>([this](const StopMusic &) {
       for (const auto &[voice, owner] : owners_) {
@@ -224,6 +231,7 @@ private:
     ScratchPadd::PaddAddress from; // the padd that started the voice
     std::string name;
     bool music = false;
+    std::uint32_t tag = 0; // (PlaySound's)
   };
 
   void answerLoad(ScratchPadd::PaddAddress from, const std::string &name,
@@ -237,9 +245,9 @@ private:
 
   void answerPlay(ScratchPadd::PaddAddress from, const std::string &name,
                   std::optional<ScratchPadd::Audio::VoiceId> voice, const std::string &error,
-                  bool music = false) {
+                  bool music = false, std::uint32_t tag = 0) {
     if (voice) {
-      owners_[*voice] = {.from = from, .name = name, .music = music};
+      owners_[*voice] = {.from = from, .name = name, .music = music, .tag = tag};
     } else {
       logger().warn("{}: can't play {}: {}", paddName(), name, error);
     }

@@ -84,6 +84,7 @@ struct UnloadSound {
 struct PlaySound {
   std::string name;
   VoiceSettings settings;
+  std::uint32_t tag = 0; // the sender's own, to stop it by with others (StopTagged); 0: none
 };
 
 // Streams a music file, in the Music group. Answered like PlaySound, with
@@ -108,6 +109,13 @@ struct VoiceFinished {
 // Fades one voice out
 struct StopVoice {
   VoiceId voice = 0;
+};
+
+// Fades out every sound still playing that was played with `tag`, whoever
+// played it: a scene's sounds as it's cut short, say, without waiting to be
+// told each one's voice. (0, no tag, stops nothing.)
+struct StopTagged {
+  std::uint32_t tag = 0;
 };
 
 // Changes how a voice plays (volume and pan ramp to the new values). It

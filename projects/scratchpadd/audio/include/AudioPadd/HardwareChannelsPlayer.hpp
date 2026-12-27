@@ -45,6 +45,9 @@ namespace ScratchPadd::Audio {
 class HardwareChannelsPlayer {
 public:
   static constexpr int kDrumChannel = 9; // MIDI's channel 10
+  // How long sounds stopped by their tag take to fade out, a step at each
+  // update: long enough that a channel doesn't click, too short to notice
+  static constexpr double kFadeSeconds = 0.06;
   using Clock = std::chrono::steady_clock;
   // Tells whoever played a voice that it's done
   using Finished = std::function<void(PaddAddress to, const VoiceFinished &finished)>;
@@ -112,7 +115,7 @@ public:
       return {.error = kNotPlayable};
     }
     const std::optional<VoiceId> voice =
-        start(sound->second, play.name, play.settings, Group::Sounds, from, now);
+        start(sound->second, play.name, play.settings, Group::Sounds, from, now, play.tag);
     return {voice, voice ? "" : "every sound channel is in use by sounds that matter more"};
   }
   // A music file: loaded whole (there's no streaming), so short, or IMA-ADPCM
@@ -181,6 +184,14 @@ public:
       stopVoice(id);
     }
   }
+  // Every sound played with `tag` (0: none) fades out over the next updates
+  void stopTagged(std::uint32_t tag, Clock::time_point now) {
+    for (auto &[id, voice] : voices_) {
+      if (tag != 0 && voice.tag == tag && !voice.fadingSince) {
+        voice.fadingSince = now;
+      }
+    }
+  }
   void set(const SetVoice &set) {
     auto voice = voices_.find(set.voice);
     if (voice != voices_.end() && playable(set.settings)) {
@@ -197,9 +208,11 @@ public:
     stopGroup(Group::Sounds);
   }
 
-  // Plays the MIDI that's come due, and reports the voices that have ended
+  // Plays the MIDI that's come due, turns down the voices fading out, and
+  // reports those that have ended
   void update(Clock::time_point now) {
     advanceSequence(now);
+    fade(now);
     std::vector<std::pair<VoiceId, Voice>> done;
     std::erase_if(voices_, [&](auto &entry) {
       if (!entry.second.ends || now < *entry.second.ends) {
@@ -277,7 +290,10 @@ private:
     VoiceSettings settings;
     Group group = Group::Sounds;
     PaddAddress from;
-    std::optional<Clock::time_point> ends; // none while it loops
+    std::uint32_t tag = 0;
+    std::optional<Clock::time_point> ends;        // none while it loops
+    std::optional<Clock::time_point> fadingSince; // (stopped by its tag)
+    float faded = 1;                              // ...and how loud that leaves it, 1 to 0
     // A music file's: never taken over (the instrument's notes can be)
     bool music() const { return sound.starts_with(kMusicPrefix); }
   };
@@ -378,7 +394,7 @@ private:
     if (levels_.mute) {
       return 0;
     }
-    return voice.settings.volume * levels_.master *
+    return voice.settings.volume * voice.faded * levels_.master *
            (voice.group == Group::Music ? levels_.music : levels_.sounds);
   }
   static std::uint8_t hardwareVolume(float volume) {
@@ -394,8 +410,13 @@ private:
 
   std::optional<VoiceId> start(const Sound &sound, const std::string &name,
                                const VoiceSettings &settings, Group group, PaddAddress from,
-                               Clock::time_point now) {
-    Voice voice{.sound = name, .data = &sound, .settings = settings, .group = group, .from = from};
+                               Clock::time_point now, std::uint32_t tag = 0) {
+    Voice voice{.sound = name,
+                .data = &sound,
+                .settings = settings,
+                .group = group,
+                .from = from,
+                .tag = tag};
     const std::uint16_t rate = hardwareRate(sound, settings.pitch);
     const SoundChannels::Sample sample{.data = sound.data(),
                                        .bytes = sound.bytes(),
@@ -434,7 +455,10 @@ private:
     std::vector<VoiceId> ids; // (oldest first, as voices_ keeps them)
     for (const auto &[id, voice] : voices_) {
       if (!voice.music()) {
-        playing.push_back({.priority = voice.settings.priority, .volume = voice.settings.volume});
+        // (one fading out goes first)
+        playing.push_back(
+            {.priority = voice.fadingSince ? std::uint8_t{0} : voice.settings.priority,
+             .volume = voice.settings.volume});
         ids.push_back(id);
       }
     }
@@ -449,6 +473,26 @@ private:
   void apply(const Voice &voice) {
     channels_.set(voice.channel, hardwareVolume(loudness(voice)), hardwarePan(voice.settings.pan),
                   hardwareRate(*voice.data, voice.settings.pitch));
+  }
+
+  // The voices fading out a step quieter, those silent by now stopped
+  void fade(Clock::time_point now) {
+    std::vector<VoiceId> silent;
+    for (auto &[id, voice] : voices_) {
+      if (!voice.fadingSince) {
+        continue;
+      }
+      const double since = std::chrono::duration<double>(now - *voice.fadingSince).count();
+      voice.faded = static_cast<float>(1 - since / kFadeSeconds);
+      if (voice.faded <= 0) {
+        silent.push_back(id);
+      } else {
+        apply(voice);
+      }
+    }
+    for (VoiceId id : silent) {
+      stopVoice(id);
+    }
   }
 
   // Stops the voices playing sound `name` (the hardware reads its samples

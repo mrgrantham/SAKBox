@@ -171,6 +171,19 @@ TEST(HardwareChannelsAudioPaddTest, TheLeastGivesWayWhenEveryChannelIsBusy) {
   EXPECT_EQ(running.channels->played().back().channel, 5);
 }
 
+// The sounds played with a tag stop together (HardwareChannelsPlayer_test:
+// how they fade)
+TEST(HardwareChannelsAudioPaddTest, TheSoundsOfATagStopTogether) {
+  Running running;
+  running.asker().ask(aSecondOf("hum"));
+  for (const std::uint32_t tag : {7u, 8u, 7u})
+    running.asker().ask(PlaySound{.name = "hum", .settings = {.loop = true}, .tag = tag});
+  running.asker().ask(StopTagged{.tag = 7});
+  ASSERT_TRUE(running.settles());
+  EXPECT_TRUE(eventually([&] { return !running.channels->busy(0) && !running.channels->busy(2); }));
+  EXPECT_TRUE(running.channels->busy(1));
+}
+
 // A music file is never taken over; it takes over a sound itself
 TEST(HardwareChannelsAudioPaddTest, MusicIsNeverTakenOver) {
   Running running;
