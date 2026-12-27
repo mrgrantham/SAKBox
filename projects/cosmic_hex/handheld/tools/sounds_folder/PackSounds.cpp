@@ -131,12 +131,22 @@ std::optional<PackedSound> filesSound(Platform platform, SoundMoment moment,
   return sound;
 }
 
-// What's too much for the platform in a tune, or nothing
-std::string tooMuchIn(Platform platform, Tune tune, const SoundFiles::Tune &read) {
+// Whether `files` have `platform`'s own version of `name` (tap.ds.wav)
+bool hasItsOwn(Platform platform, const std::string &name,
+               std::span<const SoundFiles::FolderFile> files) {
+  const std::string start = name + "." + std::string(kindOf(platform).name) + ".";
+  return std::ranges::any_of(
+      files, [&](const SoundFiles::FolderFile &file) { return file.name.starts_with(start); });
+}
+
+// What's too much for the platform in a tune, or nothing (`itsOwn`: the
+// file's that platform's already)
+std::string tooMuchIn(Platform platform, Tune tune, const SoundFiles::Tune &read, bool itsOwn) {
   const auto at = [](std::uint32_t tick) {
     return clockTime(static_cast<double>(tick) / Handheld::kTuneTicksPerSecond);
   };
-  const std::string own = fileNameOf(tune) + ".ds.mid";
+  const std::string orItsOwn =
+      itsOwn ? "" : ", or give the DS its own (" + fileNameOf(tune) + ".ds.mid)";
   if (platform != Platform::Ds) {
     if (read.events.size() > kTuneEvents)
       return "has " + withCommas(read.events.size()) + " events, and a tune can have " +
@@ -151,25 +161,24 @@ std::string tooMuchIn(Platform platform, Tune tune, const SoundFiles::Tune &read
   const std::vector<Audio::MidiSequence::Timed> starts = SoundFiles::startsOf(read);
   if (starts.size() > kDsTuneNotes)
     return "has " + withCommas(starts.size()) + " notes, and the DS has room for " +
-           withCommas(kDsTuneNotes) +
-           " in all its tunes: make it shorter, or give the DS its own (" + own + ")";
+           withCommas(kDsTuneNotes) + " in all its tunes: make it shorter" + orItsOwn;
   const auto ring = static_cast<std::uint32_t>(kDsNoteSeconds * Handheld::kTuneTicksPerSecond);
   if (const SoundFiles::Crowd crowd = SoundFiles::mostRinging(read, ring, Handheld::loops(tune));
       crowd.notes > most)
     return "has " + std::to_string(crowd.notes) + " notes ringing at once at " + at(crowd.at) +
            " on the DS, where each rings for a second and a half and " + std::to_string(most) +
-           " can: thin it there, or give the DS its own (" + own + ")";
+           " can: thin it there" + orItsOwn;
   for (const Audio::MidiSequence::Timed &one : starts)
     if (one.event.channel() != 9 && one.event.data1 > kDsHighestKey)
       return "goes up to key " + std::to_string(one.event.data1) + " at " + at(one.frame) +
              ", and the DS's note only to " + std::to_string(kDsHighestKey) +
-             " (the C three above middle C): put it an octave down, or give the DS its own (" +
-             own + ")";
+             " (the C three above middle C): put it an octave down" + orItsOwn;
   return {};
 }
 
 // How far over its share a platform is, what takes it, and what to do
-std::string overShare(const Packed &packed, const std::filesystem::path &folder) {
+std::string overShare(const Packed &packed, const std::filesystem::path &folder,
+                      std::span<const SoundFiles::FolderFile> inFolder) {
   const Kind &kind = kindOf(packed.platform);
   std::vector<const PackedSound *> files;
   std::size_t made = 0;
@@ -181,9 +190,16 @@ std::string overShare(const Packed &packed, const std::filesystem::path &folder)
   std::ranges::sort(files, std::ranges::greater{}, &PackedSound::takes);
   std::vector<std::string> each;
   each.reserve(files.size());
-  for (const PackedSound *file : files)
-    each.push_back(file->name + " " + withCommas(file->takes) + " (" +
+  std::string orItsOwn; // (of the largest that isn't this platform's own yet)
+  for (const PackedSound *file : files) {
+    const std::string name = file->name.substr(0, file->name.rfind('.')); // (its moment's)
+    const std::string own = name + "." + std::string(kind.name) + ".wav";
+    const bool isOwn = hasItsOwn(packed.platform, name, inFolder);
+    each.push_back((isOwn ? own : file->name) + " " + withCommas(file->takes) + " (" +
                    printed("%.2f", file->seconds) + " s)");
+    if (!isOwn && orItsOwn.empty())
+      orItsOwn = ", or give " + std::string(kind.words) + " a smaller one of its own (" + own + ")";
+  }
   std::string text =
       folder.generic_string() + ": together the sounds take " + withCommas(packed.takes) +
       " bytes on " + std::string(kind.words) + ", which has " + withCommas(packed.share) +
@@ -196,10 +212,7 @@ std::string overShare(const Packed &packed, const std::filesystem::path &folder)
                                        [](std::size_t sum, const PackedSound *file) {
                                          return sum + file->takes;
                                        }));
-  const std::string largest = files.empty() ? "" : files.front()->name;
-  return text + ". Make one shorter, or give " + std::string(kind.words) +
-         " a smaller one of its own (" + largest.substr(0, largest.find('.')) + "." +
-         std::string(kind.name) + ".wav)" +
+  return text + ". Make one shorter" + orItsOwn +
          (packed.platform == Platform::Ds
               ? ": a tenth of a second is 600 bytes there, or 400 in a file at 8,000 a second"
               : "");
@@ -274,7 +287,7 @@ Packed pack(Platform platform, std::span<const ScratchPadd::Audio::SoundFiles::F
     const auto read = SoundFiles::readTune(bytesOfFile(file->second), Handheld::kTuneTicksPerSecond,
                                            kMostTuneSeconds, problem);
     if (read)
-      problem = tooMuchIn(platform, tune, *read);
+      problem = tooMuchIn(platform, tune, *read, hasItsOwn(platform, fileNameOf(tune), files));
     if (!read || !problem.empty()) {
       wrong(file->second, problem);
       continue;
@@ -286,11 +299,17 @@ Packed pack(Platform platform, std::span<const ScratchPadd::Audio::SoundFiles::F
     notes += packed.tunes.back().events.size();
   }
   const std::filesystem::path folder = files.empty() ? "" : files.front().path.parent_path();
-  if (platform == Platform::Ds && notes > kDsTuneNotes)
-    problems.push_back(folder.generic_string() + ": together the tunes have " + withCommas(notes) +
-                       " notes, and the DS has room for " + withCommas(kDsTuneNotes) +
-                       ": make one shorter, or give the DS its own (" +
-                       fileNameOf(packed.tunes.front().tune) + ".ds.mid)");
+  if (platform == Platform::Ds && notes > kDsTuneNotes) {
+    const auto everyones = std::ranges::find_if(packed.tunes, [&](const PackedTune &tune) {
+      return !hasItsOwn(platform, fileNameOf(tune.tune), files);
+    });
+    problems.push_back(
+        folder.generic_string() + ": together the tunes have " + withCommas(notes) +
+        " notes, and the DS has room for " + withCommas(kDsTuneNotes) + ": make one shorter" +
+        (everyones == packed.tunes.end()
+             ? ""
+             : ", or give the DS its own (" + fileNameOf(everyones->tune) + ".ds.mid)"));
+  }
 
   if (platform == Platform::Ds)
     packed.takes = Audio::MadeSoundsImaAdpcm::note().size() +
@@ -298,7 +317,7 @@ Packed pack(Platform platform, std::span<const ScratchPadd::Audio::SoundFiles::F
   for (const PackedSound &sound : packed.sounds)
     packed.takes += sound.takes;
   if (packed.takes > packed.share)
-    problems.push_back(overShare(packed, folder));
+    problems.push_back(overShare(packed, folder, files));
   return packed;
 }
 

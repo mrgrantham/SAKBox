@@ -443,6 +443,40 @@ TEST(SoundsFolderTest, MoreThanADsCanPlayIsSaid) {
   two.add("title.mid", midiOf({60}, 600));
   two.add("game.mid", midiOf({60}, 600));
   EXPECT_TRUE(has(two.problem(Platform::Ds), "together the tunes have 1,200 notes"));
+  EXPECT_TRUE(has(two.problem(Platform::Ds), "or give the DS its own (title.ds.mid)"));
+}
+
+// A file that's the DS's own already isn't told to be made one
+TEST(SoundsFolderTest, TheDssOwnIsntAskedForTwice) {
+  const auto saidOf =
+      [](const std::vector<std::pair<std::string, std::vector<std::uint8_t>>> &all) {
+        Folder folder;
+        for (const auto &[name, bytes] : all)
+          folder.add(name, bytes);
+        return folder.problem(Platform::Ds);
+      };
+  for (const auto &[keys, times] :
+       {std::pair{std::vector<int>{60, 64, 67}, 8}, std::pair{std::vector<int>{97}, 1},
+        std::pair{std::vector<int>{60}, 1001}}) {
+    EXPECT_TRUE(has(saidOf({{"game.mid", midiOf(keys, times)}}), "its own (game.ds.mid)"));
+    const std::string said = saidOf({{"game.ds.mid", midiOf(keys, times)}});
+    EXPECT_FALSE(has(said, "its own")) << said;
+  }
+  const std::vector<std::uint8_t> many = midiOf({60}, 600);
+  EXPECT_TRUE(has(saidOf({{"title.ds.mid", many}, {"game.mid", many}}), "its own (game.ds.mid)"));
+  EXPECT_FALSE(has(saidOf({{"title.ds.mid", many}, {"game.ds.mid", many}}), "its own"));
+
+  // Sounds: the largest that isn't the DS's own yet, if there is one
+  const auto sound = [](double seconds) {
+    return Wav{.samples = tone(700, seconds, 44100), .rate = 44100}.bytes();
+  };
+  const std::string both = saidOf({{"build.ds.wav", sound(0.9)}, {"banner.wav", sound(0.3)}});
+  EXPECT_TRUE(has(both, "build.ds.wav 5,480 (0.90 s) and banner.wav")) << both;
+  EXPECT_TRUE(
+      has(both, "Make one shorter, or give the DS a smaller one of its own (banner.ds.wav)"))
+      << both;
+  const std::string one = saidOf({{"build.wav", sound(0.1)}, {"build.ds.wav", sound(0.9)}});
+  EXPECT_TRUE(has(one, "Make one shorter: a tenth of a second is 600 bytes there")) << one;
 }
 
 TEST(SoundsFolderTest, WhatNoPlatformCanPlayIsSaid) {
