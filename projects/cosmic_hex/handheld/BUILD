@@ -949,6 +949,7 @@ cc_test(
     srcs = ["tests/GameTunes_test.cpp"],
     deps = [
         ":handheld",
+        "//projects/cosmic_hex/sounds:made",
         "//projects/scratchpadd/audio:audio_made_sounds",
         "//projects/scratchpadd/audio:audio_midi_event",
         "@gtest//:gtest_main",
@@ -967,8 +968,8 @@ cc_test(
     ],
 )
 
-# The sounds folder: a person's files made into each platform's sounds, and
-# what's said when one can't be
+# The sounds folder: a person's files made into each platform's sounds and
+# tunes, and what's said when one can't be
 cc_test(
     name = "SoundsFolder_test",
     size = "small",
@@ -998,6 +999,7 @@ TEST_SOUNDS = [
     "test_sounds/dice-throw.ds.wav",
     "test_sounds/dice-throw.wav",
     "test_sounds/tap.wav",
+    "test_sounds/title.mid",
 ]
 
 genrule(

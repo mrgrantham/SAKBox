@@ -1,10 +1,10 @@
 load("//projects/scratchpadd/audio/sound_files:sound_pack.bzl", "sound_pack")
 
-# The sounds folder: a person's own sounds for the game, in place of the ones
-# it makes. Nothing here needs changing to add
-# one: every file is given to the packer, whatever it's called, so a wrong
-# name is said. (Not a hidden one, which a Mac makes by itself, nor one in a
-# folder inside this one, for keeping what isn't in use.)
+# The sounds folder: a person's own sounds and tunes for the game, in place of
+# the ones it makes. Nothing here needs changing to add one: every file is
+# given to the packer, whatever it's called, so a wrong name is said. (Not a
+# hidden one, which a Mac makes by itself, nor one in a folder inside this
+# one, for keeping what isn't in use.)
 FILES = glob(
     ["*"],
     allow_empty = True,

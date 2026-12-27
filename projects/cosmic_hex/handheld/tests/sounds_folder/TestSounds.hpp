@@ -18,6 +18,10 @@ inline constexpr Tone kTones[] = {
     {"tap.wav", 600, 0.03},
 };
 
+// title.mid: these keys one after another, half a second each
+inline constexpr std::string_view kTuneFile = "title.mid";
+inline constexpr int kTuneKeys[] = {60, 67, 72, 67};
+
 inline const Tone *named(std::string_view file) {
   for (const Tone &tone : kTones)
     if (tone.file == file)

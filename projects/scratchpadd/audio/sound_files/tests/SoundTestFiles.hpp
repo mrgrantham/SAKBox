@@ -1,12 +1,13 @@
 #pragma once
 
 // Sound files made in code, for tests: a WAV file's bytes of any kind, its
-// header's numbers changed as asked.
+// header's numbers changed as asked, and a MIDI file's from its tracks.
 
 #include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <numbers>
 #include <optional>
 #include <string_view>
@@ -93,5 +94,38 @@ double strengthAt(double hertz, const Samples &samples, std::uint32_t rate, doub
   }
   return 2 * std::hypot(real, imaginary) / static_cast<double>(samples.size());
 }
+
+// A MIDI file: its tracks' events as bytes (each a time to wait, then the
+// event), the end of each added after `restAtEnd` (a time to wait too)
+struct Midi {
+  std::vector<Bytes> tracks;
+  int format = 1, division = 480;
+  Bytes restAtEnd = {0};
+  std::optional<int> saysTracks = {};
+  std::optional<std::uint32_t> saysTrackBytes = {};
+
+  Bytes bytes() const {
+    const auto number = [](Bytes &out, std::uint32_t value, int bytes) {
+      for (int i = bytes - 1; i >= 0; --i)
+        out.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
+    };
+    Bytes out;
+    put(out, "MThd");
+    number(out, 6, 4);
+    number(out, static_cast<std::uint32_t>(format), 2);
+    number(out, static_cast<std::uint32_t>(saysTracks.value_or(static_cast<int>(tracks.size()))),
+           2);
+    number(out, static_cast<std::uint32_t>(division), 2);
+    for (const Bytes &events : tracks) {
+      Bytes track = events;
+      track.insert(track.end(), restAtEnd.begin(), restAtEnd.end());
+      track.insert(track.end(), {0xFF, 0x2F, 0x00});
+      put(out, "MTrk");
+      number(out, saysTrackBytes.value_or(static_cast<std::uint32_t>(track.size())), 4);
+      out.insert(out.end(), track.begin(), track.end());
+    }
+    return out;
+  }
+};
 
 } // namespace SoundTestFiles

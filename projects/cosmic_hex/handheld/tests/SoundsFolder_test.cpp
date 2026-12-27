@@ -1,7 +1,7 @@
 // The sounds folder (projects/cosmic_hex/sounds): a person's file for a
 // moment plays there in place of the made sound, as long and as high as it
-// was on every platform, the other moments as they were; a platform's own
-// version; a made sound nothing plays any more not carried; and what's said
+// was on every platform, the other moments as they were; a MIDI file, its
+// tune; a platform's own version; a made sound nothing plays any more not carried; and what's said
 // of a file that can't be used, or files that are too much together. The
 // files are made here, in code.
 #include "../tools/sounds_folder/PackSounds.hpp"
@@ -17,6 +17,8 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <memory>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <string>
@@ -87,7 +89,9 @@ public:
            .instruments = sound.instruments,
            .coding = sound.coding,
            .moment = sound.moment ? static_cast<std::int8_t>(*sound.moment) : std::int8_t{-1}});
-    pack_ = {.sounds = sounds_};
+    for (const PackedTune &tune : packed_.tunes)
+      tunes_.push_back({.tune = tune.tune, .events = tune.events, .length = tune.length});
+    pack_ = {.sounds = sounds_, .tunes = tunes_};
     GameSoundSamples::use(pack_);
   }
   ~InUse() { GameSoundSamples::use(GameSoundSamples::Packs::kDesktop); }
@@ -97,6 +101,7 @@ public:
 private:
   Packed packed_;
   std::vector<GameSoundSamples::Rendered> sounds_;
+  std::vector<GameSoundSamples::TuneFile> tunes_;
   GameSoundSamples::Pack pack_;
 };
 
@@ -130,6 +135,27 @@ int playing(std::string_view name) {
     moments += cue.takes.empty() && cue.sound == name ? 1 : 0;
   }
   return moments;
+}
+
+// A MIDI file's track: `keys` together, held half a second, `times` over,
+// one after another (at a file's own 120 beats a minute)
+std::vector<std::uint8_t> chords(const std::vector<int> &keys, int times) {
+  std::vector<std::uint8_t> track;
+  for (int i = 0; i < times; ++i) {
+    for (const int key : keys)
+      track.insert(track.end(), {0, 0x90, static_cast<std::uint8_t>(key), 100});
+    for (std::size_t k = 0; k < keys.size(); ++k) {
+      if (k == 0)
+        track.insert(track.end(), {0x83, 0x60}); // (480 ticks: a beat)
+      else
+        track.push_back(0);
+      track.insert(track.end(), {0x80, static_cast<std::uint8_t>(keys[k]), 0});
+    }
+  }
+  return track;
+}
+std::vector<std::uint8_t> midiOf(const std::vector<int> &keys, int times = 1) {
+  return SoundTestFiles::Midi{.tracks = {chords(keys, times)}}.bytes();
 }
 
 bool has(const std::string &text, const std::string &words) {
@@ -291,6 +317,98 @@ TEST(SoundsFolderTest, WhatsWrongWithAFileIsSaid) {
                   "tap.wav is 3.0 s long, and a sound can be 2.0 s at most"));
   EXPECT_TRUE(has(saidOf("tap.wav", Wav{.samples = {}}.bytes()), "tap.wav holds no sound"));
   EXPECT_TRUE(has(saidOf("fanfare.wav", good), "fanfare is a tune"));
+}
+
+// A MIDI file plays as the tune it's named after, as long as it is, the
+// others as they were: all of it elsewhere, and on a DS its notes' starts
+TEST(SoundsFolderTest, AMidiFileIsItsTune) {
+  std::vector<double> before;
+  before.reserve(kTunes);
+  for (std::size_t i = 0; i < kTunes; ++i)
+    before.push_back(secondsOf(static_cast<Tune>(i)));
+  Folder folder;
+  folder.add("title.mid", midiOf({60}, 4)); // (on a DS each rings on into the next three)
+  for (const Platform platform : kPlatforms) {
+    const InUse inUse(folder.packed(platform));
+    EXPECT_NEAR(secondsOf(Tune::Title), 2, 0.0011); // (past its last note's end)
+    for (std::size_t i = 1; i < kTunes; ++i)
+      EXPECT_DOUBLE_EQ(secondsOf(static_cast<Tune>(i)), before[i]);
+    const auto sequence = sequenceOf(Tune::Title);
+    EXPECT_DOUBLE_EQ(static_cast<double>(sequence->frames) / kTuneTicksPerSecond,
+                     secondsOf(Tune::Title));
+    ASSERT_EQ(sequence->events.size(), platform == Platform::Ds ? 4u : 8u);
+    EXPECT_EQ(sequence->events[platform == Platform::Ds ? 1 : 2].frame, 500u); // (its second)
+    // ...and it's what the game sends for the title
+    GameSounds sounds;
+    std::shared_ptr<const ScratchPadd::Audio::MidiSequence> sent;
+    sounds.setSendTune([&](const auto &play) { sent = play ? play->sequence : nullptr; });
+    sounds.setLevel({SoundLevel::kLoudest});
+    sounds.playMusic(Tune::Title);
+    ASSERT_TRUE(sent);
+    EXPECT_EQ(sent->events.size(), sequence->events.size());
+  }
+}
+
+// The win's, by its moment as the game plays it: once
+TEST(SoundsFolderTest, TheFanfaresFile) {
+  Folder folder;
+  folder.add("fanfare.mid", midiOf({60, 64, 67, 72, 76, 79, 84, 88}));
+  const InUse inUse(folder.packed(Platform::Ds));
+  GameSounds sounds;
+  std::optional<ScratchPadd::Audio::PlayMidiSequence> sent;
+  sounds.setSendTune([&](const auto &play) { sent = play; });
+  EXPECT_TRUE(sounds.play(SoundMoment::Fanfare, 0));
+  ASSERT_TRUE(sent);
+  EXPECT_EQ(sent->sequence->events.size(), 8u);
+  EXPECT_FALSE(sent->settings.loop);
+}
+
+// What a DS can't play of a tune is said, with where; elsewhere it plays,
+// and a version of the DS's own puts it right
+TEST(SoundsFolderTest, MoreThanADsCanPlayIsSaid) {
+  const auto saidOf = [](const std::string &name, const std::vector<std::uint8_t> &bytes) {
+    Folder folder;
+    folder.add(name, bytes);
+    folder.packed(Platform::ThreeDs);
+    folder.packed(Platform::Desktop);
+    const std::string said = folder.problem(Platform::Ds);
+    folder.add(name.substr(0, name.find('.')) + ".ds.mid", midiOf({60}));
+    folder.packed(Platform::Ds);
+    return said;
+  };
+  // (three every half second, each ringing a second and a half: nine at once,
+  // from its first, as the round before's still ring)
+  const std::string crowded = saidOf("game.mid", midiOf({60, 64, 67}, 8));
+  EXPECT_TRUE(has(crowded, "game.mid has 9 notes ringing at once at 0:00 on the DS")) << crowded;
+  EXPECT_TRUE(has(crowded, "and 5 can")) << crowded;
+  EXPECT_TRUE(has(crowded, "give the DS its own (game.ds.mid)")) << crowded;
+  const std::string high = saidOf("title.mid", midiOf({97}));
+  EXPECT_TRUE(has(high, "title.mid goes up to key 97 at 0:00, and the DS's note only to 96"))
+      << high;
+  const std::string many = saidOf("title.mid", midiOf({60}, 1001));
+  EXPECT_TRUE(has(many, "title.mid has 1,001 notes, and the DS has room for 1,000")) << many;
+  // Each few enough, together too many
+  Folder two;
+  two.add("title.mid", midiOf({60}, 600));
+  two.add("game.mid", midiOf({60}, 600));
+  EXPECT_TRUE(has(two.problem(Platform::Ds), "together the tunes have 1,200 notes"));
+}
+
+TEST(SoundsFolderTest, WhatNoPlatformCanPlayIsSaid) {
+  const auto saidOf = [](const std::vector<std::uint8_t> &bytes, Platform platform) {
+    Folder folder;
+    folder.add("title.mid", bytes);
+    return folder.problem(platform);
+  };
+  for (const Platform platform : kPlatforms) {
+    EXPECT_TRUE(has(saidOf({1, 2, 3}, platform), "title.mid isn't a MIDI file"));
+    EXPECT_TRUE(has(saidOf(midiOf({60}, 1300), platform), "title.mid is"));
+  }
+  std::vector<int> keys;
+  for (int key = 30; key < 79; ++key)
+    keys.push_back(key);
+  EXPECT_TRUE(has(saidOf(midiOf(keys), Platform::Desktop),
+                  "title.mid holds 49 notes at once at 0:00, and the instrument plays 48"));
 }
 
 // Over a DS's share together: how far, what takes it, and what to do; the

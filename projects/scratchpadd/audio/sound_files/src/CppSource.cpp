@@ -12,6 +12,18 @@ void writeBytes(std::ostream &out, std::string_view name, std::span<const std::u
   out << "};\n";
 }
 
+void writeEvents(std::ostream &out, std::string_view name,
+                 std::span<const MidiSequence::Timed> events) {
+  constexpr std::size_t kInARow = 6;
+  out << "const ScratchPadd::Audio::MidiSequence::Timed " << name << "[] = {";
+  for (std::size_t i = 0; i < events.size(); ++i)
+    out << (i % kInARow == 0 ? "\n" : "") << "{" << events[i].frame << ",{"
+        << static_cast<int>(events[i].event.status) << ","
+        << static_cast<int>(events[i].event.data1) << "," << static_cast<int>(events[i].event.data2)
+        << "}},";
+  out << "};\n";
+}
+
 std::vector<std::uint8_t> bytesOf(std::span<const std::int16_t> samples) {
   std::vector<std::uint8_t> bytes;
   bytes.reserve(2 * samples.size());

@@ -33,6 +33,13 @@ const Rendered *fileFor(SoundMoment moment) {
   return nullptr;
 }
 
+const TuneFile *fileFor(Tune tune) {
+  for (const TuneFile &file : inUse->tunes)
+    if (file.tune == tune)
+      return &file;
+  return nullptr;
+}
+
 std::vector<std::int16_t> samples(const Rendered &sound) {
   if (sound.coding == Coding::ImaAdpcm)
     return ScratchPadd::Audio::ImaAdpcm::fromDs(sound.bytes);

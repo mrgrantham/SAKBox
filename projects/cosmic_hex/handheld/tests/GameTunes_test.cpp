@@ -3,6 +3,7 @@
 // is short; a game's music changes as it goes, and the final round's is
 // tenser; and on the DS, where each note rings out on a hardware channel
 // of its own, the music leaves the sounds most of the sixteen
+#include <CosmicHex/Handheld/GameSoundSamples.hpp>
 #include <CosmicHex/Handheld/GameTunes.hpp>
 
 #include <ScratchPadd/Audio/MadeSounds.hpp>
@@ -20,6 +21,12 @@ using namespace CosmicHex::Handheld;
 using ScratchPadd::Audio::MidiEvent;
 
 namespace {
+// The game's own tunes, whatever's in the sounds folder
+[[maybe_unused]] const bool kMadeTunes = [] {
+  GameSoundSamples::use(GameSoundSamples::Packs::kMade);
+  return true;
+}();
+
 constexpr std::array<Tune, kTunes> kAllTunes{Tune::Title, Tune::Game, Tune::FinalRound,
                                              Tune::Fanfare};
 // How long the DS's note rings (MadeSounds::note)

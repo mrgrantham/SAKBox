@@ -1,5 +1,6 @@
 #include <CosmicHex/Handheld/GameTunes.hpp>
 
+#include <CosmicHex/Handheld/GameSoundSamples.hpp>
 #include <ScratchPadd/Audio/MidiEvent.hpp>
 
 #include <algorithm>
@@ -195,15 +196,22 @@ std::shared_ptr<const MidiSequence> made(const Score &score) {
 } // namespace
 
 std::shared_ptr<const MidiSequence> sequenceOf(Tune tune) {
+  // (a person's, from the sounds folder)
+  if (const GameSoundSamples::TuneFile *file = GameSoundSamples::fileFor(tune)) {
+    auto sequence = std::make_shared<MidiSequence>();
+    sequence->events.assign(file->events.begin(), file->events.end());
+    sequence->frames = file->length;
+    return sequence;
+  }
   static const std::array<std::shared_ptr<const MidiSequence>, kTunes> kSequences{
       made(scoreOf(Tune::Title)), made(scoreOf(Tune::Game)), made(scoreOf(Tune::FinalRound)),
       made(scoreOf(Tune::Fanfare))};
   return kSequences[static_cast<std::size_t>(tune)];
 }
 
-bool loops(Tune tune) { return tune != Tune::Fanfare; }
-
 double secondsOf(Tune tune) {
+  if (const GameSoundSamples::TuneFile *file = GameSoundSamples::fileFor(tune))
+    return static_cast<double>(file->length) / kTuneTicksPerSecond;
   const Score score = scoreOf(tune);
   return beatsOf(score) * score.beatSeconds;
 }

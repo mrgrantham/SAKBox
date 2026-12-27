@@ -25,6 +25,9 @@
 //                            .rate = sound.rate});
 #pragma once
 
+#include <CosmicHex/Handheld/GameTunes.hpp>
+#include <ScratchPadd/Audio/MidiSequence.hpp>
+
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -57,9 +60,18 @@ struct Rendered {
   bool file() const { return moment >= 0; }
 };
 
+// A person's MIDI file for one of the tunes: its events and its length, in
+// kTuneTicksPerSecond (on a DS the notes' starts alone: they ring out there)
+struct TuneFile {
+  Tune tune{};
+  std::span<const ScratchPadd::Audio::MidiSequence::Timed> events;
+  std::uint32_t length = 0;
+};
+
 // What a platform carries
 struct Pack {
   std::span<const Rendered> sounds;
+  std::span<const TuneFile> tunes;
 };
 // (generated: //projects/cosmic_hex/sounds; each in a library of its own.
 // The console's builds have only theirs, the game on a desktop kDesktop.
@@ -77,8 +89,9 @@ void use(const Pack &pack);
 // Every sound, and one by name (nothing for a name that isn't one)
 std::span<const Rendered> all();
 const Rendered *find(std::string_view name);
-// A person's file for a moment (nothing: the game's own)
+// A person's file for a moment, and for a tune (nothing: the game's own)
 const Rendered *fileFor(SoundMoment moment);
+const TuneFile *fileFor(Tune tune);
 
 // A sound's samples (decoded, as a DS plays them), its length in seconds
 // (at its rate), and the bytes of the game's own (not the instrument's)

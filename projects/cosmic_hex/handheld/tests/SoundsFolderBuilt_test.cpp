@@ -6,10 +6,12 @@
 
 #include <CosmicHex/Handheld/GameSoundSamples.hpp>
 #include <CosmicHex/Handheld/GameSounds.hpp>
+#include <CosmicHex/Handheld/GameTunes.hpp>
 
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -36,6 +38,18 @@ void expectHeard(SoundMoment moment, std::string_view file, std::uint32_t rate) 
   EXPECT_NEAR(strengthAt(tone->hertz, samples, rate, 32767), 0.5, 0.05);
 }
 
+// The title's tune is the test's: its keys, half a second apart
+void expectTune() {
+  std::vector<int> keys;
+  for (const auto &timed : sequenceOf(Tune::Title)->events)
+    if (timed.event.kind() == ScratchPadd::Audio::MidiEvent::NoteOn) {
+      EXPECT_EQ(timed.frame, keys.size() * kTuneTicksPerSecond / 2);
+      keys.push_back(timed.event.data1);
+    }
+  EXPECT_EQ(keys,
+            std::vector<int>(std::begin(TestSounds::kTuneKeys), std::end(TestSounds::kTuneKeys)));
+}
+
 } // namespace
 
 TEST(SoundsFolderBuiltTest, OnADs) {
@@ -44,10 +58,12 @@ TEST(SoundsFolderBuiltTest, OnADs) {
   expectHeard(SoundMoment::Banner, "banner.wav", 12000);
   EXPECT_EQ(GameSoundSamples::find("tap"), nullptr);    // (nothing plays it now)
   EXPECT_NE(GameSoundSamples::find("rattle"), nullptr); // (the home die spun does)
+  expectTune();
 }
 
 TEST(SoundsFolderBuiltTest, OnA3ds) {
   GameSoundSamples::use(GameSoundSamples::Packs::kThreeDs);
   expectHeard(SoundMoment::DiceThrow, "dice-throw.wav", 32728);
   expectHeard(SoundMoment::Banner, "banner.wav", 32728);
+  expectTune();
 }
