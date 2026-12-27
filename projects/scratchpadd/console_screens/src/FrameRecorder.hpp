@@ -21,7 +21,6 @@
 #pragma once
 
 #include <ScratchPadd/Scene/Types.hpp>
-#include <ScratchPadd/Storage/Files.hpp>
 
 #include <atomic>
 #include <chrono>
@@ -50,9 +49,15 @@ public:
     int width = 0, height = 0;
     std::span<const Scene::Colour> pixels;
   };
-  // Storage::saveFile, or a test's own
+  // writeFrame, or a test's own
   using Save = std::function<bool(const std::string &path, std::span<const std::uint8_t> bytes,
                                   std::string &error)>;
+  // One frame's file (its folder made if it isn't there), written straight to
+  // its place and not synced, as a save is (Storage::saveFile): a recording cut
+  // off by a power cut is made again. False, with `error` naming the file, if
+  // it couldn't be written; no half of it is left
+  static bool writeFrame(const std::string &path, std::span<const std::uint8_t> bytes,
+                         std::string &error);
 
   // The pictures waiting to be written, at most (5 MB each at 1440 x 900)
   static constexpr std::size_t kMostWaiting = 8;
@@ -64,7 +69,7 @@ public:
   // millisecond at least)
   explicit FrameRecorder(std::string folder,
                          Clock::duration interval = std::chrono::milliseconds(100),
-                         Save save = Storage::saveFile);
+                         Save save = writeFrame);
   // Writes what's still waiting first
   ~FrameRecorder();
   FrameRecorder(const FrameRecorder &) = delete;

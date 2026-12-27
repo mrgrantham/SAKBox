@@ -3,6 +3,8 @@
 // time is the test's own.
 #include "FrameRecorder.hpp"
 
+#include <FullDisk.hpp>
+
 #include <gtest/gtest.h>
 
 #define STB_IMAGE_IMPLEMENTATION
@@ -17,6 +19,7 @@
 #include <fstream>
 #include <memory>
 #include <mutex>
+#include <random>
 #include <span>
 #include <string>
 #include <thread>
@@ -217,6 +220,59 @@ TEST(FrameRecorderTest, AFolderItCannotWriteInIsSaidOnce) {
   EXPECT_NE(error.find("frame00000.png"), std::string::npos) << error;
   EXPECT_EQ(said, "The recording stopped: " + error + "\n");
 }
+
+// A frame's written as itself, not beside its place and then put there
+TEST(FrameRecorderTest, OnlyItsFramesAreWritten) {
+  const std::filesystem::path folder = scratch("only_frames");
+  // (in the way of a file written beside the first frame's, as a save is)
+  std::filesystem::create_directories(folder / "frame00000.png.part");
+  testing::internal::CaptureStderr();
+  {
+    FrameRecorder recorder(folder.string());
+    takeOne(recorder, kStart, 1);
+    takeOne(recorder, kStart + 100ms, 2);
+  }
+  EXPECT_EQ(testing::internal::GetCapturedStderr(), "");
+  EXPECT_TRUE(std::filesystem::exists(folder / "frame00000.png"));
+  EXPECT_TRUE(std::filesystem::exists(folder / "frame00001.png"));
+}
+
+#if !defined(_WIN32) // (FullDisk)
+// The disk fills up: the frames before are there, the one that doesn't fit
+// isn't, not half of it either, and it's said once, by its name
+TEST(FrameRecorderTest, AFullDiskEndsItAtTheFrameThatDoesntFit) {
+  const std::filesystem::path folder = scratch("full_disk");
+  // (a picture that compresses to more than the disk has: no two pixels alike)
+  constexpr int kSide = 64;
+  Picture busy;
+  busy.reserve(static_cast<std::size_t>(kSide) * kSide);
+  std::minstd_rand noise(1);
+  for (int i = 0; i < kSide * kSide; ++i) {
+    const auto bits = static_cast<std::uint32_t>(noise());
+    busy.push_back({static_cast<std::uint8_t>(bits >> 4), static_cast<std::uint8_t>(bits >> 12),
+                    static_cast<std::uint8_t>(bits >> 20)});
+  }
+  testing::internal::CaptureStderr();
+  std::string error;
+  {
+    const FullDisk full(1000);
+    FrameRecorder recorder(folder.string());
+    takeOne(recorder, kStart, 1);
+    recorder.take(kStart + 100ms, {kSide, kSide, busy}, {kSide, kSide});
+    for (int waited = 0; recorder.error().empty() && waited < 5000; ++waited)
+      std::this_thread::sleep_for(1ms);
+    takeOne(recorder, kStart + 200ms, 3);
+    error = recorder.error();
+  }
+  const std::string said = testing::internal::GetCapturedStderr();
+  EXPECT_NE(error.find("frame00001.png"), std::string::npos) << error;
+  EXPECT_EQ(said, "The recording stopped: " + error + "\n");
+  std::vector<std::string> left;
+  for (const auto &file : std::filesystem::directory_iterator(folder))
+    left.push_back(file.path().filename().string());
+  EXPECT_EQ(left, std::vector<std::string>{"frame00000.png"});
+}
+#endif
 
 // Writing falls behind: the app isn't held up, the pictures past the most
 // that can wait are left out, the one before kept in place of each, so there

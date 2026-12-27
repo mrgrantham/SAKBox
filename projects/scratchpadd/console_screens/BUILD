@@ -84,6 +84,7 @@ cc_test(
     srcs = ["tests/FrameRecorder_test.cpp"],
     deps = [
         ":frame_recorder",
+        "//projects/scratchpadd/storage:full_disk",
         "@gtest//:gtest_main",
         "@stb",  # (stb_image, to read them back)
     ],

@@ -1,5 +1,7 @@
 #include "FrameRecorder.hpp"
 
+#include <ScratchPadd/Storage/Folders.hpp>
+
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include <stb/stb_image_write.h>
 
@@ -49,6 +51,26 @@ std::vector<std::uint8_t> asPng(const std::vector<std::uint8_t> &rgb, FrameRecor
 }
 
 } // namespace
+
+bool FrameRecorder::writeFrame(const std::string &path, std::span<const std::uint8_t> bytes,
+                               std::string &error) {
+  std::FILE *file = std::fopen(path.c_str(), "wb");
+  if (!file && Storage::makeFolder(path.substr(0, path.find_last_of("/\\") + 1)))
+    file = std::fopen(path.c_str(), "wb");
+  if (!file) {
+    error = "can't write " + path;
+    return false;
+  }
+  // (closed whatever was written: the last of it only reaches the disk then)
+  const bool written = std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
+  const bool closed = std::fclose(file) == 0;
+  if (!written || !closed) {
+    std::remove(path.c_str());
+    error = "couldn't write all of " + path + " (is the disk full?)";
+    return false;
+  }
+  return true;
+}
 
 FrameRecorder::FrameRecorder(std::string folder, Clock::duration interval, Save save)
     : folder_(std::move(folder)),

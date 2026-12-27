@@ -74,14 +74,22 @@ cc_test(
     ],
 )
 
+# A disk with no room, for tests of anything that writes files
+cc_library(
+    name = "full_disk",
+    testonly = True,
+    hdrs = ["tests/FullDisk.hpp"],
+    strip_include_prefix = "tests/",
+    visibility = ["//projects/scratchpadd:__subpackages__"],
+    deps = ["@gtest"],
+)
+
 cc_test(
     name = "Files_test",
     size = "small",
-    srcs = [
-        "tests/Files_test.cpp",
-        "tests/FullDisk.hpp",
-    ],
+    srcs = ["tests/Files_test.cpp"],
     deps = [
+        ":full_disk",
         ":storage",
         "@gtest//:gtest_main",
     ],
@@ -90,11 +98,9 @@ cc_test(
 cc_test(
     name = "AppendFile_test",
     size = "small",
-    srcs = [
-        "tests/AppendFile_test.cpp",
-        "tests/FullDisk.hpp",
-    ],
+    srcs = ["tests/AppendFile_test.cpp"],
     deps = [
+        ":full_disk",
         ":storage",
         "@gtest//:gtest_main",
     ],
