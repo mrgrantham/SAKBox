@@ -1101,7 +1101,9 @@ TEST(GameShowsTest, BetweenDevicesARollMadeForYouTakesThePromptAway) {
   stage.arrive(yourRollFromTheHost({kTurnBeforeEnded}));
   ASSERT_TRUE(
       stage.framesUntil([&] { return stage.shows.banner().waiting(stage.shows.gameNow()); }));
+  ASSERT_NE(screen.buttonAt(BoardButtons::Button::Roll), std::nullopt);
   stage.arrive(hostsRoll(0, 2, 6));
+  EXPECT_EQ(screen.buttonAt(BoardButtons::Button::Roll), std::nullopt);
   EXPECT_FALSE(stage.shows.yourRollWaits());
   ASSERT_TRUE(
       stage.framesUntil([&] { return stage.shows.roll().stage() == RollDice::Stage::Showing; }));
@@ -1153,6 +1155,15 @@ TEST(GameShowsTest, BetweenDevicesARollAsYouComeBackIsShown) {
   }));
   EXPECT_TRUE(homePay);
   EXPECT_EQ(stage.shows.roll().rolled(), (std::pair{5, 5}));
+  EXPECT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
+}
+
+// The first state screens have is taken at once, whatever's in it: a roll in it
+// has no game before it to be thrown over
+TEST(GameShowsTest, BetweenDevicesTheFirstStateIsTakenAtOnce) {
+  Stage stage(true);
+  stage.arrive(hostsRoll(3, 4, 5));
+  ASSERT_TRUE(stage.shows.latest().has_value());
   EXPECT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
 }
 
@@ -2092,9 +2103,15 @@ TEST(GameShowsTest, BetweenDevicesFarBehindTheTurnNowIsNext) {
     for (const TableSnapshot &one : missed)
       stage.arrive(one);
     const double back = stage.now;
-    // (the cards it paid you dropping in first, not cut short)
+    // (the cards it paid you dropping in first, to the end)
     ASSERT_TRUE(stage.framesUntil([&] { return stage.shows.latest()->state == roll.state; }));
-    ASSERT_TRUE(stage.framesUntil([&] { return stage.shows.latest()->state == now; }));
+    int handFrames = 0;
+    ASSERT_TRUE(stage.framesUntil([&] {
+      handFrames += stage.shows.hand().showing(stage.shows.showsNow()) ? 1 : 0;
+      return stage.shows.latest()->state == now;
+    }));
+    EXPECT_GT(handFrames * kFrame,
+              2 * HandShow::kSecondsPiles + HandShow::kSecondsCard + HandShow::kSecondsHold);
     EXPECT_LT(stage.now - back, 11);
     EXPECT_FALSE(stage.shows.rollPay().waiting());
     EXPECT_TRUE(stage.shows.banner().moving(stage.shows.gameNow()));
@@ -2102,13 +2119,35 @@ TEST(GameShowsTest, BetweenDevicesFarBehindTheTurnNowIsNext) {
               1);
     ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
     EXPECT_TRUE(stage.entries(ShowKind::CardPlay).empty());
-    ASSERT_FALSE(stage.entries(ShowKind::Hand).empty());
-    for (const ShowLog::Entry &entry : stage.entries(ShowKind::Hand))
-      EXPECT_EQ(entry.cut(), ShowLog::Cut::None);
     // (and what comes from then on is shown)
     stage.arrive(fromTheHost(now, {{2, {Kind::PlayEnforcer}}}));
     stage.frame();
     EXPECT_NE(stage.shows.cardPlay().current(), nullptr);
+  }
+}
+
+// ...but the same turn still going on isn't said again, nor one after a win
+TEST(GameShowsTest, BetweenDevicesFarBehindOnlyANewTurnIsSaid) {
+  for (const bool won : {false, true}) {
+    SCOPED_TRACE(won ? "won" : "the same turn");
+    Stage stage(true);
+    stage.arrive(fromTheHost(mainPart(1)));
+    stage.framesFor(3);
+    std::vector<TableSnapshot> missed = turnsMissed(7);
+    State now = missed.back().state;
+    if (won) {
+      now.winner = now.turn;
+      now.turn = 2;
+    } else {
+      now.player[2].badges += 1;
+    }
+    missed.push_back(fromTheHost(now, {{1, {won ? Kind::EndTurn : Kind::PlayEnforcer}}}));
+    for (const TableSnapshot &one : missed)
+      stage.arrive(one);
+    ASSERT_TRUE(stage.framesUntil([&] { return stage.shows.latest()->state == now; }));
+    stage.frame();
+    EXPECT_FALSE(stage.shows.banner().moving(stage.shows.gameNow()));
+    EXPECT_FALSE(stage.shows.holding());
   }
 }
 
@@ -2151,6 +2190,42 @@ TEST(GameShowsTest, BetweenDevicesFarBehindTheGameIsAsItIsAtOnce) {
   }));
   EXPECT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
   EXPECT_EQ(stage.shows.latest()->state, missed.back().state);
+  // (the table told to hold and to go on by turns, neither twice)
+  EXPECT_EQ(std::ranges::adjacent_find(stage.holds), stage.holds.end());
+}
+
+// What was on the screens as their device went to sleep goes gently, not in a
+// frame: the camera eases back from close to a ship, at once, and the HUD fades
+// back in
+TEST(GameShowsTest, BetweenDevicesWhatWasOnTheScreensGoesGently) {
+  Stage stage(true);
+  stage.shows.setCloseUps(CloseUps::Everyone);
+  moveShip(stage, 1, Corner{{0, 0}, 0}, Corner{{1, 0}, 1});
+  ASSERT_TRUE(stage.framesUntil([&] { return nearnessDrawn(stage) > 1.9f; }));
+  for (const TableSnapshot &one : turnsMissed(8))
+    stage.arrive(one);
+  const float before = nearnessDrawn(stage);
+  stage.frame();
+  EXPECT_FALSE(stage.shows.piecesMoving());
+  EXPECT_NEAR(nearnessDrawn(stage), before, 0.05f);
+  const double back = stage.now;
+  ASSERT_TRUE(stage.framesUntil([&] {
+    nearnessDrawn(stage);
+    return !stage.shows.camera().away();
+  }));
+  EXPECT_LT(stage.now - back, 2.25 + GameShows::kSecondsHeldClose / 2); // (not held close first)
+
+  Stage card(true);
+  card.arrive(fromTheHost(mainPart(1)));
+  card.framesFor(3);
+  card.arrive(fromTheHost(mainPart(1), {kEnforcerPlayed}));
+  ASSERT_TRUE(card.framesUntil([&] { return card.shows.hudShown() == 0; }));
+  for (const TableSnapshot &one : turnsMissed(8))
+    card.arrive(one);
+  card.frame();
+  EXPECT_EQ(card.shows.cardPlay().current(), nullptr);
+  EXPECT_LT(card.shows.hudShown(), 0.25f);
+  EXPECT_TRUE(card.framesUntil([&] { return card.shows.hudShown() == 1; }, 2));
 }
 
 // The last roll missed was yours, a bot's for you: it isn't asked for as you come
@@ -2174,22 +2249,60 @@ TEST(GameShowsTest, BetweenDevicesARollMissedIsntAskedFor) {
   EXPECT_EQ(stage.shows.roll().rolled(), (std::pair{2, 6}));
 }
 
-// A device behind a view, or its pause menu: the game stays as they left it
-// till it's closed, and is caught up with then
+// A device behind a view, or its pause menu, or paused: the game stays as they
+// left it till they come back to it, and is caught up with then
 TEST(GameShowsTest, BetweenDevicesNothingIsCaughtUpWithBehindAMenu) {
+  for (const std::string behind : {"menu", "view", "pause"}) {
+    SCOPED_TRACE(behind);
+    Stage stage(true);
+    BottomScreen screen(256, 192);
+    stage.shows.setBottomScreen(&screen);
+    stage.arrive(fromTheHost(mainPart(1)));
+    stage.framesFor(3);
+    const auto leaveOrComeBack = [&](bool leave) {
+      if (behind == "menu") {
+        stage.shows.setInGame(!leave);
+        stage.shows.holdFor(GameShows::Hold::Menu, leave);
+      } else if (behind == "view") {
+        screen.tap(10, 10, std::nullopt); // (Show resources, and again to close it)
+      } else {
+        stage.shows.togglePaused();
+      }
+      stage.frame();
+    };
+    leaveOrComeBack(true);
+    ASSERT_TRUE(stage.shows.holding());
+    const std::vector<TableSnapshot> missed = turnsMissed(8);
+    for (const TableSnapshot &one : missed)
+      stage.arrive(one);
+    stage.framesFor(5);
+    EXPECT_EQ(stage.shows.latest()->state, mainPart(1));
+    leaveOrComeBack(false);
+    EXPECT_EQ(numbersShown(stage, 10).size(), 1u);
+    EXPECT_EQ(stage.shows.latest()->state, missed.back().state);
+  }
+}
+
+// An app opened again whose board's still coming down as the game goes on
+// without it, a device that then slept: the board it began with stays till it's
+// down, and is caught up with then
+TEST(GameShowsTest, BetweenDevicesNothingIsCaughtUpWithAsTheBoardComesDown) {
   Stage stage(true);
-  stage.arrive(fromTheHost(mainPart(1)));
-  stage.framesFor(3);
-  stage.shows.setInGame(false);
-  stage.shows.holdFor(GameShows::Hold::Menu, true);
+  stage.shows.startGame(true, namesOf(true), true);
+  TableSnapshot asItIs = fromTheHost(mainPart(1));
+  asItIs.underWay = true;
+  stage.arrive(asItIs);
+  stage.frame();
   const std::vector<TableSnapshot> missed = turnsMissed(8);
-  for (const TableSnapshot &one : missed)
+  for (TableSnapshot one : missed) {
+    one.underWay = true;
     stage.arrive(one);
-  stage.framesFor(5);
-  EXPECT_EQ(stage.shows.latest()->state, mainPart(1));
-  stage.shows.setInGame(true);
-  stage.shows.holdFor(GameShows::Hold::Menu, false);
-  EXPECT_EQ(numbersShown(stage, 10).size(), 1u);
+  }
+  stage.framesFor(2);
+  EXPECT_EQ(stage.shows.latest()->state, asItIs.state);
+  EXPECT_FALSE(stage.shows.banner().moving(stage.shows.gameNow()));
+  stage.shows.boardDown();
+  EXPECT_EQ(numbersShown(stage, 12).size(), 1u);
   EXPECT_EQ(stage.shows.latest()->state, missed.back().state);
 }
 
@@ -2580,7 +2693,14 @@ TEST(GameShowsTest, AViewOpenOverARollsNumberKeepsIt) {
   screen.tap(10, 10, std::nullopt);
   stage.frame();
   EXPECT_EQ(stage.shows.roll().stage(), RollDice::Stage::Showing);
+  // (nor behind the pause menu)
+  stage.shows.setInGame(false);
+  EXPECT_FALSE(stage.shows.goOnFromRoll());
+  stage.shows.setInGame(true);
   EXPECT_TRUE(stage.shows.goOnFromRoll());
+  stage.framesFor(RollDice::kSecondsGoing + 2 * kFrame);
+  // (its end asked for: no show cut short)
+  EXPECT_EQ(stage.entries(ShowKind::Dice).back().cut(), ShowLog::Cut::SkipPressed);
 }
 
 // B while the dice roll: straight to the number, and only its sound (no
