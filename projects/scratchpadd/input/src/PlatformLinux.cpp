@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -38,10 +39,11 @@ struct Device {
 };
 
 constexpr int kBitsPerLong = sizeof(unsigned long) * 8;
-using KeyBits = unsigned long[KEY_MAX / kBitsPerLong + 1]; // a bit for each key and button
+using KeyBits = unsigned long[KEY_MAX / kBitsPerLong + 1];  // a bit for each key and button
+using AxisBits = unsigned long[ABS_MAX / kBitsPerLong + 1]; // and for each axis
 
-bool hasBit(const KeyBits &bits, int bit) {
-  return (bits[bit / kBitsPerLong] >> (bit % kBitsPerLong)) & 1;
+bool hasBit(std::span<const unsigned long> bits, int bit) {
+  return (bits[static_cast<std::size_t>(bit / kBitsPerLong)] >> (bit % kBitsPerLong)) & 1;
 }
 
 // The kernel's driver for an event device ("event5"), by its name in sysfs
@@ -77,16 +79,18 @@ std::unique_ptr<Device> openPad(const std::string &event, const std::string &pat
   if (fd < 0)
     return nullptr;
   KeyBits keys = {};
+  AxisBits axes = {};
   input_id id{};
   if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof keys), keys) < 0 || !hasBit(keys, BTN_GAMEPAD) ||
-      ioctl(fd, EVIOCGID, &id) < 0) {
+      ioctl(fd, EVIOCGBIT(EV_ABS, sizeof axes), axes) < 0 || ioctl(fd, EVIOCGID, &id) < 0) {
     close(fd);
     return nullptr;
   }
   auto device = std::make_unique<Device>(path, fd, id.vendor, driverOf(event));
-  for (int code : {ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ}) {
+  // (each axis it has: EVIOCGABS answers zeros for one it hasn't)
+  for (int code = 0; code <= ABS_MAX; ++code) {
     input_absinfo info{};
-    if (ioctl(fd, EVIOCGABS(code), &info) == 0)
+    if (hasBit(axes, code) && ioctl(fd, EVIOCGABS(code), &info) == 0)
       device->pad.setRange(code, {info.minimum, info.maximum});
   }
   readState(*device);

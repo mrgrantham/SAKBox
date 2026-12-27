@@ -235,12 +235,16 @@ EvdevPad::EvdevPad(std::uint16_t vendor, std::string_view driver)
 }
 
 void EvdevPad::setRange(int code, Range range) {
-  if (code >= 0 && code < 0x20)
-    ranges_[code] = range;
+  if (code >= 0 && code < static_cast<int>(ranges_.size()))
+    ranges_[static_cast<std::size_t>(code)] = range;
+}
+
+EvdevPad::Range EvdevPad::rangeOf(int code) const {
+  return ranges_[static_cast<std::size_t>(code)].value_or(Range{});
 }
 
 float EvdevPad::normalised(int code, int value) const {
-  const Range r = ranges_[code];
+  const Range r = rangeOf(code);
   if (r.maximum <= r.minimum)
     return 0;
   return (2.0f * (value - r.minimum) / (r.maximum - r.minimum)) - 1.0f;
@@ -254,9 +258,11 @@ void EvdevPad::setState(const std::function<std::optional<int>(int type, int cod
   for (int code = kFirstButton; code <= kLastButton; ++code)
     if (const std::optional<int> value = valueOf(kEvKey, code))
       apply(kEvKey, code, *value);
+  // (a pad whose D-pad is buttons has no hat, whose 0 would let them go)
   for (const int code : kAxes)
-    if (const std::optional<int> value = valueOf(kEvAbs, code))
-      apply(kEvAbs, code, *value);
+    if (ranges_[static_cast<std::size_t>(code)])
+      if (const std::optional<int> value = valueOf(kEvAbs, code))
+        apply(kEvAbs, code, *value);
 }
 
 bool EvdevPad::apply(int type, int code, int value) {
@@ -274,7 +280,7 @@ bool EvdevPad::apply(int type, int code, int value) {
       setHeld(pad_, button, value != 0);
     return true;
   }
-  if (type != kEvAbs || code < 0 || code >= 0x20)
+  if (type != kEvAbs || code < 0 || code >= static_cast<int>(ranges_.size()))
     return true;
   switch (code) {
   case kAbsX:
@@ -291,7 +297,7 @@ bool EvdevPad::apply(int type, int code, int value) {
     break;
   case kAbsZ:
   case kAbsRz: {
-    const Range r = ranges_[code];
+    const Range r = rangeOf(code);
     const float amount =
         r.maximum > r.minimum ? static_cast<float>(value - r.minimum) / (r.maximum - r.minimum) : 0;
     (code == kAbsZ ? pad_.leftTrigger : pad_.rightTrigger) = toTrigger(amount);

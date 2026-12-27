@@ -19,7 +19,9 @@ namespace {
 constexpr int kEvSyn = 0, kEvKey = 1, kEvAbs = 3, kSynReport = 0, kSynDropped = 3;
 constexpr int kBtnSouth = 0x130, kBtnEast = 0x131, kBtnTr = 0x137;
 constexpr int kBtnNorthOrX = 0x133, kBtnWestOrY = 0x134; // (each two names for one code)
-constexpr int kAbsX = 0x00, kAbsZ = 0x02, kAbsHat0X = 0x10;
+constexpr int kBtnDpadUp = 0x220;                        // (then down, left and right)
+constexpr int kAbsX = 0x00, kAbsY = 0x01, kAbsZ = 0x02, kAbsRx = 0x03, kAbsRy = 0x04;
+constexpr int kAbsHat0X = 0x10;
 
 // What the test's pad source gives the Reader
 Gamepad nextPad;
@@ -243,6 +245,7 @@ TEST(InputTest, EvdevStateIsReadAgainAfterLostEvents) {
   EvdevPad pad(0x054c, "playstation");
   pad.setRange(kAbsX, {0, 255});
   pad.setRange(kAbsZ, {0, 255});
+  pad.setRange(kAbsHat0X, {-1, 1});
   EXPECT_TRUE(pad.apply(kEvKey, kBtnSouth, 1));
   EXPECT_TRUE(pad.apply(kEvAbs, kAbsHat0X, -1));
   EXPECT_TRUE(pad.apply(kEvSyn, kSynReport, 0));
@@ -275,6 +278,26 @@ TEST(InputTest, EvdevStateIsReadAgainAfterLostEvents) {
   EXPECT_TRUE(pad.apply(kEvKey, kBtnEast, 0));
   EXPECT_TRUE(pad.apply(kEvSyn, kSynReport, 0));
   EXPECT_EQ(pad.pad().held, 0u);
+}
+
+// A pad whose D-pad is buttons and that has no hat: the kernel gives 0 for an
+// axis a pad hasn't got (EVIOCGABS, once it has any), which isn't a hat let go
+TEST(InputTest, EvdevDirectionsHeldAsButtonsAreKeptAsTheStateIsRead) {
+  for (const int held : {kBtnDpadUp, kBtnDpadUp + 1, kBtnDpadUp + 2, kBtnDpadUp + 3}) {
+    EvdevPad pad(0x057e, "nintendo");
+    for (const int stick : {kAbsX, kAbsY, kAbsRx, kAbsRy})
+      pad.setRange(stick, {-100, 100});
+    pad.setState([&](int type, int code) -> std::optional<int> {
+      return type == kEvKey && code == held ? 1 : 0;
+    });
+    EXPECT_EQ(pad.pad().held,
+              bitOf(static_cast<Button>(static_cast<int>(Button::Up) + (held - kBtnDpadUp))))
+        << held;
+    EXPECT_EQ(pad.pad().left.x, 0);
+    EXPECT_EQ(pad.pad().right.y, 0);
+    // (nor is an analogue trigger it hasn't got half pressed)
+    EXPECT_EQ(pad.pad().leftTrigger, 0);
+  }
 }
 
 // The keyboard through the standard map: keys held as buttons, WASD the
