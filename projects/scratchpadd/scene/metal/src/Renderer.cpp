@@ -813,7 +813,7 @@ void Renderer::drawLines(std::span<const Vector3> ends, Colour colour) {
   if (ends.size() < 2 || !b.encoder || !b.solid)
     return;
   const std::vector<Vertex> vertices = lineVertices(ends);
-  b.encoder->setRenderPipelineState(b.solid);
+  b.encoder->setRenderPipelineState(b.screenEdges ? b.solidWithSurface : b.solid);
   b.encoder->setDepthStencilState(b.depthWrite);
   DrawUniforms draw{};
   const glm::mat4 identity(1.0f);

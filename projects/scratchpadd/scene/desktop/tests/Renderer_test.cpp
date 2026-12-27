@@ -66,6 +66,13 @@ void expectNear(const Pixel &actual, const Pixel &expected, int tolerance = 3) {
     EXPECT_NEAR(actual[i], expected[i], tolerance) << "channel " << i;
 }
 
+// On a white line: 1 pixel wide, so multisampling blends it part way into the
+// background
+void expectWhiteLine(const Pixel &actual) {
+  for (int i = 0; i < 3; ++i)
+    EXPECT_GT(actual[i], 100) << "channel " << i;
+}
+
 } // namespace
 
 // The background fills what nothing covers; an unlit mesh is its vertex
@@ -180,6 +187,46 @@ TEST_F(RendererTest, WireframeAndLinesDrawEdgesOnly) {
   EXPECT_LT(pixels[1][0], 20);
   EXPECT_GT(pixels[1][1], 100);
   EXPECT_GT(pixels[1][2], 100);
+}
+
+// A line is its own colour whatever was drawn before it: not a mesh's picture's
+// (OpenGL's shader keeps what it was last told), in that frame or the next
+TEST_F(RendererTest, LinesAreTheirColourAfterATexturedMesh) {
+  const std::vector<Colour> red(64, Colour{255, 0, 0});
+  const Material picture{.shading = Material::Shading::Unlit,
+                         .texture = renderer->load(TextureImage{8, 8, red})};
+  ASSERT_TRUE(picture.texture);
+  const Vector3 ends[] = {{-10, 0, 0}, {10, 0, 0}};
+  const auto line = [&] { renderer->drawLines(ends, {255, 255, 255}); };
+  const auto after = frame(
+      [&] {
+        renderer->draw(box, Transform::identity(), picture);
+        line();
+      },
+      {{centreX(), centreY() + 10}, {10, centreY()}});
+  expectNear(after[0], {255, 0, 0});
+  expectWhiteLine(after[1]);
+  expectWhiteLine(frame(line, {{10, centreY()}})[0]);
+}
+
+// Nor has it the outline of an outlined mesh before it, where outlines are
+// found on the screen
+TEST_F(RendererTest, LinesHaveNoOutlineAfterAnOutlinedMesh) {
+  environment.outline = {
+      .colour = {255, 255, 0}, .style = Outline::Style::ScreenSpace, .pixels = 2};
+  const Material outlined{
+      .shading = Material::Shading::Unlit, .colour = {255, 0, 0}, .outline = true};
+  const Vector3 ends[] = {{-10, 0, 0}, {10, 0, 0}};
+  const auto line = [&] { renderer->drawLines(ends, {255, 255, 255}); };
+  const auto after = frame(
+      [&] {
+        renderer->draw(box, Transform::identity(), outlined);
+        line();
+      },
+      {{centreX() + 52, centreY() + 10}, {10, centreY()}});
+  expectNear(after[0], {255, 255, 0}); // (the box's own outline)
+  expectWhiteLine(after[1]);
+  expectWhiteLine(frame(line, {{10, centreY()}})[0]);
 }
 
 // The overlay is drawn over the 3D, in points from the top-left.

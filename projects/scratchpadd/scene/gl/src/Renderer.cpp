@@ -703,6 +703,9 @@ void Renderer::drawLines(std::span<const Vector3> ends, Colour colour) {
   glUniformMatrix3fv(b.uniform.normalMatrix, 1, GL_FALSE, glm::value_ptr(normalIdentity));
   const glm::vec3 c = toGlm(colour);
   glUniform4f(b.uniform.colour, c.r, c.g, c.b, colour.a / 255.0f);
+  // (whatever the mesh drawn before had: the program keeps it)
+  glUniform1i(b.uniform.textured, 0);
+  glUniform1f(b.uniform.outlined, 0);
   glUniform1i(b.uniform.lit, 0);
   glUniform1i(b.uniform.toonBands, 0);
   glUniform1f(b.uniform.worldSnap, b.worldSnap);
