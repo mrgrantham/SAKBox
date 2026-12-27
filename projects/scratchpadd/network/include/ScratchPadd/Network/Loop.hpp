@@ -46,10 +46,14 @@ public:
   // take its time: it's called on a thread of its own (but on a 3DS), which
   // nothing waits for, so it may still run once the loop has gone
   using LookUp = std::function<std::string(const std::string &host, std::string &error)>;
+  // Runs `look` on a thread of its own, waiting for nothing; throws, as
+  // std::thread does, if there's none to be had
+  using OnAThread = std::function<void(const std::function<void()> &look)>;
 
   // For tests: `wakeSocket` false: none, as where one can't be made; and
-  // `lookUp`, instead of the system's (Network::lookUp)
-  explicit Loop(bool wakeSocket = true, LookUp lookUp = {});
+  // `lookUp` and `onAThread`, instead of the system's (Network::lookUp, and a
+  // std::thread)
+  explicit Loop(bool wakeSocket = true, LookUp lookUp = {}, OnAThread onAThread = {});
   ~Loop(); // stop()
   Loop(const Loop &) = delete;
   Loop &operator=(const Loop &) = delete;
@@ -88,6 +92,7 @@ private:
 
   bool wakeSocket_;
   LookUp lookUp_;
+  OnAThread onAThread_;
   Socket waker_;
   std::string wakerProblem_;
   std::thread thread_;

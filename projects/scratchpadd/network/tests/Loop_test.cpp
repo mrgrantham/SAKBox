@@ -4,8 +4,8 @@
 // service waiting for its listener; letting go of a service closing its
 // connections, each time, and as the loop stops; a line too long, and lines
 // for those who've left; someone who never reads; no file handles left; a
-// host's name that's slow to look up. A connection, accepted or made, sends
-// small writes at once (TCP_NODELAY).
+// host's name that's slow to look up, or can't be for want of a thread. A connection, accepted or
+// made, sends small writes at once (TCP_NODELAY).
 #include <ScratchPadd/Network/LineService.hpp>
 #include <ScratchPadd/Network/Loop.hpp>
 #include <ScratchPadd/Network/StreamService.hpp>
@@ -21,6 +21,7 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -395,6 +396,35 @@ TEST(LoopTest, ANameNotFoundIsLookedUpAgain) {
   EXPECT_TRUE(
       eventually([&] { return stateOf(loop, "client") == "not connected: can't find a.name"; }));
   EXPECT_TRUE(eventually([&] { return *asked == 2; }, Network::Loop::kRetry + 2s));
+}
+
+// No thread left to look a name up on: said, as a name not found is, and tried
+// again, the loop's other services going on
+TEST(LoopTest, ALookupThatCantStartIsTriedAgain) {
+  int tries = 0; // (the loop's thread only, until it stops)
+  const auto noThreadAtFirst = [&](const std::function<void()> &look) {
+    if (++tries == 1)
+      throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again));
+    look();
+  };
+  Network::LineService server("server", {.port = 0}, {});
+  Network::LineService client("client", {.host = "a.name", .port = 1}, {});
+  Network::Loop loop(
+      true, [](const std::string &, std::string &) { return std::string("127.0.0.1"); },
+      noThreadAtFirst);
+  std::string error;
+  ASSERT_TRUE(loop.start(error)) << error;
+  loop.attach(&client);
+  EXPECT_TRUE(eventually([&] {
+    return stateOf(loop, "client").starts_with("not connected: can't look up a.name: ");
+  }));
+  loop.attach(&server);
+  EXPECT_TRUE(eventually([&] { return stateOf(loop, "server") == "listening"; }));
+  EXPECT_TRUE(eventually(
+      [&] { return !stateOf(loop, "client").starts_with("not connected: can't look up"); },
+      Network::Loop::kRetry + 2s));
+  loop.stop();
+  EXPECT_GE(tries, 2);
 }
 
 #if !defined(_WIN32)

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <system_error>
 #include <utility>
 
 using namespace std::chrono_literals;
@@ -51,8 +52,11 @@ struct Loop::Attached {
   }
 };
 
-Loop::Loop(bool wakeSocket, LookUp lookUp)
-    : wakeSocket_(wakeSocket), lookUp_(lookUp ? std::move(lookUp) : Network::lookUp) {}
+Loop::Loop(bool wakeSocket, LookUp lookUp, OnAThread onAThread)
+    : wakeSocket_(wakeSocket), lookUp_(lookUp ? std::move(lookUp) : Network::lookUp),
+      onAThread_(onAThread ? std::move(onAThread) : [](const std::function<void()> &look) {
+        std::thread(look).detach();
+      }) {}
 Loop::~Loop() { stop(); }
 
 bool Loop::start(std::string &error) {
@@ -139,16 +143,22 @@ void Loop::open(Attached &attached) {
 // Looks up an attached service's host on a thread of its own: the loop has
 // others to serve, and a name nobody answers to can take half a minute
 void Loop::lookUp(Attached &attached) {
-  attached.state = "looking up " + attached.endpoint.host;
+  const std::string &name = attached.endpoint.host;
+  attached.state = "looking up " + name;
   attached.lookup = std::make_shared<Lookup>();
-  const auto look = [found = attached.lookup, host = attached.endpoint.host, lookUp = lookUp_] {
+  const auto look = [found = attached.lookup, host = name, lookUp = lookUp_] {
     found->address = lookUp(host, found->error);
     found->done = true;
   };
 #if defined(__3DS__)
   look(); // (here: a thread left behind as the app ends would still be using its soc)
 #else
-  std::thread(look).detach();
+  try {
+    onAThread_(look);
+  } catch (const std::system_error &none) { // (as many threads as the system allows)
+    attached.lookup = nullptr;
+    attached.notConnected("can't look up " + name + ": " + none.what());
+  }
 #endif
 }
 
@@ -393,7 +403,8 @@ void Loop::run() {
 
 namespace ScratchPadd::Network {
 struct Loop::Attached {};
-Loop::Loop(bool wakeSocket, LookUp lookUp) : wakeSocket_(wakeSocket), lookUp_(std::move(lookUp)) {}
+Loop::Loop(bool wakeSocket, LookUp lookUp, OnAThread onAThread)
+    : wakeSocket_(wakeSocket), lookUp_(std::move(lookUp)), onAThread_(std::move(onAThread)) {}
 Loop::~Loop() = default;
 bool Loop::start(std::string &error) {
   error = "no network on a DS or the web";
