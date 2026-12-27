@@ -72,7 +72,8 @@ public:
   LoadResult loadFile(const std::string &name, const std::string &path);
 
   // Loads `count` samples (interleaved, `channels` per frame, `rate` frames
-  // a second) as sound `name`, converted to stereo at the engine's rate
+  // a second) as sound `name`, converted to the engine's rate (one channel
+  // kept as one, more than two mixed down to stereo)
   LoadResult loadSamples(const std::string &name, const float *samples, std::size_t count,
                          std::uint32_t rate, std::uint32_t channels);
 

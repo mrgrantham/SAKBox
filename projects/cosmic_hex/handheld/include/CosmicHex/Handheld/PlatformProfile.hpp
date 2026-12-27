@@ -71,8 +71,8 @@ struct PlatformProfile {
   // The most main memory the game's sounds may take (GameSoundSamples and
   // the instrument's, as AudioPadd holds them to play: on the DS,
   // IMA-ADPCM compiled into the program, a hardware channel reading them
-  // there, and what AudioPadd keeps beside; on the 3DS, mixed in float,
-  // stereo at the DSP's rate; a desktop, whose mixer's rate is higher, has
+  // there, and what AudioPadd keeps beside; on the 3DS, mixed in float, one
+  // channel at the DSP's rate; a desktop, whose mixer's rate is higher, has
   // SoundBudget's kDesktopBytes)
   std::size_t soundBytes;
   // Whether the game's sounds are made from their recipes as they load, at

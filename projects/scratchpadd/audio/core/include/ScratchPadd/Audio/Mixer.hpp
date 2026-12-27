@@ -14,12 +14,15 @@
 
 namespace ScratchPadd::Audio {
 
-// A sound decoded and ready to play: interleaved stereo at the engine's
-// sample rate, so the mixer only ever copies or interpolates it
+// A sound decoded and ready to play: at the engine's sample rate, so the
+// mixer only ever copies or interpolates it, in one channel (heard on both
+// sides) or stereo, interleaved. One stays one, as every sound made in code
+// is: written twice over it would only take twice the memory.
 struct Sound {
   std::string name;
-  std::vector<float> samples; // left, right, left, right, ...
-  std::uint32_t frames() const { return static_cast<std::uint32_t>(samples.size() / 2); }
+  std::uint32_t channels = 2; // 1 or 2
+  std::vector<float> samples; // (stereo: left, right, left, right, ...)
+  std::uint32_t frames() const { return static_cast<std::uint32_t>(samples.size() / channels); }
 };
 
 // Music decoded ahead on the owner's thread, played from a ring of samples

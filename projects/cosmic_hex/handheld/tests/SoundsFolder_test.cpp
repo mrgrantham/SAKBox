@@ -333,10 +333,10 @@ TEST(SoundsFolderTest, WhatAFileTakes) {
   EXPECT_EQ(ds, dsBytes + 76);
   const auto [threeDs, threeDsBytes] = takenOn(Platform::ThreeDs);
   EXPECT_EQ(threeDsBytes, 2u * 3273);
-  EXPECT_EQ(threeDs, 3273u * (8 + 2) + 256);
+  EXPECT_EQ(threeDs, 3273u * (4 + 2) + 256);
   const auto [desktop, desktopBytes] = takenOn(Platform::Desktop);
   EXPECT_EQ(desktopBytes, 2u * 4800);
-  EXPECT_EQ(desktop, 4800u * 8 + 256);
+  EXPECT_EQ(desktop, 4800u * 4 + 256);
 }
 
 TEST(SoundsFolderTest, WhatsWrongWithAFileIsSaid) {

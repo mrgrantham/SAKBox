@@ -23,6 +23,18 @@ constexpr Contender kMusicContender{.priority = kTopPriority,
 ma_decoder_config stereoAt(std::uint32_t rate) {
   return ma_decoder_config_init(ma_format_f32, 2, rate);
 }
+
+// ...and one for a sound to keep: a file of one channel stays one (Sound)
+ma_result openSound(const std::string &path, std::uint32_t rate, ma_decoder &decoder) {
+  const ma_decoder_config own = ma_decoder_config_init(ma_format_f32, 0, rate); // (0: the file's)
+  const ma_result opened = ma_decoder_init_file(path.c_str(), &own, &decoder);
+  if (opened != MA_SUCCESS || decoder.outputChannels <= 2) {
+    return opened;
+  }
+  ma_decoder_uninit(&decoder);
+  const ma_decoder_config stereo = stereoAt(rate);
+  return ma_decoder_init_file(path.c_str(), &stereo, &decoder);
+}
 } // namespace
 
 // Music being streamed: the decoder (read on the owner's thread) and the
@@ -67,8 +79,7 @@ void Engine::stop() {
 
 LoadResult Engine::loadFile(const std::string &name, const std::string &path) {
   ma_decoder decoder;
-  const ma_decoder_config config = stereoAt(sampleRate_);
-  const ma_result opened = ma_decoder_init_file(path.c_str(), &config, &decoder);
+  const ma_result opened = openSound(path, sampleRate_, decoder);
   if (opened != MA_SUCCESS) {
     return {.ok = false, .error = "can't open " + path + ": " + describe(opened)};
   }
@@ -76,14 +87,15 @@ LoadResult Engine::loadFile(const std::string &name, const std::string &path) {
   // length up front
   auto sound = std::make_shared<Sound>();
   sound->name = name;
+  sound->channels = decoder.outputChannels;
   constexpr ma_uint64 kChunk = 4096;
   ma_result result = MA_SUCCESS;
   for (;;) {
     const std::size_t at = sound->samples.size();
-    sound->samples.resize(at + 2 * kChunk);
+    sound->samples.resize(at + sound->channels * kChunk);
     ma_uint64 read = 0;
     result = ma_decoder_read_pcm_frames(&decoder, sound->samples.data() + at, kChunk, &read);
-    sound->samples.resize(at + 2 * read);
+    sound->samples.resize(at + sound->channels * read);
     if (read < kChunk) {
       break;
     }
@@ -101,8 +113,10 @@ LoadResult Engine::loadSamples(const std::string &name, const float *samples, st
   if (channels == 0 || rate == 0) {
     return {.ok = false, .error = "samples need a rate and at least one channel"};
   }
-  const ma_data_converter_config config =
-      ma_data_converter_config_init(ma_format_f32, ma_format_f32, channels, 2, rate, sampleRate_);
+  // (more than stereo mixed down to it; one channel stays one: Sound)
+  const std::uint32_t kept = std::min<std::uint32_t>(channels, 2);
+  const ma_data_converter_config config = ma_data_converter_config_init(
+      ma_format_f32, ma_format_f32, channels, kept, rate, sampleRate_);
   ma_data_converter converter;
   const ma_result made = ma_data_converter_init(&config, nullptr, &converter);
   if (made != MA_SUCCESS) {
@@ -113,14 +127,15 @@ LoadResult Engine::loadSamples(const std::string &name, const float *samples, st
   ma_data_converter_get_expected_output_frame_count(&converter, inFrames, &outFrames);
   auto sound = std::make_shared<Sound>();
   sound->name = name;
-  sound->samples.resize(2 * outFrames);
+  sound->channels = kept;
+  sound->samples.resize(kept * outFrames);
   const ma_result converted = ma_data_converter_process_pcm_frames(
       &converter, samples, &inFrames, sound->samples.data(), &outFrames);
   ma_data_converter_uninit(&converter, nullptr);
   if (converted != MA_SUCCESS) {
     return {.ok = false, .error = "can't convert the samples: " + describe(converted)};
   }
-  sound->samples.resize(2 * outFrames);
+  sound->samples.resize(kept * outFrames);
   return store(name, std::move(sound));
 }
 

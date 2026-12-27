@@ -212,7 +212,7 @@ std::int64_t keptByTheMixer(const GameSoundSamples::Pack &pack, std::uint32_t ra
                                  sound.file() ? sound.rate : rate, 1)
                     .error.empty())
         << sound.name;
-    rounding += roundedUp(2 * samples.size()); // (stereo)
+    rounding += roundedUp(samples.size()); // (one channel)
   }
   return reader.take().all.inUse - before - rounding;
 }

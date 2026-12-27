@@ -125,8 +125,8 @@ void Mixer::apply(const Command &command) noexcept {
 
 void Mixer::targetGain(const VoiceSettings &settings, Group group, bool stopping,
                        float (&gain)[2]) const noexcept {
-  // Balance, as on a stereo amplifier: every sound is stereo, so the centre
-  // leaves both sides as recorded, and moving right turns the left side
+  // Balance, as on a stereo amplifier: every sound is heard on both sides,
+  // so the centre leaves both as recorded, and moving right turns the left side
   // down (and the other way), to silence at the end
   const float pan = std::clamp(settings.pan, -1.0f, 1.0f);
   const float level =
@@ -253,6 +253,9 @@ bool Mixer::mixSound(Voice &voice, float *out, std::uint32_t frames,
     return false;
   }
   const float *samples = sound.samples.data();
+  // (where a frame's right sample is after its left: a sound of one
+  // channel's is the same one)
+  const std::uint32_t channels = sound.channels, toRight = channels - 1;
   const double step = std::max(voice.settings.pitch, 0.0f);
   const bool loop = voice.settings.loop;
   // Gains move linearly from last block's to this block's, so changes and
@@ -266,9 +269,11 @@ bool Mixer::mixSound(Voice &voice, float *out, std::uint32_t frames,
     const float fraction = static_cast<float>(position - index);
     // The next frame: the start again if looping, silence after the end
     const std::uint32_t next = index + 1 < length ? index + 1 : (loop ? 0 : length);
-    const float l0 = samples[2 * index], r0 = samples[2 * index + 1];
-    const float l1 = next < length ? samples[2 * next] : 0.0f;
-    const float r1 = next < length ? samples[2 * next + 1] : 0.0f;
+    const float *now = samples + static_cast<std::size_t>(channels) * index;
+    const float *then = samples + static_cast<std::size_t>(channels) * next;
+    const float l0 = now[0], r0 = now[toRight];
+    const float l1 = next < length ? then[0] : 0.0f;
+    const float r1 = next < length ? then[toRight] : 0.0f;
     out[2 * i] += (l0 + (l1 - l0) * fraction) * left;
     out[2 * i + 1] += (r0 + (r1 - r0) * fraction) * right;
     left += stepLeft;

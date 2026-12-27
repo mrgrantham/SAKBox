@@ -123,6 +123,40 @@ TEST(MixerTest, PlaysASoundAsLoaded) {
     ASSERT_EQ(out[i], 0.0f) << "sample " << i;
 }
 
+// A sound of one channel plays on both sides, exactly as its samples written
+// twice over do: at its own rate and one that's resampled, panned, at another
+// pitch, looping, and as its volume changes
+TEST(MixerTest, AOneChannelSoundPlaysAsItsSamplesTwiceOver) {
+  std::vector<float> one, twice;
+  for (std::uint32_t i = 0; i < 300; ++i) {
+    one.push_back(0.5f * std::sin(0.13f * static_cast<float>(i)));
+    twice.push_back(one.back());
+    twice.push_back(one.back());
+  }
+  for (const std::uint32_t rate : {kRate, 32728u}) {
+    for (const VoiceSettings &settings :
+         {VoiceSettings{}, VoiceSettings{.volume = 0.4f, .pan = -0.6f},
+          VoiceSettings{.pan = 0.3f, .pitch = 1.19f},
+          VoiceSettings{.pitch = 0.75f, .loop = true}}) {
+      const auto heard = [&](const std::vector<float> &samples, std::uint32_t channels) {
+        Offline offline;
+        EXPECT_TRUE(
+            offline.engine.loadSamples("tone", samples.data(), samples.size(), rate, channels).ok);
+        const VoiceId voice = started(offline.engine.play("tone", settings));
+        std::vector<float> out = offline.render(128);
+        VoiceSettings softer = settings;
+        softer.volume *= 0.5f;
+        offline.engine.set(voice, softer);
+        const std::vector<float> rest = offline.render(512);
+        out.insert(out.end(), rest.begin(), rest.end());
+        return out;
+      };
+      EXPECT_EQ(heard(one, 1), heard(twice, 2))
+          << rate << " Hz, pan " << settings.pan << ", pitch " << settings.pitch;
+    }
+  }
+}
+
 // Two voices add up
 TEST(MixerTest, VoicesAddUp) {
   Offline offline;
@@ -395,8 +429,8 @@ TEST(MixerTest, LimiterHoldsTheMixToFullScale) {
 // ---------------------------------------------------------------------------
 // Files and music
 
-// A file at another rate and in mono is loaded as stereo at the engine's
-// rate
+// A file at another rate and in mono is loaded at the engine's rate, and
+// heard on both sides
 TEST(FileTest, LoadsAndResamples) {
   const std::string path = writeWav("tone.wav", 24000, 1, 2400, [](std::uint32_t i, std::uint32_t) {
     return 0.5f * std::sin(2 * 3.14159265f * 440.0f * static_cast<float>(i) / 24000.0f);

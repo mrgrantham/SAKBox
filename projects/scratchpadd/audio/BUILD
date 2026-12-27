@@ -213,6 +213,20 @@ cc_test(
     ],
 )
 
+# What the engine keeps for each sound, by the counting allocator
+cc_test(
+    name = "EngineMemory_test",
+    size = "small",
+    srcs = ["tests/EngineMemory_test.cpp"],
+    deps = [
+        ":audio_core",
+        "//projects/scratchpadd/basis",
+        "//projects/scratchpadd/memory_stats:counting_allocator",
+        "@gtest//:gtest_main",
+        "@miniaudio",
+    ],
+)
+
 cc_test(
     name = "ControlPreview_test",
     size = "small",
