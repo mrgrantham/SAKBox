@@ -70,12 +70,33 @@ selects.config_setting_group(
     visibility = ["//projects/scratchpadd:__subpackages__"],
 )
 
+# What the desktop backends work out the same way before a GPU has any part in
+# it. Apart from :window, whose Display calls hooks that only a backend has:
+# on Linux a test links all of a library it uses, so it couldn't use these
+# without a backend too
+BACKEND_LOGIC = ["include/ScratchPadd/Scene/Desktop/" + name + ".hpp" for name in [
+    "FrameDraws",
+    "FrameUniforms",
+    "Glm",
+    "Loaded",
+    "TextureChecks",
+    "View",
+]]
+
+cc_library(
+    name = "backend_logic",
+    hdrs = BACKEND_LOGIC,
+    strip_include_prefix = "include/",
+    deps = [
+        "//projects/scratchpadd/scene",
+        "@glm",
+    ],
+)
+
 # What every desktop backend shares, for the backends: the window (GLFW),
 # its keyboard and mouse, and the backend hooks it calls
 # (WindowBackend.hpp); the extras' API (Desktop.hpp), which each backend
-# defines; what they work out the same way before a GPU has any part in it
-# (TextureChecks.hpp, Loaded.hpp, View.hpp, FrameDraws.hpp,
-# FrameUniforms.hpp); and the overlay's text and its font
+# defines; :backend_logic; and the overlay's text and its font
 # (//projects/scratchpadd/scene/overlay_text, shared with the 3DS)
 cc_library(
     name = "window",
@@ -87,7 +108,10 @@ cc_library(
         "@platforms//os:emscripten": [],
         "//conditions:default": ["src/Display.cpp"],
     }),
-    hdrs = glob(["include/**/*.hpp"]),
+    hdrs = glob(
+        ["include/**/*.hpp"],
+        exclude = BACKEND_LOGIC,
+    ),
     linkopts = select({
         # The web links no desktop frameworks: WebGL is Emscripten's runtime
         "@platforms//os:emscripten": [],
@@ -107,10 +131,10 @@ cc_library(
     strip_include_prefix = "include/",
     visibility = ["//projects/scratchpadd/scene:__subpackages__"],
     deps = [
+        ":backend_logic",
         "//projects/scratchpadd/input",
         "//projects/scratchpadd/scene",
         "//projects/scratchpadd/scene/overlay_text",
-        "@glm",
     ] + select({
         # No GLFW on the web: the window's hooks come from the WebGL backend
         "@platforms//os:emscripten": [],
@@ -118,13 +142,13 @@ cc_library(
     }),
 )
 
-# What the backends work out the same way: no GPU and no window
+# :backend_logic's: no GPU and no window
 [cc_test(
     name = name + "_test",
     size = "small",
     srcs = ["tests/" + name + "_test.cpp"],
     deps = [
-        ":window",
+        ":backend_logic",
         "//projects/scratchpadd/scene",
         "@glm",
         "@gtest//:gtest_main",
