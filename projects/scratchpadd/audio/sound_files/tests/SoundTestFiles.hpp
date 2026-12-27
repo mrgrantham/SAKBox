@@ -17,9 +17,10 @@ namespace SoundTestFiles {
 
 using Bytes = std::vector<std::uint8_t>;
 
+// (more bytes than the number has: the rest nought)
 inline void put(Bytes &out, std::uint64_t value, int bytes) {
   for (int i = 0; i < bytes; ++i)
-    out.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
+    out.push_back(i < 8 ? static_cast<std::uint8_t>(value >> (8 * i)) : std::uint8_t{0});
 }
 inline void put(Bytes &out, std::string_view word) {
   out.insert(out.end(), word.begin(), word.end());
