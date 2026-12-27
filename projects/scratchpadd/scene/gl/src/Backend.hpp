@@ -4,8 +4,8 @@
 
 #include "GLBackend.hpp"
 
-#include <ScratchPadd/Scene/Culling.hpp>
 #include <ScratchPadd/Scene/Desktop/Display.hpp>
+#include <ScratchPadd/Scene/Desktop/Loaded.hpp>
 #include <ScratchPadd/Scene/Desktop/View.hpp>
 #include <ScratchPadd/Scene/OutlineHull.hpp>
 #include <ScratchPadd/Scene/OverlayText.hpp>
@@ -47,15 +47,13 @@ struct Renderer::Backend {
     GLuint vao = 0, vbo = 0, ebo = 0;
     GLuint hullVao = 0, hullVbo = 0; // its outline's hull (shares ebo)
     GLsizei indexCount = 0;
-    // Drawn translucent whatever its material (see hasTranslucentVertices)
-    bool translucent = false;
-    FrameCounts cost; // what it costs the DS (Primitives.hpp), counted a draw
-    Bounds bounds;    // for frustum culling (Culling.hpp)
-    bool doubleSided = false;
+    MeshFacts facts;
+    explicit operator bool() const { return vao != 0; }
   };
   struct LoadedTexture {
     GLuint name = 0;
     int width = 0, height = 0;
+    explicit operator bool() const { return name != 0; }
   };
   // A translucent draw, kept until the end of the frame
   struct Later {

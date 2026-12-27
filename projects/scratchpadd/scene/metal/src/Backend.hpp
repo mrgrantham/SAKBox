@@ -4,8 +4,8 @@
 
 #include "Surface.hpp"
 
-#include <ScratchPadd/Scene/Culling.hpp>
 #include <ScratchPadd/Scene/Desktop/Display.hpp>
+#include <ScratchPadd/Scene/Desktop/Loaded.hpp>
 #include <ScratchPadd/Scene/Desktop/View.hpp>
 #include <ScratchPadd/Scene/OutlineHull.hpp>
 #include <ScratchPadd/Scene/OverlayText.hpp>
@@ -42,11 +42,8 @@ struct Renderer::Backend {
     MTL::Buffer *vertices = nullptr, *indices = nullptr;
     MTL::Buffer *hullVertices = nullptr; // its outline's hull (OutlineHull.hpp)
     NS::UInteger indexCount = 0;
-    // Drawn translucent whatever its material (see hasTranslucentVertices)
-    bool translucent = false;
-    FrameCounts cost; // what it costs the DS (Primitives.hpp), counted a draw
-    Bounds bounds;    // for frustum culling (Culling.hpp)
-    bool doubleSided = false;
+    MeshFacts facts;
+    explicit operator bool() const { return vertices != nullptr; }
   };
   // A translucent draw, kept until the end of the frame
   struct Later {

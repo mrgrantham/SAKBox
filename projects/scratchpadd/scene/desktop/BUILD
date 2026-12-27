@@ -74,8 +74,8 @@ selects.config_setting_group(
 # its keyboard and mouse, and the backend hooks it calls
 # (WindowBackend.hpp); the extras' API (Desktop.hpp), which each backend
 # defines; what they work out the same way before a GPU has any part in it
-# (TextureChecks.hpp, View.hpp); and the overlay's text and its font
-# (//projects/scratchpadd/scene/overlay_text, shared with the 3DS)
+# (TextureChecks.hpp, Loaded.hpp, View.hpp); and the overlay's text and its
+# font (//projects/scratchpadd/scene/overlay_text, shared with the 3DS)
 cc_library(
     name = "window",
     # The desktop's Display (its GLFW window and input). On the web there's no
@@ -128,7 +128,10 @@ cc_library(
         "@glm",
         "@gtest//:gtest_main",
     ],
-) for name in ["View"]]
+) for name in [
+    "Loaded",
+    "View",
+]]
 
 # Each backend drawing scenes into a hidden window, its pixels read back, so
 # it needs a display: it runs on desktops, not in the headless Linux check

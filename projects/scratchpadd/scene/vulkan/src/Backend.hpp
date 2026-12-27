@@ -4,8 +4,8 @@
 
 #include "Surface.hpp"
 
-#include <ScratchPadd/Scene/Culling.hpp>
 #include <ScratchPadd/Scene/Desktop/Display.hpp>
+#include <ScratchPadd/Scene/Desktop/Loaded.hpp>
 #include <ScratchPadd/Scene/Desktop/View.hpp>
 #include <ScratchPadd/Scene/OutlineHull.hpp>
 #include <ScratchPadd/Scene/OverlayText.hpp>
@@ -31,11 +31,8 @@ struct Renderer::Backend {
     Vulkan::Buffer vertices, indices;
     Vulkan::Buffer hullVertices; // its outline's hull (OutlineHull.hpp)
     std::uint32_t indexCount = 0;
-    // Drawn translucent whatever its material (see hasTranslucentVertices)
-    bool translucent = false;
-    FrameCounts cost; // what it costs the DS (Primitives.hpp), counted a draw
-    Bounds bounds;    // for frustum culling (Culling.hpp)
-    bool doubleSided = false;
+    MeshFacts facts;
+    explicit operator bool() const { return vertices.buffer != VK_NULL_HANDLE; }
   };
   // A translucent draw, kept until the end of the frame
   struct Later {
@@ -122,6 +119,7 @@ struct Renderer::Backend {
     // are; a frame drawn copies from it once at most
     Vulkan::Buffer staging;
     bool drawn = false; // by the frame being recorded, or the last one
+    explicit operator bool() const { return set != VK_NULL_HANDLE; }
   };
   // `image` as a texture, sampled by `sampler` (textureSampler, or
   // nearestSampler); no set, and the image destroyed, if there's no memory

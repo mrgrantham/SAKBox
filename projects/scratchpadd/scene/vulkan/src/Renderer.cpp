@@ -543,14 +543,13 @@ Renderer::Backend::Slice Renderer::Backend::frameBytes(const void *bytes, std::s
 }
 
 void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Material &material) {
-  if (!recording || !plain.solid || !mesh || mesh.id > meshes.size() ||
-      !meshes[mesh.id - 1].vertices.buffer)
+  const LoadedMesh *loaded = findLoaded(meshes, mesh);
+  if (!recording || !plain.solid || !loaded)
     return;
-  const LoadedMesh &loaded = meshes[mesh.id - 1];
-  const bool seeThrough = material.alpha < 31 || loaded.translucent;
+  const bool seeThrough = material.alpha < 31 || loaded->facts.translucent;
   // Back faces culled unless either side shows (a double-sided mesh or
   // material, or a wireframe, below)
-  const bool cull = !loaded.doubleSided && !material.doubleSided;
+  const bool cull = !loaded->facts.doubleSided && !material.doubleSided;
   const ScenePipelines &p = scene();
   VkPipeline pipeline =
       seeThrough ? (cull ? p.translucentCulled : p.translucent) : (cull ? p.solidCulled : p.solid);
@@ -580,14 +579,14 @@ void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Materia
                      VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(draw),
                      &draw);
   const VkDeviceSize start = 0;
-  vkCmdBindVertexBuffers(commands, 0, 1, &loaded.vertices.buffer, &start);
-  vkCmdBindIndexBuffer(commands, loaded.indices.buffer, 0, VK_INDEX_TYPE_UINT32);
-  vkCmdDrawIndexed(commands, loaded.indexCount, 1, 0, 0, 0);
-  counting += loaded.cost;
+  vkCmdBindVertexBuffers(commands, 0, 1, &loaded->vertices.buffer, &start);
+  vkCmdBindIndexBuffer(commands, loaded->indices.buffer, 0, VK_INDEX_TYPE_UINT32);
+  vkCmdDrawIndexed(commands, loaded->indexCount, 1, 0, 0, 0);
+  counting += loaded->facts.cost;
   ++counting.draws;
   // The outline: the inverted hull, the mesh again pushed out along its
   // shared normals, front faces culled so only the rim shows, one colour
-  if (material.outline && !material.wireframe && loaded.hullVertices.buffer &&
+  if (material.outline && !material.wireframe && loaded->hullVertices.buffer &&
       environment.outline.style == Outline::Style::Hull) {
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS,
                       seeThrough ? p.translucentHull : p.solidHull);
@@ -598,9 +597,9 @@ void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Materia
     vkCmdPushConstants(commands, sceneLayout,
                        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(draw),
                        &draw);
-    vkCmdBindVertexBuffers(commands, 0, 1, &loaded.hullVertices.buffer, &start);
-    vkCmdDrawIndexed(commands, loaded.indexCount, 1, 0, 0, 0);
-    counting += loaded.cost;
+    vkCmdBindVertexBuffers(commands, 0, 1, &loaded->hullVertices.buffer, &start);
+    vkCmdDrawIndexed(commands, loaded->indexCount, 1, 0, 0, 0);
+    counting += loaded->facts.cost;
     ++counting.draws;
   }
 }
@@ -790,10 +789,7 @@ Mesh Renderer::load(const MeshData &mesh) {
     const std::vector<Vertex> hull = outlineHullVertices(mesh.vertices);
     loaded.hullVertices = Vulkan::makeBuffer(hull.size() * sizeof(Vertex),
                                              VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, hull.data());
-    loaded.translucent = hasTranslucentVertices(mesh);
-    loaded.cost = costOf(mesh);
-    loaded.bounds = boundsOf(mesh);
-    loaded.doubleSided = mesh.doubleSided;
+    loaded.facts = factsOf(mesh);
   }
   backend_->meshes.push_back(loaded);
   return Mesh{static_cast<std::uint32_t>(backend_->meshes.size())};
@@ -823,7 +819,7 @@ Texture Renderer::load(const TextureImage &image) {
 }
 
 bool Renderer::replace(Texture texture, const TextureImage &image, int firstRow) {
-  if (!texture || texture.id > backend_->textures.size() || !backend_->textures[texture.id - 1].set)
+  if (!findLoaded(backend_->textures, texture))
     return false;
   Backend::KeptPixels &kept = backend_->kept[texture.id - 1];
   if (!canReplace(kept.width, kept.height, image, firstRow))
@@ -838,15 +834,15 @@ bool Renderer::replace(Texture texture, const TextureImage &image, int firstRow)
 }
 
 VkDescriptorSet Renderer::Backend::readyToDraw(Texture texture) {
-  if (!texture || texture.id > textures.size() || !textures[texture.id - 1].set)
+  LoadedTexture *loaded = findLoaded(textures, texture);
+  if (!loaded)
     return VK_NULL_HANDLE;
-  LoadedTexture &loaded = textures[texture.id - 1];
   KeptPixels &pixels = kept[texture.id - 1];
   if (pixels.changedTo > 0) {
     // (what this frame drew with it before shows what it showed then)
-    if (loaded.drawn)
+    if (loaded->drawn)
       remake(texture.id);
-    if (!loaded.set)
+    if (!*loaded)
       return VK_NULL_HANDLE; // (no memory for another)
     if (!uploading) {
       if (!uploads)
@@ -857,23 +853,23 @@ VkDescriptorSet Renderer::Backend::readyToDraw(Texture texture) {
       vkBeginCommandBuffer(uploads, &begin);
       uploading = true;
     }
-    if (!loaded.staging.buffer)
-      loaded.staging = Vulkan::makeBuffer(pixels.pixels.size() * sizeof(Colour),
-                                          VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+    if (!loaded->staging.buffer)
+      loaded->staging = Vulkan::makeBuffer(pixels.pixels.size() * sizeof(Colour),
+                                           VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
     const auto rowOf = [&](int row) {
       return static_cast<std::size_t>(row) * static_cast<std::size_t>(pixels.width);
     };
     std::copy(pixels.pixels.data() + rowOf(pixels.changedFrom),
               pixels.pixels.data() + rowOf(pixels.changedTo),
-              static_cast<Colour *>(loaded.staging.mapped) + rowOf(pixels.changedFrom));
-    Vulkan::writeTexture(uploads, loaded.image, static_cast<std::uint32_t>(pixels.width),
-                         static_cast<std::uint32_t>(pixels.height), loaded.staging.buffer,
+              static_cast<Colour *>(loaded->staging.mapped) + rowOf(pixels.changedFrom));
+    Vulkan::writeTexture(uploads, loaded->image, static_cast<std::uint32_t>(pixels.width),
+                         static_cast<std::uint32_t>(pixels.height), loaded->staging.buffer,
                          static_cast<std::uint32_t>(pixels.changedFrom),
                          static_cast<std::uint32_t>(pixels.changedTo));
     pixels.changedFrom = pixels.changedTo = 0;
   }
-  loaded.drawn = true;
-  return loaded.set;
+  loaded->drawn = true;
+  return loaded->set;
 }
 
 void Renderer::Backend::remake(std::uint32_t id) {
@@ -888,9 +884,10 @@ void Renderer::Backend::remake(std::uint32_t id) {
 }
 
 void Renderer::unload(Texture texture) {
-  if (!texture || texture.id > backend_->textures.size() || !backend_->textures[texture.id - 1].set)
+  Backend::LoadedTexture *loaded = findLoaded(backend_->textures, texture);
+  if (!loaded)
     return;
-  backend_->letGo(backend_->textures[texture.id - 1]);
+  backend_->letGo(*loaded);
   backend_->kept[texture.id - 1] = {};
   backend_->sampledNearest.erase(texture.id);
 }
@@ -919,20 +916,18 @@ void Renderer::Backend::destroy(LoadedMesh &mesh) {
 }
 
 void Renderer::unload(Mesh mesh) {
-  if (!mesh || mesh.id > backend_->meshes.size())
-    return;
-  Backend::LoadedMesh &loaded = backend_->meshes[mesh.id - 1];
-  if (!loaded.vertices.buffer)
+  Backend::LoadedMesh *loaded = findLoaded(backend_->meshes, mesh);
+  if (!loaded)
     return;
   // A frame still being drawn may use it: destroyed once it's drawn, if
   // it's still being recorded
   if (backend_->recording) {
-    backend_->meshesUnloaded.push_back(loaded);
+    backend_->meshesUnloaded.push_back(*loaded);
   } else {
     vkQueueWaitIdle(Vulkan::context()->queue);
-    backend_->destroy(loaded);
+    backend_->destroy(*loaded);
   }
-  loaded = {};
+  *loaded = {};
 }
 
 void Renderer::beginFrame(const Camera &camera, const Environment &environment) {
@@ -1115,15 +1110,15 @@ void Renderer::beginView(const Camera &camera, const Viewport &viewport) {
 }
 
 void Renderer::draw(Mesh mesh, const Transform &where, const Material &material) {
-  const auto &meshes = backend_->meshes;
+  const Backend::LoadedMesh *loaded = findLoaded(backend_->meshes, mesh);
+  if (!loaded)
+    return;
   // Wholly out of view: not drawn (Culling.hpp)
-  if (mesh && mesh.id <= meshes.size() && backend_->view.frustum &&
-      backend_->view.frustum->outside(meshes[mesh.id - 1].bounds, where)) {
+  if (backend_->view.frustum && backend_->view.frustum->outside(loaded->facts.bounds, where)) {
     ++backend_->counting.culled;
     return;
   }
-  if (material.alpha < 31 ||
-      (mesh && mesh.id <= meshes.size() && meshes[mesh.id - 1].translucent)) {
+  if (material.alpha < 31 || loaded->facts.translucent) {
     const glm::vec3 position = toGlm(where.position());
     backend_->later.push_back({mesh, where, material, glm::length(position - backend_->view.eye)});
     return;

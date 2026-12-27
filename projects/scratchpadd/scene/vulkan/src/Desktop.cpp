@@ -24,8 +24,7 @@ void setVertexSnap(Renderer &renderer, float worldGrid, float pixelGrid) {
 
 void sampleNearest(Renderer &renderer, Texture texture) {
   Renderer::Backend &b = renderer.backend();
-  if (!texture || texture.id > b.textures.size() || !b.textures[texture.id - 1].set ||
-      b.sampledNearest.contains(texture.id))
+  if (!findLoaded(b.textures, texture) || b.sampledNearest.contains(texture.id))
     return;
   b.sampledNearest.insert(texture.id);
   b.remake(texture.id); // (its set with the nearest sampler)

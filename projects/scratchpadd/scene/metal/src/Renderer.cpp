@@ -449,10 +449,10 @@ MTL::Buffer *Renderer::Backend::frameBuffer(const void *bytes, std::size_t lengt
 }
 
 void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Material &material) {
-  if (!encoder || !solid || !mesh || mesh.id > meshes.size() || !meshes[mesh.id - 1].vertices)
+  const LoadedMesh *loaded = findLoaded(meshes, mesh);
+  if (!encoder || !solid || !loaded)
     return;
-  const LoadedMesh &loaded = meshes[mesh.id - 1];
-  const bool seeThrough = material.alpha < 31 || loaded.translucent;
+  const bool seeThrough = material.alpha < 31 || loaded->facts.translucent;
   if (screenEdges)
     encoder->setRenderPipelineState(seeThrough ? translucentWithSurface : solidWithSurface);
   else
@@ -479,9 +479,8 @@ void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Materia
   // Its texture (a 1 x 1 white one stands in for none, so the shader always
   // has one to sample)
   MTL::Texture *image = blank;
-  if (material.texture && material.texture.id <= textures.size() &&
-      textures[material.texture.id - 1]) {
-    image = textures[material.texture.id - 1];
+  if (MTL::Texture *const *found = findLoaded(textures, material.texture)) {
+    image = *found;
     texturesDrawn[material.texture.id - 1] = true;
     draw.textured = 1;
     draw.nearest = sampledNearest.contains(material.texture.id) ? 1 : 0;
@@ -489,25 +488,25 @@ void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Materia
   encoder->setFragmentTexture(image, 0);
   encoder->setVertexBytes(&draw, sizeof(draw), kDrawBuffer);
   encoder->setFragmentBytes(&draw, sizeof(draw), kDrawBuffer);
-  encoder->setVertexBuffer(loaded.vertices, 0, kVerticesBuffer);
+  encoder->setVertexBuffer(loaded->vertices, 0, kVerticesBuffer);
   if (material.wireframe)
     encoder->setTriangleFillMode(MTL::TriangleFillModeLines);
   // Back faces culled (counter-clockwise is the front, as OpenGL has it),
   // unless either side shows: a double-sided mesh or material, or a wireframe
-  if (!loaded.doubleSided && !material.doubleSided && !material.wireframe) {
+  if (!loaded->facts.doubleSided && !material.doubleSided && !material.wireframe) {
     encoder->setFrontFacingWinding(MTL::WindingCounterClockwise);
     encoder->setCullMode(MTL::CullModeBack);
   }
-  encoder->drawIndexedPrimitives(MTL::PrimitiveTypeTriangle, loaded.indexCount,
-                                 MTL::IndexTypeUInt32, loaded.indices, 0);
+  encoder->drawIndexedPrimitives(MTL::PrimitiveTypeTriangle, loaded->indexCount,
+                                 MTL::IndexTypeUInt32, loaded->indices, 0);
   encoder->setCullMode(MTL::CullModeNone);
   if (material.wireframe)
     encoder->setTriangleFillMode(MTL::TriangleFillModeFill);
-  counting += loaded.cost;
+  counting += loaded->facts.cost;
   ++counting.draws;
   // The outline: the inverted hull, the mesh again pushed out along its
   // shared normals, front faces culled so only the rim shows, one colour
-  if (material.outline && !material.wireframe && loaded.hullVertices &&
+  if (material.outline && !material.wireframe && loaded->hullVertices &&
       environment.outline.style == Outline::Style::Hull) {
     const glm::vec3 line = toGlm(material.outlineColour.value_or(environment.outline.colour));
     draw.colour[0] = line.r;
@@ -518,13 +517,13 @@ void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Materia
     draw.extrude = environment.outline.width;
     encoder->setVertexBytes(&draw, sizeof(draw), kDrawBuffer);
     encoder->setFragmentBytes(&draw, sizeof(draw), kDrawBuffer);
-    encoder->setVertexBuffer(loaded.hullVertices, 0, kVerticesBuffer);
+    encoder->setVertexBuffer(loaded->hullVertices, 0, kVerticesBuffer);
     encoder->setFrontFacingWinding(MTL::WindingCounterClockwise);
     encoder->setCullMode(MTL::CullModeFront);
-    encoder->drawIndexedPrimitives(MTL::PrimitiveTypeTriangle, loaded.indexCount,
-                                   MTL::IndexTypeUInt32, loaded.indices, 0);
+    encoder->drawIndexedPrimitives(MTL::PrimitiveTypeTriangle, loaded->indexCount,
+                                   MTL::IndexTypeUInt32, loaded->indices, 0);
     encoder->setCullMode(MTL::CullModeNone);
-    counting += loaded.cost;
+    counting += loaded->facts.cost;
     ++counting.draws;
   }
 }
@@ -628,10 +627,7 @@ Mesh Renderer::load(const MeshData &mesh) {
     const std::vector<Vertex> hull = outlineHullVertices(mesh.vertices);
     loaded.hullVertices = Metal::device()->newBuffer(hull.data(), hull.size() * sizeof(Vertex),
                                                      MTL::ResourceStorageModeShared);
-    loaded.translucent = hasTranslucentVertices(mesh);
-    loaded.cost = costOf(mesh);
-    loaded.bounds = boundsOf(mesh);
-    loaded.doubleSided = mesh.doubleSided;
+    loaded.facts = factsOf(mesh);
   }
   backend_->meshes.push_back(loaded);
   return Mesh{static_cast<std::uint32_t>(backend_->meshes.size())};
@@ -647,11 +643,12 @@ Texture Renderer::load(const TextureImage &image) {
 }
 
 bool Renderer::replace(Texture texture, const TextureImage &image, int firstRow) {
-  if (!texture || texture.id > backend_->textures.size())
+  MTL::Texture **found = findLoaded(backend_->textures, texture);
+  if (!found)
     return false;
-  MTL::Texture *&loaded = backend_->textures[texture.id - 1];
-  if (!loaded || !canReplace(static_cast<int>(loaded->width()), static_cast<int>(loaded->height()),
-                             image, firstRow))
+  MTL::Texture *&loaded = *found;
+  if (!canReplace(static_cast<int>(loaded->width()), static_cast<int>(loaded->height()), image,
+                  firstRow))
     return false;
   const Metal::Pool pool;
   if (backend_->recording && backend_->texturesDrawn[texture.id - 1]) {
@@ -679,41 +676,37 @@ bool Renderer::replace(Texture texture, const TextureImage &image, int firstRow)
 
 void Renderer::unload(Texture texture) {
   const Metal::Pool pool;
-  if (!texture || texture.id > backend_->textures.size())
-    return;
-  MTL::Texture *&loaded = backend_->textures[texture.id - 1];
+  MTL::Texture **loaded = findLoaded(backend_->textures, texture);
   if (!loaded)
     return;
   // (a frame still being drawn may use it: released once it's drawn, if
   // it's still being recorded)
   if (backend_->recording) {
-    backend_->texturesUnloaded.push_back(loaded);
+    backend_->texturesUnloaded.push_back(*loaded);
   } else {
     backend_->waitForTheGpu();
-    loaded->release();
+    (*loaded)->release();
   }
-  loaded = nullptr;
+  *loaded = nullptr;
 }
 
 void Renderer::unload(Mesh mesh) {
   const Metal::Pool pool;
-  if (!mesh || mesh.id > backend_->meshes.size())
-    return;
-  Backend::LoadedMesh &loaded = backend_->meshes[mesh.id - 1];
-  if (!loaded.vertices)
+  Backend::LoadedMesh *loaded = findLoaded(backend_->meshes, mesh);
+  if (!loaded)
     return;
   // A frame still being drawn may use it: released once it's drawn, if
   // it's still being recorded (with its buffers)
   if (backend_->recording) {
     backend_->buffers.insert(backend_->buffers.end(),
-                             {loaded.vertices, loaded.indices, loaded.hullVertices});
+                             {loaded->vertices, loaded->indices, loaded->hullVertices});
   } else {
     backend_->waitForTheGpu();
-    loaded.vertices->release();
-    loaded.indices->release();
-    loaded.hullVertices->release();
+    loaded->vertices->release();
+    loaded->indices->release();
+    loaded->hullVertices->release();
   }
-  loaded = {};
+  *loaded = {};
 }
 
 void Renderer::Backend::waitForTheGpu() {
@@ -834,15 +827,15 @@ void Renderer::beginView(const Camera &camera, const Viewport &viewport) {
 }
 
 void Renderer::draw(Mesh mesh, const Transform &where, const Material &material) {
-  const auto &meshes = backend_->meshes;
+  const Backend::LoadedMesh *loaded = findLoaded(backend_->meshes, mesh);
+  if (!loaded)
+    return;
   // Wholly out of view: not drawn (Culling.hpp)
-  if (mesh && mesh.id <= meshes.size() && backend_->view.frustum &&
-      backend_->view.frustum->outside(meshes[mesh.id - 1].bounds, where)) {
+  if (backend_->view.frustum && backend_->view.frustum->outside(loaded->facts.bounds, where)) {
     ++backend_->counting.culled;
     return;
   }
-  if (material.alpha < 31 ||
-      (mesh && mesh.id <= meshes.size() && meshes[mesh.id - 1].translucent)) {
+  if (material.alpha < 31 || loaded->facts.translucent) {
     const glm::vec3 position = toGlm(where.position());
     backend_->later.push_back({mesh, where, material, glm::length(position - backend_->view.eye)});
     return;

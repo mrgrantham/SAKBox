@@ -328,9 +328,9 @@ Renderer::Backend::~Backend() {
 }
 
 void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Material &material) {
-  if (!mesh || mesh.id > meshes.size() || !meshes[mesh.id - 1].vao)
+  const LoadedMesh *loaded = findLoaded(meshes, mesh);
+  if (!loaded)
     return;
-  const LoadedMesh &loaded = meshes[mesh.id - 1];
   const glm::mat4 model = toGlm(where);
   glUniformMatrix4fv(uniform.model, 1, GL_FALSE, glm::value_ptr(model));
   const glm::mat3 normalMatrix = glm::inverseTranspose(glm::mat3(model));
@@ -341,12 +341,11 @@ void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Materia
   glUniform1i(uniform.lit, material.shading == Material::Shading::Unlit ? 0 : 1);
   glUniform1f(uniform.outlined, material.outline ? 1.0f : 0.0f);
   // Its texture, on unit 0 (the edge pass binds its own afterwards)
-  const bool textured = material.texture && material.texture.id <= textures.size() &&
-                        textures[material.texture.id - 1].name;
-  glUniform1i(uniform.textured, textured ? 1 : 0);
-  if (textured) {
+  const LoadedTexture *image = findLoaded(textures, material.texture);
+  glUniform1i(uniform.textured, image ? 1 : 0);
+  if (image) {
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, textures[material.texture.id - 1].name);
+    glBindTexture(GL_TEXTURE_2D, image->name);
     glUniform1i(uniform.texture, 0);
   }
   glUniform1i(uniform.toonBands, material.shading == Material::Shading::Toon
@@ -362,12 +361,12 @@ void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Materia
 #endif
   // Back faces culled (counter-clockwise is the front), unless either side
   // shows: a double-sided mesh or material, or a wireframe
-  if (!loaded.doubleSided && !material.doubleSided && !material.wireframe)
+  if (!loaded->facts.doubleSided && !material.doubleSided && !material.wireframe)
     glEnable(GL_CULL_FACE);
-  glBindVertexArray(loaded.vao);
-  glDrawElements(GL_TRIANGLES, loaded.indexCount, GL_UNSIGNED_INT, nullptr);
+  glBindVertexArray(loaded->vao);
+  glDrawElements(GL_TRIANGLES, loaded->indexCount, GL_UNSIGNED_INT, nullptr);
   glDisable(GL_CULL_FACE);
-  counting += loaded.cost;
+  counting += loaded->facts.cost;
   ++counting.draws;
   if (material.wireframe) {
 #if !defined(__EMSCRIPTEN__)
@@ -375,7 +374,7 @@ void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Materia
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 #endif
   } else if (material.outline && environment.outline.style == Outline::Style::Hull)
-    drawOutline(loaded, material);
+    drawOutline(*loaded, material);
 }
 
 // The inverted hull: the mesh again, pushed out along its shared normals,
@@ -395,7 +394,7 @@ void Renderer::Backend::drawOutline(const LoadedMesh &loaded, const Material &ma
   glDisable(GL_CULL_FACE);
   glUniform1i(uniform.outlinePass, 0);
   glUniform1f(uniform.extrude, 0);
-  counting += loaded.cost;
+  counting += loaded.facts.cost;
   ++counting.draws;
 }
 
@@ -519,10 +518,7 @@ Mesh Renderer::load(const MeshData &mesh) {
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, loaded.ebo);
   glBindVertexArray(0);
   loaded.indexCount = static_cast<GLsizei>(indices.size());
-  loaded.translucent = hasTranslucentVertices(mesh);
-  loaded.cost = costOf(mesh);
-  loaded.bounds = boundsOf(mesh);
-  loaded.doubleSided = mesh.doubleSided;
+  loaded.facts = factsOf(mesh);
   backend_->meshes.push_back(loaded);
   return Mesh{static_cast<std::uint32_t>(backend_->meshes.size())};
 }
@@ -553,13 +549,11 @@ Texture Renderer::load(const TextureImage &image) {
 }
 
 bool Renderer::replace(Texture texture, const TextureImage &image, int firstRow) {
-  if (!texture || texture.id > backend_->textures.size())
-    return false;
-  const Backend::LoadedTexture &loaded = backend_->textures[texture.id - 1];
-  if (!loaded.name || !canReplace(loaded.width, loaded.height, image, firstRow))
+  const Backend::LoadedTexture *loaded = findLoaded(backend_->textures, texture);
+  if (!loaded || !canReplace(loaded->width, loaded->height, image, firstRow))
     return false;
   backend_->useContext();
-  glBindTexture(GL_TEXTURE_2D, loaded.name);
+  glBindTexture(GL_TEXTURE_2D, loaded->name);
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
   // (its rows, from firstRow: the whole picture, or a band of it)
   glTexSubImage2D(GL_TEXTURE_2D, 0, 0, firstRow, image.width, image.height, GL_RGBA,
@@ -569,29 +563,25 @@ bool Renderer::replace(Texture texture, const TextureImage &image, int firstRow)
 }
 
 void Renderer::unload(Texture texture) {
-  if (!texture || texture.id > backend_->textures.size())
-    return;
-  Backend::LoadedTexture &loaded = backend_->textures[texture.id - 1];
-  if (!loaded.name)
+  Backend::LoadedTexture *loaded = findLoaded(backend_->textures, texture);
+  if (!loaded)
     return;
   backend_->useContext();
-  glDeleteTextures(1, &loaded.name);
-  loaded = {};
+  glDeleteTextures(1, &loaded->name);
+  *loaded = {};
 }
 
 void Renderer::unload(Mesh mesh) {
-  if (!mesh || mesh.id > backend_->meshes.size())
-    return;
-  Backend::LoadedMesh &loaded = backend_->meshes[mesh.id - 1];
-  if (!loaded.vao)
+  Backend::LoadedMesh *loaded = findLoaded(backend_->meshes, mesh);
+  if (!loaded)
     return;
   backend_->useContext();
-  glDeleteVertexArrays(1, &loaded.vao);
-  glDeleteBuffers(1, &loaded.vbo);
-  glDeleteBuffers(1, &loaded.ebo);
-  glDeleteVertexArrays(1, &loaded.hullVao);
-  glDeleteBuffers(1, &loaded.hullVbo);
-  loaded = {};
+  glDeleteVertexArrays(1, &loaded->vao);
+  glDeleteBuffers(1, &loaded->vbo);
+  glDeleteBuffers(1, &loaded->ebo);
+  glDeleteVertexArrays(1, &loaded->hullVao);
+  glDeleteBuffers(1, &loaded->hullVbo);
+  *loaded = {};
 }
 
 void Renderer::beginFrame(const Camera &camera, const Environment &environment) {
@@ -693,15 +683,15 @@ void Renderer::beginView(const Camera &camera, const Viewport &viewport) {
 }
 
 void Renderer::draw(Mesh mesh, const Transform &where, const Material &material) {
-  const auto &meshes = backend_->meshes;
+  const Backend::LoadedMesh *loaded = findLoaded(backend_->meshes, mesh);
+  if (!loaded)
+    return;
   // Wholly out of view: not drawn (Culling.hpp)
-  if (mesh && mesh.id <= meshes.size() && backend_->view.frustum &&
-      backend_->view.frustum->outside(meshes[mesh.id - 1].bounds, where)) {
+  if (backend_->view.frustum && backend_->view.frustum->outside(loaded->facts.bounds, where)) {
     ++backend_->counting.culled;
     return;
   }
-  if (material.alpha < 31 ||
-      (mesh && mesh.id <= meshes.size() && meshes[mesh.id - 1].translucent)) {
+  if (material.alpha < 31 || loaded->facts.translucent) {
     const glm::vec3 position = toGlm(where.position());
     backend_->later.push_back({mesh, where, material, glm::length(position - backend_->view.eye)});
     return;

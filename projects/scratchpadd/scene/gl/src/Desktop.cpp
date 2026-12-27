@@ -13,11 +13,11 @@ void setVertexSnap(Renderer &renderer, float worldGrid, float pixelGrid) {
 }
 
 void sampleNearest(Renderer &renderer, Texture texture) {
-  const auto &textures = renderer.backend().textures;
-  if (!texture || texture.id > textures.size() || !textures[texture.id - 1].name)
+  const auto *loaded = findLoaded(renderer.backend().textures, texture);
+  if (!loaded)
     return;
   renderer.backend().useContext();
-  glBindTexture(GL_TEXTURE_2D, textures[texture.id - 1].name);
+  glBindTexture(GL_TEXTURE_2D, loaded->name);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 }
