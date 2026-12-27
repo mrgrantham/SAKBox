@@ -2,6 +2,8 @@
 
 Put a WAV file here, named after a moment of the game, and the game plays it there in place of the sound it makes itself: on a Mac, Windows and Linux, a 3DS and a DS, each made from your one file as the game is built. A MIDI file does the same for the music. Take the file away and the game's own is back. There's no code and no BUILD file to change.
 
+Type the commands here in a terminal, from the repository's top folder (the one with `projects` in it). [Its README](../../../README.md) says what to install first.
+
 ```sh
 # A WAV from an MP3 (or an M4A, an AIFF, a FLAC), with what a Mac has:
 afconvert -f WAVE -d LEI16@48000 ~/Desktop/throw.mp3 ~/Desktop/dice-throw.wav
@@ -11,8 +13,14 @@ bazel run //projects/cosmic_hex/sounds:hear -- ~/Desktop/dice-throw.wav
 
 # Into the game:
 cp ~/Desktop/dice-throw.wav projects/cosmic_hex/sounds/
-bazel run -c opt //projects/cosmic_hex/desktop:cosmic_hex
+
+# ...and the game built with it, and started:
+bazel run -c opt //projects/cosmic_hex/desktop:cosmic_hex    # on this computer
+bazel run //projects/cosmic_hex/ds:cosmic-hex-ds             # the DS's, in an emulator
+bazel run //projects/cosmic_hex/3ds:cosmic-hex-3ds           # the 3DS's, in an emulator
 ```
+
+The DS's and the 3DS's need Docker running (`colima start` on a Mac), and can take ten minutes the first time.
 
 ## The names
 
