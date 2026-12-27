@@ -221,21 +221,8 @@ void ScreenPadd::frame() {
   shows_.setNow(Clock::now());
   shows_.setInGame(flow_.screen() == ScreenFlow::Screen::Game);
   playMusic();
-  // (a desktop's keyboard laid onto the pad: GamePadd; and its commands'
-  // keys and right click, pressing the game's buttons: DesktopKeys)
-  const std::optional<Input::Keyboard> keys = ConsoleScreens::keyboard();
-  if (keys)
-    publishState(*keys);
-  const bool desktopPressed = followDesktop(keys);
-  Input::Gamepad pad = currentState<Input::Gamepad>().value;
-  addDriven(pad);
-  // (the self-playing builds' player; or, on a desktop or in a demo,
-  // asked for: a console's program leaves it out unless it's built to play
-  // itself)
-  if (kScriptedPlay || (kDrivenFromOutside && playByScript_))
-    playScripted(pad);
-  const Input::Edges pressed(lastPad_, pad);
-  lastPad_ = pad;
+  const Input::Touch touch = readInputs();
+  const Input::Edges pressed = presses_.buttons();
   // START: the pause menu in a game (and out of it again)
   if (pressed.pressed(Input::Button::Start)) {
     if (flow_.screen() == ScreenFlow::Screen::Game)
@@ -257,25 +244,14 @@ void ScreenPadd::frame() {
 #endif
   // Holding X, R and L zoom the map in and out (the user's); without X,
   // L and R are left and right on a choosing screen
-  const bool zooming = pad.isHeld(Input::Button::FaceTop);
+  const bool zooming = presses_.pad().isHeld(Input::Button::FaceTop);
   zoomMap(pressed, zooming);
-  const Input::Touch touch =
-      scripted(touchScreen_ ? touchScreen_->touched(pad.touch) : Input::Touch{});
+  handleButtons(pressed, zooming);
+  handleTouch(touch);
   // (any button, a touch, a desktop's key or click: a ship's close-up to
   // its end, once the input has done what it does: ShipCloseUp)
-  const bool anyInput =
-      pressed.pressedBits() != 0 || (touch.down && !touchWasDown_) || desktopPressed;
-  // (all of them but START, while a roll's number shows: on with the game,
-  // the press used for nothing else)
-  if (anyInput && !pressed.pressed(Input::Button::Start) &&
-      flow_.screen() == ScreenFlow::Screen::Game && shows_.goOnFromRoll()) {
-    pressUsed(touch);
-  } else {
-    handleButtons(pressed, zooming);
-    handleTouch(touch);
-    if (anyInput)
-      shows_.endCloseUp();
-  }
+  if (presses_.wentDown())
+    shows_.endCloseUp();
   followTouchPanel();
   profile_.frameStarted();
   {
@@ -297,6 +273,41 @@ void ScreenPadd::frame() {
   drawStage();
   profile_.frameEnded();
   push([this] { frame(); });
+}
+
+// What's pressed this frame, all of it read before anything acts on any
+// (Presses): the pad, the stylus, a desktop's keys and mouse, and what the
+// script or a demo presses. While a roll's number shows, any press but START is
+// on with the game, and nothing else; the rest is the game's, a desktop's
+// commands pressing its buttons first. Returns where the panel's touched
+Input::Touch ScreenPadd::readInputs() {
+  const std::optional<Input::Keyboard> keys = ConsoleScreens::keyboard();
+  const ConsoleScreens::Pointer pointer = ConsoleScreens::pointer().value_or(lastPointer_);
+  Input::Gamepad pad = currentState<Input::Gamepad>().value;
+  addDriven(pad);
+  // (the self-playing builds' player; or, on a desktop or in a demo,
+  // asked for: a console's program leaves it out unless it's built to play
+  // itself)
+  if (kScriptedPlay || (kDrivenFromOutside && playByScript_))
+    playScripted(pad);
+  Input::Touch touch = scripted(touchScreen_ ? touchScreen_->touched(pad.touch) : Input::Touch{});
+  presses_.read({.pad = pad,
+                 .touch = touch.down,
+                 .keys = keys.value_or(Input::Keyboard{}),
+                 .left = pointer.left,
+                 .right = pointer.right});
+  if (presses_.wentDown() && !presses_.toPause() && flow_.screen() == ScreenFlow::Screen::Game &&
+      shows_.goOnFromRoll()) {
+    presses_.use();
+    shows_.answerTouch();
+  }
+  // (a desktop's keyboard laid onto the pad: GamePadd)
+  if (keys)
+    publishState(presses_.keys());
+  touch.down = presses_.touch();
+  if (followDesktop(pointer))
+    touch = scriptedTouch_;
+  return touch;
 }
 
 void ScreenPadd::zoomMap(const Input::Edges &pressed, bool zooming) {

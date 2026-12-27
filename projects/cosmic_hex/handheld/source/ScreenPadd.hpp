@@ -56,6 +56,7 @@
 #include <CosmicHex/Handheld/Hud.hpp>
 #include <CosmicHex/Handheld/Pickers.hpp>
 #include <CosmicHex/Handheld/PlayerNames.hpp>
+#include <CosmicHex/Handheld/Presses.hpp>
 #include <CosmicHex/Handheld/ResultsScreen.hpp>
 #include <CosmicHex/Handheld/RollDice.hpp>
 #include <CosmicHex/Handheld/ScorePops.hpp>
@@ -132,6 +133,7 @@ private:
   // ScreenPadd.cpp: starting, the frame loop, holds, the animations' pace
   void loadPieces();
   void frame();
+  Input::Touch readInputs();
   void zoomMap(const Input::Edges &pressed, bool zooming);
   void followTouchPanel();
   void updateShows();
@@ -248,7 +250,6 @@ private:
   bool choosingAHex() const;
   std::vector<std::size_t> movesShown() const;
   void handleTouch(const Input::Touch &touch);
-  void pressUsed(const Input::Touch &touch);
   void tapBoard();
   void tapBoardAt(int x, int y, const std::optional<BoardPicture::Spot> &spot);
   void followBoardMouse(const ConsoleScreens::Pointer &pointer);
@@ -256,8 +257,8 @@ private:
   void drawHover(Scene::Overlay &overlay);
   Input::Touch scripted(const Input::Touch &touch);
   void addDriven(Input::Gamepad &pad);
-  // (true: a key or a mouse button went down)
-  bool followDesktop(const std::optional<Input::Keyboard> &keys);
+  // (true: it tapped the touch panel)
+  bool followDesktop(ConsoleScreens::Pointer pointer);
   void drive(DesktopKeys::Command command);
   void driveFromOutside();
   void askTable(const TableAsk &ask);
@@ -340,10 +341,9 @@ private:
   Input::Touch scriptedTouch_{};
   std::array<std::uint16_t, Input::kButtons> scriptedPresses_{};
 
-  // The pad and the clock
-  Input::Gamepad lastPad_;
-  // A desktop's keys and mouse as last read (DesktopKeys: its commands)
-  Input::Keyboard lastKeys_;
+  // What's pressed: the pad, the stylus, a desktop's keys and mouse; and its
+  // mouse as last read
+  Presses presses_;
   ConsoleScreens::Pointer lastPointer_;
   // The 3D board as last drawn in a game (its camera: none on the title or
   // the setup's), the hex under the mouse, and where a press on it began
@@ -371,7 +371,6 @@ private:
   std::optional<Clock::time_point> feedbackSince_;
   bool pressDrawn_ = false; // (a button's press glow drawn last frame)
   bool touchDirty_ = true, touchWasDown_ = false, dragged_ = false;
-  bool touchUsed_ = false; // (the touch down has done its work: pressUsed)
   std::array<int, 2> touchStart_{}, touchLast_{};
   // What's selected on the board (touched), and the list of moves' cursor
   std::optional<BoardPicture::Spot> selected_;

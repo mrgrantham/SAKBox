@@ -165,6 +165,7 @@ cc_library(
         "include/CosmicHex/Handheld/PlayersPanel.hpp",
         "include/CosmicHex/Handheld/Palette.hpp",
         "include/CosmicHex/Handheld/PointsBars.hpp",
+        "include/CosmicHex/Handheld/Presses.hpp",
         "include/CosmicHex/Handheld/ResultsScreen.hpp",
         "include/CosmicHex/Handheld/Platform.hpp",
         "include/CosmicHex/Handheld/PlatformProfile.hpp",
@@ -741,6 +742,17 @@ cc_test(
     deps = [
         ":handheld",
         ":test_tables",
+        "//projects/scratchpadd/input",
+        "@gtest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "Presses_test",
+    size = "small",
+    srcs = ["tests/Presses_test.cpp"],
+    deps = [
+        ":handheld",
         "//projects/scratchpadd/input",
         "@gtest//:gtest_main",
     ],

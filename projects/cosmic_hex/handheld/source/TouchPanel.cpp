@@ -52,8 +52,8 @@ constexpr double kSecondsResultsWatched = 4;
 void ScreenPadd::handleButtons(const Input::Edges &pressed, bool zooming) {
   // Confirm and Back by the pad's own convention (Input's menu roles: on
   // a DS and 3DS, A and B)
-  const Input::Button confirm = lastPad_.buttonFor(Input::Role::Confirm);
-  const Input::Button back = lastPad_.buttonFor(Input::Role::Back);
+  const Input::Button confirm = presses_.pad().buttonFor(Input::Role::Confirm);
+  const Input::Button back = presses_.pad().buttonFor(Input::Role::Back);
   if (skipOrHurry(pressed, confirm, back))
     return;
   if (menus_.showing()) {
@@ -255,10 +255,6 @@ void ScreenPadd::handleTouch(const Input::Touch &touch) {
     touchWasDown_ = touch.down;
     return;
   }
-  if (touchUsed_) { // (till it's let go: pressUsed)
-    touchUsed_ = touchWasDown_ = touch.down;
-    return;
-  }
   if (touch.down && !touchWasDown_) {
     touchStart_ = touchLast_ = {touch.x, touch.y};
     dragged_ = false;
@@ -276,18 +272,6 @@ void ScreenPadd::handleTouch(const Input::Touch &touch) {
     tapBoard();
   }
   touchWasDown_ = touch.down;
-}
-
-// A press that's done its work as it went down (GameShows::goOnFromRoll): what
-// it's on does nothing as it's let go, a tap on the touch panel, a click on
-// the board or a right click's Back
-void ScreenPadd::pressUsed(const Input::Touch &touch) {
-  shows_.answerTouch();
-  touchUsed_ = touchWasDown_ = touch.down;
-#ifdef COSMIC_HEX_DESKTOP
-  boardPressedAt_.reset();
-  rightDragged_ = true;
-#endif
 }
 
 // A tap in a game, where the stylus came down: the touch panel's first
@@ -380,28 +364,22 @@ void ScreenPadd::addDriven(Input::Gamepad &pad) {
 }
 
 // A desktop's commands (DesktopKeys): a key as it goes down, and the right
-// button as it's let go (Back), each pressing the game's own buttons
-// through this frame's driven presses and taps (addDriven); whether any key
-// or mouse button went down. A console's program has none of it
-bool ScreenPadd::followDesktop(const std::optional<Input::Keyboard> &keys) {
+// button as it's let go (Back), each pressing the game's own buttons, this
+// frame's (Presses::press), or tapping one: true if one did, scriptedTouch_
+// this frame's touch. A console's program has none of it
+bool ScreenPadd::followDesktop(ConsoleScreens::Pointer pointer) {
 #ifdef COSMIC_HEX_DESKTOP
-  bool wentDown = false;
-  if (keys) {
-    for (const auto &[key, command] : DesktopKeys::kKeys)
-      if (keys->isDown(key) && !lastKeys_.isDown(key))
-        drive(command);
-    for (std::size_t i = 0; i < keys->down.size(); ++i)
-      wentDown = wentDown || (keys->down[i] & ~lastKeys_.down[i]) != 0;
-    lastKeys_ = *keys;
-  }
-  const ConsoleScreens::Pointer pointer = ConsoleScreens::pointer().value_or(lastPointer_);
-  wentDown =
-      wentDown || (pointer.left && !lastPointer_.left) || (pointer.right && !lastPointer_.right);
+  const int tapping = scriptedTouchFrames_;
+  for (const auto &[key, command] : DesktopKeys::kKeys)
+    if (presses_.wentDown(key))
+      drive(command);
+  pointer.left = presses_.left();
+  pointer.right = presses_.right();
   followBoardMouse(pointer);
   lastPointer_ = pointer;
-  return wentDown;
+  return scriptedTouchFrames_ > tapping;
 #else
-  (void)keys;
+  (void)pointer;
   return false;
 #endif
 }
@@ -479,19 +457,21 @@ void ScreenPadd::drive(DesktopKeys::Command command) {
       flow_.screen() == ScreenFlow::Screen::Game && bottomScreen_ && shows_.latest();
   const DesktopKeys::Effect effect = DesktopKeys::effectOf(
       command, inAGame ? &*bottomScreen_ : nullptr, flow_.screen() == ScreenFlow::Screen::Paused);
-  if (effect.tap && scriptedTouchFrames_ == 0) {
+  if (effect.tap && scriptedTouchFrames_ == 0 && !presses_.touch()) {
     scriptedTouch_ = {.down = true,
                       .x = static_cast<std::int16_t>((*effect.tap)[0]),
                       .y = static_cast<std::int16_t>((*effect.tap)[1])};
-    scriptedTouchFrames_ = 3;
+    scriptedTouchFrames_ = 2; // (after this one)
+    presses_.tap();
   }
   if (effect.press) {
     const Input::Button button =
-        *effect.press == PadPress::Confirm ? lastPad_.buttonFor(Input::Role::Confirm)
-        : *effect.press == PadPress::Back  ? lastPad_.buttonFor(Input::Role::Back)
+        *effect.press == PadPress::Confirm ? presses_.pad().buttonFor(Input::Role::Confirm)
+        : *effect.press == PadPress::Back  ? presses_.pad().buttonFor(Input::Role::Back)
         : *effect.press == PadPress::Start ? Input::Button::Start
                                            : Input::Button::Right;
     ++scriptedPresses_[static_cast<std::size_t>(button)];
+    presses_.press(button);
   }
 }
 #endif // COSMIC_HEX_DESKTOP
