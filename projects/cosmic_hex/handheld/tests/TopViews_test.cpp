@@ -699,20 +699,83 @@ TEST_F(TopViewsTest, ThePilesAndWhoGoesFirstAreInTheGrownShowArea) {
   }
 }
 
-// A desktop's roll, once its dice on the table settle, pops in in the
+// A roll as it's seen, on a console's glass and on a desktop's table: the dice
+// alone while they rest, nothing over them; the badge with the beam, empty
+// (nothing on it says the roll before the dice are in it); the number at once
+// as they arrive, the longest one inside the badge, there till it goes, and
+// nothing of the dice left; the words gone with the badge
+TEST_F(TopViewsTest, ARollsNumberIsSeenOnlyOnceItsDiceAreInTheBadge) {
+  pictures.die = renderer->load(Scene::MeshBuilder().box({}, {1.2f, 1.2f, 1.2f}).data());
+  using Stage = RollDice::Stage;
+  const std::array looks{std::tuple{StageLayout::Console, 256.0f, 192.0f},
+                         std::tuple{StageLayout::Console, 400.0f, 240.0f},
+                         std::tuple{StageLayout::Desktop, 1104.0f, 900.0f}};
+  for (const auto &[layout, width, height] : looks) {
+    RollDice dice(1.0 / 30, 1000);
+    dice.throwFrom(3, 0, std::pair{6, 6}); // (12: the widest total and pair)
+    std::array<int, 6> framesSeen{};
+    float badgeWidth = 0;
+    for (double now = 1.0 / 60; now < 30 && !dice.idle(); now += 1.0 / 60) {
+      dice.update(now);
+      if (dice.idle())
+        break;
+      renderer->beginFrame(camera, {});
+      const TopFrame f{
+          *renderer, renderer->overlay(), camera, width, height, layout, pictures, names, now};
+      if (layout == StageLayout::Console)
+        drawRoll(f, dice);
+      else
+        drawRollWords(f, dice);
+      const auto &shapes = f.overlay.triangles();
+      const auto &texts = f.overlay.texts();
+      const Stage stage = dice.stage();
+      ++framesSeen[static_cast<std::size_t>(stage)];
+      if (stage == Stage::Rolling || stage == Stage::Resting) {
+        EXPECT_TRUE(shapes.empty()) << width << " at " << now;
+      }
+      if (stage != Stage::Showing) {
+        EXPECT_TRUE(texts.empty()) << width << " at " << now;
+      } else {
+        std::vector<std::string> words;
+        words.reserve(texts.size());
+        for (const Scene::Overlay::Text &t : texts)
+          words.emplace_back(t.text);
+        EXPECT_EQ(words, (std::vector<std::string>{"12", "6 + 6"})) << width << " at " << now;
+        ASSERT_FALSE(shapes.empty());
+        const auto [left, right] = std::ranges::minmax(shapes, {}, &Scene::Overlay::Vertex::x);
+        badgeWidth = std::max(badgeWidth, right.x - left.x);
+        for (const Scene::Overlay::Text &t : texts) {
+          EXPECT_GT(t.x, left.x) << width << " " << t.text;
+          EXPECT_LT(t.x + Scene::Overlay::textWidth(t.text, t.scale), right.x) << width;
+        }
+      }
+      if (stage == Stage::Going && !shapes.empty()) {
+        const auto [left, right] = std::ranges::minmax(shapes, {}, &Scene::Overlay::Vertex::x);
+        EXPECT_LE(right.x - left.x, badgeWidth) << width << " at " << now;
+      }
+      renderer->endFrame();
+    }
+    for (const Stage stage :
+         {Stage::Rolling, Stage::Resting, Stage::Leaving, Stage::Showing, Stage::Going})
+      EXPECT_GT(framesSeen[static_cast<std::size_t>(stage)], 3)
+          << width << " " << static_cast<int>(stage);
+  }
+}
+
+// A desktop's roll, as its dice on the table warp up into it, is in the
 // middle of the board's grown show area, in the same place whatever the
 // throw, as a 3DS's in it but never smaller than half as big again as a
 // 3DS's, whole in the area (the user's: it sat over wherever the dice
 // landed, at a 3DS's size)
 TEST_F(TopViewsTest, ADesktopsRollIsInTheMiddleWhereverTheDiceLand) {
-  // (two throws, landing apart: each stepped until the roll has popped in)
+  // (two throws, landing apart: each stepped until the badge has popped)
   std::vector<RollDice> throws;
   throws.reserve(2);
   for (const std::uint64_t seed : {3U, 11U}) {
     RollDice &dice = throws.emplace_back(1.0 / 30, 1000);
     dice.throwFrom(seed, 0);
     double now = 0;
-    while ((dice.stage() == RollDice::Stage::Rolling || dice.shownSeconds() < 0.6f) && now < 30) {
+    while ((dice.stage() != RollDice::Stage::Showing || dice.stageSeconds() < 0.6f) && now < 30) {
       now += 0.05;
       dice.update(now);
     }

@@ -416,9 +416,9 @@ void drawPick(const TopFrame &f, const PickShow &show, std::string_view title,
 // rising into view, the new ones dropping into the backs of their piles
 void drawGained(const TopFrame &f, const Resources &held, const HandShow &show);
 
-// A roll's dice on the glass and, once they settle, the roll popping in
-// over them (RollDice); then leaving, pulled under it and warped up into it
-// (RollExit)
+// A roll's dice on the glass (RollDice) and, once they've settled and been
+// read, leaving: pulled under the roll's badge and warped up into it
+// (RollExit), its number coming as they arrive
 void drawRoll(const TopFrame &f, const RollDice &dice);
 // A roll's two dice on `floor` (a console's glass, a desktop's table:
 // DiceTray's units), resting or leaving for the badge at `badge` (pulled
@@ -434,7 +434,7 @@ std::array<DieShadow, 2> drawRollDice(const TopFrame &f, const RollDice &dice,
                                       const ScratchPadd::Scene::Transform &floor, BadgeSpot badge,
                                       bool outlined);
 #if defined(COSMIC_HEX_DESKTOP)
-// Where a desktop's roll pops in once its dice on the table settle, on a
+// Where a desktop's roll comes once its dice on the table have been read, on a
 // board `width` x `height` in the desktop's own layout (StageLayout::Desktop): the middle of the
 // show area (showArea), wherever the dice landed, on a hexagon `radius` points from its middle to
 // a corner, `grown` times a 3DS's size, words and all (a desktop's alone: a
@@ -444,7 +444,7 @@ struct RollBadge {
 };
 RollBadge rollBadgeOnTable(float width, float height);
 BadgeSpot badgeSpotOf(const RollBadge &badge);
-// ...the roll itself, drawn there once they settle (popping in)
+// ...the roll itself, drawn there as they warp up into it
 void drawRollWords(const TopFrame &f, const RollDice &dice);
 #endif
 

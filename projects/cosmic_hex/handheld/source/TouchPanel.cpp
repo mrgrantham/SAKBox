@@ -255,6 +255,10 @@ void ScreenPadd::handleTouch(const Input::Touch &touch) {
     touchWasDown_ = touch.down;
     return;
   }
+  if (touchUsed_) { // (till it's let go: pressUsed)
+    touchUsed_ = touchWasDown_ = touch.down;
+    return;
+  }
   if (touch.down && !touchWasDown_) {
     touchStart_ = touchLast_ = {touch.x, touch.y};
     dragged_ = false;
@@ -272,6 +276,18 @@ void ScreenPadd::handleTouch(const Input::Touch &touch) {
     tapBoard();
   }
   touchWasDown_ = touch.down;
+}
+
+// A press that's done its work as it went down (GameShows::goOnFromRoll): what
+// it's on does nothing as it's let go, a tap on the touch panel, a click on
+// the board or a right click's Back
+void ScreenPadd::pressUsed(const Input::Touch &touch) {
+  shows_.answerTouch();
+  touchUsed_ = touchWasDown_ = touch.down;
+#ifdef COSMIC_HEX_DESKTOP
+  boardPressedAt_.reset();
+  rightDragged_ = true;
+#endif
 }
 
 // A tap in a game, where the stylus came down: the touch panel's first

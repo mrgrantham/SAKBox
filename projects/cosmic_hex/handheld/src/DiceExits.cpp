@@ -176,6 +176,8 @@ float beamShown(float seconds) {
 
 float badgeSwell(float seconds) {
   const auto [phase, t] = RollExit::at(seconds);
+  if (phase == RollExit::Phase::Pull)
+    return Motion::along(Motion::Curve::Settle, t); // (there as they are)
   if (phase != RollExit::Phase::Pop)
     return 1;
   // (past its size, a little under on the way back, and settled at the end)

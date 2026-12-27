@@ -840,15 +840,21 @@ TEST(GameShowsTest, TheDiceWaitForTheShowsBeforeThem) {
   }
 }
 
-// Your roll to come in a game between devices, the host throwing the dice
-// (TableSnapshot::hostRolls): `played` what your turn's start brought,
+// A state in a game between devices, the host throwing the dice
+// (TableSnapshot::hostRolls)
+TableSnapshot fromTheHost(State state, std::vector<TableGame::Played> played = {}) {
+  TableSnapshot snapshot = TestTables::snapshotWith(std::move(state), std::move(played));
+  snapshot.hostRolls = true;
+  return snapshot;
+}
+// Your roll to come in one: `played` what your turn's start brought,
 // `roll` which of the game's rolls it is
 TableSnapshot yourRollFromTheHost(std::vector<TableGame::Played> played = {},
                                   std::uint64_t roll = 7) {
   State state = mainPart(0);
   state.phase = Phase::RollDraw;
-  TableSnapshot snapshot = TestTables::snapshotWith(std::move(state), std::move(played));
-  snapshot.hostRolls = snapshot.waitingForDice = true;
+  TableSnapshot snapshot = fromTheHost(std::move(state), std::move(played));
+  snapshot.waitingForDice = true;
   snapshot.diceSeed = roll;
   return snapshot;
 }
@@ -919,18 +925,20 @@ TEST(GameShowsTest, BetweenDevicesHurriedShowsAskForYourRollSooner) {
 // then your turn's banner, before yours is asked for
 TEST(GameShowsTest, BetweenDevicesTheRollBeforeYoursIsSeenFirst) {
   Stage stage(true);
-  stage.arrive(TestTables::snapshotWith(mainPart(2)));
+  stage.arrive(fromTheHost(mainPart(2)));
   stage.frame();
-  stage.arrive(TestTables::snapshotWith(mainPart(3))); // (their banner still sweeping)
+  stage.arrive(fromTheHost(mainPart(3))); // (their banner still sweeping)
   TableSnapshot theirs = TestTables::snapshotWith(mainPart(3), {{3, {Kind::Roll, 4, 5}}});
   theirs.hostRolls = true;
   stage.arrive(theirs);
   stage.frame();
   stage.arrive(yourRollFromTheHost({kTurnBeforeEnded}));
-  stage.shows.askRoll();
+  EXPECT_FALSE(stage.shows.yourRollWaits()); // (your turn's still to come here)
   bool theirsSeen = false, yourBanner = false;
   ASSERT_TRUE(stage.framesUntil(
       [&] {
+        if (stage.shows.yourRollWaits())
+          stage.shows.askRoll();
         theirsSeen = theirsSeen || !stage.shows.roll().idle();
         yourBanner = yourBanner || (theirsSeen && stage.shows.roll().idle() &&
                                     stage.shows.banner().showing(stage.shows.gameNow()));
@@ -939,6 +947,209 @@ TEST(GameShowsTest, BetweenDevicesTheRollBeforeYoursIsSeenFirst) {
       30));
   EXPECT_TRUE(theirsSeen);
   EXPECT_TRUE(yourBanner);
+}
+
+namespace {
+// The host's roll of `first` and `second` by the player in seat `turn`, as it
+// comes: what it paid in it already, the moves told in words
+TableSnapshot hostsRoll(int turn, int first, int second) {
+  State paid = mainPart(turn);
+  paid.player[0].resources[0] += 2;
+  TableSnapshot snapshot = fromTheHost(std::move(paid), {{turn, {Kind::Roll, first, second}}});
+  snapshot.lastMoves = {"Roll: " + std::to_string(first) + " + " + std::to_string(second)};
+  return snapshot;
+}
+// ...the next moves in that turn, no roll among them
+TableSnapshot then(TableSnapshot snapshot, std::vector<TableGame::Played> played,
+                   std::string words) {
+  snapshot.played = std::move(played);
+  snapshot.lastMoves.push_back(std::move(words));
+  return snapshot;
+}
+// Whether the roll's number has been shown (on its badge till it went)
+bool numberSeen(const GameShows &shows) {
+  const RollDice::Stage stage = shows.roll().stage();
+  return stage == RollDice::Stage::Going || stage == RollDice::Stage::Idle;
+}
+} // namespace
+
+// Between devices the host throws the dice, so the game's gone on past a roll
+// before they're thrown here: nothing here says what it was till its number
+// has been shown (the state every part of the screens draws from, the last
+// move's words, the pay, the sound of the result), and the host is held
+// meanwhile, so it doesn't run ahead
+TEST(GameShowsTest, BetweenDevicesNothingTellsARollBeforeItsNumber) {
+  for (const Animations pace : {Animations::Full, Animations::Quick, Animations::Off}) {
+    Stage stage(true);
+    stage.shows.setAnimations(pace);
+    BottomScreen screen(256, 192);
+    stage.shows.setBottomScreen(&screen);
+    TableSnapshot before = fromTheHost(mainPart(3));
+    before.lastMoves = {"Their turn"};
+    stage.arrive(before);
+    stage.frame();
+    stage.arrive(hostsRoll(3, 4, 5));
+    bool thrown = false;
+    ASSERT_TRUE(stage.framesUntil([&] {
+      thrown = thrown || !stage.shows.roll().idle();
+      if (thrown && numberSeen(stage.shows))
+        return true;
+      EXPECT_EQ(stage.shows.latest()->lastMoves, before.lastMoves) << "at " << stage.now;
+      EXPECT_EQ(stage.shows.latest()->state.player[0].resources, before.state.player[0].resources)
+          << "at " << stage.now;
+      EXPECT_FALSE(stage.shows.rollPay().waiting()) << "at " << stage.now;
+      EXPECT_FALSE(stage.shows.hand().queued()) << "at " << stage.now;
+      EXPECT_TRUE(stage.shows.holding()) << "at " << stage.now;
+      if (stage.shows.roll().stage() != RollDice::Stage::Showing) {
+        EXPECT_TRUE(stage.heard(SoundMoment::RollResult).empty()) << "at " << stage.now;
+      }
+      return false;
+    }));
+    EXPECT_EQ(stage.shows.latest()->lastMoves.back(), "Roll: 4 + 5");
+    EXPECT_EQ(stage.shows.roll().rolled(), (std::pair{4, 5}));
+    EXPECT_EQ(stage.heard(SoundMoment::RollResult).size(), 1u);
+    EXPECT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
+  }
+}
+
+// ...and what comes behind it waits too, in order: an offer to you made as
+// the dice roll, a card played, and the next roll, its own dice thrown for it
+// once the first's turn has shown
+TEST(GameShowsTest, BetweenDevicesWhatComesBehindARollWaitsForItsNumber) {
+  Stage stage(true);
+  BottomScreen screen(256, 192);
+  stage.shows.setBottomScreen(&screen);
+  stage.arrive(fromTheHost(mainPart(3)));
+  stage.frame();
+  const TableSnapshot first = hostsRoll(3, 4, 5);
+  stage.arrive(first);
+  ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.roll().idle(); }));
+  stage.arrive(then(first, {{3, {Kind::PlayEnforcer}}}, "Played the Enforcer"));
+  TableSnapshot ended = fromTheHost(mainPart(1), {{3, {Kind::EndTurn}}});
+  ended.lastMoves = {"Ended their turn"};
+  stage.arrive(ended);
+  stage.arrive(hostsRoll(1, 6, 1));
+  // (the first's number, then the card, whole; then the next turn's banner and
+  // its dice, on its own faces)
+  std::vector<std::pair<int, int>> numbers;
+  std::optional<double> cardAt, bannerAt;
+  ASSERT_TRUE(stage.framesUntil(
+      [&] {
+        const GameShows &shows = stage.shows;
+        const RollDice &roll = shows.roll();
+        if (roll.stage() == RollDice::Stage::Showing &&
+            (numbers.empty() || numbers.back() != roll.rolled()))
+          numbers.push_back(roll.rolled());
+        const bool card = shows.cardPlay().moving(shows.showsNow());
+        if (card && !cardAt)
+          cardAt = stage.now;
+        if (shows.banner().showing(shows.gameNow()) && !bannerAt && numbers.size() == 1)
+          bannerAt = stage.now;
+        if (card || (cardAt && !bannerAt)) {
+          EXPECT_EQ(numbers.size(), 1u) << "at " << stage.now;
+          EXPECT_TRUE(roll.idle()) << "at " << stage.now;
+        }
+        return numbers.size() == 2 && !shows.holding();
+      },
+      40));
+  EXPECT_EQ(numbers, (std::vector<std::pair<int, int>>{{4, 5}, {6, 1}}));
+  ASSERT_TRUE(cardAt && bannerAt);
+  EXPECT_GT(*bannerAt, *cardAt);
+  EXPECT_EQ(stage.shows.latest()->state.turn, 1);
+  for (const ShowKind kind : {ShowKind::Dice, ShowKind::CardPlay, ShowKind::Banner})
+    for (const ShowLog::Entry &entry : stage.entries(kind))
+      EXPECT_EQ(entry.cut(), ShowLog::Cut::None) << nameOf(kind) << " at " << entry.startedAt;
+}
+
+// An offer to you made as the dice roll: its trade screen comes down once
+// the number's been shown, not over the roll
+TEST(GameShowsTest, BetweenDevicesAnOfferWaitsForTheRollsNumber) {
+  Stage stage(true);
+  BottomScreen screen(256, 192);
+  screen.setNames(namesOf(true));
+  stage.shows.setBottomScreen(&screen);
+  const State offered = TestTables::offeredToYou();
+  State rolling = offered;
+  rolling.phase = Phase::RollDraw;
+  stage.arrive(fromTheHost(rolling));
+  stage.frame();
+  TableSnapshot roll = fromTheHost(offered, {{offered.turn, {Kind::Roll, 2, 3}}});
+  roll.state.phase = Phase::Main;
+  stage.arrive(roll);
+  TableSnapshot offer = fromTheHost(offered);
+  offer.yourMove = true;
+  offer.moves = personMovesIn(offered);
+  stage.arrive(offer);
+  ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.roll().idle(); }));
+  ASSERT_TRUE(stage.framesUntil([&] {
+    EXPECT_NE(screen.mode(), BottomScreen::Mode::Trade) << "at " << stage.now;
+    return numberSeen(stage.shows);
+  }));
+  EXPECT_TRUE(stage.framesUntil([&] { return screen.mode() == BottomScreen::Mode::Trade; }));
+}
+
+// A bot rolling for you, your device back after a while away: ROLL THE DICE
+// goes, and its dice are thrown (they waited for the words, which held until
+// you rolled)
+TEST(GameShowsTest, BetweenDevicesARollMadeForYouTakesThePromptAway) {
+  Stage stage(true);
+  BottomScreen screen(256, 192);
+  stage.shows.setBottomScreen(&screen);
+  stage.arrive(TestTables::snapshotWith(mainPart(3)));
+  stage.frame();
+  stage.arrive(yourRollFromTheHost({kTurnBeforeEnded}));
+  ASSERT_TRUE(
+      stage.framesUntil([&] { return stage.shows.banner().waiting(stage.shows.gameNow()); }));
+  stage.arrive(hostsRoll(0, 2, 6));
+  EXPECT_FALSE(stage.shows.yourRollWaits());
+  ASSERT_TRUE(
+      stage.framesUntil([&] { return stage.shows.roll().stage() == RollDice::Stage::Showing; }));
+  EXPECT_EQ(stage.shows.roll().rolled(), (std::pair{2, 6}));
+  EXPECT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
+  EXPECT_TRUE(stage.played.empty());
+}
+
+// A game under way joined again as a roll comes: the board as it was comes
+// down, whose turn it is, then the dice and their number, and only then what
+// they paid; and one that comes with moves before it (a device back after a
+// while) shows them first, its dice still thrown
+TEST(GameShowsTest, BetweenDevicesARollAsYouComeBackIsShown) {
+  Stage stage(true);
+  stage.shows.startGame(true, namesOf(true), true);
+  TableSnapshot asItIs = fromTheHost(mainPart(3));
+  asItIs.underWay = true;
+  asItIs.lastMoves = {"Their turn"};
+  stage.arrive(asItIs);
+  stage.framesFor(0.3);
+  TableSnapshot rolled = hostsRoll(3, 3, 1);
+  rolled.underWay = true;
+  stage.arrive(rolled);
+  stage.framesFor(0.3);
+  EXPECT_TRUE(stage.shows.roll().idle());
+  EXPECT_EQ(stage.shows.latest()->lastMoves, asItIs.lastMoves);
+  stage.shows.boardDown();
+  bool banner = false;
+  ASSERT_TRUE(stage.framesUntil([&] {
+    banner = banner || stage.shows.banner().showing(stage.shows.gameNow());
+    return stage.shows.roll().stage() == RollDice::Stage::Showing;
+  }));
+  EXPECT_TRUE(banner);
+  EXPECT_EQ(stage.shows.roll().rolled(), (std::pair{3, 1}));
+  EXPECT_EQ(stage.shows.latest()->lastMoves, asItIs.lastMoves);
+  ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
+  EXPECT_EQ(stage.shows.latest()->lastMoves, rolled.lastMoves);
+  // (the end of their turn, your home's pay and the roll made for you, at once)
+  TableSnapshot back = hostsRoll(0, 5, 5);
+  back.played = {kTurnBeforeEnded, kYourHomePays, {0, {Kind::Roll, 5, 5}}};
+  stage.arrive(back);
+  bool homePay = false;
+  ASSERT_TRUE(stage.framesUntil([&] {
+    homePay = homePay || stage.shows.homePay().current() != nullptr;
+    return stage.shows.roll().stage() == RollDice::Stage::Showing;
+  }));
+  EXPECT_TRUE(homePay);
+  EXPECT_EQ(stage.shows.roll().rolled(), (std::pair{5, 5}));
+  EXPECT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
 }
 
 // A roll pressed for and kept, then thrown for you (a bot standing in while
@@ -1892,7 +2103,7 @@ TEST(GameShowsTest, PointsAndBadgesSoundAsTheyPop) {
 }
 
 // The dice sound with their show: thrown as they're thrown, knocking as the
-// physics hears them hit, the roll as they settle, before it's sent
+// physics hears them hit, the roll as its number comes, before it's sent
 TEST(GameShowsTest, TheDiceSoundWithTheirShow) {
   Stage stage;
   throwTheDice(stage);
@@ -1914,8 +2125,9 @@ TEST(GameShowsTest, TheDiceSoundWithTheirShow) {
 }
 
 // The dice's warp sounds once, as they crouch under the badge about to go up
-// (RollExit::kSoundAt into their leaving), within their show; at Animations
-// Quick, at the quicker time
+// (RollExit::kSoundAt into their leaving), within their show, and the roll's
+// result after it, as they're in the badge and its number shows
+// (RollExit::kSecondsToBadge); at Animations Quick, at the quicker times
 TEST(GameShowsTest, TheDiceSoundAsTheyWarp) {
   for (const Animations pace : {Animations::Full, Animations::Quick}) {
     Stage stage;
@@ -1925,6 +2137,13 @@ TEST(GameShowsTest, TheDiceSoundAsTheyWarp) {
         stage.framesUntil([&] { return stage.shows.roll().stage() == RollDice::Stage::Leaving; }));
     const double leftAt = stage.now;
     EXPECT_TRUE(stage.heard(SoundMoment::DiceWarp).empty());
+    EXPECT_TRUE(stage.heard(SoundMoment::RollResult).empty());
+    ASSERT_TRUE(
+        stage.framesUntil([&] { return stage.shows.roll().stage() == RollDice::Stage::Showing; }));
+    const auto results = stage.heard(SoundMoment::RollResult);
+    ASSERT_EQ(results.size(), 1u);
+    EXPECT_NEAR(results[0].at, stage.now, 1e-6); // (with the number)
+    EXPECT_NEAR(results[0].at - leftAt, RollExit::kSecondsToBadge / rateOf(pace), 1.5 * kFrame);
     ASSERT_TRUE(stage.framesUntil([&] { return stage.shows.roll().idle(); }));
     const auto warps = stage.heard(SoundMoment::DiceWarp);
     ASSERT_EQ(warps.size(), 1u);
@@ -1937,7 +2156,8 @@ TEST(GameShowsTest, TheDiceSoundAsTheyWarp) {
   }
 }
 
-// ...and not if B takes the dice away before then
+// ...and not if B takes the dice away before then: straight to the number, and
+// its sound
 TEST(GameShowsTest, BTakesTheDiceAwayWithoutTheirWarp) {
   Stage stage;
   throwTheDice(stage);
@@ -1945,12 +2165,100 @@ TEST(GameShowsTest, BTakesTheDiceAwayWithoutTheirWarp) {
       stage.framesUntil([&] { return stage.shows.roll().stage() == RollDice::Stage::Leaving; }));
   ASSERT_TRUE(stage.shows.skippable());
   stage.shows.skip(true);
-  stage.framesFor(1);
+  EXPECT_EQ(stage.shows.roll().stage(), RollDice::Stage::Showing);
+  EXPECT_EQ(stage.heard(SoundMoment::RollResult).size(), 1u);
+  stage.framesFor(RollDice::kSecondsShowing + 0.5);
   EXPECT_TRUE(stage.shows.roll().idle());
   EXPECT_TRUE(stage.heard(SoundMoment::DiceWarp).empty());
 }
 
-// B while the dice roll: straight to the roll, and only its sound (no
+namespace {
+// `stage`'s dice on to the start of `there`
+void untilRollIs(Stage &stage, RollDice::Stage there) {
+  ASSERT_TRUE(stage.framesUntil([&] { return stage.shows.roll().stage() == there; }));
+}
+} // namespace
+
+// What a press does to a roll. Before its number: a tap or a click nothing, as
+// ever, and B goes straight to the number, whatever the dice are doing. While
+// the number shows: any press on with the game at once, but not in its first
+// quarter of a second (it was pressed for the dice), so the number's always
+// seen; and nothing left for a press once it's gone
+TEST(GameShowsTest, APressNeverTakesARollsNumberAwayUnseen) {
+  using Dice = RollDice::Stage;
+  for (const Dice from : {Dice::Rolling, Dice::Resting, Dice::Leaving, Dice::Showing}) {
+    const int at = static_cast<int>(from);
+    Stage stage;
+    throwTheDice(stage);
+    untilRollIs(stage, from);
+    // (a tap: nothing, the roll as it was)
+    EXPECT_FALSE(stage.shows.goOnFromRoll()) << at;
+    EXPECT_EQ(stage.shows.roll().stage(), from) << at;
+    // (B: the number, from its start)
+    stage.shows.skip(true);
+    const double numberAt = stage.now;
+    EXPECT_EQ(stage.shows.roll().stage(), Dice::Showing) << at;
+    EXPECT_EQ(stage.heard(SoundMoment::RollResult).size(), 1u) << at;
+    // (B and taps hammered: the number stays till it's been seen)
+    while (stage.now - numberAt < GameShows::kSecondsRollSeen - 2 * kFrame) {
+      stage.frame();
+      stage.shows.skip(true);
+      EXPECT_FALSE(stage.shows.goOnFromRoll()) << at;
+      ASSERT_EQ(stage.shows.roll().stage(), Dice::Showing) << at << " at " << stage.now - numberAt;
+      EXPECT_TRUE(stage.rolled.empty()) << at;
+    }
+    stage.framesFor(3 * kFrame);
+    EXPECT_TRUE(stage.shows.goOnFromRoll()) << at;
+    stage.frame();
+    EXPECT_EQ(stage.rolled.size(), 1u) << at;
+    EXPECT_FALSE(stage.shows.goOnFromRoll()) << at; // (going: a press is for what's next)
+    stage.framesFor(RollDice::kSecondsGoing + 2 * kFrame);
+    EXPECT_TRUE(stage.shows.roll().idle()) << at;
+    EXPECT_EQ(stage.rolled.size(), 1u) << at;
+    EXPECT_EQ(stage.heard(SoundMoment::RollResult).size(), 1u) << at;
+    for (const ShowLog::Entry &dice : stage.entries(ShowKind::Dice))
+      EXPECT_TRUE(ShowLog::asked(dice.cut())) << at;
+  }
+}
+
+// ...and unpressed it stays its whole time at each pace, B's quarter second
+// real time at every one of them
+TEST(GameShowsTest, ARollsNumberStaysToBeRead) {
+  for (const Animations pace : {Animations::Full, Animations::Quick}) {
+    Stage stage;
+    stage.shows.setAnimations(pace);
+    throwTheDice(stage);
+    untilRollIs(stage, RollDice::Stage::Showing);
+    const double from = stage.now;
+    stage.framesFor(GameShows::kSecondsRollSeen - 2 * kFrame);
+    EXPECT_FALSE(stage.shows.goOnFromRoll());
+    untilRollIs(stage, RollDice::Stage::Going);
+    EXPECT_NEAR(stage.now - from, RollDice::kSecondsShowing / rateOf(pace), 1.5 * kFrame);
+    EXPECT_EQ(stage.rolled.size(), 1u);
+  }
+}
+
+// A view opened over the number (Show resources) pauses it, and its taps are
+// the view's; closed, the number's still there, and the next press goes on
+TEST(GameShowsTest, AViewOpenOverARollsNumberKeepsIt) {
+  Stage stage(true);
+  BottomScreen screen(256, 192);
+  stage.shows.setBottomScreen(&screen);
+  throwTheDice(stage);
+  untilRollIs(stage, RollDice::Stage::Showing);
+  stage.framesFor(0.1);
+  screen.tap(10, 10, std::nullopt); // (Show resources)
+  stage.framesFor(3);
+  ASSERT_EQ(screen.info(), BottomScreen::Info::Resources);
+  EXPECT_FALSE(stage.shows.goOnFromRoll());
+  EXPECT_EQ(stage.shows.roll().stage(), RollDice::Stage::Showing);
+  screen.tap(10, 10, std::nullopt);
+  stage.frame();
+  EXPECT_EQ(stage.shows.roll().stage(), RollDice::Stage::Showing);
+  EXPECT_TRUE(stage.shows.goOnFromRoll());
+}
+
+// B while the dice roll: straight to the number, and only its sound (no
 // knocks for the bounces skipped)
 TEST(GameShowsTest, BPlaysOnlyTheSkippedShowsEnding) {
   Stage stage;

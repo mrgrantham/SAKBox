@@ -195,8 +195,13 @@ public:
 
   // A new state from the table: what moved animated, and the shows it
   // brings started, in this order (each show is timed after the ones
-  // before it); the touch panel following it
+  // before it); the touch panel following it. (Between devices, a roll the
+  // host threw is kept with all that comes after it till its number has been
+  // shown here, then each taken as what's before it has shown: nothing drawn
+  // from the game tells the roll early)
   void arrive(const TableSnapshot &snapshot);
+  // How many have been taken: the stage has something new to show since
+  std::uint64_t statesTaken() const { return statesTaken_; }
   // Each frame: the views you opened followed, the start's steps, the
   // dice, and every show moved on
   void frame();
@@ -205,6 +210,12 @@ public:
   // itself (`pressed`: B; else the Animations setting, every frame)
   bool skippable() const;
   void skip(bool pressed);
+  // Any press at all (a tap or a click anywhere, any button) while a roll's
+  // number shows: on with the game at once. True if it was used, for that and
+  // nothing else; not in the number's first kSecondsRollSeen, when it was
+  // pressed for what was there before, nor while the game's paused
+  bool goOnFromRoll();
+  static constexpr double kSecondsRollSeen = 0.25; // (sooner than this no one's read it)
   // The trade screen still coming down put in place at once, and nothing
   // else (a tap or a button on the touch panel as it comes): its banner
   // sweeps on with the offer's words. B (skip) ends both
@@ -231,7 +242,9 @@ public:
   bool use(const BottomScreen::Outcome &outcome);
   // Your roll waits for you to throw it (when you're playing); throw it (kept
   // till the shows before it have been: throwDice)
-  bool yourRollWaits() const { return game_.latest && yourRollWaits(*game_.latest); }
+  bool yourRollWaits() const {
+    return game_.latest && game_.kept.empty() && yourRollWaits(*game_.latest);
+  }
   void askRoll() {
     if (game_.latest)
       game_.rollAsked = game_.latest->diceSeed;
@@ -338,6 +351,9 @@ public:
   float hudShown() const { return game_.hud.shown(showsNow()); }
 
 private:
+  void take(const TableSnapshot &snapshot);
+  void takeFirstKept();
+  void takeKept();
   bool startMotion(const TableSnapshot &snapshot);
   ShipCloseUp closeUpFor(const TableSnapshot &snapshot, const BoardMotion &motion) const;
   std::optional<ShowCamera::Flying> flyingClose() const;
@@ -385,6 +401,8 @@ private:
   void sendHold();
   void sendYourMove();
   void updateHolds();
+  bool stageStillMoves() const;
+  bool stillShowing() const;
   bool onStage(ShowKind kind) const;
   bool stageWaitsForGame() const;
   bool stageTaken() const;
@@ -409,14 +427,15 @@ private:
   // A moment's sound at once (the shows' own, from `show`)
   void sound(SoundMoment moment, SoundAsked asked = {});
   void soundShows();
-  // The roll's dice before a frame (or a skip): whether they rolled, and how
-  // long they'd been leaving (below 0: they weren't)
+  // The roll's dice before a frame (or a skip): their stage, and for how long
   struct DiceBefore {
-    bool rolling;
-    float left;
+    RollDice::Stage stage;
+    float seconds;
   };
-  DiceBefore diceBefore() const;
+  DiceBefore diceBefore() const { return {roll_.stage(), roll_.stageSeconds()}; }
   void soundDice(DiceBefore before);
+  // Whether its number has been up long enough to have been seen
+  bool rollSeen() const;
 
   Hooks hooks_;
   BottomScreen *bottomScreen_ = nullptr;
@@ -452,6 +471,10 @@ private:
     // A roll the host threw (a game between devices: TableSnapshot::hostRolls),
     // its dice still to throw here, landing on it
     std::optional<std::pair<int, int>> hostRoll;
+    // ...and what it sent from that roll on, not taken yet (arrive): the
+    // roll's own first till its number has been shown
+    std::vector<TableSnapshot> kept;
+    bool keptsRoll = false;            // (hostRoll, or the dice out for it, the first kept's)
     std::optional<Action> moveWaiting; // (your move, sent once the pieces have landed)
     bool rollPrompted = false;         // (the banner says ROLL THE DICE, until you do)
     // Whom the banner says the game waits for (TableSnapshot::waitingFor; 0:
@@ -502,9 +525,12 @@ private:
   CloseUps closeUps_ = CloseUps::Everyone;
   // The show camera: close to a ship flying or picked, back to the game's
   ShowCamera camera_;
-  // The roll's physics dice, and the table's seed last thrown
+  // The roll's physics dice, the table's seed last thrown, and when the
+  // number came (real time: a person's eyes don't quicken with the clock)
   RollDice roll_;
   std::uint64_t thrownSeed_ = 0;
+  RealClock::time_point rollShownAt_;
+  std::uint64_t statesTaken_ = 0;
 
   // The turn banner
   ScratchPadd::Banner banner_;

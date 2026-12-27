@@ -17,13 +17,7 @@ void ScreenPadd::onSnapshot(const TableSnapshot &snapshot) {
   shows_.setNow(Clock::now());
   shows_.setInGame(flow_.screen() == ScreenFlow::Screen::Game);
   shows_.arrive(snapshot);
-  ++snapshots_; // (the stage has something new to show)
   touchDirty_ = true;
-  // Someone won: their ships fly round above the board, then the
-  // results, with who (ScreenFlow's Won)
-  if (snapshot.state.winner >= 0 && !shows_.celebrating() &&
-      flow_.screen() == ScreenFlow::Screen::Game)
-    celebrate(snapshot.state);
 }
 
 // What the shows ask of the app: the table held or let go, a move made,
@@ -137,9 +131,16 @@ void ScreenPadd::celebrate(const State &state) {
   shows_.celebrate(state);
 }
 
-// Each frame: once it's over (or skipped), the results
+// Each frame: someone won, as the shows have the game (one between devices can
+// have been won already behind a roll they're still showing): their ships fly
+// round above the board; once that's over (or skipped), the results, with who
+// (ScreenFlow's Won)
 void ScreenPadd::updateCelebration() {
-  if (shows_.celebrationOver()) {
+  if (const auto &latest = shows_.latest(); latest && latest->state.winner >= 0 &&
+                                            !shows_.celebrating() &&
+                                            flow_.screen() == ScreenFlow::Screen::Game) {
+    celebrate(latest->state);
+  } else if (shows_.celebrationOver()) {
     shows_.endCelebration();
     showResults();
   }

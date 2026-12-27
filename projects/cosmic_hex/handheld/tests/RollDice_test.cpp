@@ -1,5 +1,7 @@
-// A roll's dice: thrown, stepped on the clock until they settle, shown, the
-// faces handed back once, the glass pulled away; skipping a stage at a time
+// A roll's dice: thrown, stepped on the clock until they settle, read where
+// they lie, pulled into the roll's badge, its number shown, and only then the
+// faces handed back, once; and what skipping does at each stage
+#include <CosmicHex/Handheld/DiceExits.hpp>
 #include <CosmicHex/Handheld/RollDice.hpp>
 
 #include <gtest/gtest.h>
@@ -11,32 +13,71 @@
 
 using namespace CosmicHex::Handheld;
 
-TEST(RollDiceTest, ThrownShownSentAndPulled) {
-  RollDice dice(1.0 / 60, 4);
+using Stage = RollDice::Stage;
+
+namespace {
+constexpr double kFrame = 1.0 / 60;
+
+// `dice` on, a frame at a time, till `stage` begins (or it's gone): when
+double untilStage(RollDice &dice, Stage stage, double now) {
+  while (dice.stage() != stage && !dice.idle() && now < 60)
+    dice.update(now += kFrame);
+  return now;
+}
+} // namespace
+
+// The stages in order, each its time: the dice alone, then into their badge
+// (RollExit), then the number, up for longer than a second after the badge's
+// pop, then gone; the faces sent once, when the number has been shown and not
+// before
+TEST(RollDiceTest, TheNumberComesWithTheDiceAndTheFacesAreSentAfterIt) {
+  RollDice dice(kFrame, 4);
   EXPECT_TRUE(dice.idle());
   dice.throwFrom(42, 0);
-  EXPECT_EQ(dice.stage(), RollDice::Stage::Rolling);
+  ASSERT_EQ(dice.stage(), Stage::Rolling);
+  std::vector<std::pair<Stage, double>> began{{Stage::Rolling, 0}};
   std::optional<std::pair<int, int>> sent;
   int times = 0;
-  double now = 0;
-  for (; now < 30 && !dice.idle(); now += 1.0 / 60)
-    if (const auto faces = dice.update(now)) {
+  for (double now = kFrame; now < 30 && !dice.idle(); now += kFrame) {
+    const auto faces = dice.update(now);
+    if (dice.stage() != began.back().first)
+      began.emplace_back(dice.stage(), now);
+    if (faces) {
+      EXPECT_EQ(dice.stage(), Stage::Going);
+      EXPECT_EQ(began.back().second, now); // (as the number goes)
       sent = faces;
       ++times;
     }
-  EXPECT_TRUE(dice.idle());
+  }
   ASSERT_TRUE(sent.has_value());
-  EXPECT_EQ(times, 1); // (once)
+  EXPECT_EQ(times, 1);
   EXPECT_EQ(*sent, dice.rolled());
   EXPECT_GE(sent->first, 1);
   EXPECT_LE(sent->second, 6);
+  const std::vector<std::pair<Stage, double>> stages{{Stage::Resting, RollDice::kSecondsResting},
+                                                     {Stage::Leaving, RollExit::kSecondsToBadge},
+                                                     {Stage::Showing, RollDice::kSecondsShowing},
+                                                     {Stage::Going, RollDice::kSecondsGoing},
+                                                     {Stage::Idle, 0}};
+  ASSERT_EQ(began.size(), stages.size() + 1);
+  for (std::size_t i = 0; i < stages.size(); ++i) {
+    EXPECT_EQ(began[i + 1].first, stages[i].first) << i;
+    if (i + 1 < stages.size()) {
+      EXPECT_NEAR(began[i + 2].second - began[i + 1].second, stages[i].second, 1.5 * kFrame) << i;
+    }
+  }
+  // (long enough to read; and the whole of it only slightly longer than the
+  // 1.4 s it took when the number came first)
+  EXPECT_GE(RollDice::kSecondsShowing - RollExit::kSecondsPop, 1.0);
+  const double whole = began.back().second - began[1].second;
+  EXPECT_GT(whole, 1.4);
+  EXPECT_LT(whole, 2.05);
 }
 
-// The roll shown once the dice look still (DiceTray::looksStill), sooner
-// than once they settled (as before), and the faces sent the same: what a
-// glass from the same seed shows a moment (kSecondsShowing) after settling,
-// when they were sent before
-TEST(RollDiceTest, TheRollShowsOnceTheDiceLookStillTheSameRoll) {
+// The dice taken as at rest once they look still (DiceTray::looksStill),
+// sooner than once they settled (as before), and the faces sent the same: what
+// a glass from the same seed shows a second after settling
+TEST(RollDiceTest, TheDiceRestOnceTheyLookStillTheSameRoll) {
   const double step = 1.0 / 60;
   double sooner = 0;
   for (std::uint64_t seed = 1; seed <= 40; ++seed) {
@@ -47,35 +88,48 @@ TEST(RollDiceTest, TheRollShowsOnceTheDiceLookStillTheSameRoll) {
       before.step(step);
       settledAt += step;
     }
-    for (double shown = 0; shown < RollDice::kSecondsShowing; shown += step)
+    for (double after = 0; after < 1; after += step)
       before.step(step);
     RollDice dice(step, 4);
     dice.throwFrom(seed, 0);
     std::optional<std::pair<int, int>> sent;
-    double shownAt = 0;
+    double restedAt = 0;
     for (double now = step; now < 30 && !sent; now += step) {
       sent = dice.update(now);
-      if (dice.stage() == RollDice::Stage::Showing && shownAt == 0)
-        shownAt = now;
+      if (dice.stage() == Stage::Resting && restedAt == 0)
+        restedAt = now;
     }
     ASSERT_TRUE(sent.has_value()) << "seed " << seed;
     EXPECT_EQ(*sent, before.faces()) << "seed " << seed;
-    sooner += settledAt - shownAt;
+    sooner += settledAt - restedAt;
   }
   EXPECT_GT(sooner / 40, 0.4); // (on average)
 }
 
-TEST(RollDiceTest, SkippingGoesAStageAtATime) {
-  RollDice dice(1.0 / 60, 4);
-  dice.throwFrom(7, 0);
-  dice.skip(0); // (on to where they land, the roll shown)
-  EXPECT_EQ(dice.stage(), RollDice::Stage::Showing);
-  dice.skip(0); // (shown long enough: sent next frame)
-  const auto faces = dice.update(1.0 / 60);
-  ASSERT_TRUE(faces.has_value());
-  EXPECT_EQ(dice.stage(), RollDice::Stage::Leaving);
-  dice.skip(0);
-  EXPECT_TRUE(dice.idle());
+// Skipped at any stage before the number, it's straight to the number, whole
+// (the same roll, never sent unseen); from the number, on
+TEST(RollDiceTest, SkippingGoesToTheNumberAndThenOn) {
+  RollDice whole(kFrame, 4);
+  whole.throwFrom(7, 0);
+  untilStage(whole, Stage::Showing, 0);
+  for (const Stage from : {Stage::Rolling, Stage::Resting, Stage::Leaving}) {
+    RollDice dice(kFrame, 4);
+    dice.throwFrom(7, 0);
+    double now = untilStage(dice, from, 0);
+    dice.skip(now);
+    ASSERT_EQ(dice.stage(), Stage::Showing);
+    EXPECT_FLOAT_EQ(dice.stageSeconds(), 0);
+    EXPECT_EQ(dice.rolled(), whole.rolled());
+    EXPECT_FALSE(dice.update(now += kFrame).has_value());
+    ASSERT_EQ(dice.stage(), Stage::Showing);
+    dice.skip(now); // (shown long enough: sent next frame)
+    const auto faces = dice.update(now += kFrame);
+    ASSERT_TRUE(faces.has_value());
+    EXPECT_EQ(*faces, whole.rolled());
+    EXPECT_EQ(dice.stage(), Stage::Going);
+    dice.skip(now);
+    EXPECT_TRUE(dice.idle());
+  }
 }
 
 // A roll decided elsewhere (a host's): the dice land on its faces, sent
@@ -109,7 +163,7 @@ TEST(RollDiceTest, ThrownToLandOnAHostsRoll) {
     dice.throwFrom(seed, 0, roll);
     std::optional<std::pair<int, int>> sent;
     for (double now = 1.0 / 60; now < 30 && !sent; now += 1.0 / 60) {
-      if (dice.stage() == RollDice::Stage::Showing) {
+      if (dice.stage() != Stage::Rolling) {
         EXPECT_EQ(upFace(dice.tray().orientation(0)), roll.first) << "seed " << seed;
         EXPECT_EQ(upFace(dice.tray().orientation(1)), roll.second) << "seed " << seed;
       }
@@ -157,7 +211,7 @@ TEST(RollDiceTest, PiecesInTheWayNeverChangeTheRoll) {
       now += 1.0 / 60;
       if (const auto faces = dice.update(now))
         sent = faces;
-      if (dice.stage() == RollDice::Stage::Showing) {
+      if (dice.stage() == Stage::Showing) {
         EXPECT_EQ(upFace(dice.tray().orientation(0)), dice.rolled().first);
         EXPECT_EQ(upFace(dice.tray().orientation(1)), dice.rolled().second);
       }

@@ -61,15 +61,48 @@ void RollDice::throwTray(double now) {
       tray_ = std::make_unique<Dice::DiceTray>(); // (the last roll's pieces gone)
     tray_->throwDice(seed_);
   }
-  stage_ = Stage::Rolling;
+  enter(Stage::Rolling, now);
   owed_ = 0;
   last_ = thrownAt_ = now;
   tray_->takeKnocks(knocks_); // (any from the last throw's end: not this one's)
   knocks_.clear();
 }
 
+void RollDice::enter(Stage stage, double now) {
+  stage_ = stage;
+  stageAt_ = now;
+  stageSeconds_ = 0;
+}
+
+void RollDice::showNumber(double now) {
+  rolled_ = tray_->faces();
+  enter(Stage::Showing, now);
+}
+
 std::optional<std::pair<int, int>> RollDice::update(double now) {
-  if (stage_ == Stage::Idle) {
+  stageSeconds_ = now - stageAt_;
+  // (from the exit on the physics stand still: each stage its time on the
+  // clock, the number's from the frame it's first drawn)
+  switch (stage_) {
+  case Stage::Rolling:
+  case Stage::Resting:
+    break;
+  case Stage::Leaving:
+    knocks_.clear();
+    if (stageSeconds_ >= RollExit::kSecondsToBadge)
+      showNumber(now);
+    return std::nullopt;
+  case Stage::Showing:
+    knocks_.clear();
+    if (stageSeconds_ < kSecondsShowing)
+      return std::nullopt;
+    enter(Stage::Going, now);
+    return rolled_;
+  case Stage::Going:
+    if (stageSeconds_ >= kSecondsGoing)
+      stage_ = Stage::Idle;
+    [[fallthrough]];
+  case Stage::Idle:
     knocks_.clear();
     return std::nullopt;
   }
@@ -78,14 +111,6 @@ std::optional<std::pair<int, int>> RollDice::update(double now) {
   // Book 5.4): the same throw whatever the frame rate (the DS runs 41 to
   // 60), at most mostSteps a frame so a stall slows the dice rather than
   // snowballing
-  // (leaving: the physics still, the exit on the clock)
-  if (stage_ == Stage::Leaving) {
-    knocks_.clear();
-    leftSeconds_ = now - leftAt_;
-    if (leftSeconds_ >= RollExit::kSeconds)
-      stage_ = Stage::Idle;
-    return std::nullopt;
-  }
   owed_ += now - last_;
   last_ = now;
   const bool rolling = stage_ == Stage::Rolling;
@@ -110,24 +135,13 @@ std::optional<std::pair<int, int>> RollDice::update(double now) {
     throwTray(now);
     return std::nullopt;
   }
-  // (shown once they look still, about 0.4 s after they stop: settled
+  // (at rest once they look still, about 0.4 s after they stop: settled
   // waited out their last creep, over a second, with the roll already on
   // top; DiceTray::looksStill)
-  if (stage_ == Stage::Rolling && tray_->looksStill()) {
-    stage_ = Stage::Showing;
-    shownSeconds_ = 0;
-    rolled_ = tray_->faces();
-    return std::nullopt;
-  }
-  if (stage_ == Stage::Showing) {
-    shownSeconds_ += steps * step_;
-    if (shownSeconds_ >= kSecondsShowing) {
-      stage_ = Stage::Leaving;
-      leftAt_ = now;
-      leftSeconds_ = 0;
-      return tray_->faces();
-    }
-  }
+  if (stage_ == Stage::Rolling && tray_->looksStill())
+    enter(Stage::Resting, now);
+  else if (stage_ == Stage::Resting && stageSeconds_ >= kSecondsResting)
+    enter(Stage::Leaving, now);
   return std::nullopt;
 }
 
@@ -140,14 +154,12 @@ void RollDice::skip(double now) {
     knocks_.clear();
     if (!tray_->looksStill())
       return; // (the watchdog throws them again)
-    stage_ = Stage::Showing;
-    shownSeconds_ = 0;
-    rolled_ = tray_->faces();
-    owed_ = 0;
-    last_ = now;
+    showNumber(now);
+  } else if (stage_ == Stage::Resting || stage_ == Stage::Leaving) {
+    showNumber(now);
   } else if (stage_ == Stage::Showing) {
-    shownSeconds_ = kSecondsShowing; // (sent next frame, and leaving)
-  } else if (stage_ == Stage::Leaving) {
+    stageAt_ = now - 2 * kSecondsShowing; // (long enough: sent next frame)
+  } else {
     stage_ = Stage::Idle;
   }
 }

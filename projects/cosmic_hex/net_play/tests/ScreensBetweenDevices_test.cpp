@@ -49,6 +49,8 @@ struct Options {
   Handheld::Animations animations = Handheld::Animations::Full;
   bool impatient = false; // (B at every other input, while something can be skipped)
   std::optional<std::chrono::milliseconds> botTakesOverAfter;
+  int seats = 3; // (those with nobody on a device are bots')
+  DeviceSeat devices = 2;
 };
 
 // One device: its seat's table, and its screens as the app runs them
@@ -115,10 +117,7 @@ public:
       skipped_ = false;
     }
     shows.frame();
-    if (rollToSee_ && !shows.roll().idle() && shows.roll().thrownAt() != lastThrow_) {
-      lastThrow_ = shows.roll().thrownAt();
-      rollToSee_.reset();
-    }
+    noteNumberShown();
   }
   // Its person's roll waits, asked for already or not, with their turn's
   // banner or their home's pay still to finish
@@ -129,9 +128,11 @@ public:
 
   SeatTable seat;
   GameShows shows;
-  // People's rolls as they came, its own and the other's, and those whose
-  // dice it never showed (the next roll come first)
-  int peoplesRolls = 0, peoplesRollsUnseen = 0;
+  // People's rolls as they came, its own and the other's; and the rolls whose
+  // number it never showed (another's shown first), anyone's
+  int peoplesRolls = 0, rollsUnseen = 0;
+  // Rolls come and not shown yet
+  std::size_t rollsToSee() const { return rollsToSee_.size(); }
   // Its person's moves its table wouldn't take
   int movesNotTaken = 0;
 
@@ -168,9 +169,22 @@ private:
     for (const Handheld::TableGame::Played &move : snapshot.played) {
       if (move.action.kind != Action::Kind::Roll)
         continue;
-      peoplesRollsUnseen += rollToSee_ && seat.isPerson(*rollToSee_) ? 1 : 0;
-      rollToSee_ = move.player;
+      rollsToSee_.emplace_back(move.action.a, move.action.b);
       peoplesRolls += seat.isPerson(move.player) ? 1 : 0;
+    }
+  }
+  // A roll's number come up on its badge: the next that came, or those before
+  // it were never seen
+  void noteNumberShown() {
+    using Stage = Handheld::RollDice::Stage;
+    const bool shown = shows.roll().stage() == Stage::Showing;
+    if (!std::exchange(numberShown_, shown) && shown) {
+      while (!rollsToSee_.empty() && rollsToSee_.front() != shows.roll().rolled()) {
+        rollsToSee_.pop_front();
+        ++rollsUnseen;
+      }
+      if (!rollsToSee_.empty())
+        rollsToSee_.pop_front();
     }
   }
   // A touch or a button, as ScreenPadd answers it
@@ -180,6 +194,9 @@ private:
       return;
     nextInput_ = now_ + 500ms;
     const bool tap = input.kind == ScriptedInput::Kind::Tap;
+    // (any press at all, while a roll's number shows: on, and nothing else)
+    if (shows.goOnFromRoll())
+      return shows.answerTouch();
     if (!tap && input.key == Key::Back && shows.skippable())
       return shows.skip(true);
     if ((tap || input.key == Key::Confirm) && shows.closeTip())
@@ -200,11 +217,11 @@ private:
   Time now_{}, nextFrame_{}, nextInput_{};
   std::deque<Later> toTable_, toScreens_;
   bool begun_ = false, impatient_ = false, skipped_ = false;
-  std::optional<int> rollToSee_; // (whose roll came last, its dice not out yet)
-  double lastThrow_ = -1;
+  std::deque<std::pair<int, int>> rollsToSee_; // (their faces, as they came)
+  bool numberShown_ = false;
 };
 
-// A host and two people's devices, a bot in the third seat
+// A host and its people's devices (two), bots in the seats left (one)
 class Table {
 public:
   explicit Table(const Options &options)
@@ -214,12 +231,12 @@ public:
                  down_.emplace_back(to, message);
              }),
         options_(options) {
-    for (DeviceSeat device = 1; device <= 2; ++device) {
+    for (DeviceSeat device = 1; device <= options_.devices; ++device) {
       devices.push_back(opened(device));
       devices.back()->seat.linked(true, now_);
     }
     deliver();
-    EXPECT_TRUE(host.start(3, now_));
+    EXPECT_TRUE(host.start(options_.seats, now_));
     deliver();
   }
   // A device's app closed, and opened again `later`, joining the game
@@ -286,7 +303,7 @@ private:
       deliver();
     }
     std::uint32_t seated = 0;
-    for (DeviceSeat device = 1; device <= 2; ++device)
+    for (DeviceSeat device = 1; device <= options_.devices; ++device)
       seated |= linked(device) ? 1u << device : 0u;
     host.presence(seated, 0, now_);
     host.advance(now_);
@@ -320,12 +337,11 @@ private:
 } // namespace
 
 // The first rounds of many games, the shows at every pace and by people who
-// skip them: a move always comes, and both screens show the dice of every
-// person's roll, their own and the other's (a Roll waits for its turn's
-// shows, so little is left to show before its dice; sent at once, one in five
-// went unseen. A bot's can still be, after another bot's: the host goes on
-// after 3 s)
-TEST(ScreensBetweenDevicesTest, AMoveAlwaysComesAndPeoplesDiceAreSeen) {
+// skip them, with up to three bots: a move always comes, and every screen shows
+// the number of every roll, a person's and a bot's, in the order they came (a
+// bot's rolled while the last bot's turn was still to show was lost, one in a
+// hundred with three bots: the host goes on after 3 s)
+TEST(ScreensBetweenDevicesTest, AMoveAlwaysComesAndEveryRollIsSeen) {
   const std::vector<Options> tables{{.seed = 1},
                                     {.seed = 2},
                                     {.seed = 3},
@@ -337,14 +353,19 @@ TEST(ScreensBetweenDevicesTest, AMoveAlwaysComesAndPeoplesDiceAreSeen) {
                                     {.seed = 9, .animations = Handheld::Animations::Off},
                                     {.seed = 10, .animations = Handheld::Animations::Off},
                                     {.seed = 11, .impatient = true},
-                                    {.seed = 12, .impatient = true}};
+                                    {.seed = 12, .impatient = true},
+                                    {.seed = 13, .seats = 4},
+                                    {.seed = 14, .seats = 4, .devices = 1},
+                                    {.seed = 15, .seats = 4, .devices = 1},
+                                    {.seed = 16, .impatient = true, .seats = 4, .devices = 1}};
   for (const Options &options : tables) {
     Table table(options);
-    EXPECT_TRUE(table.playPast(6))
+    EXPECT_TRUE(table.playPast(options.devices == 1 ? 14 : 6))
         << "seed " << options.seed << " stopped at move " << table.host.moves();
     for (const std::unique_ptr<Device> &device : table.devices) {
       EXPECT_GE(device->peoplesRolls, 12) << "seed " << options.seed;
-      EXPECT_EQ(device->peoplesRollsUnseen, 0) << "seed " << options.seed;
+      EXPECT_EQ(device->rollsUnseen, 0) << "seed " << options.seed;
+      EXPECT_LE(device->rollsToSee(), 2u) << "seed " << options.seed; // (nor left behind)
     }
   }
 }
@@ -375,7 +396,7 @@ TEST(ScreensBetweenDevicesTest, ADeviceGoneWhileItsRollWaitsStillRolls) {
     table.link(gone, true);
     EXPECT_TRUE(table.playUntil([&] { return table.host.moves() > moves; }, 12s)) << int{gone};
     EXPECT_TRUE(table.playPast(7)) << "stopped at move " << table.host.moves();
-    EXPECT_EQ(device.peoplesRollsUnseen, 0);
+    EXPECT_EQ(device.rollsUnseen, 0);
   }
 }
 
@@ -427,7 +448,7 @@ TEST(ScreensBetweenDevicesTest, NothingChosenIsLostToAPause) {
     EXPECT_EQ(here.movesNotTaken, 0) << "seed " << seed;
     EXPECT_TRUE(table.playPast(table.host.game()->state().round + 2))
         << "seed " << seed << " stopped at move " << table.host.moves();
-    EXPECT_EQ(here.peoplesRollsUnseen, 0) << "seed " << seed;
+    EXPECT_EQ(here.rollsUnseen, 0) << "seed " << seed;
   }
   EXPECT_GT(said, 48); // (half of them at least: the rest shorter than the shows)
 }
@@ -465,7 +486,7 @@ TEST(ScreensBetweenDevicesTest, AnAppOpenedAgainGoesOnFromTheBoardAsItIs) {
     EXPECT_TRUE(table.playPast(table.host.game()->state().round + 2))
         << "seed " << seed << " stopped at move " << table.host.moves();
     EXPECT_GE(device.peoplesRolls, 3) << "seed " << seed;
-    EXPECT_EQ(device.peoplesRollsUnseen, 0) << "seed " << seed;
+    EXPECT_EQ(device.rollsUnseen, 0) << "seed " << seed;
     EXPECT_EQ(device.seat.mismatches(), 0) << "seed " << seed;
     EXPECT_TRUE(device.seat.secrets().empty()) << "seed " << seed;
   }

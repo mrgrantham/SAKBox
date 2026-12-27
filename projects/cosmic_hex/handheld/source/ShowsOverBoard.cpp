@@ -564,7 +564,7 @@ bool ScreenPadd::topMoving() const {
 // it: a banner's band fading)
 bool ScreenPadd::topIsStill() const {
   const bool changed =
-      snapshots_ != drawnSnapshots_ || turn_ != drawnTurn_ || selected_ != drawnSelection_;
+      shows_.statesTaken() != drawnStates_ || turn_ != drawnTurn_ || selected_ != drawnSelection_;
   if (!still_.canHold(topMoving(), changed))
     return false;
   return !kWatchAtStart || Clock::now() - drawnAt_ < std::chrono::seconds(1);

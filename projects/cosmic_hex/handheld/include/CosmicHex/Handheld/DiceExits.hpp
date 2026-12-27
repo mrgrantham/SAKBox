@@ -46,26 +46,30 @@ struct DieShape {
 // ------------------------------------------------------------ A roll's dice
 
 // Four beats on the game's clock (so Animations Quick halves them and Off
-// skips them), 0.4 s in all, once the roll has been read on its badge
+// skips them), 0.4 s in all, once the faces have been read on the dice
 // (Lasseter, "Principles of Traditional Animation Applied to 3D Computer
 // Animation", SIGGRAPH '87):
-//   Pull    the beam reaches down from the badge as the dice lean back
-//           (the wind-up: p. 38, anticipation), then drags them, leaning
-//           into it and lifted a little along an arc (p. 41), to just
-//           under the badge, side by side
+//   Pull    the badge comes, empty, and the beam reaches down from it as the
+//           dice lean back (the wind-up: p. 38, anticipation), then drags
+//           them, leaning into it and lifted a little along an arc (p. 41),
+//           to just under the badge, side by side
 //   Crouch  they squash, about to spring (anticipation again)
 //   Warp    up into the badge, stretching thin into streaks of light
-//   Pop     the badge swells past its size and back (p. 39, follow-through)
+//   Pop     the roll's number is there, and the badge swells past its size
+//           and back (p. 39, follow-through)
 // Short beats (p. 37, timing: a quick move reads as light and snappy)
 struct RollExit {
   enum class Phase : std::uint8_t { Pull, Crouch, Warp, Pop, Done };
   static constexpr float kSecondsPull = 0.15f, kSecondsCrouch = 0.05f, kSecondsWarp = 0.1f,
                          kSecondsPop = 0.1f;
   static constexpr float kSeconds = kSecondsPull + kSecondsCrouch + kSecondsWarp + kSecondsPop;
+  // ...when the dice are in the badge, and the number shows (RollDice's
+  // Showing, whose start the pop is)
+  static constexpr float kSecondsToBadge = kSecondsPull + kSecondsCrouch + kSecondsWarp;
   // (the pull's first part: the beam reaching down, the dice winding up)
   static constexpr float kReachShare = 1.0f / 3;
   // When its sound starts (SoundMoment::DiceWarp): as they crouch, so it
-  // swells as they spring up and is gone with the badge's pop
+  // swells as they spring up and gives way to the result's, with the pop
   static constexpr float kSoundAt = kSecondsPull;
 
   struct Beat {
@@ -81,7 +85,8 @@ DieShape rollExitShape(float seconds);
 // 1), `seconds` into the exit
 float beamReach(float seconds);
 float beamShown(float seconds);
-// The badge's size, times its own (1 but in the pop)
+// The badge's size, times its own: coming with the beam as it reaches down
+// (from 0), and past it in the pop
 float badgeSwell(float seconds);
 
 // A badge on the screen (pixels): its middle and its radius

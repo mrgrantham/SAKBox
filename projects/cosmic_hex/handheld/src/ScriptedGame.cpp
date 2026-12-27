@@ -204,6 +204,13 @@ void ScriptedGame::apply(const ScriptedInput &input) {
     shows_.takeConsole();
     return;
   }
+  // (as the app's: any press while a roll's number shows moves the game on,
+  // and does nothing else)
+  if (shows_.goOnFromRoll()) {
+    taps_ += input.kind == ScriptedInput::Kind::Tap ? 1 : 0;
+    shows_.answerTouch();
+    return;
+  }
   if (input.kind == ScriptedInput::Kind::Tap) {
     ++taps_;
     // (a tip showing: the touch closes it, and does nothing else)

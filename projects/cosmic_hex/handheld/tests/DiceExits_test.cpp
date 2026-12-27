@@ -110,13 +110,15 @@ std::array<Scene::Transform, 2> posesOf(const Floor &f,
 } // namespace
 
 // The four beats, 0.4 s in all, in order: pulled under the badge (0.15 s),
-// crouching (0.05 s), warped up into it (0.1 s), the badge's pop (0.1 s)
+// crouching (0.05 s), warped up into it (0.1 s: there at 0.3 s, as the number
+// comes), the badge's pop (0.1 s)
 TEST(DiceExits, ARollsExitHasFourBeatsInOrder) {
   EXPECT_NEAR(RollExit::kSeconds, 0.4f, 1e-6f);
   EXPECT_NEAR(RollExit::kSecondsPull, 0.15f, 1e-6f);
   EXPECT_NEAR(RollExit::kSecondsCrouch, 0.05f, 1e-6f);
   EXPECT_NEAR(RollExit::kSecondsWarp, 0.1f, 1e-6f);
   EXPECT_NEAR(RollExit::kSecondsPop, 0.1f, 1e-6f);
+  EXPECT_NEAR(RollExit::kSecondsToBadge, 0.3f, 1e-6f);
   const auto phase = [](float s) { return RollExit::at(s).phase; };
   EXPECT_EQ(phase(0), Phase::Pull);
   EXPECT_EQ(phase(0.15f - kHair), Phase::Pull);
@@ -178,8 +180,9 @@ TEST(DiceExits, TheyCrouchThenWarpUpAsStreaksOfLight) {
 }
 
 // The beam reaches down in the wind-up, holds while it drags and they
-// crouch, goes up with them; the badge swells past its size and back only
-// in the pop (follow-through), dipping a little under on the way
+// crouch, goes up with them; the badge comes with it, there by the time they're
+// under it, and swells past its size and back in the pop (follow-through),
+// dipping a little under on the way
 TEST(DiceExits, TheBeamReachesDownAndTheBadgePops) {
   EXPECT_FLOAT_EQ(beamShown(0), 0);
   EXPECT_LT(beamReach(0.01f), 1);
@@ -187,7 +190,9 @@ TEST(DiceExits, TheBeamReachesDownAndTheBadgePops) {
   EXPECT_FLOAT_EQ(beamShown(0.17f), 1);
   EXPECT_LT(beamShown(0.28f), 0.3f);
   EXPECT_FLOAT_EQ(beamShown(0.32f), 0);
-  for (const float s : {0.0f, 0.1f, 0.2f, 0.29f, 0.41f})
+  EXPECT_FLOAT_EQ(badgeSwell(0), 0);
+  EXPECT_GT(badgeSwell(0.075f), 0.5f);
+  for (const float s : {0.15f, 0.2f, 0.29f, 0.41f})
     EXPECT_FLOAT_EQ(badgeSwell(s), 1) << s;
   float most = 1, least = 1;
   for (float s = 0.3f; s < 0.4f; s += 0.002f) {
@@ -490,29 +495,27 @@ TEST(DiceExits, WhoGoesFirstsDiceWarpOut) {
   EXPECT_NEAR(at(0.19f)[0], screenOf(f, middle)[0], 0.5f); // (straight up)
 }
 
-// A roll's dice leave on the game's clock for RollExit::kSeconds once
-// their faces are sent, the physics still, then they're gone
-TEST(DiceExits, ARollLeavesForItsExitsTimeThenGoes) {
+// A roll's dice leave on the game's clock till they're in the badge
+// (RollExit::kSecondsToBadge), the physics still, and the number comes then
+TEST(DiceExits, ARollLeavesTillItsDiceAreInTheBadge) {
   RollDice dice(1.0 / 60, 4);
   dice.throwFrom(7, 0);
   double now = 0;
-  std::optional<std::pair<int, int>> sent;
-  while (!sent && now < 30)
-    sent = dice.update(now += 1.0 / 60);
-  ASSERT_TRUE(sent.has_value());
+  while (dice.stage() != RollDice::Stage::Leaving && now < 30)
+    dice.update(now += 1.0 / 60);
   ASSERT_EQ(dice.stage(), RollDice::Stage::Leaving);
   const double leftAt = now;
   const cyclone::Vector3 rested = dice.tray().position(0);
   while (dice.stage() == RollDice::Stage::Leaving && now < leftAt + 5) {
     now += 1.0 / 60;
-    EXPECT_FALSE(dice.update(now).has_value()); // (sent once)
+    EXPECT_FALSE(dice.update(now).has_value());
     if (dice.stage() == RollDice::Stage::Leaving) {
-      EXPECT_NEAR(dice.leftSeconds(), now - leftAt, 1e-6);
+      EXPECT_NEAR(dice.stageSeconds(), now - leftAt, 1e-6);
     }
     EXPECT_TRUE(dice.knocks().empty());
   }
-  EXPECT_TRUE(dice.idle());
-  EXPECT_NEAR(now - leftAt, RollExit::kSeconds, 1.0 / 60 + 1e-6);
+  EXPECT_EQ(dice.stage(), RollDice::Stage::Showing);
+  EXPECT_NEAR(now - leftAt, RollExit::kSecondsToBadge, 1.0 / 60 + 1e-6);
   const cyclone::Vector3 still = dice.tray().position(0);
   EXPECT_EQ(static_cast<double>(still.x), static_cast<double>(rested.x));
   EXPECT_EQ(static_cast<double>(still.z), static_cast<double>(rested.z));

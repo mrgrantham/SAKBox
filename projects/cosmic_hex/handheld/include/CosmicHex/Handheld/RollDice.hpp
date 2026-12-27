@@ -1,10 +1,11 @@
 // RollDice.hpp - a roll's two physics dice (Dice::DiceTray) on the top
-// screen, from the throw to their leaving: thrown from the table's seed,
+// screen, from the throw to the roll's number: thrown from the table's seed,
 // stepped at a fixed rate on the game's clock until they look still
-// (DiceTray::looksStill: about 0.4 s after they stop), shown a moment (the
-// roll popping in over them), their faces handed back once to send to the
-// table, then leaving: pulled under the roll's badge and warped up into it
-// (RollExit, DiceExits.hpp).
+// (DiceTray::looksStill: about 0.4 s after they stop), read where they lie a
+// moment, then pulled under the roll's badge and warped up into it (RollExit,
+// DiceExits.hpp), its number coming as they arrive. The number read, their
+// faces are handed back once to send to the table, and the badge goes: last,
+// so nothing the table does with them tells the roll before it's been seen.
 //
 //   RollDice dice(1.0 / 30, 2);        // the step, and the most steps a frame
 //   dice.throwFrom(seed, now);
@@ -27,9 +28,12 @@ namespace CosmicHex::Handheld {
 
 class RollDice {
 public:
-  enum class Stage : std::uint8_t { Idle, Rolling, Showing, Leaving };
-  static constexpr double kSecondsShowing = 1.0;   // (the pop, the words, a moment to read)
-  static constexpr float kSecondsPop = 0.3f;       // (the roll's number popping in)
+  // Resting, the dice alone; Leaving, on their way into the badge; Showing,
+  // the number on it; Going, the badge
+  enum class Stage : std::uint8_t { Idle, Rolling, Resting, Leaving, Showing, Going };
+  static constexpr double kSecondsResting = 0.2;   // (they've lain there 0.4 s already)
+  static constexpr double kSecondsShowing = 1.3;   // (the badge's pop, then a while to read it)
+  static constexpr double kSecondsGoing = 0.1;     // (while the table answers)
   static constexpr double kMostSecondsRolling = 8; // (then thrown again: a watchdog)
 
   RollDice(double stepSeconds, int mostStepsAFrame);
@@ -47,13 +51,13 @@ public:
   void throwFrom(std::uint64_t seed, double now,
                  std::optional<std::pair<int, int>> faces = std::nullopt,
                  std::vector<Dice::Obstacle> obstacles = {});
-  // Each frame: the physics stepped to `now`; the faces, once, when they've
-  // been shown long enough (to send to the table), then leaving for
-  // RollExit::kSeconds, the physics still
+  // Each frame: the physics stepped to `now` till the dice leave, and still
+  // from then on; the faces, once, when their number has been shown (to send
+  // to the table)
   std::optional<std::pair<int, int>> update(double now);
-  // A stage on (B, or Animations Off): rolling, the physics run on to
-  // where they land (all at once: a moment on a DS) and the roll shown;
-  // showing, sent next frame and leaving; leaving, gone
+  // On (B, or Animations Off): before the number, straight to it (rolling,
+  // the physics run on to where they land, all at once: a moment on a DS);
+  // the number showing, sent next frame and going; going, gone
   void skip(double now);
   void stop() { stage_ = Stage::Idle; } // (the game stopped)
 
@@ -61,17 +65,19 @@ public:
   bool idle() const { return stage_ == Stage::Idle; }
   double thrownAt() const { return thrownAt_; }
   std::pair<int, int> rolled() const { return rolled_; }
-  float shownSeconds() const { return static_cast<float>(shownSeconds_); }
-  // How long they've been leaving (as of the last update)
-  float leftSeconds() const { return static_cast<float>(leftSeconds_); }
+  // How long this stage has been on (as of the last update)
+  float stageSeconds() const { return static_cast<float>(stageSeconds_); }
   const Dice::DiceTray &tray() const { return *tray_; }
   // What stands in the glass (as thrown with): none on a console
   std::span<const Dice::Obstacle> obstacles() const { return obstacles_; }
   // The dice's hits in the last update, while they rolled (none once
-  // they've settled, nor when skipped: B goes straight to the roll)
+  // they've settled, nor when skipped: B goes straight to the number)
   const std::vector<Knock> &knocks() const { return knocks_; }
 
 private:
+  void enter(Stage stage, double now);
+  // The number, now the dice are in their badge
+  void showNumber(double now);
   // The throw's start (and its tray made afresh for a rehearsed one)
   void throwTray(double now);
   // The throw from seed_ rehearsed to rest in a glass with `obstacles`,
@@ -86,8 +92,8 @@ private:
   std::vector<Dice::Obstacle> obstacles_;     // (what stands in the glass)
   Stage stage_ = Stage::Idle;
   std::uint64_t seed_ = 0;
-  double owed_ = 0, last_ = 0, thrownAt_ = 0, shownSeconds_ = 0;
-  double leftAt_ = 0, leftSeconds_ = 0;
+  double owed_ = 0, last_ = 0, thrownAt_ = 0;
+  double stageAt_ = 0, stageSeconds_ = 0; // (since when, and how long)
   std::pair<int, int> rolled_{};
   std::vector<Knock> knocks_;
 };

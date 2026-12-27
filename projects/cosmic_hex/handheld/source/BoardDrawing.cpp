@@ -53,7 +53,7 @@ void ScreenPadd::drawStage() {
   } else {
     drawBoard(shows_.latest() ? &shows_.latest()->state : nullptr);
     still_.drawn(topMoving());
-    drawnSnapshots_ = snapshots_;
+    drawnStates_ = shows_.statesTaken();
     drawnTurn_ = turn_;
     drawnSelection_ = selected_;
     drawnAt_ = Clock::now();
@@ -738,9 +738,9 @@ void ScreenPadd::drawFirstRollShadows() {
 }
 
 // The roll's dice on the table, outlined as the pieces are, their shadows
-// under them; once they've settled, the roll in the middle of the board
-// (rollBadgeOnTable); then the dice pulled under it and warped up into it,
-// their shadows going with them and fading (RollExit)
+// under them; once they've been read, pulled under the badge in the middle of
+// the board (rollBadgeOnTable) and warped up into it, their shadows going
+// with them and fading (RollExit), and the roll on it as they arrive
 void ScreenPadd::drawDiceOnTable(const TopFrame &frame) {
   const RollDice &dice = shows_.roll();
   if (dice.idle() || !pictures_.die || !diceTable_)

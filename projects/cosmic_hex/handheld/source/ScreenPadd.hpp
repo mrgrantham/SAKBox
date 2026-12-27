@@ -248,6 +248,7 @@ private:
   bool choosingAHex() const;
   std::vector<std::size_t> movesShown() const;
   void handleTouch(const Input::Touch &touch);
+  void pressUsed(const Input::Touch &touch);
   void tapBoard();
   void tapBoardAt(int x, int y, const std::optional<BoardPicture::Spot> &spot);
   void followBoardMouse(const ConsoleScreens::Pointer &pointer);
@@ -370,6 +371,7 @@ private:
   std::optional<Clock::time_point> feedbackSince_;
   bool pressDrawn_ = false; // (a button's press glow drawn last frame)
   bool touchDirty_ = true, touchWasDown_ = false, dragged_ = false;
+  bool touchUsed_ = false; // (the touch down has done its work: pressUsed)
   std::array<int, 2> touchStart_{}, touchLast_{};
   // What's selected on the board (touched), and the list of moves' cursor
   std::optional<BoardPicture::Spot> selected_;
@@ -401,9 +403,9 @@ private:
 
   CornerPointer pointer_;          // (the board's pointer)
   ScratchPadd::StillFrames still_; // (when the stage can hold its last frame)
-  // What the stage last showed (topIsStill): the table's snapshots
-  // drawn, the camera's turn and the selected spot, and when
-  std::uint64_t snapshots_ = 0, drawnSnapshots_ = 0;
+  // What the stage last showed (topIsStill): the table's states taken
+  // (GameShows::statesTaken), the camera's turn and the selected spot, and when
+  std::uint64_t drawnStates_ = 0;
   float drawnTurn_ = 0;
   std::optional<BoardPicture::Spot> drawnSelection_;
   Clock::time_point drawnAt_{};

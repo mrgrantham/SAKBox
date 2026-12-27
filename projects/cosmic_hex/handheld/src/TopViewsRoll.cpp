@@ -39,46 +39,53 @@ constexpr RollSizes kDsRoll{42, 3, 1, 6}, kThreeDsRoll{50, 4, 1.5f, 6};
 // brightest)
 constexpr Scene::Colour kWarpStreak{214, 255, 250};
 
-// The roll on its hexagon at the pixel `middle`, once the dice have settled,
-// as big as `sizes` says (always inlined into the consoles' drawRoll)
+// How big the roll's badge is now, times its own size (0: not there): coming
+// with the beam and swelling as the dice arrive (badgeSwell), then gone as
+// quickly once its number has been read
+float badgeSize(const RollDice &dice) {
+  const float seconds = dice.stageSeconds();
+  switch (dice.stage()) {
+  case RollDice::Stage::Leaving:
+    return badgeSwell(seconds);
+  case RollDice::Stage::Showing:
+    return badgeSwell(RollExit::kSecondsToBadge + seconds);
+  case RollDice::Stage::Going:
+    return 1 - std::min(1.0f, seconds / static_cast<float>(RollDice::kSecondsGoing));
+  default:
+    return 0; // (the faces read on the dice)
+  }
+}
+
+// The roll on its hexagon at the pixel `middle`, as big as `sizes` says: the
+// hexagon empty till the dice are in it, then the number, at once and still
+// while the hexagon swells round it (always inlined into the consoles'
+// drawRoll)
 [[gnu::always_inline]] inline void rollWords(const TopFrame &f, const RollDice &dice,
                                              std::array<float, 2> middle, RollSizes sizes) {
+  const float size = badgeSize(dice);
+  if (size <= 0)
+    return;
+  Scene::Overlay &overlay = f.overlay;
+  const float big = sizes.total, small = sizes.pair, radius = sizes.radius;
+  const float x = middle[0], y = middle[1];
+  // Both solid: a see-through hexagon's triangles blend twice along the
+  // edges they share, showing dark lines
+  constexpr Scene::Colour kInside{12, 18, 30, 255};
+  overlay.hexagon(x, y, (radius + 3) * size, Palette::kHighlight); // (an amber edge)
+  overlay.hexagon(x, y, radius * size, kInside);
+  if (dice.stage() != RollDice::Stage::Showing)
+    return;
   const auto [first, second] = dice.rolled();
   char total[8], pair[16];
   std::snprintf(total, sizeof total, "%d", first + second);
   std::snprintf(pair, sizeof pair, "%d + %d", first, second);
-  Scene::Overlay &overlay = f.overlay;
-  const float big = sizes.total, small = sizes.pair, radius = sizes.radius;
-  const float x = middle[0], y = middle[1];
-  // Popping in as the dice settle (as the home's card does):
-  // the hexagon growing a little past its size and settling; then, once
-  // it has, its words fading in (never on something still moving); and
-  // swelling again as the dice warp up into it (RollExit's pop)
-  const float swell =
-      dice.stage() == RollDice::Stage::Leaving ? badgeSwell(dice.leftSeconds()) : 1.0f;
-  const float popped =
-      swell * Motion::along(Motion::Curve::Settle,
-                            std::min(1.0f, dice.shownSeconds() / RollDice::kSecondsPop));
-  // Both solid: a see-through hexagon's triangles blend twice along the
-  // edges they share, showing dark lines
-  constexpr Scene::Colour kInside{12, 18, 30, 255};
-  overlay.hexagon(x, y, (radius + 3) * popped, Palette::kHighlight); // (an amber edge)
-  overlay.hexagon(x, y, radius * popped, kInside);
-  const float words =
-      dice.stage() == RollDice::Stage::Showing
-          ? std::clamp((dice.shownSeconds() - RollDice::kSecondsPop) / kSecondsWordsIn, 0.0f, 1.0f)
-          : 1.0f;
-  if (words <= 0)
-    return;
-  const auto faded = [&](Scene::Colour c) { return fadedIn(c, words, kInside); };
   // The total over the two dice, the two lines together centred on the
   // hexagon by their letters' own pixels (Overlay::textCentred)
   const auto totalInk = Scene::Overlay::inkOf(total, big),
              pairInk = Scene::Overlay::inkOf(pair, small);
   const float height = totalInk.height + sizes.gap + pairInk.height;
-  overlay.textCentred(x, y - height / 2 + totalInk.height / 2, total, faded(Palette::kHighlight),
-                      big);
-  overlay.textCentred(x, y + height / 2 - pairInk.height / 2, pair, faded(Palette::kWords), small);
+  overlay.textCentred(x, y - height / 2 + totalInk.height / 2, total, Palette::kHighlight, big);
+  overlay.textCentred(x, y + height / 2 - pairInk.height / 2, pair, Palette::kWords, small);
 }
 } // namespace
 
@@ -86,7 +93,9 @@ std::array<DieShadow, 2> drawRollDice(const TopFrame &f, const RollDice &dice,
                                       const Scene::Transform &floor, BadgeSpot badge,
                                       bool outlined) {
   std::array<DieShadow, 2> shadows{};
-  if (dice.idle() || !f.pictures.die)
+  const bool inTheBadge =
+      dice.stage() == RollDice::Stage::Showing || dice.stage() == RollDice::Stage::Going;
+  if (dice.idle() || inTheBadge || !f.pictures.die)
     return shadows;
   const Dice::DiceTray &tray = dice.tray();
   const auto toFloat = [](cyclone::real r) { return static_cast<float>(static_cast<double>(r)); };
@@ -110,7 +119,7 @@ std::array<DieShadow, 2> drawRollDice(const TopFrame &f, const RollDice &dice,
     return shadows;
   }
   // Leaving: pulled under the badge by its beam, then up into it as light
-  const float seconds = dice.leftSeconds();
+  const float seconds = dice.stageSeconds();
   const RollExitPlaces places = rollExitPlaces(f.camera, f.width, f.height, floor, resting,
                                                kHalfDie, badge, dice.obstacles());
   for (std::size_t d = 0; d < 2; ++d) {
@@ -130,9 +139,9 @@ std::array<DieShadow, 2> drawRollDice(const TopFrame &f, const RollDice &dice,
   return shadows;
 }
 
-// The dice on the glass, in front of the board; once they've settled, the
-// roll in big words in the middle of the screen on a hexagon; then the dice
-// pulled under it and warped up into it (RollExit)
+// The dice on the glass, in front of the board; once they've been read,
+// pulled under a hexagon in the middle of the screen and warped up into it
+// (RollExit), the roll in big words on it as they arrive
 void drawRoll(const TopFrame &f, const RollDice &dice) {
   if (dice.idle() || !f.pictures.die)
     return;
@@ -146,8 +155,7 @@ void drawRoll(const TopFrame &f, const RollDice &dice) {
                         .y = middle ? (*middle)[1] : f.height / 2,
                         .radius = sizes.radius};
   drawRollDice(f, dice, glass, badge, false);
-  // (once they've settled)
-  if (dice.stage() != RollDice::Stage::Rolling && middle)
+  if (middle)
     rollWords(f, dice, *middle, sizes);
 }
 
@@ -171,8 +179,6 @@ BadgeSpot badgeSpotOf(const RollBadge &badge) {
 }
 
 void drawRollWords(const TopFrame &f, const RollDice &dice) {
-  if (dice.stage() == RollDice::Stage::Rolling || dice.idle())
-    return;
   const RollBadge badge = rollBadgeOnTable(f.width, f.height);
   const float g = badge.grown;
   rollWords(f, dice, {badge.x, badge.y},

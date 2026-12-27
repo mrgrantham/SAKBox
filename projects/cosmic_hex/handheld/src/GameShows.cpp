@@ -146,9 +146,67 @@ std::string movesOf(const TableSnapshot &snapshot) {
     words += (words.empty() ? "" : " / ") + snapshot.lastMoves[i];
   return words;
 }
+
+// The host's roll these moves bring, if they do (the last, of several)
+std::optional<std::pair<int, int>> hostRollIn(const TableSnapshot &snapshot) {
+  std::optional<std::pair<int, int>> roll;
+  if (snapshot.hostRolls)
+    for (const TableGame::Played &move : snapshot.played)
+      if (move.action.kind == Action::Kind::Roll)
+        roll = std::pair{move.action.a, move.action.b};
+  return roll;
+}
+// Whether they begin with it, as a roll that's just been made does. (A device
+// back after a while gets all it missed in one, and one that doesn't begin with
+// a roll isn't kept for it: the choice a show waits for can be among its moves)
+bool rollsFirst(const TableSnapshot &snapshot) {
+  return snapshot.hostRolls && !snapshot.played.empty() &&
+         snapshot.played.front().action.kind == Action::Kind::Roll;
+}
 } // namespace
 
 void GameShows::arrive(const TableSnapshot &snapshot) {
+  // (back: the words that waited for them off before what they bring)
+  if (game_.waitingSaid != 0 && snapshot.waitingFor != game_.waitingSaid)
+    endWaitingWords();
+  if constexpr (kThisPlatform.network)
+    if (!game_.kept.empty() || (game_.latest && rollsFirst(snapshot))) {
+      // (made for you, a bot standing in: Roll's button goes)
+      if (game_.latest && yourRollWaits() && bottomScreen_) {
+        bottomScreen_->update(game_.latest->state, game_.latest->moves, false, false);
+        touchChanged_ = true;
+      }
+      game_.kept.push_back(snapshot);
+      updateHolds();
+      return;
+    }
+  take(snapshot);
+}
+
+// The first of those kept taken, those after it a place up
+void GameShows::takeFirstKept() {
+  const TableSnapshot first = std::move(game_.kept.front());
+  game_.kept.erase(game_.kept.begin());
+  take(first);
+}
+
+// Each frame: those kept behind a roll taken in turn, each once what's before
+// it has shown and nothing else holds the game, as the table would have waited
+// (the host goes on after a while whatever these screens show); a roll's dice
+// thrown first, and it's taken as their number has been shown
+void GameShows::takeKept() {
+  while (!game_.kept.empty() && !game_.hostRoll && roll_.idle() && !stillShowing()) {
+    if (rollsFirst(game_.kept.front())) {
+      game_.hostRoll = hostRollIn(game_.kept.front());
+      game_.keptsRoll = true;
+      return;
+    }
+    takeFirstKept();
+  }
+}
+
+void GameShows::take(const TableSnapshot &snapshot) {
+  ++statesTaken_;
   tips_.restartWait();
   // (moves made: a choice answered is behind the game now)
   if (!snapshot.played.empty())
@@ -159,15 +217,15 @@ void GameShows::arrive(const TableSnapshot &snapshot) {
   // (whose turn it is now: the shows it brings at their pace)
   if (snapshot.state.turn != pacedTurn_)
     pace(snapshot.state.turn);
-  // (the host's roll, its dice thrown here to land on it: throwHostsDice)
-  if (kThisPlatform.network && snapshot.hostRolls)
-    for (const TableGame::Played &move : snapshot.played)
-      if (move.action.kind == Action::Kind::Roll)
-        game_.hostRoll = std::pair{move.action.a, move.action.b};
+  // (the host's roll, its dice thrown here to land on it: throwHostsDice; one
+  // kept has had them)
+  if constexpr (kThisPlatform.network)
+    if (!rollsFirst(snapshot) || !game_.latest)
+      if (const auto roll = hostRollIn(snapshot)) {
+        game_.hostRoll = roll;
+        game_.keptsRoll = false;
+      }
   const bool moved = startMotion(snapshot);
-  // (back: the words that waited for them off before what they bring)
-  if (game_.waitingSaid != 0 && snapshot.waitingFor != game_.waitingSaid)
-    endWaitingWords();
   startBanners(snapshot);
   startShows(snapshot);
   // (a show this brings waits at once while another has the stage: a find
@@ -492,7 +550,7 @@ bool GameShows::yourRollWaits(const TableSnapshot &snapshot) const {
 // screen the game looked stuck); then it goes the usual way
 void GameShows::promptForYourRoll() {
   const bool waits =
-      game_.latest && yourRollWaits(*game_.latest) && !rollAsked() && game_.latest->waitingFor == 0;
+      game_.latest && yourRollWaits() && !rollAsked() && game_.latest->waitingFor == 0;
   // (not before the shows the dice wait for: a find still to show waited
   // in turn for the banner, which holds until you roll, so neither came; nor
   // on the band of the words for someone away, going)
@@ -520,9 +578,9 @@ void GameShows::sayWhomItWaitsFor() {
   const bool toCome = stageTaken() || game_.homePay.current() || game_.discovery.waiting() ||
                       game_.cardPlay.current();
   const bool stillToShow = comingIn() || held(Hold::Start) || banner_.showing(g) ||
-                           !game_.banners.empty() || game_.hostRoll || diceOrTheirPayOut() ||
-                           piecesMoving() || game_.dealt.dealing(t) || game_.hand.showing(t) ||
-                           (toCome && !stageWaitsForGame());
+                           !game_.banners.empty() || game_.hostRoll || !game_.kept.empty() ||
+                           diceOrTheirPayOut() || piecesMoving() || game_.dealt.dealing(t) ||
+                           game_.hand.showing(t) || (toCome && !stageWaitsForGame());
   if (game_.latest->waitingFor == 0 || stillToShow) {
     game_.waitingWordsAt = g + kSecondsBetweenBanners;
     return;
@@ -551,9 +609,9 @@ bool GameShows::shownBeforeRoll() const {
 }
 
 // The dice: when the game waits for them, they're thrown into the glass
-// container (DiceTray), stepped once a frame until they settle, shown for
-// a moment, their faces sent to the table, and the container pulled off
-// the stage
+// container (DiceTray), stepped once a frame until they settle, pulled into
+// their badge, the roll's number shown on it, and only then their faces sent
+// to the table: nothing on the screens knows them before they've been seen
 void GameShows::throwDice() {
   if constexpr (kThisPlatform.network)
     sayWhomItWaitsFor();
@@ -596,14 +654,14 @@ void GameShows::throwDice() {
 // under them, and its dice were often never seen). Pressed before then, it's
 // kept till then, as on one device. Then anyone's roll, once it comes, is
 // thrown here to land on its faces (the shows before it first, as for any
-// roll), and its pay waits for the dice to go (updateRollPay)
+// roll), and what it brought is kept till their number's been shown (arrive)
 void GameShows::throwHostsDice() {
   if (!game_.latest)
     return;
   const TableSnapshot &latest = *game_.latest;
   const bool ready = !banner_.showing(gameNow()) && shownBeforeRoll();
   if (roll_.idle() && !game_.hostRoll && ready && game_.banners.empty() && rollAsked() &&
-      yourRollWaits(latest)) {
+      yourRollWaits()) {
     game_.rollAsked.reset();
     thrownSeed_ = latest.diceSeed;
     // (Roll's button goes once it's asked)
@@ -616,38 +674,53 @@ void GameShows::throwHostsDice() {
   }
   if (roll_.idle() && game_.hostRoll && ready) {
     // (how they fly is this device's own: a seed from where the game is)
+    const State &state = game_.keptsRoll ? game_.kept.front().state : latest.state;
     const auto seed =
-        static_cast<std::uint64_t>(latest.state.round) * 101u +
-        static_cast<std::uint64_t>(latest.state.turn) * 7u +
+        static_cast<std::uint64_t>(state.round) * 101u +
+        static_cast<std::uint64_t>(state.turn) * 7u +
         static_cast<std::uint64_t>(game_.hostRoll->first * 6 + game_.hostRoll->second);
     roll_.throwFrom(seed, gameNow(), game_.hostRoll, diceObstacles(Thrown::Roll));
     game_.hostRoll.reset();
     sound(SoundMoment::DiceThrow, {.show = ShowKind::Dice});
   }
   const DiceBefore before = diceBefore();
-  roll_.update(gameNow()); // (its faces the host's, already played)
+  const bool shown = roll_.update(gameNow()).has_value(); // (its faces the host's, played there)
   soundDice(before);
+  if (shown && std::exchange(game_.keptsRoll, false))
+    takeFirstKept();
 }
 
-GameShows::DiceBefore GameShows::diceBefore() const {
-  return {.rolling = roll_.stage() == RollDice::Stage::Rolling,
-          .left = roll_.stage() == RollDice::Stage::Leaving ? roll_.leftSeconds() : -1};
+bool GameShows::rollSeen() const {
+  return std::chrono::duration<double>(now_ - rollShownAt_).count() >= kSecondsRollSeen;
+}
+
+bool GameShows::goOnFromRoll() {
+  if (roll_.stage() != RollDice::Stage::Showing || !inGame_ || gameClock_.paused() || !rollSeen())
+    return false;
+  if (log_)
+    log_->skipped(true);
+  roll_.skip(gameNow());
+  return true;
 }
 
 // The dice's sounds this frame: each hit the physics heard (ImpactKnocks:
-// as loud as it was hard, panned to where it was), the roll once they
-// settle (or B took them there), and their warp once they've been leaving
-// that long (RollExit::kSoundAt; not if B took them away)
+// as loud as it was hard, panned to where it was), their warp once they've
+// been leaving that long (RollExit::kSoundAt; not if B took them away), and
+// the roll's result with its number, as they arrive (or B took them there)
 void GameShows::soundDice(DiceBefore before) {
   for (const Knock &knock : roll_.knocks())
     sound(
         SoundMoment::DiceKnock,
         {.loudness = knock.volume, .pan = knock.pan, .pitch = knock.pitch, .show = ShowKind::Dice});
-  if (before.rolling && roll_.stage() == RollDice::Stage::Showing)
-    sound(SoundMoment::RollResult, {.show = ShowKind::Dice});
-  if (roll_.stage() == RollDice::Stage::Leaving && before.left < RollExit::kSoundAt &&
-      roll_.leftSeconds() >= RollExit::kSoundAt)
+  const RollDice::Stage stage = roll_.stage();
+  const float left = before.stage == stage ? before.seconds : 0;
+  if (stage == RollDice::Stage::Leaving && left < RollExit::kSoundAt &&
+      roll_.stageSeconds() >= RollExit::kSoundAt)
     sound(SoundMoment::DiceWarp, {.show = ShowKind::Dice});
+  if (stage == RollDice::Stage::Showing && before.stage != stage) {
+    rollShownAt_ = now_;
+    sound(SoundMoment::RollResult, {.show = ShowKind::Dice});
+  }
 }
 
 // ------------------------------------------------------------- Each frame
@@ -659,6 +732,8 @@ void GameShows::frame() {
     noteTip(Tip::Trade);
   updateStart();
   sendYourMove();
+  if constexpr (kThisPlatform.network)
+    takeKept();
   throwDice();
   // (one show over the board at a time, in the order they came: each
   // waits while another has the stage)
@@ -916,8 +991,20 @@ void GameShows::updateHolds() {
           toComeHolds && game_.homePay.current() && !game_.homePay.waitingForGame(t));
   holdFor(Hold::RollPay, game_.rollPay.waiting() || game_.rollPay.moving(t));
   holdFor(Hold::CardPlay, toComeHolds && game_.cardPlay.current() != nullptr);
-  holdFor(Hold::Stage, (game_.latest && piecesMoving()) || banner_.moving(gameNow()) ||
-                           (toComeHolds && !game_.banners.empty()));
+  // (and while a roll's kept, or what came after it: takeKept)
+  holdFor(Hold::Stage, stageStillMoves() || !game_.kept.empty());
+}
+
+// The board's pieces moving, or a banner sweeping or waiting for the stage
+bool GameShows::stageStillMoves() const {
+  return (game_.latest && piecesMoving()) || banner_.moving(gameNow()) ||
+         (!stageWaitsForGame() && !game_.banners.empty());
+}
+
+// Whether anything here holds the game, but for what's kept (takeKept)
+bool GameShows::stillShowing() const {
+  constexpr auto kStage = static_cast<std::uint8_t>(Hold::Stage);
+  return stageStillMoves() || game_.youPaused || (game_.holds & ~kStage) != 0;
 }
 
 // Whether a show over the board has the stage, from its start (a find's,
@@ -1191,9 +1278,12 @@ void GameShows::skip(bool pressed) {
   banner_.hurry(gameNow());  // (a prompt waiting for you stays)
   bannerHurried();           // (those waiting still to come, each after its gap)
   game_.tradeArrival.skip(); // (the trade screen in place)
+  // (the roll's number at once; and on from it, but not from one that's only
+  // just come, B pressed for the dice before it)
   const DiceBefore before = diceBefore();
-  roll_.skip(gameNow());
-  // (only the ending's sound of what was cut short: the roll)
+  if (!pressed || before.stage != RollDice::Stage::Showing || rollSeen())
+    roll_.skip(gameNow());
+  // (only the ending's sound of what was cut short: the roll's)
   soundDice(before);
   if (dealtWaits)
     game_.dealt.waitFor(showsNow());

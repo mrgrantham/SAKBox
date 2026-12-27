@@ -265,10 +265,17 @@ void ScreenPadd::frame() {
   // its end, once the input has done what it does: ShipCloseUp)
   const bool anyInput =
       pressed.pressedBits() != 0 || (touch.down && !touchWasDown_) || desktopPressed;
-  handleButtons(pressed, zooming);
-  handleTouch(touch);
-  if (anyInput)
-    shows_.endCloseUp();
+  // (all of them but START, while a roll's number shows: on with the game,
+  // the press used for nothing else)
+  if (anyInput && !pressed.pressed(Input::Button::Start) &&
+      flow_.screen() == ScreenFlow::Screen::Game && shows_.goOnFromRoll()) {
+    pressUsed(touch);
+  } else {
+    handleButtons(pressed, zooming);
+    handleTouch(touch);
+    if (anyInput)
+      shows_.endCloseUp();
+  }
   followTouchPanel();
   profile_.frameStarted();
   {
