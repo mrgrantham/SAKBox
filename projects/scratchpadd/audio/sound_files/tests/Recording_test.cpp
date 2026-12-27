@@ -139,6 +139,17 @@ TEST(RecordingTest, LengthsThatLie) {
   EXPECT_EQ(readOk(Wav{.samples = samples, .saysBytes = 20}.bytes()).samples.size(), 10u);
 }
 
+// A chunk before the samples (a program's name, a date) is passed over, with
+// the byte that pads one of an odd length, which that length doesn't count
+TEST(RecordingTest, AChunkBeforeTheSamples) {
+  const std::vector<double> samples = tone(440, 0.05, 48000);
+  for (const Bytes &before : {Bytes{1}, Bytes{1, 2}, Bytes{1, 2, 3}}) {
+    const Recording read = readOk(Wav{.samples = samples, .before = before}.bytes());
+    ASSERT_EQ(read.samples.size(), samples.size()) << before.size();
+    EXPECT_NEAR(read.samples[100], samples[100], 0.0001);
+  }
+}
+
 // Cut at each byte, and each byte of its header changed: read or refused with
 // a reason, nothing past its end touched (--config=asan-ubsan says if so)
 TEST(RecordingTest, CutAndCorruptFiles) {

@@ -303,6 +303,20 @@ TEST(SoundsFolderTest, AMadeSoundNothingPlaysIsntCarried) {
   EXPECT_EQ(soundNamed(folder.packed(Platform::Ds), "place"), nullptr);
 }
 
+// A file at fewer samples a second than a DS plays at stays so there, where
+// they're memory: how the README says to save a third
+TEST(SoundsFolderTest, AFileAtALowerRateStaysSmallOnADs) {
+  Folder folder;
+  folder.addTone("tap.wav", 700, 0.12, 8000);
+  const Packed ds = folder.packed(Platform::Ds), threeDs = folder.packed(Platform::ThreeDs);
+  const PackedSound *small = soundNamed(ds, "tap.wav"), *full = soundNamed(threeDs, "tap.wav");
+  ASSERT_TRUE(small && full);
+  EXPECT_EQ(small->rate, 8000u);
+  EXPECT_NEAR(small->seconds, 0.12, 0.001);
+  EXPECT_NEAR(static_cast<double>(small->bytes.size()), 0.12 * 8000 / 2, 8);
+  EXPECT_EQ(full->rate, 32728u);
+}
+
 // What a file takes of its platform's share: on a DS its 4 bits a sample; on a
 // desktop as the mixer holds it; on a 3DS, with little memory and the program
 // in it, its 16 bits there as well
@@ -510,6 +524,17 @@ TEST(SoundsFolderTest, WhatNoPlatformCanPlayIsSaid) {
   for (const Platform platform : kPlatforms) {
     EXPECT_TRUE(has(saidOf({1, 2, 3}, platform), "title.mid isn't a MIDI file"));
     EXPECT_TRUE(has(saidOf(midiOf({60}, 1300), platform), "title.mid is"));
+  }
+  // (a note and its end, over and over, a twentieth of a second each)
+  const auto events = [](int notes) {
+    return SoundTestFiles::Midi{.tracks = {chords({60}, notes)}, .division = 4800}.bytes();
+  };
+  for (const Platform platform : {Platform::ThreeDs, Platform::Desktop}) {
+    EXPECT_TRUE(has(saidOf(events(10001), platform),
+                    "title.mid has 20,002 events, and a tune can have 20,000: make it shorter"));
+    Folder most;
+    most.add("title.mid", events(10000));
+    most.packed(platform);
   }
   std::vector<int> keys;
   for (int key = 30; key < 79; ++key)

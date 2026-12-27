@@ -35,6 +35,7 @@ struct Wav {
   bool floating = false, extensible = false;
   std::optional<std::uint32_t> saysBytes = {}, saysRate = {}; // (a header that lies)
   std::optional<int> saysChannels = {}, saysFormat = {}, saysFrameBytes = {};
+  Bytes before = {}; // (a chunk before the samples': what a program says of the file)
 
   Bytes bytes() const {
     Bytes data;
@@ -67,6 +68,12 @@ struct Wav {
       put(out, 0, 4);
       put(out, static_cast<std::uint64_t>(format), 2);
       put(out, 0, 14);
+    }
+    if (!before.empty()) {
+      put(out, "LIST");
+      put(out, before.size(), 4);
+      out.insert(out.end(), before.begin(), before.end());
+      put(out, 0, static_cast<int>(before.size() % 2)); // (padded to an even length)
     }
     put(out, "data");
     put(out, saysBytes.value_or(static_cast<std::uint32_t>(data.size())), 4);
