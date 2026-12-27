@@ -4,10 +4,12 @@
 // twice, as basis's Driven_test is: with threads and without.
 #include <ScratchPadd/MemoryStats.hpp>
 #include <ScratchPadd/ScratchPadd.hpp>
+#include <ScratchPadd/WorkQueue.hpp>
 
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -17,6 +19,8 @@
 namespace {
 
 namespace MS = ScratchPadd::MemoryStats;
+// (its std::function's size is the library's: 64 bytes with Microsoft's)
+constexpr std::size_t kJobBytes = sizeof(ScratchPadd::WorkQueue::Job);
 
 class MainThreadPadd : public ScratchPadd::Base {
 public:
@@ -97,7 +101,7 @@ TEST(WorkQueueMemoryTest, AJobAPassAllocatesOnce) {
   app.passes(100);
   const MS::Counts counts = reader.take().all;
   EXPECT_LE(counts.allocations, 100u);
-  EXPECT_LE(counts.bytesAllocated, 100u * 64); // (each a job's size, no more)
+  EXPECT_LE(counts.bytesAllocated, 100u * kJobBytes); // (no more)
   EXPECT_EQ(app.padd().frames, 103);
 }
 
@@ -130,5 +134,6 @@ TEST(WorkQueueMemoryTest, ABurstsRoomIsGivenBack) {
   app.passes(1);
   EXPECT_GT(reader.take().all.inUse - before, 1000 * 16);
   app.passes(3);
-  EXPECT_LE(reader.take().all.inUse - before, 64); // (the next frame's job at most)
+  // (the next frame's job at most)
+  EXPECT_LE(reader.take().all.inUse - before, static_cast<std::int64_t>(kJobBytes));
 }

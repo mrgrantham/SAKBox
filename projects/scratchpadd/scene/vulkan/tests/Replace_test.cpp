@@ -125,7 +125,11 @@ protected:
     const std::vector<Colour> pixels(static_cast<std::size_t>(kSide * rows), colour);
     EXPECT_TRUE(renderer_->replace(texture_, TextureImage{kSide, rows, pixels}, firstRow));
   }
-  Colour middle() const { return Desktop::readPixel(*renderer_, 80, 60); }
+  // (the window's own size: Windows makes none as narrow as was asked for)
+  Colour middle() const {
+    return Desktop::readPixel(*renderer_, static_cast<float>(display_.width()) / 2,
+                              static_cast<float>(display_.height()) / 2);
+  }
 
   Display display_{160, 120, "Replace_test", false};
   std::optional<Renderer> renderer_;
