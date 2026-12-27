@@ -12,10 +12,12 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <chrono>
 #include <cstdlib>
 #include <functional>
 #include <limits>
 #include <span>
+#include <thread>
 
 using namespace ScratchPadd::Scene;
 
@@ -851,8 +853,14 @@ TEST_F(RendererTest, ShowingAFrameLeavesTheWindowWhereItIs) {
     glfwGetWindowPos(display.glfw(), &at[0], &at[1]);
     return at;
   };
-  glfwSetWindowPos(display.glfw(), 120, 90);
-  display.pollEvents();
+  constexpr std::array<int, 2> kAsked{120, 90};
+  glfwSetWindowPos(display.glfw(), kAsked[0], kAsked[1]);
+  // (on Linux the window manager moves it, a moment after it's asked; one that
+  // puts it somewhere else has had its time to by then)
+  for (int tries = 0; tries < 100 && place() != kAsked; ++tries) {
+    display.pollEvents();
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
   const std::array<int, 2> before = place();
   for (int i = 0; i < 3; ++i) {
     frame([] {}, {});
