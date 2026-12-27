@@ -198,10 +198,16 @@ public:
   // before it); the touch panel following it. (Between devices, a roll the
   // host threw is kept with all that comes after it till its number has been
   // shown here, then each taken as what's before it has shown: nothing drawn
-  // from the game tells the roll early)
+  // from the game tells the roll early. A device far behind goes straight to
+  // the last roll: kRollsFarBehind)
   void arrive(const TableSnapshot &snapshot);
   // How many have been taken: the stage has something new to show since
   std::uint64_t statesTaken() const { return statesTaken_; }
+  // The rolls still to show here that make a device far behind the game, back
+  // after a while away: it's caught up at once (catchUp). One or two it shows
+  // whole, however late: two wait now and then on a device that's only slow, or
+  // whose person looked at a view for a moment, and three never did
+  static constexpr int kRollsFarBehind = 3;
   // Each frame: the views you opened followed, the start's steps, the
   // dice, and every show moved on
   void frame();
@@ -354,6 +360,8 @@ private:
   void take(const TableSnapshot &snapshot);
   void takeFirstKept();
   void takeKept();
+  TableSnapshot takeAsItIs(std::size_t missed);
+  void catchUp();
   bool startMotion(const TableSnapshot &snapshot);
   ShipCloseUp closeUpFor(const TableSnapshot &snapshot, const BoardMotion &motion) const;
   std::optional<ShowCamera::Flying> flyingClose() const;
@@ -474,6 +482,8 @@ private:
     std::vector<TableSnapshot> kept;
     // ...the first's roll, its dice still to throw here, landing on it
     std::optional<std::pair<int, int>> hostRoll;
+    // ...how many after the last roll were missed too, to leave out (catchUp)
+    std::size_t missedAfterRoll = 0;
     std::optional<Action> moveWaiting; // (your move, sent once the pieces have landed)
     bool rollPrompted = false;         // (the banner says ROLL THE DICE, until you do)
     // Whom the banner says the game waits for (TableSnapshot::waitingFor; 0:

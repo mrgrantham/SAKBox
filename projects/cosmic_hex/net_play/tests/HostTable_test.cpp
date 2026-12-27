@@ -623,11 +623,11 @@ TEST(HostTableTest, ADeviceBackIsToldOnlyWhatItMissed) {
 }
 
 // What a device back in the game missed is told as it was just before the last
-// roll it missed, and then from that roll on: the roll's first of its moves, so
-// its number can be shown before anything tells it, and nothing that came before
-// it says what it was, nor asks its person for what's been made since
+// roll it missed, then that roll, then what came after it: its number can be
+// shown before anything tells it, and nothing on the way asks its person for
+// what's been made since
 TEST(HostTableTest, TheLastRollMissedIsToldByItself) {
-  int rolls = 0;
+  int rolls = 0, goneOn = 0;
   for (int away = 10; away <= 200; away += 10) {
     DirectTable table({.seed = 9, .botTakesOverAfter = 1s});
     table.start();
@@ -655,18 +655,28 @@ TEST(HostTableTest, TheLastRollMissedIsToldByItself) {
       continue;
     }
     ++rolls;
-    ASSERT_EQ(told.size(), 2u) << away;
-    constexpr auto kAction = &Handheld::TableGame::Played::action;
-    EXPECT_TRUE(std::ranges::equal(told[0].played, std::ranges::subrange(missed.begin(), last), {},
-                                   kAction, kAction));
-    EXPECT_TRUE(std::ranges::equal(told[1].played, std::ranges::subrange(last, missed.end()), {},
-                                   kAction, kAction));
+    const bool more = last + 1 != missed.end();
+    goneOn += more ? 1 : 0;
+    ASSERT_EQ(told.size(), more ? 3u : 2u) << away;
+    const auto same = [](const Handheld::TableSnapshot &one, auto from, auto to) {
+      constexpr auto kAction = &Handheld::TableGame::Played::action;
+      return std::ranges::equal(one.played, std::ranges::subrange(from, to), {}, kAction, kAction);
+    };
+    EXPECT_TRUE(same(told[0], missed.begin(), last)) << away;
+    EXPECT_TRUE(same(told[1], last, last + 1)) << away;
+    if (more) {
+      EXPECT_TRUE(same(told[2], last + 1, missed.end())) << away;
+    }
     EXPECT_EQ(told[0].state.phase, Phase::RollDraw) << away;
-    EXPECT_LE(told[0].turnsEnded, told[1].turnsEnded) << away;
-    EXPECT_FALSE(told[0].yourMove || told[0].waitingForDice) << away;
-    EXPECT_TRUE(told[0].moves.empty()) << away;
+    EXPECT_NE(told[1].state.phase, Phase::RollDraw) << away;
+    for (std::size_t i = 0; i + 1 < told.size(); ++i) {
+      EXPECT_LE(told[i].turnsEnded, told[i + 1].turnsEnded) << away;
+      EXPECT_FALSE(told[i].yourMove || told[i].waitingForDice) << away;
+      EXPECT_TRUE(told[i].moves.empty()) << away;
+    }
   }
   EXPECT_GE(rolls, 8);
+  EXPECT_GE(goneOn, 6);
 }
 
 // An app closed and opened again, joining its game (a new seat, which knows

@@ -606,7 +606,7 @@ void playWithPeopleAway(std::uint64_t seed) {
     for (const std::unique_ptr<Device> &any : table.devices) {
       const int before = any->movesMade;
       ASSERT_TRUE(
-          table.playUntil([&] { return table.host.over() || any->movesMade > before; }, 300s))
+          table.playUntil([&] { return table.host.over() || any->movesMade > before; }, 120s))
           << "time " << time << ": away as " << static_cast<int>(how) << " for " << away.count()
           << " ms from move " << from << ", stopped at " << table.host.moves();
     }
@@ -627,4 +627,65 @@ TEST(ScreensBetweenDevicesTest, EveryoneGetsToTheirTurnHoweverTheyWereAway) {
     SCOPED_TRACE("seed " + std::to_string(seed));
     playWithPeopleAway(seed);
   }
+}
+
+namespace {
+// How far a game has got: its turns so far, and whether this one's been rolled
+int turnsInto(const State &state) {
+  return state.round * state.players + (state.turn - state.first + state.players) % state.players;
+}
+bool hasGotTo(const State &state, const State &there) {
+  const int turns = turnsInto(state), wanted = turnsInto(there);
+  return turns > wanted ||
+         (turns == wanted && (state.phase != Phase::RollDraw || there.phase == Phase::RollDraw));
+}
+} // namespace
+
+// A person back after minutes away, their device asleep or its link lost and a
+// bot standing in: where the game was as they came back is on their screens in
+// about 10 s, however long they were away, the last roll before it seen (it took
+// half a minute for each minute away, every roll and show of them played); and
+// from there they see the game as the host has it
+TEST(ScreensBetweenDevicesTest, ADeviceFarBehindIsSoonWhereTheGameIs) {
+  int returns = 0;
+  for (const Away how : {Away::Asleep, Away::LinkLost}) {
+    for (const std::chrono::seconds away : {180s, 400s, 600s}) {
+      for (std::uint64_t seed = 1; seed <= 6; ++seed) {
+        SCOPED_TRACE("seed " + std::to_string(seed) + ", away as " +
+                     std::to_string(static_cast<int>(how)) + " for " +
+                     std::to_string(away.count()) + " s");
+        Table table(
+            {.seed = seed, .botTakesOverAfter = 5s, .seats = 3 + static_cast<int>(seed % 2)});
+        Device &device = *table.devices[0];
+        ASSERT_TRUE(table.playPast(1)); // (the start's placing over)
+        const int left = turnsInto(device.shows.latest()->state);
+        table.leave(1, how, away);
+        if (table.host.over())
+          continue;
+        const State there = table.host.game()->state();
+        ASSERT_GT(turnsInto(there) - left, GameShows::kRollsFarBehind);
+        ++returns;
+        const Time back = table.now();
+        std::optional<Clock::duration> took;
+        int numbers = 0;
+        bool showing = false;
+        while (!took && table.now() - back < 60s) {
+          table.playFor(5ms);
+          const bool number = device.shows.roll().stage() == Handheld::RollDice::Stage::Showing;
+          numbers += number && !std::exchange(showing, number) ? 1 : 0;
+          showing = number;
+          if (hasGotTo(device.shows.latest()->state, there))
+            took = table.now() - back;
+        }
+        ASSERT_TRUE(took.has_value());
+        EXPECT_LT(*took, 13s);
+        EXPECT_EQ(numbers, 1);
+        const auto level = [&] {
+          return device.shows.latest()->state == device.seat.view() && !device.shows.showsPlaying();
+        };
+        EXPECT_TRUE(table.playUntil([&] { return table.host.over() || level(); }));
+      }
+    }
+  }
+  EXPECT_GE(returns, 24);
 }

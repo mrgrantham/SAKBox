@@ -120,9 +120,9 @@ public:
   // Whether there's something to tell the screens since the snapshot they
   // last took: a move, their person's turn come or gone, whom the game waits
   // for, its end; and the game as it is, with the moves made since. With a roll
-  // among those, and moves before it (its link gone a while, say), it's as it
-  // was before the last roll first, and the screens are behind still: they show
-  // a roll's number before anything tells it, so it's to come first of its moves
+  // among those and others (its link gone a while, say), it's as it was before
+  // the last roll first, then with that roll, and the screens are behind still:
+  // they show a roll's number before anything tells it, so it's to come by itself
   bool screensBehind() const;
   Handheld::TableSnapshot takeSnapshot();
 
@@ -186,8 +186,9 @@ private:
   std::uint32_t notTaken_ = 0; // (how many weren't)
   std::optional<Told> told_;
   std::size_t playedTold_ = 0;
-  // The game as it was before the last roll, if they've still to have it
-  std::optional<Handheld::TableSnapshot> beforeLastRoll_;
+  // The game as it was on the way to now, if they've still to have it: before
+  // the last roll, and with it
+  std::vector<Handheld::TableSnapshot> onTheWay_;
 };
 
 } // namespace CosmicHex::NetPlay

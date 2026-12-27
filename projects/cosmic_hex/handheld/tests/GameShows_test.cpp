@@ -4,6 +4,7 @@
 // before them, banners queuing on one band, and B ending what animates but
 // not what's still to come (the README's "Every show is seen whole"); and
 // their sounds, each with its picture (the README's Sound)
+#include <CosmicHex/Handheld/BoardButtons.hpp>
 #include <CosmicHex/Handheld/BoardPieces.hpp>
 #include <CosmicHex/Handheld/BoardView.hpp>
 #include <CosmicHex/Handheld/BottomScreen.hpp>
@@ -1984,6 +1985,253 @@ TEST(GameShowsTest, ACardPlayedBehindTheStarDoesntHoldUpItsChoice) {
     stage.frame();
   }
   EXPECT_EQ(screen.mode(), BottomScreen::Mode::Resources);
+}
+
+namespace {
+// `turns` turns a device missed, from seat 1's on, as the host sent them: each
+// its roll, which pays you, a card played, then its end and the next home's
+// pay. The last left at its roll
+std::vector<TableSnapshot> turnsMissed(int turns, State state = mainPart(1)) {
+  std::vector<TableSnapshot> missed;
+  for (int turn = 0; turn < turns; ++turn) {
+    const int player = state.turn;
+    state.player[0].resources[0] += 2;
+    missed.push_back(fromTheHost(state, {{player, {Kind::Roll, 1 + turn % 6, 1 + turn % 5}}}));
+    if (turn + 1 == turns)
+      break;
+    missed.push_back(fromTheHost(state, {{player, {Kind::PlayEnforcer}}}));
+    state.turn = player % 3 + 1;
+    missed.push_back(
+        fromTheHost(state, {{player, {Kind::EndTurn}}, {state.turn, kHomePaysMinerals.action}}));
+  }
+  return missed;
+}
+// ...all in one state but the last roll, as a seat's table tells what it missed
+// while its link was lost (SeatTable::takeSnapshot)
+std::vector<TableSnapshot> toldAtOnce(const std::vector<TableSnapshot> &missed) {
+  TableSnapshot before = missed[missed.size() - 2];
+  before.played.clear();
+  for (const TableSnapshot &one : missed)
+    if (&one != &missed.back())
+      before.played.insert(before.played.end(), one.played.begin(), one.played.end());
+  return {before, missed.back()};
+}
+// The rolls whose numbers show till nothing's left to
+std::vector<std::pair<int, int>> numbersShown(Stage &stage, double seconds) {
+  std::vector<std::pair<int, int>> numbers;
+  bool showing = false;
+  EXPECT_TRUE(stage.framesUntil(
+      [&] {
+        const bool now = stage.shows.roll().stage() == RollDice::Stage::Showing;
+        if (now && !showing)
+          numbers.push_back(stage.shows.roll().rolled());
+        showing = now;
+        return !stage.shows.holding();
+      },
+      seconds));
+  return numbers;
+}
+} // namespace
+
+// A device back after a while, many rolls behind: it's up to date in seconds
+// however many it missed, only the last roll shown, with what it paid. One or
+// two behind, as a slow device gets while it's played on, shows them all
+TEST(GameShowsTest, BetweenDevicesOnlyTheLastRollIsShownFarBehind) {
+  for (const bool atOnce : {false, true}) {
+    for (const int turns : {1, 2, 3, 4, 60}) {
+      if (atOnce && turns < 3)
+        continue; // (what a lost link missed: one missed and the last, shown as they are)
+      SCOPED_TRACE(std::to_string(turns) + (atOnce ? " turns told at once" : " turns"));
+      Stage stage(true);
+      BottomScreen screen(256, 192);
+      stage.shows.setBottomScreen(&screen);
+      stage.arrive(fromTheHost(mainPart(1)));
+      stage.framesFor(3);
+      const std::vector<TableSnapshot> missed = turnsMissed(turns);
+      const TableSnapshot &last = missed.back();
+      for (const TableSnapshot &one : atOnce ? toldAtOnce(missed) : missed)
+        stage.arrive(one);
+      const double back = stage.now;
+      const auto numbers = numbersShown(stage, 60);
+      const Action &roll = last.played.front().action;
+      const bool far = turns >= GameShows::kRollsFarBehind;
+      EXPECT_EQ(numbers.size(), far ? 1u : missed.size() / 3 + 1);
+      ASSERT_FALSE(numbers.empty());
+      EXPECT_EQ(numbers.back(), (std::pair{roll.a, roll.b}));
+      if (far) {
+        EXPECT_LT(stage.now - back, 10);
+      }
+      EXPECT_EQ(stage.shows.latest()->state, last.state);
+      EXPECT_EQ(stage.entries(ShowKind::CardPlay).size(), far ? 0u : numbers.size() - 1);
+    }
+  }
+}
+
+// ...and what came after that roll while it was away is left out too: once its
+// pay has shown, the game is as it was as they came back, whose turn it is said
+TEST(GameShowsTest, BetweenDevicesFarBehindTheTurnNowIsNext) {
+  for (const bool atOnce : {false, true}) {
+    SCOPED_TRACE(atOnce ? "told at once" : "each by itself");
+    Stage stage(true);
+    stage.arrive(fromTheHost(mainPart(1)));
+    stage.framesFor(3);
+    std::vector<TableSnapshot> missed = turnsMissed(7);
+    const TableSnapshot roll = missed.back();
+    const std::vector<TableGame::Played> after{
+        {1, {Kind::PlayEnforcer}}, {1, {Kind::PlayEnforcer}}, {1, {Kind::EndTurn}}};
+    State now = roll.state;
+    now.turn = 2;
+    now.player[2].badges += 1;
+    if (atOnce) {
+      missed = toldAtOnce(missed);
+      missed.push_back(fromTheHost(now, after));
+    } else {
+      for (const TableGame::Played &move : after)
+        missed.push_back(fromTheHost(move.action.kind == Kind::EndTurn ? now : roll.state, {move}));
+    }
+    for (const TableSnapshot &one : missed)
+      stage.arrive(one);
+    const double back = stage.now;
+    // (the cards it paid you dropping in first, not cut short)
+    ASSERT_TRUE(stage.framesUntil([&] { return stage.shows.latest()->state == roll.state; }));
+    ASSERT_TRUE(stage.framesUntil([&] { return stage.shows.latest()->state == now; }));
+    EXPECT_LT(stage.now - back, 11);
+    EXPECT_FALSE(stage.shows.rollPay().waiting());
+    EXPECT_TRUE(stage.shows.banner().moving(stage.shows.gameNow()));
+    EXPECT_EQ(stage.shows.scorePops().badge(2, now.player[2].badges - 1, stage.shows.showsNow()),
+              1);
+    ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
+    EXPECT_TRUE(stage.entries(ShowKind::CardPlay).empty());
+    ASSERT_FALSE(stage.entries(ShowKind::Hand).empty());
+    for (const ShowLog::Entry &entry : stage.entries(ShowKind::Hand))
+      EXPECT_EQ(entry.cut(), ShowLog::Cut::None);
+    // (and what comes from then on is shown)
+    stage.arrive(fromTheHost(now, {{2, {Kind::PlayEnforcer}}}));
+    stage.frame();
+    EXPECT_NE(stage.shows.cardPlay().current(), nullptr);
+  }
+}
+
+// ...what it missed is as it is at once: the game as it was just before that
+// last roll, whose turn it is said, and nothing of the turns before moving,
+// queued or heard. Its number still tells nothing early
+TEST(GameShowsTest, BetweenDevicesFarBehindTheGameIsAsItIsAtOnce) {
+  Stage stage(true);
+  BottomScreen screen(256, 192);
+  stage.shows.setBottomScreen(&screen);
+  stage.arrive(fromTheHost(mainPart(1)));
+  stage.framesFor(3);
+  const std::vector<TableSnapshot> missed = turnsMissed(8);
+  const State &before = missed[missed.size() - 2].state;
+  // (the first of them under way as the rest come: its dice out)
+  stage.arrive(missed.front());
+  ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.roll().idle(); }));
+  for (const TableSnapshot &one : missed)
+    if (&one != &missed.front())
+      stage.arrive(one);
+  const std::size_t heard = stage.soundLog.entries().size();
+  stage.frame();
+  EXPECT_TRUE(stage.shows.roll().idle());
+  EXPECT_EQ(stage.shows.latest()->state, before);
+  EXPECT_EQ(stage.shows.homePay().current(), nullptr);
+  EXPECT_EQ(stage.shows.cardPlay().current(), nullptr);
+  EXPECT_FALSE(stage.shows.hand().queued());
+  EXPECT_FALSE(stage.shows.rollPay().waiting());
+  EXPECT_FALSE(stage.shows.piecesMoving());
+  EXPECT_TRUE(stage.shows.holding()); // (the last roll still to show)
+  // (that banner's sound alone)
+  ASSERT_EQ(stage.soundLog.entries().size(), heard + 1);
+  EXPECT_EQ(stage.soundLog.entries().back().moment, SoundMoment::Banner);
+  ASSERT_TRUE(stage.shows.banner().moving(stage.shows.gameNow()));
+  ASSERT_TRUE(stage.framesUntil([&] {
+    if (stage.shows.roll().stage() != RollDice::Stage::Going) {
+      EXPECT_EQ(stage.shows.latest()->state, before) << "at " << stage.now;
+    }
+    return stage.shows.roll().stage() == RollDice::Stage::Going;
+  }));
+  EXPECT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
+  EXPECT_EQ(stage.shows.latest()->state, missed.back().state);
+}
+
+// The last roll missed was yours, a bot's for you: it isn't asked for as you come
+// back, on the banner or the touch panel
+TEST(GameShowsTest, BetweenDevicesARollMissedIsntAskedFor) {
+  Stage stage(true);
+  BottomScreen screen(256, 192);
+  stage.shows.setBottomScreen(&screen);
+  stage.arrive(fromTheHost(mainPart(1)));
+  stage.framesFor(3);
+  std::vector<TableSnapshot> missed = turnsMissed(6);
+  missed.push_back(yourRollFromTheHost({kTurnBeforeEnded}));
+  missed.push_back(hostsRoll(0, 2, 6));
+  for (const TableSnapshot &one : missed)
+    stage.arrive(one);
+  ASSERT_TRUE(stage.framesUntil([&] {
+    EXPECT_EQ(screen.buttonAt(BoardButtons::Button::Roll), std::nullopt) << "at " << stage.now;
+    EXPECT_FALSE(stage.shows.yourRollWaits()) << "at " << stage.now;
+    return stage.shows.roll().stage() == RollDice::Stage::Showing;
+  }));
+  EXPECT_EQ(stage.shows.roll().rolled(), (std::pair{2, 6}));
+}
+
+// A device behind a view, or its pause menu: the game stays as they left it
+// till it's closed, and is caught up with then
+TEST(GameShowsTest, BetweenDevicesNothingIsCaughtUpWithBehindAMenu) {
+  Stage stage(true);
+  stage.arrive(fromTheHost(mainPart(1)));
+  stage.framesFor(3);
+  stage.shows.setInGame(false);
+  stage.shows.holdFor(GameShows::Hold::Menu, true);
+  const std::vector<TableSnapshot> missed = turnsMissed(8);
+  for (const TableSnapshot &one : missed)
+    stage.arrive(one);
+  stage.framesFor(5);
+  EXPECT_EQ(stage.shows.latest()->state, mainPart(1));
+  stage.shows.setInGame(true);
+  stage.shows.holdFor(GameShows::Hold::Menu, false);
+  EXPECT_EQ(numbersShown(stage, 10).size(), 1u);
+  EXPECT_EQ(stage.shows.latest()->state, missed.back().state);
+}
+
+// The final round begun among the turns missed: its music plays, and the turn
+// now is that player's last, though its banner's been and gone
+TEST(GameShowsTest, BetweenDevicesTheFinalRoundIsntMissed) {
+  Stage stage(true);
+  stage.arrive(fromTheHost(mainPart(1)));
+  stage.framesFor(3);
+  std::vector<TableSnapshot> missed = turnsMissed(5);
+  for (std::size_t i = 4; i < missed.size(); ++i)
+    missed[i].state.finalRound = true;
+  for (const TableSnapshot &one : missed)
+    stage.arrive(one);
+  stage.frame();
+  EXPECT_EQ(stage.sounds.tunePlaying(), Tune::FinalRound);
+  const auto banners = bannersUntilLetGo(stage);
+  ASSERT_EQ(banners.size(), 1u);
+  EXPECT_EQ(banners[0].first, namesOf(true).upperOf(missed.back().state.turn) + "'S LAST TURN");
+}
+
+// Your choice at the end of all you missed opens, once its show has shown it
+TEST(GameShowsTest, BetweenDevicesYourChoiceComesAfterAllYouMissed) {
+  Stage stage(true);
+  BottomScreen screen(256, 192);
+  stage.shows.setBottomScreen(&screen);
+  TableSnapshot choosing = yourChoiceAt(Phase::HomeIncome);
+  State before = choosing.state;
+  before.phase = Phase::Main;
+  before.turn = 1;
+  stage.arrive(fromTheHost(before));
+  stage.framesFor(3);
+  std::vector<TableSnapshot> missed = turnsMissed(9, before);
+  choosing.hostRolls = true;
+  choosing.played = {{missed.back().state.turn, {Kind::EndTurn}},
+                     {choosing.state.turn, {Kind::RollHomeDie, kResources}}};
+  missed.push_back(choosing);
+  for (const TableSnapshot &one : missed)
+    stage.arrive(one);
+  EXPECT_TRUE(
+      stage.framesUntil([&] { return screen.mode() == BottomScreen::Mode::Resources; }, 15));
+  EXPECT_EQ(stage.shows.latest()->state, choosing.state);
 }
 
 // CHOOSE A RESOURCE seen for one frame (0.02 s, in many scripted games):

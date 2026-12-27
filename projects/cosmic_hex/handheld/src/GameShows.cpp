@@ -172,7 +172,9 @@ void GameShows::arrive(const TableSnapshot &snapshot) {
   if (game_.waitingSaid != 0 && snapshot.waitingFor != game_.waitingSaid)
     endWaitingWords();
   if constexpr (kThisPlatform.network)
-    if (!game_.kept.empty() || (game_.latest && rollBrought(snapshot))) {
+    // (rolls missed, come in one state, too: how far behind these screens are
+    // is for all that comes with it to say, the next frame)
+    if (!game_.kept.empty() || (game_.latest && hostRollsIn(snapshot) > 0)) {
       // (made for you, a bot standing in: Roll's button goes)
       if (game_.latest && yourRollWaits() && bottomScreen_) {
         bottomScreen_->update(game_.latest->state, game_.latest->moves, false, false);
@@ -190,6 +192,60 @@ void GameShows::takeFirstKept() {
   const TableSnapshot first = std::move(game_.kept.front());
   game_.kept.erase(game_.kept.begin());
   take(first);
+}
+
+// A device far behind the game (kRollsFarBehind): someone back wants to know
+// where the game is and whether it's their turn, not to watch every roll they
+// missed. So the last of those rolls is shown as usual, and the rest left out:
+// the game goes straight to how it was just before that roll, and once its pay
+// has shown, to how it was as they came back (takeKept). Any choice of theirs
+// before the roll a bot has made, or there'd be no roll after it; one after it
+// is in the last of the states, and opens. Behind a view or a menu the game
+// stays as they left it till that's closed
+void GameShows::catchUp() {
+  std::ptrdiff_t rolls = 0;
+  auto last = game_.kept.end();
+  for (auto one = game_.kept.begin(); one != game_.kept.end(); ++one) {
+    rolls += hostRollsIn(*one);
+    if (rollBrought(*one))
+      last = one;
+  }
+  if (rolls < kRollsFarBehind || last == game_.kept.end() || last == game_.kept.begin() ||
+      game_.youPaused || held(Hold::Start) || held(Hold::Menu) || held(Hold::Info))
+    return;
+  const auto afterRoll = static_cast<std::size_t>(game_.kept.end() - last) - 1;
+  if (log_)
+    log_->skipped(false);
+  startTurnBanner(takeAsItIs(static_cast<std::size_t>(last - game_.kept.begin())));
+  game_.missedAfterRoll = afterRoll;
+}
+
+// The first `missed` of those kept gone, but for the last of them: the game as
+// it was then, as one joined under way is. Every show and banner still on or to
+// come goes, with what the person was about to do; nothing it brings is shown
+TableSnapshot GameShows::takeAsItIs(std::size_t missed) {
+  const auto end = game_.kept.begin() + static_cast<std::ptrdiff_t>(missed);
+  TableSnapshot asItIs = std::move(*std::prev(end));
+  asItIs.played.clear();
+  const bool finalRoundBegun =
+      asItIs.state.finalRound && !(game_.latest && game_.latest->state.finalRound);
+  PerGame now;
+  now.kept.assign(std::make_move_iterator(end), std::make_move_iterator(game_.kept.end()));
+  now.holds = game_.holds;
+  now.hud = game_.hud;
+  // (gone on from since: none of it theirs to make)
+  if (!now.kept.empty()) {
+    asItIs.yourMove = asItIs.waitingForDice = false;
+    asItIs.moves.clear();
+  }
+  game_ = std::move(now);
+  camera_.release();
+  roll_.stop();
+  banner_.stop();
+  take(asItIs);
+  if (finalRoundBegun && sounds_)
+    sounds_->playMusic(Tune::FinalRound);
+  return asItIs;
 }
 
 // Each frame: those kept behind a roll taken in turn, each once what's before
@@ -211,11 +267,23 @@ void GameShows::takeFirstKept() {
 //   the last turn ended. A roll behind other moves in its state throws none:
 //   the choice after it can be among the kept
 void GameShows::takeKept() {
+  catchUp();
   while (!game_.kept.empty() && !game_.hostRoll && roll_.idle() && !stillShowing()) {
     game_.hostRoll = rollBrought(game_.kept.front());
     if (game_.hostRoll)
       return;
-    takeFirstKept();
+    // (the last roll of a device far behind shown, and the cards it paid you: the
+    // rest it missed)
+    if (game_.missedAfterRoll > 0 && game_.hand.showing(showsNow()))
+      return;
+    if (const std::size_t missed = std::exchange(game_.missedAfterRoll, 0); missed > 0) {
+      const int turn = pacedTurn_; // (whose it's been)
+      const TableSnapshot now = takeAsItIs(missed);
+      if (now.state.turn != turn && now.state.winner < 0)
+        startTurnBanner(now);
+    } else {
+      takeFirstKept();
+    }
   }
 }
 

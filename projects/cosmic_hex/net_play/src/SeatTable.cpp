@@ -96,7 +96,7 @@ void SeatTable::begin(const Start &start) {
   startView_ = view_ = viewFor(whole, start.you);
   played_.clear();
   stream_.clear();
-  beforeLastRoll_.reset();
+  onTheWay_.clear();
   turnLog_ = Handheld::TurnLog(
       Handheld::PlayerNames::ofTable(start.players, start.names, people(), you()).cast());
   started_ = true;
@@ -130,7 +130,7 @@ void SeatTable::replay(const MovesLog &log, Clock::time_point now) {
   view_ = startView_;
   played_.clear();
   stream_.clear();
-  beforeLastRoll_.reset();
+  onTheWay_.clear();
   turnLog_ = Handheld::TurnLog(
       Handheld::PlayerNames::ofTable(start_.players, start_.names, people(), you()).cast());
   catchingUp_ = false;
@@ -147,9 +147,14 @@ void SeatTable::replay(const MovesLog &log, Clock::time_point now) {
 bool SeatTable::apply(const NumberedMove &move) {
   const int turn = view_.turn;
   const State before = view_;
-  // (a roll with moves before it the screens haven't had: takeSnapshot)
-  if (move.action.kind == Action::Kind::Roll && !comingIn_ && played_.size() > playedTold_)
-    beforeLastRoll_ = snapshot();
+  // (what the screens haven't had, told in steps round its last roll:
+  // takeSnapshot)
+  const auto isRoll = [](const Action &action) { return action.kind == Action::Kind::Roll; };
+  if (isRoll(move.action))
+    onTheWay_.clear();
+  if (!comingIn_ && played_.size() > playedTold_ &&
+      (isRoll(move.action) || isRoll(played_.back().action)))
+    onTheWay_.push_back(snapshot());
   if (!Game::apply(view_, move.action))
     return false;
   turnLog_.record(before, move.action, view_);
@@ -311,13 +316,14 @@ bool SeatTable::screensBehind() const {
 
 Handheld::TableSnapshot SeatTable::takeSnapshot() {
   Handheld::TableSnapshot next;
-  if (auto before = std::exchange(beforeLastRoll_, std::nullopt)) {
+  if (!onTheWay_.empty()) {
     // (gone on from since: none of it theirs to make)
-    next = *std::move(before);
+    next = std::move(onTheWay_.front());
+    onTheWay_.erase(onTheWay_.begin());
     next.yourMove = next.waitingForDice = false;
     next.moves.clear();
     next.waitingFor = 0;
-    told_.reset(); // (the roll, and what came after it, still to tell)
+    told_.reset(); // (what came after it still to tell)
   } else {
     next = snapshot();
     told_ = toTell();
