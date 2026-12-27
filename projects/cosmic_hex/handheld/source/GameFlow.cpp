@@ -136,9 +136,11 @@ void ScreenPadd::celebrate(const State &state) {
 // round above the board; once that's over (or skipped), the results, with who
 // (ScreenFlow's Won)
 void ScreenPadd::updateCelebration() {
-  if (const auto &latest = shows_.latest(); latest && latest->state.winner >= 0 &&
-                                            !shows_.celebrating() &&
-                                            flow_.screen() == ScreenFlow::Screen::Game) {
+  // (paused through its end, it's over as the game goes on)
+  if (flow_.screen() != ScreenFlow::Screen::Game)
+    return;
+  if (const auto &latest = shows_.latest();
+      latest && latest->state.winner >= 0 && !shows_.celebrating()) {
     celebrate(latest->state);
   } else if (shows_.celebrationOver()) {
     shows_.endCelebration();
