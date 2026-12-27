@@ -452,7 +452,7 @@ void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Materia
   const LoadedMesh *loaded = findLoaded(meshes, mesh);
   if (!encoder || !solid || !loaded)
     return;
-  const bool seeThrough = material.alpha < 31 || loaded->facts.translucent;
+  const bool seeThrough = isSeeThrough(loaded->facts, material);
   if (screenEdges)
     encoder->setRenderPipelineState(seeThrough ? translucentWithSurface : solidWithSurface);
   else
@@ -502,8 +502,7 @@ void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Materia
   encoder->setCullMode(MTL::CullModeNone);
   if (material.wireframe)
     encoder->setTriangleFillMode(MTL::TriangleFillModeFill);
-  counting += loaded->facts.cost;
-  ++counting.draws;
+  draws.count(loaded->facts);
   // The outline: the inverted hull, the mesh again pushed out along its
   // shared normals, front faces culled so only the rim shows, one colour
   if (material.outline && !material.wireframe && loaded->hullVertices &&
@@ -523,8 +522,7 @@ void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Materia
     encoder->drawIndexedPrimitives(MTL::PrimitiveTypeTriangle, loaded->indexCount,
                                    MTL::IndexTypeUInt32, loaded->indices, 0);
     encoder->setCullMode(MTL::CullModeNone);
-    counting += loaded->facts.cost;
-    ++counting.draws;
+    draws.count(loaded->facts);
   }
 }
 
@@ -730,8 +728,7 @@ void Renderer::beginFrame(const Camera &camera, const Environment &environment) 
     texture->release();
   b.texturesUnloaded.clear();
   std::ranges::fill(b.texturesDrawn, false);
-  b.later.clear();
-  b.counting = {};
+  b.draws.beginFrame();
   b.environment = environment;
   b.worldSnap = b.screenSnap = 0;
   overlay_.clear();
@@ -811,11 +808,10 @@ void Renderer::Backend::useCamera(const Camera &camera, PixelRect rect) {
 void Renderer::Backend::drawLater() {
   // Translucent meshes over the solid ones, farthest first, each blending
   // over what's behind it without hiding what's drawn after
-  std::ranges::stable_sort(later,
-                           [](const Later &x, const Later &y) { return x.distance > y.distance; });
-  for (const Later &item : later)
+  draws.sortLater();
+  for (const FrameDraws::Later &item : draws.later)
     drawNow(item.mesh, item.where, item.material);
-  later.clear();
+  draws.later.clear();
 }
 
 void Renderer::beginView(const Camera &camera, const Viewport &viewport) {
@@ -827,31 +823,18 @@ void Renderer::beginView(const Camera &camera, const Viewport &viewport) {
 }
 
 void Renderer::draw(Mesh mesh, const Transform &where, const Material &material) {
-  const Backend::LoadedMesh *loaded = findLoaded(backend_->meshes, mesh);
-  if (!loaded)
+  Backend &b = *backend_;
+  const Backend::LoadedMesh *loaded = findLoaded(b.meshes, mesh);
+  if (!loaded || !b.draws.isForNow(b.view, mesh, loaded->facts, where, material))
     return;
-  // Wholly out of view: not drawn (Culling.hpp)
-  if (backend_->view.frustum && backend_->view.frustum->outside(loaded->facts.bounds, where)) {
-    ++backend_->counting.culled;
-    return;
-  }
-  if (material.alpha < 31 || loaded->facts.translucent) {
-    const glm::vec3 position = toGlm(where.position());
-    backend_->later.push_back({mesh, where, material, glm::length(position - backend_->view.eye)});
-    return;
-  }
-  backend_->drawNow(mesh, where, material);
+  b.drawNow(mesh, where, material);
 }
 
 void Renderer::drawLines(std::span<const Vector3> ends, Colour colour) {
   Backend &b = *backend_;
   if (ends.size() < 2 || !b.encoder || !b.solid)
     return;
-  std::vector<Vertex> vertices;
-  vertices.reserve(ends.size());
-  for (const Vector3 &end : ends)
-    vertices.push_back({end, {0, 1, 0}, Colour{}});
-  const std::size_t count = vertices.size() / 2 * 2;
+  const std::vector<Vertex> vertices = lineVertices(ends);
   b.encoder->setRenderPipelineState(b.solid);
   b.encoder->setDepthStencilState(b.depthWrite);
   DrawUniforms draw{};
@@ -871,10 +854,8 @@ void Renderer::drawLines(std::span<const Vector3> ends, Colour colour) {
   b.encoder->setFragmentTexture(b.blank, 0); // (lines aren't textured)
   b.encoder->setVertexBuffer(b.frameBuffer(vertices.data(), vertices.size() * sizeof(Vertex)), 0,
                              kVerticesBuffer);
-  b.encoder->drawPrimitives(MTL::PrimitiveTypeLine, NS::UInteger(0), count);
-  b.counting.polygons += static_cast<unsigned>(count / 2);
-  b.counting.vertices += static_cast<unsigned>(count / 2 * 3);
-  ++b.counting.draws;
+  b.encoder->drawPrimitives(MTL::PrimitiveTypeLine, NS::UInteger(0), vertices.size());
+  b.draws.countLines(vertices);
 }
 
 void Renderer::endFrame() {
@@ -929,7 +910,7 @@ void Renderer::endFrame() {
   b.recording = false;
   if (!b.display.visible())
     b.commands->waitUntilCompleted();
-  b.last = std::exchange(b.counting, {});
+  b.last = std::exchange(b.draws.counts, {});
   pool.reset(); // (this frame's go before whatever follows it)
   b.display.frameEnded();
 }

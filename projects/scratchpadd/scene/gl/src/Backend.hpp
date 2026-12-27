@@ -5,6 +5,7 @@
 #include "GLBackend.hpp"
 
 #include <ScratchPadd/Scene/Desktop/Display.hpp>
+#include <ScratchPadd/Scene/Desktop/FrameDraws.hpp>
 #include <ScratchPadd/Scene/Desktop/Loaded.hpp>
 #include <ScratchPadd/Scene/Desktop/View.hpp>
 #include <ScratchPadd/Scene/OutlineHull.hpp>
@@ -55,13 +56,6 @@ struct Renderer::Backend {
     int width = 0, height = 0;
     explicit operator bool() const { return name != 0; }
   };
-  // A translucent draw, kept until the end of the frame
-  struct Later {
-    Mesh mesh;
-    Transform where;
-    Material material;
-    float distance; // from the eye, to draw the farthest first
-  };
 
   // The display's context, to draw in it or to change what's in it
   void useContext() const { Scene::useContext(display.glfw()); }
@@ -78,8 +72,9 @@ struct Renderer::Backend {
   Display &display;
   std::vector<LoadedMesh> meshes;      // by Mesh::id - 1; unloaded ones have vao 0
   std::vector<LoadedTexture> textures; // by Texture::id - 1; unloaded ones have name 0
-  std::vector<Later> later;
-  FrameCounts counting, last;                   // this frame's so far; the last one's
+
+  FrameDraws draws;                             // this frame's so far
+  FrameCounts last;                             // what the last one came to
   std::optional<TextureMemory> textureBudget;   // (Renderer::setTextureBudget)
   std::vector<TexturedVertex> overlayTriangles; // reused each frame
 

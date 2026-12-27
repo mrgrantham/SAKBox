@@ -366,8 +366,7 @@ void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Materia
   glBindVertexArray(loaded->vao);
   glDrawElements(GL_TRIANGLES, loaded->indexCount, GL_UNSIGNED_INT, nullptr);
   glDisable(GL_CULL_FACE);
-  counting += loaded->facts.cost;
-  ++counting.draws;
+  draws.count(loaded->facts);
   if (material.wireframe) {
 #if !defined(__EMSCRIPTEN__)
     // and back to filled when it's done
@@ -394,8 +393,7 @@ void Renderer::Backend::drawOutline(const LoadedMesh &loaded, const Material &ma
   glDisable(GL_CULL_FACE);
   glUniform1i(uniform.outlinePass, 0);
   glUniform1f(uniform.extrude, 0);
-  counting += loaded.facts.cost;
-  ++counting.draws;
+  draws.count(loaded.facts);
 }
 
 // The offscreen target for screen-space outlines, made (or remade) at the
@@ -630,18 +628,16 @@ void Renderer::beginFrame(const Camera &camera, const Environment &environment) 
   glUniform1f(b.uniform.fogDensity, environment.fog.density);
   b.environment = environment;
   b.worldSnap = b.screenSnap = 0;
-  b.later.clear();
-  b.counting = {};
+  b.draws.beginFrame();
   overlay_.clear();
 }
 
 void Renderer::Backend::drawLater() {
   // Translucent meshes over the solid ones, farthest first, each blending
   // over what's behind it without hiding what's drawn after
-  if (later.empty())
+  if (draws.later.empty())
     return;
-  std::ranges::stable_sort(later,
-                           [](const Later &x, const Later &y) { return x.distance > y.distance; });
+  draws.sortLater();
   glEnable(GL_BLEND);
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
   glDepthMask(GL_FALSE);
@@ -652,14 +648,14 @@ void Renderer::Backend::drawLater() {
     glColorMaski(1, GL_FALSE, GL_FALSE, GL_FALSE,
                  GL_FALSE); // (see-through: no surface of its own)
 #endif
-  for (const Later &item : later)
+  for (const FrameDraws::Later &item : draws.later)
     drawNow(item.mesh, item.where, item.material);
 #if !defined(__EMSCRIPTEN__)
   glColorMaski(1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 #endif
   glDepthMask(GL_TRUE);
   glDisable(GL_BLEND);
-  later.clear();
+  draws.later.clear();
 }
 
 void Renderer::Backend::useCamera(const Camera &seen, PixelRect rect) {
@@ -683,30 +679,18 @@ void Renderer::beginView(const Camera &camera, const Viewport &viewport) {
 }
 
 void Renderer::draw(Mesh mesh, const Transform &where, const Material &material) {
-  const Backend::LoadedMesh *loaded = findLoaded(backend_->meshes, mesh);
-  if (!loaded)
+  Backend &b = *backend_;
+  const Backend::LoadedMesh *loaded = findLoaded(b.meshes, mesh);
+  if (!loaded || !b.draws.isForNow(b.view, mesh, loaded->facts, where, material))
     return;
-  // Wholly out of view: not drawn (Culling.hpp)
-  if (backend_->view.frustum && backend_->view.frustum->outside(loaded->facts.bounds, where)) {
-    ++backend_->counting.culled;
-    return;
-  }
-  if (material.alpha < 31 || loaded->facts.translucent) {
-    const glm::vec3 position = toGlm(where.position());
-    backend_->later.push_back({mesh, where, material, glm::length(position - backend_->view.eye)});
-    return;
-  }
-  backend_->useContext();
-  backend_->drawNow(mesh, where, material);
+  b.useContext();
+  b.drawNow(mesh, where, material);
 }
 
 void Renderer::drawLines(std::span<const Vector3> ends, Colour colour) {
   if (ends.size() < 2)
     return;
-  std::vector<Vertex> vertices;
-  vertices.reserve(ends.size());
-  for (const Vector3 &end : ends)
-    vertices.push_back({end, {0, 1, 0}, Colour{}});
+  const std::vector<Vertex> vertices = lineVertices(ends);
   Backend &b = *backend_;
   b.useContext();
   glBindVertexArray(b.lineVao);
@@ -723,10 +707,8 @@ void Renderer::drawLines(std::span<const Vector3> ends, Colour colour) {
   glUniform1i(b.uniform.toonBands, 0);
   glUniform1f(b.uniform.worldSnap, b.worldSnap);
   glUniform1f(b.uniform.screenSnap, b.screenSnap);
-  glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(vertices.size() / 2 * 2));
-  b.counting.polygons += static_cast<unsigned>(vertices.size() / 2);
-  b.counting.vertices += static_cast<unsigned>(vertices.size() / 2 * 3);
-  ++b.counting.draws;
+  glDrawArrays(GL_LINES, 0, static_cast<GLsizei>(vertices.size()));
+  b.draws.countLines(vertices);
 }
 
 void Renderer::endFrame() {
@@ -741,7 +723,7 @@ void Renderer::endFrame() {
   b.drawOverlay(overlay_);
   overlay_.clear();
   glBindVertexArray(0);
-  b.last = std::exchange(b.counting, {});
+  b.last = std::exchange(b.draws.counts, {});
   b.display.present();
   b.display.frameEnded();
 }

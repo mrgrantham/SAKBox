@@ -546,7 +546,7 @@ void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Materia
   const LoadedMesh *loaded = findLoaded(meshes, mesh);
   if (!recording || !plain.solid || !loaded)
     return;
-  const bool seeThrough = material.alpha < 31 || loaded->facts.translucent;
+  const bool seeThrough = isSeeThrough(loaded->facts, material);
   // Back faces culled unless either side shows (a double-sided mesh or
   // material, or a wireframe, below)
   const bool cull = !loaded->facts.doubleSided && !material.doubleSided;
@@ -582,8 +582,7 @@ void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Materia
   vkCmdBindVertexBuffers(commands, 0, 1, &loaded->vertices.buffer, &start);
   vkCmdBindIndexBuffer(commands, loaded->indices.buffer, 0, VK_INDEX_TYPE_UINT32);
   vkCmdDrawIndexed(commands, loaded->indexCount, 1, 0, 0, 0);
-  counting += loaded->facts.cost;
-  ++counting.draws;
+  draws.count(loaded->facts);
   // The outline: the inverted hull, the mesh again pushed out along its
   // shared normals, front faces culled so only the rim shows, one colour
   if (material.outline && !material.wireframe && loaded->hullVertices.buffer &&
@@ -599,8 +598,7 @@ void Renderer::Backend::drawNow(Mesh mesh, const Transform &where, const Materia
                        &draw);
     vkCmdBindVertexBuffers(commands, 0, 1, &loaded->hullVertices.buffer, &start);
     vkCmdDrawIndexed(commands, loaded->indexCount, 1, 0, 0, 0);
-    counting += loaded->facts.cost;
-    ++counting.draws;
+    draws.count(loaded->facts);
   }
 }
 
@@ -946,8 +944,7 @@ void Renderer::beginFrame(const Camera &camera, const Environment &environment) 
     texture.drawn = false;
   b.frameBufferAt = 0;
   b.frameBufferUsed = 0;
-  b.later.clear();
-  b.counting = {};
+  b.draws.beginFrame();
   b.environment = environment;
   b.worldSnap = b.screenSnap = 0;
   overlay_.clear();
@@ -1094,11 +1091,10 @@ void Renderer::Backend::useCamera(const Camera &camera, PixelRect rect) {
 void Renderer::Backend::drawLater() {
   // Translucent meshes over the solid ones, farthest first, each blending
   // over what's behind it without hiding what's drawn after
-  std::ranges::stable_sort(later,
-                           [](const Later &x, const Later &y) { return x.distance > y.distance; });
-  for (const Later &item : later)
+  draws.sortLater();
+  for (const FrameDraws::Later &item : draws.later)
     drawNow(item.mesh, item.where, item.material);
-  later.clear();
+  draws.later.clear();
 }
 
 void Renderer::beginView(const Camera &camera, const Viewport &viewport) {
@@ -1110,31 +1106,18 @@ void Renderer::beginView(const Camera &camera, const Viewport &viewport) {
 }
 
 void Renderer::draw(Mesh mesh, const Transform &where, const Material &material) {
-  const Backend::LoadedMesh *loaded = findLoaded(backend_->meshes, mesh);
-  if (!loaded)
+  Backend &b = *backend_;
+  const Backend::LoadedMesh *loaded = findLoaded(b.meshes, mesh);
+  if (!loaded || !b.draws.isForNow(b.view, mesh, loaded->facts, where, material))
     return;
-  // Wholly out of view: not drawn (Culling.hpp)
-  if (backend_->view.frustum && backend_->view.frustum->outside(loaded->facts.bounds, where)) {
-    ++backend_->counting.culled;
-    return;
-  }
-  if (material.alpha < 31 || loaded->facts.translucent) {
-    const glm::vec3 position = toGlm(where.position());
-    backend_->later.push_back({mesh, where, material, glm::length(position - backend_->view.eye)});
-    return;
-  }
-  backend_->drawNow(mesh, where, material);
+  b.drawNow(mesh, where, material);
 }
 
 void Renderer::drawLines(std::span<const Vector3> ends, Colour colour) {
   Backend &b = *backend_;
   if (ends.size() < 2 || !b.recording || !b.scene().lines)
     return;
-  std::vector<Vertex> vertices;
-  vertices.reserve(ends.size());
-  for (const Vector3 &end : ends)
-    vertices.push_back({end, {0, 1, 0}, Colour{}});
-  const std::size_t count = vertices.size() / 2 * 2;
+  const std::vector<Vertex> vertices = lineVertices(ends);
   VkCommandBuffer commands = b.surface.commands;
   vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, b.scene().lines);
   DrawConstants draw{};
@@ -1148,10 +1131,8 @@ void Renderer::drawLines(std::span<const Vector3> ends, Colour colour) {
                      &draw);
   const Backend::Slice slice = b.frameBytes(vertices.data(), vertices.size() * sizeof(Vertex));
   vkCmdBindVertexBuffers(commands, 0, 1, &slice.buffer, &slice.offset);
-  vkCmdDraw(commands, static_cast<std::uint32_t>(count), 1, 0, 0);
-  b.counting.polygons += static_cast<unsigned>(count / 2);
-  b.counting.vertices += static_cast<unsigned>(count / 2 * 3);
-  ++b.counting.draws;
+  vkCmdDraw(commands, static_cast<std::uint32_t>(vertices.size()), 1, 0, 0);
+  b.draws.countLines(vertices);
 }
 
 void Renderer::endFrame() {
@@ -1274,7 +1255,7 @@ void Renderer::endFrame() {
   }
   if (!b.display.visible())
     s.waitForLastFrame(); // so readPixel reads it
-  b.last = std::exchange(b.counting, {});
+  b.last = std::exchange(b.draws.counts, {});
   b.display.frameEnded();
 }
 

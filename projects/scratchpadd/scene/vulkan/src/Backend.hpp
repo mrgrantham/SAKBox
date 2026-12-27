@@ -5,6 +5,7 @@
 #include "Surface.hpp"
 
 #include <ScratchPadd/Scene/Desktop/Display.hpp>
+#include <ScratchPadd/Scene/Desktop/FrameDraws.hpp>
 #include <ScratchPadd/Scene/Desktop/Loaded.hpp>
 #include <ScratchPadd/Scene/Desktop/View.hpp>
 #include <ScratchPadd/Scene/OutlineHull.hpp>
@@ -33,13 +34,6 @@ struct Renderer::Backend {
     std::uint32_t indexCount = 0;
     MeshFacts facts;
     explicit operator bool() const { return vertices.buffer != VK_NULL_HANDLE; }
-  };
-  // A translucent draw, kept until the end of the frame
-  struct Later {
-    Mesh mesh;
-    Transform where;
-    Material material;
-    float distance; // from the eye, to draw the farthest first
   };
   // Room in a buffer for this frame's vertices (drawLines', the overlay's)
   struct Slice {
@@ -155,8 +149,9 @@ struct Renderer::Backend {
   LoadedTexture fontAtlas;           // the overlay font's letters (Font::atlas)
   Vulkan::Buffer frameUniformBuffer; // each view's FrameUniforms, written each frame
   std::vector<LoadedMesh> meshes;    // by Mesh::id - 1; unloaded ones have no vertices
-  std::vector<Later> later;
-  FrameCounts counting, last;                   // this frame's so far; the last one's
+
+  FrameDraws draws;                             // this frame's so far
+  FrameCounts last;                             // what the last one came to
   std::optional<TextureMemory> textureBudget;   // (Renderer::setTextureBudget)
   std::vector<TexturedVertex> overlayTriangles; // reused each frame
   // frameBytes' buffers, reused each frame (the last ones filled so far)

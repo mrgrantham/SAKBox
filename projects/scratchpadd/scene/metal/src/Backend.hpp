@@ -5,6 +5,7 @@
 #include "Surface.hpp"
 
 #include <ScratchPadd/Scene/Desktop/Display.hpp>
+#include <ScratchPadd/Scene/Desktop/FrameDraws.hpp>
 #include <ScratchPadd/Scene/Desktop/Loaded.hpp>
 #include <ScratchPadd/Scene/Desktop/View.hpp>
 #include <ScratchPadd/Scene/OutlineHull.hpp>
@@ -45,13 +46,6 @@ struct Renderer::Backend {
     MeshFacts facts;
     explicit operator bool() const { return vertices != nullptr; }
   };
-  // A translucent draw, kept until the end of the frame
-  struct Later {
-    Mesh mesh;
-    Transform where;
-    Material material;
-    float distance; // from the eye, to draw the farthest first
-  };
 
   void drawNow(Mesh mesh, const Transform &where, const Material &material);
   // The translucent meshes kept so far, farthest first, in the current view
@@ -80,8 +74,9 @@ struct Renderer::Backend {
   std::set<std::uint32_t> sampledNearest; // Texture::ids (Desktop::sampleNearest)
   MTL::Texture *blank = nullptr;          // 1 x 1 white, for materials without one
   MTL::Texture *fontAtlas = nullptr;      // the overlay font's letters (Font::atlas)
-  std::vector<Later> later;
-  FrameCounts counting, last;                   // this frame's so far; the last one's
+
+  FrameDraws draws;                             // this frame's so far
+  FrameCounts last;                             // what the last one came to
   std::optional<TextureMemory> textureBudget;   // (Renderer::setTextureBudget)
   std::vector<TexturedVertex> overlayTriangles; // reused each frame
 
