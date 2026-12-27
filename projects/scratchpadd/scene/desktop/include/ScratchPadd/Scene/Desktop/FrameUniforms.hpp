@@ -14,8 +14,9 @@
 
 namespace ScratchPadd::Scene {
 
-// Laid out as std140 has it, and Metal's shading language: vectors and rows
-// of arrays every 16 bytes
+// Laid out as std140 has it, and Metal's shading language: a matrix's columns,
+// an array's items and vectors of four each start on 16 bytes, so pad0 and pad1
+// fill what's left after the pairs of numbers before them
 struct FrameUniforms {
   float viewProj[16];
   float viewport[2]; // the view's size, in pixels

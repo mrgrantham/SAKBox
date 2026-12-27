@@ -11,9 +11,10 @@
 
 namespace ScratchPadd::Scene {
 
-// What `handle` names in `list`, a vector of what's been loaded in the order
-// it was (a handle's id counts from 1); null if it names nothing there, or
-// what's been unloaded, which is left in its place, false
+// What `handle` names in `list`, a vector of what's been loaded, in the order
+// it was (a handle's id counts from 1). Null if it names nothing there, or
+// something unloaded since: that keeps its place in the list, so the ids after
+// it stay right, and tests as false
 template <typename List, typename Handle> auto *findLoaded(List &list, Handle handle) {
   return handle && handle.id <= list.size() && list[handle.id - 1] ? &list[handle.id - 1] : nullptr;
 }
