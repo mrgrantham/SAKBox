@@ -3,6 +3,8 @@
 // check that the sounds line up with the shows
 #include <CosmicHex/Handheld/GameSounds.hpp>
 
+#include <CosmicHex/Handheld/Discovery.hpp>
+#include <CosmicHex/Handheld/GameSettings.hpp>
 #include <CosmicHex/Handheld/GameSoundSamples.hpp>
 
 #include <SeededRandom/Seed.hpp>
@@ -15,10 +17,17 @@
 namespace CosmicHex::Handheld {
 
 namespace {
-// The music's notes: below every sound, so on the DS a note gives way to
-// any sound wanting its channel
-constexpr std::uint8_t kMusicPriority = 40;
+// (a show's sounds that end with it, by one tag: 0 is none)
+std::uint32_t tagOf(ShowKind show) { return 1 + static_cast<std::uint32_t>(show); }
 } // namespace
+
+std::span<const FigureNote> figureOf(SoundMoment moment) {
+  const SoundCue &cue = cueOf(moment);
+  if (cue.figure.notes.empty() || GameSoundSamples::fileFor(moment) ||
+      GameSoundSamples::find(cue.sound))
+    return {};
+  return cue.figure.notes;
+}
 
 std::size_t SoundLog::count(SoundMoment moment) const {
   return static_cast<std::size_t>(
@@ -33,13 +42,16 @@ bool GameSounds::play(SoundMoment moment, double now, const SoundAsked &asked) {
   const SoundCue &cue = cueOf(moment);
   if (level_.off())
     return false;
-  const float volume = cue.volume * asked.loudness * volumeOf(level_) *
-                       (asked.bot && quieterBots_ ? kQuieterBots : 1);
+  // (a figure's note: all of its notes may ring at once)
+  const std::span<const FigureNote> figure = figureOf(moment);
+  const int most = figure.empty() ? cue.mostAtOnce : static_cast<int>(figure.size());
+  const float volume = (figure.empty() ? cue.volume : cue.figure.volume) * asked.loudness *
+                       volumeOf(level_) * (asked.bot && quieterBots_ ? kQuieterBots : 1);
   // (its limit: those still sounding counted; at it, a louder play takes
   // the quietest one's place)
   std::vector<Sounding> &sounding = sounding_[static_cast<std::size_t>(moment)];
   std::erase_if(sounding, [now](const Sounding &one) { return one.ends <= now; });
-  if (static_cast<int>(sounding.size()) >= cue.mostAtOnce) {
+  if (static_cast<int>(sounding.size()) >= most) {
     const auto quietest = std::ranges::min_element(sounding, {}, &Sounding::volume);
     if (quietest == sounding.end() || quietest->volume >= volume) {
       if (log_)
@@ -51,7 +63,9 @@ bool GameSounds::play(SoundMoment moment, double now, const SoundAsked &asked) {
   // (a person's file for the moment in place of its made sound, and as they
   // made it: the cue's pitch is there to tell one made sound used twice apart)
   const GameSoundSamples::Rendered *file = GameSoundSamples::fileFor(moment);
-  const std::string_view sound = file ? file->name : takeFor(cue, asked.loudness);
+  const std::string_view sound = file             ? file->name
+                                 : figure.empty() ? takeFor(cue, asked.loudness)
+                                                  : kInstrumentsNote;
   // (a little higher or lower each time: -spread to +spread)
   constexpr std::uint64_t kSteps = 1000;
   const float varied =
@@ -69,20 +83,35 @@ bool GameSounds::play(SoundMoment moment, double now, const SoundAsked &asked) {
           .settings = {.volume = volume * volumeOf(Tune::Fanfare), .priority = cue.priority}});
   } else {
     const GameSoundSamples::Rendered *rendered = file ? file : GameSoundSamples::find(sound);
-    sounding.push_back(
-        {now + (rendered ? GameSoundSamples::seconds(*rendered) : 0) / pitch, volume});
+    const std::uint32_t tag = cue.endsWithShow && asked.show ? tagOf(*asked.show) : 0;
+    sounding.push_back({.ends = now + (rendered ? GameSoundSamples::seconds(*rendered) : 0) / pitch,
+                        .volume = volume,
+                        .tag = tag});
     if (send_)
       send_({.name = std::string(sound),
              .settings = {.volume = volume,
                           .pan = asked.pan,
                           .pitch = pitch,
                           .loop = false,
-                          .priority = cue.priority}});
+                          .priority = figure.empty() ? cue.priority : cue.figure.priority},
+             .tag = tag});
   }
   if (log_)
     log_->played(
         {.at = now, .moment = moment, .show = asked.show, .volume = volume, .pitch = pitch});
   return true;
+}
+
+void GameSounds::endShow(ShowKind show, double now) {
+  const std::uint32_t tag = tagOf(show);
+  bool still = false;
+  for (std::vector<Sounding> &sounding : sounding_)
+    std::erase_if(sounding, [&](const Sounding &one) {
+      still = still || (one.tag == tag && one.ends > now);
+      return one.tag == tag;
+    });
+  if (still && sendStop_)
+    sendStop_({.tag = tag});
 }
 
 // (the take for a loudness: thirds of 0 to 1 for three takes, the softest
@@ -142,8 +171,22 @@ void GameSounds::sendTune() {
 
 void addMark(std::vector<SoundMark> &marks, const SoundMark &mark) { marks.push_back(mark); }
 
+void addMarks(std::vector<SoundMark> &marks, const SoundMark &mark) {
+  const std::span<const FigureNote> figure = figureOf(mark.moment);
+  if (figure.empty())
+    addMark(marks, mark);
+  for (const FigureNote &note : figure) {
+    SoundMark one = mark;
+    one.at += note.at;
+    one.pitch *= pitchOfSteps(note.steps);
+    addMark(marks, one);
+  }
+}
+
 void SoundTimeline::follow(std::optional<double> key, std::span<const SoundMark> marks,
                            double showNow, GameSounds &sounds, double now, bool bot) {
+  if (show_ && key_ && (key != key_ || skipped_))
+    sounds.endShow(*show_, now);
   if (key != key_) {
     key_ = key;
     playedTo_ = -std::numeric_limits<double>::infinity();
@@ -170,6 +213,11 @@ void SoundTimeline::follow(std::optional<double> key, std::span<const SoundMark>
 }
 
 namespace {
+// (a tile turned over: a planet's own sound, or the ping)
+constexpr std::array kTurnedOver{SoundMoment::Find,       SoundMoment::PlanetWater,
+                                 SoundMoment::PlanetFuel, SoundMoment::PlanetCrystals,
+                                 SoundMoment::PlanetFood, SoundMoment::PlanetMinerals};
+
 std::string line(const char *format, double at, std::string_view what) {
   char text[160];
   std::snprintf(text, sizeof text, format, at, std::string(what).c_str());
@@ -212,6 +260,12 @@ std::vector<std::string> soundsOutOfLine(const ShowLog &shows, const SoundLog &s
                        show.kind == ShowKind::Dealt;
     if (cards && !has(show, SoundMoment::CardFlip, false))
       out.push_back(line("%8.2fs %s without a card flip", show.startedAt, nameOf(show.kind)));
+    // (one the game's end came upon in its first frames hadn't got to it: a
+    // whole one is this long at least, a bot's at the quickest)
+    constexpr double kWhole = Discovery::kBots.seconds() / (2 * kQuickBotsRate);
+    if (show.kind == ShowKind::Discovery && show.seenSeconds >= kWhole - slack &&
+        std::ranges::none_of(kTurnedOver, [&](SoundMoment one) { return has(show, one, false); }))
+      out.push_back(line("%8.2fs %s without its sound", show.startedAt, nameOf(show.kind)));
     if (show.kind == ShowKind::Celebration && !has(show, SoundMoment::Fanfare, false))
       out.push_back(line("%8.2fs %s without its fanfare", show.startedAt, nameOf(show.kind)));
   }

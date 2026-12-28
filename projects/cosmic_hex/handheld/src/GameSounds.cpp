@@ -16,6 +16,30 @@ using ScratchPadd::Audio::kTopPriority;
 // The dice's knocks: a soft, a firm and a hard one (MadeSounds' dieKnock)
 constexpr std::array<std::string_view, 3> kKnockTakes{"softClack", "clack", "hardClack"};
 
+// What a DS plays for a planet turned over, and for a gold ring, in place of
+// the sounds it has no room for: the fall of the drops, a low flicker, three
+// glints high up, three leaves going up, two chips dropping, a run up
+constexpr std::array<FigureNote, 4> kWaterNotes{{{0, 7}, {0.1, 4}, {0.2, 2}, {0.32, 0}}};
+constexpr std::array<FigureNote, 3> kFuelNotes{{{0, 0}, {0.06, 0}, {0.12, 7}}};
+constexpr std::array<FigureNote, 3> kCrystalNotes{{{0, 12}, {0.12, 16}, {0.24, 14}}};
+constexpr std::array<FigureNote, 3> kFoodNotes{{{0, 0}, {0.1, 2}, {0.2, 4}}};
+constexpr std::array<FigureNote, 2> kMineralNotes{{{0, -5}, {0.14, -8}}};
+constexpr std::array<FigureNote, 4> kGoldNotes{{{0, 4}, {0.05, 7}, {0.1, 12}, {0.15, 16}}};
+
+// A planet's entry, or the gold ring's: its sound, and how loud; and its
+// figure, and how loud, one that comes later kept over one before it
+constexpr SoundCue planets(std::string_view sound, float volume, std::span<const FigureNote> notes,
+                           float notesVolume, std::uint8_t notesPriority = kMusicPriority - 10) {
+  return {.sound = sound,
+          .volume = volume,
+          .pitchSpread = 0, // (each is several things at pitches of their own already)
+          .priority = 180,
+          .mostAtOnce = 1,
+          .role = SoundRole::Show,
+          .figure = {.notes = notes, .volume = notesVolume, .priority = notesPriority},
+          .endsWithShow = true};
+}
+
 // The table: each moment's sound, loudness, pitch's spread, priority (a
 // touch's answer above all; the results above the shows' small sounds, the
 // knocks lowest: there are many) and most at once. The loudnesses in order
@@ -161,12 +185,24 @@ constexpr std::array<SoundCue, kSoundMoments> kCues{{
      .priority = 110,
      .mostAtOnce = 1,
      .role = SoundRole::Show},
+    // The planets turned over, all as loud as each other to the ear (each
+    // sound's own peak is far from its loudness), a little under the ping they
+    // take the place of; and the gold ring after, a detail, under them
+    planets("drips", 0.27f, kWaterNotes, 0.1f),
+    planets("flame", 0.41f, kFuelNotes, 0.145f),
+    planets("glass", 0.16f, kCrystalNotes, 0.125f),
+    planets("plucks", 0.23f, kFoodNotes, 0.105f),
+    planets("stones", 0.77f, kMineralNotes, 0.115f),
+    planets("runUp", 0.22f, kGoldNotes, 0.085f, kMusicPriority - 9),
 }};
 
 constexpr std::array<std::string_view, kSoundMoments> kMomentNames{
-    "tap",    "no",     "dice throw", "dice knock", "card flip", "roll result", "card land",
-    "build",  "banner", "fanfare",    "find",       "die spin",  "die settle",  "seat",
-    "flight", "steal",  "your turn",  "point",      "badge",     "dice warp"};
+    "tap",          "no",          "dice throw",      "dice knock",  "card flip",
+    "roll result",  "card land",   "build",           "banner",      "fanfare",
+    "find",         "die spin",    "die settle",      "seat",        "flight",
+    "steal",        "your turn",   "point",           "badge",       "dice warp",
+    "planet water", "planet fuel", "planet crystals", "planet food", "planet minerals",
+    "gold ring"};
 constexpr std::array<std::string_view, SoundLevel::kLoudest + 1> kLevelWords{"Off", "1", "2",
                                                                              "3",   "4", "5"};
 

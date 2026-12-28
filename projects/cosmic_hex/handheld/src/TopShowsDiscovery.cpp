@@ -1,5 +1,6 @@
 // TopShowsDiscovery.cpp - tiles turned over (DiscoveryShow) and the two
 // cards dealt after buying (DealtShow): TopShows.hpp
+#include <CosmicHex/Handheld/PlanetFlourish.hpp>
 #include <CosmicHex/Handheld/TopShows.hpp>
 
 #include <algorithm>
@@ -12,6 +13,25 @@ namespace {
 // When a Settle curve first reaches its end (the "back" curve's, before
 // its overshoot): a landing's touch, for its sound
 constexpr float kSettleTouches = 0.37f;
+
+// What a planet that gives something sounds like as its flourish starts; none
+// for what has no flourish
+std::optional<SoundMoment> soundOf(Art::Face face) {
+  switch (face) {
+  case Art::Face::PlanetWater:
+    return SoundMoment::PlanetWater;
+  case Art::Face::PlanetFuel:
+    return SoundMoment::PlanetFuel;
+  case Art::Face::PlanetCrystals:
+    return SoundMoment::PlanetCrystals;
+  case Art::Face::PlanetFood:
+    return SoundMoment::PlanetFood;
+  case Art::Face::PlanetMinerals:
+    return SoundMoment::PlanetMinerals;
+  default:
+    return std::nullopt;
+  }
+}
 } // namespace
 
 // --------------------------------------------------------------- Discovery
@@ -81,12 +101,21 @@ void DiscoveryShow::soundMarks(std::vector<SoundMark> &marks) const {
   const Discovery::Beats &b = beats();
   const double at = *startsAt_, faceUp = at + b.up + b.turn;
   addMark(marks, {.at = at + b.liftsOff(), .moment = SoundMoment::CardFlip, .loudness = 0.8f});
-  addMark(marks,
-          {.at = faceUp, .moment = SoundMoment::Find, .pitch = found.planet ? 1 : kRarerFindPitch});
+  // (a planet's own sound with its picture, from when its face first shows:
+  // Discovery::Moment::sinceFaceUp; else the ping, once it faces you)
+  if (const std::optional<SoundMoment> planets = soundOf(found.face))
+    addMarks(marks, {.at = faceUp - b.turn / 2, .moment = *planets});
+  else
+    addMark(
+        marks,
+        {.at = faceUp, .moment = SoundMoment::Find, .pitch = found.planet ? 1 : kRarerFindPitch});
   if (found.number > 0)
     addMark(marks, {.at = faceUp + kSettleTouches * b.chip,
                     .moment = SoundMoment::CardLand,
                     .loudness = 0.7f});
+  // (once the token's down, as its ring of gold starts: sinceNumber)
+  if (Flourish::ringsGold(found.number))
+    addMarks(marks, {.at = faceUp + b.chip, .moment = SoundMoment::GoldRing});
   if (!found.choiceAfter || released_)
     addMark(marks, {.at = at + waited_ + b.toDown() + kSettleTouches * b.down,
                     .moment = SoundMoment::Seat,

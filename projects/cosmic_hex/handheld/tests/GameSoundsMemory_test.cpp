@@ -242,7 +242,11 @@ TEST(GameSoundsMemoryTest, TheMixersSoundsFitTheirShares) {
     EXPECT_LE(kept, static_cast<std::int64_t>(on.share)) << on.name;
     std::vector<std::string> problems;
     const auto made = CosmicHex::SoundsFolder::pack(on.platform, {}, problems);
-    const std::int64_t own = keptByTheMixer(GameSoundSamples::Packs::kMade, on.rate);
+    std::vector<GameSoundSamples::Rendered> sounds;
+    sounds.reserve(made.sounds.size());
+    for (const auto &sound : made.sounds)
+      sounds.push_back({.name = sound.name, .bytes = sound.bytes, .rate = sound.rate});
+    const std::int64_t own = keptByTheMixer({.sounds = sounds}, on.rate);
     EXPECT_LE(own, static_cast<std::int64_t>(made.takes)) << on.name;
     EXPECT_GE(own, static_cast<std::int64_t>(made.takes) - 4096) << on.name;
   }

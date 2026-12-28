@@ -133,9 +133,11 @@ ScriptedGame::ScriptedGame(const ScriptedGameSettings &settings)
   nextMove_ = secondsBetweenMoves();
 }
 
-void ScriptedGame::listen(GameSounds::Send send, GameSounds::SendTune sendTune) {
+void ScriptedGame::listen(GameSounds::Send send, GameSounds::SendTune sendTune,
+                          GameSounds::SendStop sendStop) {
   sounds_.setSend(std::move(send));
   sounds_.setSendTune(std::move(sendTune));
+  sounds_.setSendStop(std::move(sendStop));
 }
 
 ScriptedGame::Time ScriptedGame::at(double seconds) const {

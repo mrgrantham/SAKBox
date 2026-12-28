@@ -27,7 +27,7 @@ using Handheld::SoundMoment;
 using Handheld::Tune;
 using Handheld::GameSoundSamples::Coding;
 
-constexpr std::string_view kNote = "note"; // (the instrument's: its bytes the music's)
+using Handheld::kInstrumentsNote; // (its bytes the music's)
 
 SoundMoment momentAt(std::size_t i) { return static_cast<SoundMoment>(i); }
 Tune tuneAt(std::size_t i) { return static_cast<Tune>(i); }
@@ -87,7 +87,7 @@ std::size_t mixedBytes(std::size_t frames) {
 // loads, and these say how long it is)
 PackedSound madeSound(Platform platform, std::string_view name) {
   PackedSound sound{.name = std::string(name)};
-  if (name == kNote) {
+  if (name == kInstrumentsNote) {
     const auto note = Audio::MadeSoundsImaAdpcm::note();
     sound.bytes.assign(note.begin(), note.end());
     sound.rate = Audio::MadeSoundsImaAdpcm::kRate;
@@ -273,9 +273,11 @@ Packed pack(Platform platform, std::span<const ScratchPadd::Audio::SoundFiles::F
         wrong(file->second, problem);
       continue;
     }
-    // (the made sound it plays, or its takes)
+    // (the made sound it plays, or its takes; on a DS, the note its figure's on)
     const Handheld::SoundCue &cue = Handheld::cueOf(moment);
-    if (cue.takes.empty())
+    if (platform == Platform::Ds && !cue.figure.notes.empty())
+      addMade(kInstrumentsNote);
+    else if (cue.takes.empty())
       addMade(cue.sound);
     for (const std::string_view take : cue.takes)
       addMade(take);

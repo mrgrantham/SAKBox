@@ -75,7 +75,8 @@ private:
 };
 
 // How the game asks for a moment: once, or as its show does (your turn's two
-// notes, a point's climb, a badge's pair; the dice's knocks from soft to hard)
+// notes, a point's climb, a badge's pair; the dice's knocks from soft to hard;
+// a planet's figure, where it's a few notes)
 struct Ask {
   double at = 0;
   Handheld::SoundAsked asked;
@@ -104,7 +105,9 @@ std::vector<Ask> asksFor(SoundMoment moment) {
       asks.push_back({static_cast<double>(asks.size()) * 0.4, {.loudness = loudness}});
     return asks;
   default:
-    return {{}};
+    for (const Handheld::FigureNote &note : Handheld::figureOf(moment))
+      asks.push_back({note.at, {.pitch = pitchOfSteps(note.steps)}});
+    return asks.empty() ? std::vector<Ask>{{}} : asks;
   }
 }
 

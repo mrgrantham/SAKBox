@@ -969,6 +969,20 @@ cc_test(
     ],
 )
 
+# The planets' own sounds with their pictures, and a DS's notes for them
+# through its AudioPadd's player, its channels a recording
+cc_test(
+    name = "PlanetSounds_test",
+    size = "small",
+    srcs = ["tests/PlanetSounds_test.cpp"],
+    deps = [
+        ":handheld",
+        "//projects/cosmic_hex/sounds:made",
+        "//projects/scratchpadd/audio:hardware_channels_audio_padd",
+        "@gtest//:gtest_main",
+    ],
+)
+
 # The sounds folder: a person's files made into each platform's sounds and
 # tunes, and what's said when one can't be
 cc_test(

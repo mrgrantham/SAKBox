@@ -184,13 +184,16 @@ TEST(SoundsFolderTest, EveryMomentAndTuneHasAFilesName) {
 }
 
 // With nothing in the folder, each platform's sounds are the ones the game
-// makes, no more and no fewer
+// makes, no more and no fewer: a DS hasn't the planets', whose notes are on
+// the instrument it has already
 TEST(SoundsFolderTest, AnEmptyFolderIsTheGamesOwnSounds) {
   for (const Platform platform : kPlatforms) {
     const Packed packed = Folder().packed(platform);
-    EXPECT_EQ(namesIn(packed),
-              (std::set<std::string>{"tap", "refusal", "rattle", "softClack", "clack", "hardClack",
-                                     "flick", "ping", "land", "place", "sweep", "note"}));
+    std::set<std::string> own{"tap",   "refusal", "rattle", "softClack", "clack", "hardClack",
+                              "flick", "ping",    "land",   "place",     "sweep", "note"};
+    if (platform != Platform::Ds)
+      own.insert({"drips", "flame", "glass", "plucks", "stones", "runUp"});
+    EXPECT_EQ(namesIn(packed), own) << nameOf(platform);
     EXPECT_LE(packed.takes, packed.share);
     for (const PackedSound &sound : packed.sounds)
       EXPECT_FALSE(sound.moment);
@@ -254,6 +257,26 @@ TEST(SoundsFolderTest, AFileIsForItsMomentAlone) {
       EXPECT_FLOAT_EQ(now.settings.pitch, moment == changed ? 1 : before[i].settings.pitch);
     }
   }
+}
+
+// A planet's file plays once, where a DS had a figure of notes; one for the
+// other platforms alone leaves the DS its notes
+TEST(SoundsFolderTest, APlanetsFileInPlaceOfItsNotes) {
+  const auto marksWith = [](const Folder &folder) {
+    const InUse inUse(folder.packed(Platform::Ds));
+    std::vector<SoundMark> marks;
+    addMarks(marks, {.moment = SoundMoment::PlanetWater});
+    return std::pair{marks.size(), playOf(SoundMoment::PlanetWater).name};
+  };
+  const std::size_t notes = cueOf(SoundMoment::PlanetWater).figure.notes.size();
+  EXPECT_EQ(marksWith(Folder()), (std::pair{notes, std::string("note")}));
+  Folder everywhere;
+  everywhere.addTone("planet-water.wav", 700, 0.1);
+  EXPECT_EQ(marksWith(everywhere), (std::pair{std::size_t{1}, std::string("planet-water.wav")}));
+  Folder others;
+  others.addTone("planet-water.desktop.wav", 700, 0.5);
+  EXPECT_EQ(marksWith(others), (std::pair{notes, std::string("note")}));
+  EXPECT_NE(soundNamed(others.packed(Platform::Desktop), "planet-water.wav"), nullptr);
 }
 
 // A platform's own version is that platform's alone

@@ -105,7 +105,8 @@ public:
   const SoundLog &sounds() const { return soundLog_; }
   // Where the game's sounds and music go, as well as the log (an AudioPadd
   // as the app's: scripted_play --listen hears them)
-  void listen(GameSounds::Send send, GameSounds::SendTune sendTune);
+  void listen(GameSounds::Send send, GameSounds::SendTune sendTune,
+              GameSounds::SendStop sendStop = {});
   const TableGame &table() const { return table_; }
   const GameShows &shows() const { return shows_; }
   const BottomScreen &screen() const { return screen_; }

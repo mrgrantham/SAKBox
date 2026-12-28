@@ -31,8 +31,8 @@ inline constexpr Version kVersions[] = {Version::Before, Version::Game, Version:
 std::string_view keyOf(Version version);     // (a file name's: "before", "after")
 std::string_view diceKeyOf(Version version); // (the dice's: "before", "felt", "table", "wooden")
 
-// The sounds a version has, by name (Before: the nine; the rest: the
-// eleven, the knock in three takes), and each one's recipe, mono at a rate
+// The sounds a version has, by name (Before: the nine; the rest: the game's,
+// the knock in three takes), and each one's recipe, mono at a rate
 std::span<const std::string_view> soundsOf(Version version);
 std::vector<float> recipe(Version version, std::string_view sound, std::uint32_t rate);
 
@@ -53,6 +53,11 @@ struct Play {
   std::string sound;
   ScratchPadd::Audio::VoiceSettings settings;
 };
+
+// A game heard as a DS plays it (the review's: Packs::kMade), as a platform
+// that carries every sound does: a moment that's a figure of notes there
+// (SoundCue::figure), its own sound, once
+std::vector<Heard> asMade(std::span<const Heard> heard);
 
 // A moment's play as a version plays it: the game's versions as the game
 // sent it; Before with the sound, loudness and pitch its table had (the

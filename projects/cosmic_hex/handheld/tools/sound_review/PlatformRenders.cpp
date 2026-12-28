@@ -247,13 +247,6 @@ std::string_view nameOf(Platform platform) {
   return kNames[static_cast<std::size_t>(platform)];
 }
 
-std::size_t Bank::bytes() const {
-  std::size_t all = 0;
-  for (const auto &[name, bytes] : imaAdpcm)
-    all += bytes.size();
-  return all;
-}
-
 Bank makeBank(Version version) {
   Bank bank{.version = version};
   for (const std::string_view name : soundsOf(version)) {

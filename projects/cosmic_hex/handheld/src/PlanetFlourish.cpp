@@ -162,7 +162,7 @@ Motes ofPlanet(Art::Face face, float seconds) {
 }
 
 Motes ofNumber(int number, float seconds) {
-  if ((number != 6 && number != 8) || seconds <= 0 || seconds >= kSecondsNumber)
+  if (!ringsGold(number) || seconds <= 0 || seconds >= kSecondsNumber)
     return {};
   return made(6, seconds, {.gap = 0.03f, .lasts = 0.34f}, gold);
 }

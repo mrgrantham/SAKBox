@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -80,13 +81,20 @@ TEST(SoundsReadmeTest, HasALineForEveryMomentAndTuneAndNoOthers) {
     if (moment == SoundMoment::Fanfare) // (a tune)
       continue;
     ++files;
-    // ...with the made sound there, and how long it is
+    // ...with the made sound there, and how long it is; and how many notes a
+    // DS plays, where it hasn't the sound
     const std::string line = lineFor(fileNameOf(moment) + ".wav");
     const std::string made(cueOf(moment).sound);
-    const Packed ds = withNoFiles(Platform::Ds);
-    const auto sound = std::ranges::find(ds.sounds, made, &PackedSound::name);
-    ASSERT_NE(sound, ds.sounds.end()) << made;
-    const std::string own = "`" + made + "`, " + printed("%.2f s", sound->seconds);
+    const std::size_t notes = cueOf(moment).figure.notes.size();
+    const Packed packed = withNoFiles(notes > 0 ? Platform::ThreeDs : Platform::Ds);
+    const auto sound = std::ranges::find(packed.sounds, made, &PackedSound::name);
+    ASSERT_NE(sound, packed.sounds.end()) << made;
+    std::string own = "`" + made + "`, " + printed("%.2f s", sound->seconds);
+    if (notes > 0) {
+      constexpr std::array<std::string_view, 5> kWords{"no", "one", "two", "three", "four"};
+      ASSERT_LT(notes, kWords.size());
+      own += "; on a DS, " + std::string(kWords[notes]) + " notes";
+    }
     EXPECT_TRUE(line.contains(own)) << line << "\nshould say " << own;
   }
   for (std::size_t i = 0; i < kTunes; ++i, ++files)

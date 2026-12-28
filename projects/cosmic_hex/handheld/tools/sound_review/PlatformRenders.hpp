@@ -55,7 +55,6 @@ struct Bank {
   std::map<std::string, std::vector<std::uint8_t>, std::less<>> imaAdpcm;
   std::map<std::string, std::vector<std::int16_t>, std::less<>> pcm16;
   std::vector<FileSound> files;
-  std::size_t bytes() const;
 };
 Bank makeBank(Version version);
 

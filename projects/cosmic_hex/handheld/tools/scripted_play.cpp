@@ -75,6 +75,9 @@ public:
             player_.play(*play, {}, now());
           else
             player_.stopMusic();
+        },
+        [this](const ScratchPadd::Audio::StopTagged &stop) {
+          player_.stopTagged(stop.tag, now());
         });
   }
   // Each frame: the music's notes due, the voices ended

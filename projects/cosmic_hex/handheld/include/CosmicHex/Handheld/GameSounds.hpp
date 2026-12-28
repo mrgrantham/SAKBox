@@ -3,11 +3,13 @@
 // knocking, a card flipped and landing, a piece built, a banner, the roll's
 // result, the win's fanfare; a tile turned face up, the home die spinning,
 // settling and set back in its place, a ship or the blockade flying, a
-// card stolen from you, your turn, a roll's dice warping away), each with
-// its sound (one of the eleven made, the knocks one of three takes for how
-// hard the die hit; or the instrument's note: no sample of its own), its
-// loudness, its pitch and how much that varies, its priority when every voice is in use
-// (AudioPadd: Voice.hpp's whichGivesWay) and how many may sound at once;
+// card stolen from you, your turn, a roll's dice warping away, what a planet
+// gives as it's turned over), each with its sound (one of the made, the
+// knocks one of three takes for how hard the die hit; or the instrument's
+// note: no sample of its own; or, where there's no room for its sound, on a
+// DS, a figure on that note), its loudness, its pitch and how much that
+// varies, its priority when every voice is in use (AudioPadd: Voice.hpp's
+// whichGivesWay) and how many may sound at once;
 // and the player of them: each moment asked for, played (sent to AudioPadd
 // as PlaySound, the fanfare a tune on the instrument) unless the settings
 // or its limit say not, and logged (SoundLog: the scripted runs check the
@@ -21,7 +23,8 @@
 // marking its own on its own clock (SoundMark, SoundTimeline: GameShows),
 // so a sound stays with its picture: at Animations Quick they come at the
 // quicker times; B, taking a show to its end, plays only its ending's
-// sound; Animations Off plays only the results (the roll's).
+// sound; Animations Off plays only the results (the roll's). A long sound
+// (a planet's) ends with its show.
 //
 //   GameSounds sounds;
 //   sounds.setSend([&](const PlaySound &play) { sendTo(audio, play); });
@@ -57,7 +60,8 @@ enum class SoundMoment : std::uint8_t {
   Build,      // a station or colony built, landing on the board
   Banner,     // a banner sweeping in (the turn's, a prompt's)
   Fanfare,    // the win (a tune on the instrument: GameTunes)
-  Find,       // a tile turned face up (a planet, or a find in deep space: DiscoveryShow)
+  Find,       // a tile turned face up that gives nothing (a moon, a find in deep space:
+              // DiscoveryShow)
   DieSpin,    // the home die spinning off to its side (HomePayShow)
   DieSettle,  // ...and settling on it
   Seat,       // the home die dropped back into its place, or a found tile laid down in its
@@ -67,13 +71,41 @@ enum class SoundMoment : std::uint8_t {
   Point,      // a point won, its dash popping in: the note, a step higher for each of the total
   Badge,      // a badge won, popping in: a quick pair on the note, higher (ScorePops)
   DiceWarp,   // a roll's dice warping up into its badge (RollExit)
+  // A planet turned over, as what it gives comes off it (Flourish: each sound
+  // starts with its picture), and the ring of gold round a 6 or an 8
+  PlanetWater,    // drops falling
+  PlanetFuel,     // a small flame catching
+  PlanetCrystals, // glints of glass
+  PlanetFood,     // leaves springing up
+  PlanetMinerals, // chips of stone landing
+  GoldRing,       // a quick run up
 };
-inline constexpr std::size_t kSoundMoments = 20;
+inline constexpr std::size_t kSoundMoments = 26;
 std::string_view nameOf(SoundMoment moment);
 
 // What a moment is to the settings: a touch's answer (always, at once), a
 // show's (not with Animations Off: GameShows), or a result (always)
 enum class SoundRole : std::uint8_t { Touch, Show, Result };
+
+// The instrument's note (GameSoundSamples has it on every platform: the
+// music's, so no bytes of its own), and a figure on it: each of its notes,
+// how long after the first and how many semitones from the note, all at one
+// loudness (times the settings' level, as a cue's)
+inline constexpr std::string_view kInstrumentsNote = "note";
+struct FigureNote {
+  double at = 0;
+  int steps = 0;
+};
+struct SoundFigure {
+  std::span<const FigureNote> notes = {};
+  float volume = 0;
+  std::uint8_t priority = 0;
+};
+// The music's notes: below every sound, so on a DS a note gives way to any
+// sound wanting its channel. A figure's are below even those: with the
+// planet's, the ring's and the music's all ringing on its 16 channels, it's
+// a figure's note, nearly rung out, that goes, not one of the tune's
+inline constexpr std::uint8_t kMusicPriority = 40;
 
 // A moment's entry in the table
 struct SoundCue {
@@ -91,8 +123,17 @@ struct SoundCue {
   std::uint8_t priority;
   int mostAtOnce; // (more than this sounding: the next isn't played)
   SoundRole role;
+  // What a DS plays for it, having no room for its sound: a few notes on
+  // the instrument (none: it carries the sound, as every platform does)
+  SoundFigure figure = {};
+  // Stopped, softly, if its show ends first (the long sounds: at the
+  // quickest pace a planet's outlasts its discovery)
+  bool endsWithShow = false;
 };
 const SoundCue &cueOf(SoundMoment moment);
+// The figure a moment plays as here: its cue's, where neither its sound nor
+// a person's file for it is carried (none: it's one sound)
+std::span<const FigureNote> figureOf(SoundMoment moment);
 
 // The Sounds or the Music setting: Off, or a step from 1 (the softest) to
 // kLoudest, each kStepDecibels louder than the one below, the loudest at
@@ -180,6 +221,8 @@ public:
   // music stopped
   using SendTune =
       std::function<void(const std::optional<ScratchPadd::Audio::PlayMidiSequence> &play)>;
+  // The sounds of a show to stop (each was sent with its tag)
+  using SendStop = std::function<void(const ScratchPadd::Audio::StopTagged &stop)>;
   // `seed`: the pitches' variation (the same each run of a seed)
   explicit GameSounds(std::uint64_t seed = 1);
 
@@ -187,6 +230,7 @@ public:
   void setSend(Send send) { send_ = std::move(send); }
   // (the tune playing, if it's music, sent to it at once)
   void setSendTune(SendTune send);
+  void setSendStop(SendStop send) { sendStop_ = std::move(send); }
   void setLog(SoundLog *log) { log_ = log; }
   // The Sounds setting
   void setLevel(SoundLevel level) { level_ = level; }
@@ -203,6 +247,9 @@ public:
   // Gregory 15.5.8.4's instance limiting, the ones that matter most heard,
   // as the nearest guns are); any other is held back.
   bool play(SoundMoment moment, double now, const SoundAsked &asked = {});
+  // A show is over, or taken to its end: those of its sounds that end with
+  // it (SoundCue::endsWithShow) and are still sounding, stopped
+  void endShow(ShowKind show, double now);
 
   // The music: the title's tune or a game's, looping (nothing: none); a
   // tune already playing plays on
@@ -214,16 +261,18 @@ private:
 
   Send send_;
   SendTune sendTune_;
+  SendStop sendStop_;
   SoundLog *log_ = nullptr;
   SoundLevel level_ = kSoundsAtFirst, musicLevel_ = kMusicAtFirst;
   bool quieterBots_ = false;
   std::optional<Tune> tune_; // (the music's, or the fanfare's, sent last)
   SeededRandom::Generator random_;
   // Each moment's sounds still sounding: when each ends (real seconds),
-  // and how loud
+  // how loud, and the tag it was sent with (0: none)
   struct Sounding {
     double ends;
     float volume;
+    std::uint32_t tag = 0;
   };
   std::array<std::vector<Sounding>, kSoundMoments> sounding_;
   std::string_view takeFor(const SoundCue &cue, float loudness);
@@ -242,6 +291,9 @@ struct SoundMark {
 // A mark added to a show's (one call each, out of line: on the DS each
 // push_back made in place cost a few hundred bytes of the program)
 void addMark(std::vector<SoundMark> &marks, const SoundMark &mark);
+// ...or, for a moment that plays as a figure here (figureOf), one for each
+// of its notes from the mark's time
+void addMarks(std::vector<SoundMark> &marks, const SoundMark &mark);
 
 // A show's marks (its soundMarks(marks, ...), which adds them to a vector
 // the caller keeps) in a vector of their own, to read them (the tests)
@@ -261,7 +313,8 @@ public:
   // Each frame: which show it is now (`key`; nothing: none showing), its
   // marks, and its clock's time: the marks passed since the last frame,
   // played at `now` (real seconds); after skipped(), only an ending's
-  // (`bot`: a bot's show)
+  // (`bot`: a bot's show). The show before over, or this one skipped: its
+  // long sounds end (GameSounds::endShow)
   void follow(std::optional<double> key, std::span<const SoundMark> marks, double showNow,
               GameSounds &sounds, double now, bool bot = false);
   // B, or Animations Off, took the show to its end
@@ -277,8 +330,9 @@ private:
 // The sounds out of line with the shows a run saw, each in a line (none in
 // a good run): a show's sound outside every show of its kind (give or take
 // `slack` seconds); a dice show seen whole without its throw at its start
-// and its result within it; a card's show seen whole without a flip; the
-// winner's celebration seen whole without its fanfare
+// and its result within it; a card's show seen whole without a flip; a tile
+// seen turned over without its planet's sound or the ping; the winner's
+// celebration seen whole without its fanfare
 std::vector<std::string> soundsOutOfLine(const ShowLog &shows, const SoundLog &sounds,
                                          double slack);
 

@@ -52,7 +52,7 @@ A sound's file is `NAME.wav`. Only its own moment changes: where several moments
 | `card-land.wav` | A card landing where it flew | `land`, 0.06 s |
 | `build.wav` | A station or colony landing on the board | `place`, 0.14 s |
 | `banner.wav` | A banner sweeping in (whose turn it is, what to do) | `sweep`, 0.22 s |
-| `find.wav` | A tile turned face up | `ping`, 0.30 s |
+| `find.wav` | A tile turned face up that gives nothing: a moon, or a find in deep space | `ping`, 0.30 s |
 | `die-spin.wav` | The home die spinning off to its side | `rattle`, 0.13 s |
 | `die-settle.wav` | ...and settling there | `softClack`, 0.04 s |
 | `seat.wav` | The home die, or a found tile, set down in its place | `place`, 0.14 s |
@@ -61,6 +61,12 @@ A sound's file is `NAME.wav`. Only its own moment changes: where several moments
 | `your-turn.wav` | Your turn starting. Played twice, the first lower | `note`, 1.50 s |
 | `point.wav` | A point won. Played higher for each point you have, the first an octave down | `note`, 1.50 s |
 | `badge.wav` | A badge won. Played twice, quickly, both higher | `note`, 1.50 s |
+| `planet-water.wav` | A planet that gives water turned over, as its drops start to fall | `drips`, 0.62 s; on a DS, four notes |
+| `planet-fuel.wav` | One that gives fuel, as its sparks fly | `flame`, 0.50 s; on a DS, three notes |
+| `planet-crystals.wav` | One that gives crystals, as they glint | `glass`, 0.75 s; on a DS, three notes |
+| `planet-food.wav` | One that gives food, as its leaves sprout | `plucks`, 0.50 s; on a DS, three notes |
+| `planet-minerals.wav` | One that gives minerals, as its rocks fly up | `stones`, 0.62 s; on a DS, two notes |
+| `gold-ring.wav` | The ring of gold round a 6 or an 8, once its number's down | `runUp`, 0.48 s; on a DS, four notes |
 
 A tune's file is `NAME.mid`:
 
@@ -79,7 +85,7 @@ A tune's file is `NAME.mid`:
 
 - **From another kind of file:** `afconvert`, as above.
 - **Cut to length:** open it in QuickTime Player, Edit > Trim, then File > Export As > Audio Only, and `afconvert` what that gives. Cut off any quiet at the start, or the sound comes late. The build fades its first and last few thousandths of a second, so a cut doesn't click.
-- **How long:** about as long as the game's own. The moments come quickly, and a long one is still going when the next starts. A touch's (`tap.wav` and `no.wav`) most of all: two taps sound at once at most, and one `no`, so while long ones play, the next touches go unanswered. Under 0.2 s is safe.
+- **How long:** about as long as the game's own. A planet's and the gold ring's stop when the tile is back in its place. The moments come quickly, and a long one is still going when the next starts. A touch's (`tap.wav` and `no.wav`) most of all: two taps sound at once at most, and one `no`, so while long ones play, the next touches go unanswered. Under 0.2 s is safe.
 - **How loud:** as you'd save any sound, its loudest just under full. The game plays each moment at a level of its own, so a touch stays softer than a roll, and doesn't make a quiet file louder. `hear` says how yours compares with the game's own; within about 3 dB it sits well with the rest. To change it, use the program you made it in (GarageBand or Audacity, say).
 
 **A tune: a MIDI file**, as music programs export it (MuseScore, Logic). A looping tune starts again where the file ends. A recording can't be a tune. What plays it isn't what you heard in that program:
@@ -96,7 +102,7 @@ The game's own tunes are on the vibraphone everywhere (MIDI's instrument 12): as
 | Samples a second | 12,000 | 32,728 | 48,000 |
 | So it holds sound up to | 5.5 kHz: hisses and clicks go dull | 15 kHz | 22 kHz |
 | Kept as | 4 bits a sample, a little hiss of its own | 16 bits | 16 bits |
-| Room for every sound together | 24 KB, 1,264 bytes of it left | 1 MB, 3.4 s of sound left | 1.5 MB, 5.4 s of sound left |
+| Room for every sound together | 24 KB, 1,264 bytes of it left | 1 MB, 1.1 s of sound left | 1.5 MB, 1.9 s of sound left |
 | A tune | Its notes' starts only: each rings for a second and a half | All of it | All of it |
 | A tune's instruments | One, and one knock for the drums | Its own, simply made, and a drum kit | The same as a 3DS |
 
@@ -104,6 +110,7 @@ The game's own tunes are on the vibraphone everywhere (MIDI's instrument 12): as
 
 - Give a moment's every sharer a file, and the game's own sound they shared is left out: `no.wav` and `steal.wav` together give `refusal`'s 0.16 s back.
 - Give the DS a shorter version of its own (`build.ds.wav`), or one saved at 8,000 samples a second, a third smaller and duller: `afconvert -f WAVE -d LEI16@8000 build.wav build.ds.wav`.
+- Leave the DS its own: `planet-water.desktop.wav` and `planet-water.3ds.wav`, with no `planet-water.wav`, keep its four notes there, which take no room.
 
 **A DS's tune is limited too:** at most 5 notes ringing at once (each for a second and a half, whatever its length, so a loop shorter than that rings over itself; 8 in the fanfare), none above the C three octaves over middle C, and 1,000 notes in all your tunes together. The build says where a tune goes over; a simpler `title.ds.mid` leaves the others the full one.
 

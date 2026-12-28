@@ -2980,8 +2980,11 @@ TEST(GameShowsTest, TheSilentShowsSoundInTime) {
   ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
   ASSERT_EQ(stage.heard(SoundMoment::Flight).size(), 1u);
   EXPECT_EQ(stage.heard(SoundMoment::Flight)[0].show, ShowKind::Pieces);
-  ASSERT_EQ(stage.heard(SoundMoment::Find).size(), 1u);
-  EXPECT_EQ(stage.heard(SoundMoment::Find)[0].show, ShowKind::Discovery);
+  EXPECT_TRUE(stage.heard(SoundMoment::Find).empty()); // (its own sound in place of the ping)
+  for (const SoundMoment moment : {SoundMoment::PlanetFuel, SoundMoment::GoldRing}) {
+    ASSERT_EQ(stage.heard(moment).size(), 1u) << nameOf(moment);
+    EXPECT_EQ(stage.heard(moment)[0].show, ShowKind::Discovery);
+  }
   EXPECT_EQ(stage.heard(SoundMoment::Seat).size(), 1u); // (the tile laid back down)
   // A bot's home, then yours: each sounding its moments, the bot's quicker
   stage.arrive(TestTables::snapshotWith(flown, {kHomePaysMinerals}));
@@ -2997,6 +3000,54 @@ TEST(GameShowsTest, TheSilentShowsSoundInTime) {
     EXPECT_EQ(stage.heard(moment).size(), 2u) << nameOf(moment);
   EXPECT_EQ(stage.heard(SoundMoment::Seat).size(), 3u);
   EXPECT_TRUE(soundsOutOfLine(stage.log, stage.soundLog, kFrame).empty());
+}
+
+// Two planets turned over in one move: one after the other, each heard once,
+// at any pace; B plays nothing still to come, and the next planet is still
+// heard; with Animations Off, neither
+TEST(GameShowsTest, EachPlanetTurnedOverIsHeardOnce) {
+  State before = mainPart(1), after = before;
+  std::vector<PlanetKind> kinds{PlanetKind::IceMoon, PlanetKind::Nebula};
+  std::size_t turned = 0;
+  for (Planet &planet : after.planets)
+    if (!planet.flipped && planet.homeOf < 0 && turned < kinds.size()) {
+      planet.flipped = true;
+      planet.kind = kinds[turned++];
+      planet.number = 8;
+    }
+  ASSERT_EQ(turned, kinds.size());
+  enum class How : std::uint8_t { Whole, Quick, QuickestBots, Skipped, Off };
+  for (const How how : {How::Whole, How::Quick, How::QuickestBots, How::Skipped, How::Off}) {
+    SCOPED_TRACE(static_cast<int>(how));
+    Stage stage;
+    stage.shows.setAnimations(how == How::Off                                 ? Animations::Off
+                              : how == How::Quick || how == How::QuickestBots ? Animations::Quick
+                                                                              : Animations::Full);
+    if (how == How::QuickestBots)
+      stage.shows.setBots(Bots::Quick);
+    stage.arrive(TestTables::snapshotWith(before));
+    stage.framesFor(0.1);
+    stage.arrive(TestTables::snapshotWith(after));
+    if (how == How::Skipped) {
+      ASSERT_TRUE(
+          stage.framesUntil([&] { return !stage.heard(SoundMoment::PlanetWater).empty(); }));
+      stage.shows.skip(true);
+    }
+    ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
+    const auto water = stage.heard(SoundMoment::PlanetWater),
+               crystals = stage.heard(SoundMoment::PlanetCrystals),
+               rings = stage.heard(SoundMoment::GoldRing);
+    const std::size_t each = how == How::Off ? 0 : 1;
+    ASSERT_EQ(water.size(), each);
+    ASSERT_EQ(crystals.size(), each);
+    EXPECT_EQ(rings.size(), how == How::Skipped ? 1u : 2 * each); // (the first's, cut short)
+    EXPECT_TRUE(stage.heard(SoundMoment::Find).empty());
+    if (each) {
+      EXPECT_LT(water[0].at, crystals[0].at);
+      EXPECT_GT(rings.back().at, crystals[0].at); // (after its planet's)
+    }
+    EXPECT_TRUE(soundsOutOfLine(stage.log, stage.soundLog, kFrame).empty());
+  }
 }
 
 // Animations Off: only the results sound (the roll), not the shows' small

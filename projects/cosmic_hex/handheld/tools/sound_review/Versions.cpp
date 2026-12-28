@@ -13,10 +13,11 @@ namespace {
 
 using Handheld::SoundMoment;
 
-// The game's eleven sounds now (GameSoundSamples')
-constexpr std::string_view kGameSounds[] = {"tap",   "refusal",   "rattle", "softClack",
-                                            "clack", "hardClack", "flick",  "ping",
-                                            "land",  "place",     "sweep"};
+// The game's sounds now (GameSoundSamples': the last six, a planet's and the
+// gold ring's, not on a DS)
+constexpr std::string_view kGameSounds[] = {
+    "tap",   "refusal", "rattle", "softClack", "clack", "hardClack", "flick",  "ping", "land",
+    "place", "sweep",   "drips",  "flame",     "glass", "plucks",    "stones", "runUp"};
 
 // The table before the gentler pass: each moment's sound, volume and pitch
 struct BeforeCue {
@@ -43,6 +44,13 @@ constexpr std::array<BeforeCue, Handheld::kSoundMoments> kBefore{{
     {"note", 0.4f, 1},        // your turn
     {},                       // point (silent before)
     {},                       // badge (silent before)
+    {},                       // dice warp (silent before)
+    {"ping", 0.45f, 1.19f},   // a planet: water (a find like any other)
+    {"ping", 0.45f, 1.19f},   // fuel
+    {"ping", 0.45f, 1.19f},   // crystals
+    {"ping", 0.45f, 1.19f},   // food
+    {"ping", 0.45f, 1.19f},   // minerals
+    {},                       // gold ring (silent before)
 }};
 
 const BeforeCue &beforeOf(SoundMoment moment) { return kBefore[static_cast<std::size_t>(moment)]; }
@@ -100,6 +108,26 @@ Play playOf(Version version, const Heard &heard) {
   play.settings.volume *= before.volume / cue.volume;
   play.settings.pitch *= before.pitch / cue.pitch;
   return play;
+}
+
+std::vector<Heard> asMade(std::span<const Heard> heard) {
+  std::array<std::size_t, Handheld::kSoundMoments> notes{}; // (of each moment's figures, so far)
+  std::vector<Heard> out;
+  for (const Heard &one : heard) {
+    const Handheld::SoundCue &cue = Handheld::cueOf(one.moment);
+    if (cue.figure.notes.empty() || one.sound != Handheld::kInstrumentsNote) {
+      out.push_back(one);
+      continue;
+    }
+    if (notes[static_cast<std::size_t>(one.moment)]++ % cue.figure.notes.size() != 0)
+      continue;
+    Heard made = one;
+    made.sound = std::string(cue.sound);
+    made.settings.volume *= cue.volume / cue.figure.volume;
+    made.settings.pitch = cue.pitch;
+    out.push_back(std::move(made));
+  }
+  return out;
 }
 
 std::vector<Play> playsOf(Version version, std::span<const Heard> heard) {

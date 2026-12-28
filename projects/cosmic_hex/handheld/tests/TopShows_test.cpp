@@ -213,17 +213,18 @@ TEST(TopShowsTest, ADiscoverySoundsWithItsMoments) {
   EXPECT_TRUE(marksOf(show).empty());
   show.update(1.0, {});
   const std::vector<SoundMark> marks = marksOf(show);
-  ASSERT_EQ(marks.size(), 4u);
+  ASSERT_EQ(marks.size(), 5u);
   EXPECT_EQ(marks[0].moment, SoundMoment::CardFlip);
   EXPECT_DOUBLE_EQ(marks[0].at, 1.0 + Discovery::kSecondsLiftsOff);
-  EXPECT_EQ(marks[1].moment, SoundMoment::Find);
-  EXPECT_DOUBLE_EQ(marks[1].at, 1.0 + Discovery::kSecondsUp + Discovery::kSecondsTurn);
+  EXPECT_EQ(marks[1].moment, SoundMoment::PlanetFuel); // (its face just showing)
+  EXPECT_NEAR(marks[1].at, 1.0 + Discovery::kSecondsUp + Discovery::kSecondsTurn / 2, 1e-6);
   EXPECT_FLOAT_EQ(marks[1].pitch, 1);
   EXPECT_EQ(marks[2].moment, SoundMoment::CardLand); // (the token)
-  EXPECT_EQ(marks[3].moment, SoundMoment::Seat);
-  EXPECT_TRUE(marks[3].ending);
-  EXPECT_GT(marks[3].at, 1.0 + Discovery::kSecondsToDown);
-  EXPECT_LT(marks[3].at, 1.0 + Discovery::kSecondsToDown + Discovery::kSecondsDown);
+  EXPECT_EQ(marks[3].moment, SoundMoment::GoldRing); // (a 6)
+  EXPECT_EQ(marks[4].moment, SoundMoment::Seat);
+  EXPECT_TRUE(marks[4].ending);
+  EXPECT_GT(marks[4].at, 1.0 + Discovery::kSecondsToDown);
+  EXPECT_LT(marks[4].at, 1.0 + Discovery::kSecondsToDown + Discovery::kSecondsDown);
   // (a find: higher; salvage's, down only once its choice is made)
   const auto [plain, salvage] = aFindTurnedOver(Find::Salvage);
   DiscoveryShow find;
@@ -231,6 +232,7 @@ TEST(TopShowsTest, ADiscoverySoundsWithItsMoments) {
   find.update(0, {});
   const std::vector<SoundMark> waiting = marksOf(find);
   ASSERT_EQ(waiting.size(), 2u);
+  EXPECT_EQ(waiting[1].moment, SoundMoment::Find);
   EXPECT_FLOAT_EQ(waiting[1].pitch, kRarerFindPitch);
   find.update(Discovery::kSecondsToDown + 3, {});
   find.release(Discovery::kSecondsToDown + 3);

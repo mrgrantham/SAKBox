@@ -37,11 +37,25 @@ namespace {
 
 // (each played as a sound: all but the fanfare, a tune)
 constexpr std::array<SoundMoment, kSoundMoments - 1> kMoments{
-    SoundMoment::Tap,      SoundMoment::No,         SoundMoment::DiceThrow, SoundMoment::DiceKnock,
-    SoundMoment::CardFlip, SoundMoment::RollResult, SoundMoment::CardLand,  SoundMoment::Build,
-    SoundMoment::Banner,   SoundMoment::Find,       SoundMoment::DieSpin,   SoundMoment::DieSettle,
-    SoundMoment::Seat,     SoundMoment::Flight,     SoundMoment::Steal,     SoundMoment::YourTurn,
-    SoundMoment::Point,    SoundMoment::Badge,      SoundMoment::DiceWarp};
+    SoundMoment::Tap,        SoundMoment::No,
+    SoundMoment::DiceThrow,  SoundMoment::DiceKnock,
+    SoundMoment::CardFlip,   SoundMoment::RollResult,
+    SoundMoment::CardLand,   SoundMoment::Build,
+    SoundMoment::Banner,     SoundMoment::Find,
+    SoundMoment::DieSpin,    SoundMoment::DieSettle,
+    SoundMoment::Seat,       SoundMoment::Flight,
+    SoundMoment::Steal,      SoundMoment::YourTurn,
+    SoundMoment::Point,      SoundMoment::Badge,
+    SoundMoment::DiceWarp,   SoundMoment::PlanetWater,
+    SoundMoment::PlanetFuel, SoundMoment::PlanetCrystals,
+    SoundMoment::PlanetFood, SoundMoment::PlanetMinerals,
+    SoundMoment::GoldRing};
+
+// What a moment plays here, on a DS's sounds: its made sound, or the note its
+// figure's on
+std::string_view playedFor(SoundMoment moment) {
+  return figureOf(moment).empty() ? cueOf(moment).sound : kInstrumentsNote;
+}
 
 // The sounds sent, kept
 struct Heard {
@@ -68,7 +82,7 @@ struct TunesHeard {
 TEST(GameSoundsTest, EveryMomentHasItsSoundAndPriority) {
   for (const SoundMoment moment : kMoments) {
     const SoundCue &cue = cueOf(moment);
-    const GameSoundSamples::Rendered *sound = GameSoundSamples::find(cue.sound);
+    const GameSoundSamples::Rendered *sound = GameSoundSamples::find(playedFor(moment));
     ASSERT_NE(sound, nullptr) << nameOf(moment);
     EXPECT_GT(GameSoundSamples::seconds(*sound), 0.01) << nameOf(moment);
     EXPECT_GE(cue.mostAtOnce, 1) << nameOf(moment);
@@ -180,14 +194,19 @@ TEST(GameSoundsTest, EverySoundIsSoftAtItsPitch) {
       return pitchOfSteps(kHighestPointStep);
     case SoundMoment::Badge:
       return pitchOfSteps(*std::ranges::max_element(kBadgeSteps));
-    default:
-      return 1.0f;
+    default: {
+      int highest = 0;
+      for (const FigureNote &note : figureOf(moment))
+        highest = std::max(highest, note.steps);
+      return pitchOfSteps(highest);
+    }
     }
   };
   for (const SoundMoment moment : kMoments) {
     const SoundCue &cue = cueOf(moment);
+    const std::string_view played = playedFor(moment);
     const std::span<const std::string_view> takes =
-        cue.takes.empty() ? std::span<const std::string_view>(&cue.sound, 1) : cue.takes;
+        cue.takes.empty() ? std::span<const std::string_view>(&played, 1) : cue.takes;
     for (const std::string_view take : takes) {
       const GameSoundSamples::Rendered *sound = GameSoundSamples::find(take);
       ASSERT_NE(sound, nullptr) << nameOf(moment);
@@ -333,6 +352,41 @@ TEST(GameSoundsTest, AShowsMarksPlayAsItsClockPassesThem) {
   EXPECT_EQ(log.entries().size(), 3u);
 }
 
+// A long sound ends with its show: once the show's over, or B takes it to its
+// end, what's still sounding of it is stopped, once, by the tag it was sent
+// with; not one that has played out, a short one, or another show's
+TEST(GameSoundsTest, ALongSoundEndsWithItsShow) {
+  using ScratchPadd::Audio::StopTagged;
+  const auto soundsOf = [](double lasts, bool skip, SoundMoment moment) {
+    GameSounds sounds;
+    Heard heard(sounds);
+    std::vector<StopTagged> stops;
+    sounds.setSendStop([&](const StopTagged &stop) { stops.push_back(stop); });
+    SoundTimeline timeline(ShowKind::Discovery), other(ShowKind::Pieces);
+    const std::vector<SoundMark> marks{{.at = 10, .moment = moment},
+                                       {.at = 11, .moment = SoundMoment::Seat, .ending = true}};
+    timeline.follow(10.0, marks, 10, sounds, 0);
+    other.follow(10.0, {}, 10, sounds, 0);
+    other.follow(std::nullopt, {}, 10, sounds, 0.05); // (another show over)
+    EXPECT_TRUE(stops.empty());
+    if (skip)
+      timeline.skipped();
+    timeline.follow(skip ? std::optional(10.0) : std::nullopt, marks, 40, sounds, lasts);
+    timeline.follow(std::nullopt, {}, 41, sounds, lasts + 0.1);
+    EXPECT_EQ(heard.plays.size(), skip ? 2u : 1u); // (its ending, after)
+    EXPECT_EQ(heard.plays.back().tag, skip ? 0u : heard.plays.front().tag);
+    if (!stops.empty()) {
+      EXPECT_EQ(stops.front().tag, heard.plays.front().tag);
+    }
+    return stops.size();
+  };
+  for (const bool skip : {false, true}) {
+    EXPECT_EQ(soundsOf(0.1, skip, SoundMoment::PlanetWater), 1u);
+    EXPECT_EQ(soundsOf(3, skip, SoundMoment::PlanetWater), 0u); // (played out)
+    EXPECT_EQ(soundsOf(0.01, skip, SoundMoment::CardFlip), 0u);
+  }
+}
+
 // The check finds a show's sound outside every show of its kind, and a dice
 // show seen whole without its throw or its result
 TEST(GameSoundsTest, SoundsOutOfLineAreFound) {
@@ -350,6 +404,27 @@ TEST(GameSoundsTest, SoundsOutOfLineAreFound) {
   EXPECT_EQ(soundsOutOfLine(shows, sounds, 0.05).size(), 1u);
   SoundLog silent;
   EXPECT_EQ(soundsOutOfLine(shows, silent, 0.05).size(), 2u); // (no throw, no result)
+}
+
+// ...and a tile seen turned over with neither its planet's sound nor the
+// ping, but not one the end of the game came upon in its first frames
+TEST(GameSoundsTest, ASilentDiscoveryIsFound) {
+  const auto found = [](double seen, std::optional<SoundMoment> heard) {
+    ShowLog shows;
+    const ShowSeen tile{.kind = ShowKind::Discovery, .on = true, .moving = true, .visible = true};
+    for (double at = 1; at < 1 + seen; at += 0.02)
+      shows.frame(at, 0.02, std::vector<ShowSeen>{tile}, ShowKind::Banner);
+    shows.finish(1 + seen);
+    SoundLog sounds;
+    if (heard)
+      sounds.played({.at = 1.01, .moment = *heard, .show = ShowKind::Discovery});
+    return soundsOutOfLine(shows, sounds, 0.05).size();
+  };
+  EXPECT_EQ(found(2, std::nullopt), 1u);
+  EXPECT_EQ(found(2, SoundMoment::CardFlip), 1u);
+  EXPECT_EQ(found(2, SoundMoment::PlanetFood), 0u);
+  EXPECT_EQ(found(2, SoundMoment::Find), 0u);
+  EXPECT_EQ(found(0.02, std::nullopt), 0u);
 }
 
 // The win's fanfare: a tune on the instrument, once, at the sounds' level

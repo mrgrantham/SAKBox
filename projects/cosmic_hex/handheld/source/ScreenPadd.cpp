@@ -46,6 +46,10 @@ ScreenPadd::ScreenPadd(ScratchPadd::System *system) : Base(system) {
     else
       sendTo(audio_, ScratchPadd::Audio::StopMusic{});
   });
+  sounds_.setSendStop([this](const ScratchPadd::Audio::StopTagged &stop) {
+    if (audio_)
+      sendTo(audio_, stop);
+  });
   receive<TableSnapshot>([this](const TableSnapshot &snapshot) { onSnapshot(snapshot); });
   // (a table between devices, where the app has one: where it's got. A
   // console without a network, a DS, leaves it out of its program)

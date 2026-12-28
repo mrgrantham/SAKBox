@@ -5,7 +5,8 @@
 // most (a 6 or an 8) gets a ring of gold glints as it lands. A small
 // surprise in what happens most (Schell, The Art of Game Design 2nd ed.,
 // Lens #4 Surprise, p. 37, and Juiciness, p. 265). A moon, which gives
-// nothing, stays quiet, and so do deep space's finds.
+// nothing, stays quiet, and so do deep space's finds. Each has a sound of its
+// own that starts with it (DiscoveryShow::soundMarks).
 //
 //   const Flourish::Motes motes = Flourish::ofPlanet(face, secondsFaceUp);
 //   Flourish::draw(overlay, motes, x, y, tileRadius);        // on the screen
@@ -63,7 +64,8 @@ struct Motes {
 // radius; none for a face that gives nothing, or out of its time
 Motes ofPlanet(Art::Face face, float seconds);
 // A number's glints, `seconds` after its token is down, in parts of the
-// token's radius; none but for a 6 or an 8
+// token's radius; none but for the numbers that come up most
+constexpr bool ringsGold(int number) { return number == 6 || number == 8; }
 Motes ofNumber(int number, float seconds);
 
 // The motes drawn round (x, y), `radius` screen points to their 1
