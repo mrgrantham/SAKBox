@@ -20,8 +20,8 @@ constexpr std::string_view kGameSounds[] = {"tap",   "refusal",   "rattle", "sof
 
 // The table before the gentler pass: each moment's sound, volume and pitch
 struct BeforeCue {
-  std::string_view sound;
-  float volume, pitch;
+  std::string_view sound = {}; // (none: silent)
+  float volume = 0, pitch = 1;
 };
 constexpr std::array<BeforeCue, Handheld::kSoundMoments> kBefore{{
     {"tap", 0.6f, 1},         // tap
@@ -41,6 +41,8 @@ constexpr std::array<BeforeCue, Handheld::kSoundMoments> kBefore{{
     {"sweep", 0.22f, 0.75f},  // flight
     {"refusal", 0.45f, 0.8f}, // steal
     {"note", 0.4f, 1},        // your turn
+    {},                       // point (silent before)
+    {},                       // badge (silent before)
 }};
 
 const BeforeCue &beforeOf(SoundMoment moment) { return kBefore[static_cast<std::size_t>(moment)]; }
