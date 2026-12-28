@@ -47,7 +47,8 @@ A sound's file is `NAME.wav`. Only its own moment changes: where several moments
 | `dice-throw.wav` | The dice thrown | `rattle`, 0.13 s |
 | `dice-knock.wav` | A die hitting the table or the other die: up to four at once, the harder the louder | `clack`, 0.04 s, and a softer and a harder one (yours is all three) |
 | `card-flip.wav` | A card flicked off on its way, or turned over | `flick`, 0.09 s |
-| `roll-result.wav` | The dice settled: the roll | `ping`, 0.30 s |
+| `dice-warp.wav` | A roll's dice warping up into its badge | `sweep`, 0.22 s |
+| `roll-result.wav` | The roll's number, as the dice arrive in its badge | `ping`, 0.30 s |
 | `card-land.wav` | A card landing where it flew | `land`, 0.06 s |
 | `build.wav` | A station or colony landing on the board | `place`, 0.14 s |
 | `banner.wav` | A banner sweeping in (whose turn it is, what to do) | `sweep`, 0.22 s |
