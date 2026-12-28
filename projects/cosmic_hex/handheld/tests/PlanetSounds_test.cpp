@@ -259,9 +259,10 @@ TEST(PlanetSoundsTest, OnADsTheMusicKeepsItsNotesAndNothingRingsOn) {
         for (const double end : with.ends)
           for (const Note &one : with.notes)
             if (one.from < end - 0.001 && one.rate > note->rate / 2 &&
-                one.until - one.from > 0.4) // (a note, not a tile's flick or knock)
+                one.until - one.from > 0.4) { // (a note, not a tile's flick or knock)
               EXPECT_LE(one.until, end + Audio::HardwareChannelsPlayer::kFadeSeconds + 0.05)
                   << "from " << one.from << " s";
+            }
       }
   }
 }
