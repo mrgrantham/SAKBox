@@ -284,6 +284,7 @@ Builds with **clang-cl** (Clang with MSVC's command line and libraries), from Vi
 - **Developer Mode** on (Settings, System, For developers): it lets an ordinary account make symbolic links, which Bazel's runfiles (the files a test reads) and rules_python's tools are made of.
 - Short paths: Windows' limit is 260 characters, so point Bazel's output somewhere short, `bazel --output_user_root=C:\b test //...`.
 - Programs and tests with "setup", "install", "update" or "patch" anywhere in their names (`Setup_test`, `GameSetup_test`) don't run: Windows takes an executable with such a name and no manifest for an installer and asks for elevation (error 740). Name them otherwise (Cosmic Hex's rules test their setup in `GameStart_test`).
+- "undeclared inclusion(s)" for a header that has just moved to another library: Bazel leaves the old copy in its output, and Windows, where it has no sandbox, finds that one. `bazel clean` clears it (`tools/vm_check` does so by itself).
 
 `.bazelrc` turns on its `clang_cl` config on Windows: the clang-cl toolchain (`//tools/windows:clang_cl`), the few flags clang-cl spells its own way (`/clang:-std=c++26` for the repo's own code, `-Werror=pedantic` in place of `-pedantic-errors`), `M_PI` and the other maths constants (`_USE_MATH_DEFINES`), runfiles, and the Clang-only checks. Code that divides 128-bit integers (flexmath's `FlexPoint`) links Clang's runtime helpers, which lld-link doesn't add itself (`//tools/windows:clang_builtins`).
 

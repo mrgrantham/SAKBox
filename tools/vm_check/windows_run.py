@@ -3,6 +3,7 @@ scheduled task run as the user at the desktop).
 
 Copies the checkout from the VM's read-only share of it into
 C:\\sakbox\\COMPILER: its files, leaving out what git ignores and .git.
+Clears the headers the last build left, as they'd be found if they've moved.
 Runs bazel test there, with Bazel's output in C:\\b (short paths: Windows'
 limit is 260 characters), and keeps the log and Bazel's summary beside the
 copy, and last its exit code (the sign it's finished).
@@ -91,6 +92,24 @@ def copy_checkout(share, work):
                 path.unlink()
 
 
+def drop_header_links(bazel_out):
+    """Removes the headers a build before put in _virtual_includes folders,
+    for the repo's own libraries; Bazel puts back those still wanted.
+
+    Bazel leaves a header's old copy where it was when the header moves to
+    another library. On Linux and a Mac its sandbox hides it; Windows has
+    none, so the old copy was found first and the build failed.
+    """
+    for bin_folder in pathlib.Path(bazel_out).glob("*/bin"):
+        for folder, subfolders, names in os.walk(bin_folder):
+            if pathlib.Path(folder) == bin_folder:
+                subfolders[:] = [name for name in subfolders if name != "external"]
+            subfolders[:] = [name for name in subfolders if not name.endswith(".runfiles")]
+            if "_virtual_includes" in pathlib.Path(folder).parts:
+                for name in names:
+                    pathlib.Path(folder, name).unlink()
+
+
 def main(argv):
     share, compiler, rest = argv[0], argv[1], argv[2:]
     work = pathlib.Path(r"C:\sakbox", compiler)
@@ -101,6 +120,7 @@ def main(argv):
     status = 1
     try:
         copy_checkout(share, work)
+        drop_header_links(work / "bazel-out")
         # (Bazelisk's downloads of Bazel beside Bazel's output, shared by
         # whoever runs it: SYSTEM for a quick check, the user for check.py)
         env = dict(os.environ, BAZEL_SH=BASH, BAZEL_VC=VC, BAZEL_LLVM=LLVM,
