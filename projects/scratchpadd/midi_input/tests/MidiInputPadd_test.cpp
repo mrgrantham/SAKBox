@@ -158,16 +158,24 @@ public:
     const std::string sender = "SAKBox out " + testTag();
     std::string id = "sakbox " + testTag(); // (letters and digits only)
     std::erase(id, ' ');
-    const auto created =
-        runQuietly(console() + " loopback create --name-a \"" + sender + "\" --name-b \"" +
-                   keyboardName() + "\" --unique-identifier " + id);
-    std::smatch association;
-    if (!created || !std::regex_search(*created, association,
-                                       std::regex(R"(Association Id\s+(\{[0-9A-Fa-f-]+\}))")))
+    const std::string create = console() + " loopback create --name-a \"" + sender +
+                               "\" --name-b \"" + keyboardName() + "\" --unique-identifier " + id;
+    // The first after Windows starts waits for its MIDI service to: the
+    // console gave up on it after 10 s on a busy machine, so it's asked again
+    std::string associationId;
+    const auto created = [&] {
+      const std::string printed = runQuietly(create).value_or("");
+      std::smatch association;
+      if (!std::regex_search(printed, association,
+                             std::regex(R"(Association Id\s+(\{[0-9A-Fa-f-]+\}))")))
+        return false;
+      associationId = association[1];
+      return true;
+    };
+    if (!eventually(created, 30s))
       return nullptr;
-    auto keyboard = std::unique_ptr<LoopbackKeyboard>(new LoopbackKeyboard(association[1]));
-    // Its A side, once this program's MIDI sees it (the first after Windows
-    // starts waits for its MIDI service to: over 5 s on a busy machine)
+    auto keyboard = std::unique_ptr<LoopbackKeyboard>(new LoopbackKeyboard(associationId));
+    // Its A side, once this program's MIDI sees it
     if (!eventually([&] { return keyboard->openPortNamed(sender); }, 30s))
       return nullptr;
     return keyboard;
