@@ -10,6 +10,7 @@
 #include <CosmicHex/Handheld/BottomScreen.hpp>
 #include <CosmicHex/Handheld/DiceExits.hpp>
 #include <CosmicHex/Handheld/GameShows.hpp>
+#include <CosmicHex/Handheld/GameSoundSamples.hpp>
 #include <CosmicHex/Handheld/Tips.hpp>
 #include <CosmicHex/Handheld/WaitingWords.hpp>
 
@@ -3047,6 +3048,116 @@ TEST(GameShowsTest, EachPlanetTurnedOverIsHeardOnce) {
       EXPECT_GT(rings.back().at, crystals[0].at); // (after its planet's)
     }
     EXPECT_TRUE(soundsOutOfLine(stage.log, stage.soundLog, kFrame).empty());
+  }
+}
+
+namespace {
+// `state` with the next planet no one has seen turned over, a `kind` whose
+// number has the ring of gold
+State withAPlanet(State state, PlanetKind kind) {
+  const auto next = std::ranges::find_if(
+      state.planets, [](const Planet &planet) { return !planet.flipped && planet.homeOf < 0; });
+  if (next != state.planets.end()) {
+    next->flipped = true;
+    next->kind = kind;
+    next->number = 8;
+  }
+  return state;
+}
+} // namespace
+
+// Of the planets a device missed while it was away, none is heard: one whose
+// sound's still going as the rest come in ends there, with its show, and those
+// left out never start, before the last roll or after it
+TEST(GameShowsTest, BetweenDevicesFarBehindNoPlanetMissedIsHeard) {
+  Stage stage(true);
+  std::vector<ScratchPadd::Audio::PlaySound> plays;
+  std::vector<ScratchPadd::Audio::StopTagged> stops;
+  stage.sounds.setSend([&](const auto &play) { plays.push_back(play); });
+  stage.sounds.setSendStop([&](const auto &stop) { stops.push_back(stop); });
+  stage.arrive(fromTheHost(mainPart(1)));
+  stage.framesFor(3);
+  const State seen = withAPlanet(mainPart(1), PlanetKind::IceMoon),
+              missedOne = withAPlanet(seen, PlanetKind::Nebula),
+              missedLast = withAPlanet(missedOne, PlanetKind::GasGiant);
+  stage.arrive(fromTheHost(seen));
+  ASSERT_TRUE(stage.framesUntil([&] { return !stage.heard(SoundMoment::PlanetWater).empty(); }));
+  ASSERT_FALSE(plays.empty());
+  const std::uint32_t water = plays.back().tag;
+  ASSERT_NE(water, 0u);
+  EXPECT_TRUE(stops.empty());
+  std::vector<TableSnapshot> missed = turnsMissed(8, seen);
+  for (std::size_t i = 4; i < missed.size(); ++i)
+    missed[i].state.planets = missedOne.planets;
+  State after = missed.back().state;
+  after.planets = missedLast.planets;
+  missed.push_back(fromTheHost(after, {{after.turn, {Kind::RevealPlanet}}}));
+  for (const TableSnapshot &one : missed)
+    stage.arrive(one);
+  stage.frame();
+  EXPECT_FALSE(stage.shows.discovery().waiting());
+  ASSERT_EQ(stops.size(), 1u);
+  EXPECT_EQ(stops[0].tag, water);
+  ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
+  EXPECT_EQ(stage.shows.latest()->state, missed.back().state);
+  EXPECT_EQ(stage.heard(SoundMoment::RollResult).size(), 1u); // (the last roll, shown as usual)
+  EXPECT_EQ(stage.heard(SoundMoment::PlanetWater).size(), 1u);
+  for (const SoundMoment moment : {SoundMoment::PlanetCrystals, SoundMoment::PlanetFuel,
+                                   SoundMoment::GoldRing, SoundMoment::Find})
+    EXPECT_TRUE(stage.heard(moment).empty()) << nameOf(moment);
+  EXPECT_EQ(stops.size(), 1u);
+}
+
+// A roll with a planet before it and one after: the dice's warp and the planets'
+// sounds never run together, each over before the next starts. And a press that
+// goes on from the roll's number does nothing to a planet's sound: nothing while
+// one's going, and the one after the roll starts by itself, once, and isn't cut
+TEST(GameShowsTest, BetweenDevicesARollAndThePlanetsRoundItSoundApart) {
+  const auto seconds = [](SoundMoment moment) {
+    const SoundCue &cue = cueOf(moment);
+    return GameSoundSamples::seconds(*GameSoundSamples::find(cue.sound)) / cue.pitch;
+  };
+  for (const Animations pace : {Animations::Full, Animations::Quick}) {
+    for (const bool pressed : {false, true}) {
+      SCOPED_TRACE(std::string(pace == Animations::Full ? "full" : "quick") +
+                   (pressed ? ", pressed" : ""));
+      Stage stage(true);
+      stage.shows.setAnimations(pace);
+      int stops = 0;
+      stage.sounds.setSendStop([&](const ScratchPadd::Audio::StopTagged &) { ++stops; });
+      stage.arrive(fromTheHost(mainPart(1)));
+      stage.framesFor(3);
+      const State first = withAPlanet(mainPart(1), PlanetKind::IceMoon),
+                  second = withAPlanet(first, PlanetKind::Nebula);
+      stage.arrive(fromTheHost(first));
+      stage.arrive(fromTheHost(first, {{1, {Kind::Roll, 2, 3}}}));
+      stage.arrive(fromTheHost(second, {{1, {Kind::RevealPlanet}}}));
+      ASSERT_TRUE(
+          stage.framesUntil([&] { return !stage.heard(SoundMoment::PlanetWater).empty(); }));
+      EXPECT_FALSE(stage.shows.goOnFromRoll()); // (no number to go on from)
+      stage.frame();
+      EXPECT_EQ(stops, 0);
+      untilRollIs(stage, RollDice::Stage::Showing);
+      const int before = stops;
+      if (pressed) {
+        stage.framesFor(GameShows::kSecondsRollSeen + 2 * kFrame);
+        EXPECT_TRUE(stage.shows.goOnFromRoll());
+        EXPECT_TRUE(stage.heard(SoundMoment::PlanetCrystals).empty());
+      }
+      ASSERT_TRUE(stage.framesUntil([&] { return !stage.shows.holding(); }));
+      EXPECT_EQ(stops, before); // (played out before their show was over)
+      const auto water = stage.heard(SoundMoment::PlanetWater),
+                 warp = stage.heard(SoundMoment::DiceWarp),
+                 crystals = stage.heard(SoundMoment::PlanetCrystals),
+                 rings = stage.heard(SoundMoment::GoldRing);
+      ASSERT_EQ(water.size(), 1u);
+      ASSERT_EQ(warp.size(), 1u);
+      ASSERT_EQ(crystals.size(), 1u);
+      ASSERT_EQ(rings.size(), 2u);
+      EXPECT_LT(rings[0].at + seconds(SoundMoment::GoldRing), warp[0].at);
+      EXPECT_LT(warp[0].at + seconds(SoundMoment::DiceWarp), crystals[0].at);
+      EXPECT_TRUE(soundsOutOfLine(stage.log, stage.soundLog, kFrame).empty());
+    }
   }
 }
 
