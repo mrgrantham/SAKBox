@@ -24,7 +24,7 @@ struct BeforeCue {
   std::string_view sound = {}; // (none: silent)
   float volume = 0, pitch = 1;
 };
-constexpr std::array<BeforeCue, Handheld::kSoundMoments> kBefore{{
+constexpr auto kBefore = std::to_array<BeforeCue>({
     {"tap", 0.6f, 1},         // tap
     {"refusal", 0.55f, 1},    // no
     {"rattle", 0.65f, 1},     // dice throw
@@ -51,7 +51,9 @@ constexpr std::array<BeforeCue, Handheld::kSoundMoments> kBefore{{
     {"ping", 0.45f, 1.19f},   // food
     {"ping", 0.45f, 1.19f},   // minerals
     {},                       // gold ring (silent before)
-}};
+});
+// (by its place: one left out would give every moment after it another's)
+static_assert(kBefore.size() == Handheld::kSoundMoments, "a moment has no entry here");
 
 const BeforeCue &beforeOf(SoundMoment moment) { return kBefore[static_cast<std::size_t>(moment)]; }
 

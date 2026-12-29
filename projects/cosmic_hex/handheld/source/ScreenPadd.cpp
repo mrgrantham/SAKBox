@@ -34,21 +34,9 @@ ScreenPadd::ScreenPadd(ScratchPadd::System *system) : Base(system) {
   applySettings();
   hookShows();
   shows_.setSounds(&sounds_);
-  sounds_.setSend([this](const ScratchPadd::Audio::PlaySound &play) {
+  sounds_.setSendAll([this](const auto &message) {
     if (audio_)
-      sendTo(audio_, play);
-  });
-  sounds_.setSendTune([this](const std::optional<ScratchPadd::Audio::PlayMidiSequence> &play) {
-    if (!audio_)
-      return;
-    if (play)
-      sendTo(audio_, *play);
-    else
-      sendTo(audio_, ScratchPadd::Audio::StopMusic{});
-  });
-  sounds_.setSendStop([this](const ScratchPadd::Audio::StopTagged &stop) {
-    if (audio_)
-      sendTo(audio_, stop);
+      sendTo(audio_, message);
   });
   receive<TableSnapshot>([this](const TableSnapshot &snapshot) { onSnapshot(snapshot); });
   // (a table between devices, where the app has one: where it's got. A

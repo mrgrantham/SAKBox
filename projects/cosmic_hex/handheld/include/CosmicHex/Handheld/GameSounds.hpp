@@ -231,6 +231,19 @@ public:
   // (the tune playing, if it's music, sent to it at once)
   void setSendTune(SendTune send);
   void setSendStop(SendStop send) { sendStop_ = std::move(send); }
+  // All three to AudioPadd, as the app has them: `send` given each message as
+  // it takes it, StopMusic for no tune. (One call, which a test can make too,
+  // so the app's window code hasn't one of the three to leave out)
+  template <typename SendMessage> void setSendAll(const SendMessage &send) {
+    setSend(send);
+    setSendStop(send);
+    setSendTune([send](const std::optional<ScratchPadd::Audio::PlayMidiSequence> &play) {
+      if (play)
+        send(*play);
+      else
+        send(ScratchPadd::Audio::StopMusic{});
+    });
+  }
   void setLog(SoundLog *log) { log_ = log; }
   // The Sounds setting
   void setLevel(SoundLevel level) { level_ = level; }

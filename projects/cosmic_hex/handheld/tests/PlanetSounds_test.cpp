@@ -126,13 +126,22 @@ TEST(PlanetSoundsTest, ASoundOrAFewNotes) {
     GameSounds sounds;
     sounds.setSend([&](const Audio::PlaySound &play) { plays.push_back(play); });
     std::vector<SoundMark> marks;
-    addMarks(marks, {.moment = moment});
-    for (const SoundMark &mark : marks)
-      EXPECT_TRUE(sounds.play(mark.moment, 0, {.pitch = mark.pitch}));
+    addMarks(marks, {.at = 5, .moment = moment});
+    EXPECT_EQ(marks.front().at, 5);
+    for (std::size_t n = 0; n < marks.size(); ++n) {
+      EXPECT_TRUE(sounds.play(marks[n].moment, 0, {.pitch = marks[n].pitch}));
+      // (one after another, each at its time in the figure)
+      if (n > 0) {
+        EXPECT_GT(marks[n].at, marks[n - 1].at) << nameOf(moment);
+        EXPECT_DOUBLE_EQ(marks[n].at, 5 + cueOf(moment).figure.notes[n].at) << nameOf(moment);
+      }
+    }
     return plays;
   };
   for (std::size_t i = 0; i <= kPlanets.size(); ++i) {
     const SoundMoment moment = i < kPlanets.size() ? kPlanets[i] : SoundMoment::GoldRing;
+    // (a show's, so silent with Animations Off)
+    EXPECT_EQ(cueOf(moment).role, SoundRole::Show) << nameOf(moment);
     {
       const InUse desktop(GameSoundSamples::Packs::kDesktop);
       const std::vector<Audio::PlaySound> plays = playsOf(moment);
@@ -147,6 +156,10 @@ TEST(PlanetSoundsTest, ASoundOrAFewNotes) {
     for (std::size_t n = 0; n < plays.size(); ++n) {
       EXPECT_EQ(plays[n].name, kInstrumentsNote);
       EXPECT_LT(plays[n].settings.priority, kMusicPriority); // (it gives way first)
+      // (and an old planet's before the ring's, which comes after it)
+      if (moment == SoundMoment::GoldRing) {
+        EXPECT_GT(plays[n].settings.priority, cueOf(SoundMoment::PlanetWater).figure.priority);
+      }
       EXPECT_FLOAT_EQ(plays[n].settings.pitch, pitchOfSteps(cueOf(moment).figure.notes[n].steps));
     }
   }

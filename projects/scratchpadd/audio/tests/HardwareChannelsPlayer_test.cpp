@@ -247,6 +247,37 @@ TEST(HardwareChannelsPlayerTest, TheSoundsOfATagFadeOutTogether) {
   EXPECT_EQ(told, tagged);
 }
 
+// Every channel busy: one fading out gives its own up first, however much its
+// sound mattered, and even to one that matters less than all the rest
+TEST(HardwareChannelsPlayerTest, ASoundFadingOutGivesWayFirst) {
+  Played played;
+  LoadSoundPcm16 ring = aTenthOf("ring");
+  ring.samples = std::make_shared<const std::vector<std::int16_t>>(12000, std::int16_t{16000});
+  ASSERT_EQ(played.player.load(ring), "");
+  constexpr int kFading = 5;
+  VoiceId fading = 0;
+  for (int i = 0; i < SoundChannels::kChannels; ++i) {
+    const bool one = i == kFading;
+    const auto started = played.player.play(
+        PlaySound{.name = "ring",
+                  .settings = {.priority = one ? kTopPriority : std::uint8_t{40}},
+                  .tag = one ? 7u : 0u},
+        {}, played.now());
+    ASSERT_TRUE(started.voice);
+    fading = one ? *started.voice : fading;
+  }
+  const PlaySound little{.name = "ring", .settings = {.priority = 10}};
+  EXPECT_FALSE(played.player.play(little, {}, played.now()).voice);
+  played.player.stopTagged(7, played.now());
+  played.at(0.01);
+  EXPECT_TRUE(played.player.play(little, {}, played.now()).voice);
+  EXPECT_EQ(played.channels.played().back().channel, kFading);
+  ASSERT_EQ(played.finished.size(), 1u); // (its own told, no one else's)
+  EXPECT_EQ(played.finished[0].voice, fading);
+  const PlaySound less{.name = "ring", .settings = {.priority = 5}};
+  EXPECT_FALSE(played.player.play(less, {}, played.now()).voice); // (the rest keep theirs)
+}
+
 // Every channel ringing with the music's notes at a low priority: a sound
 // takes one; with sounds that matter more on all, a note isn't played
 TEST(HardwareChannelsPlayerTest, TheMusicsNotesGiveWayToSounds) {

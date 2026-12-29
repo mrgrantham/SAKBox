@@ -22,6 +22,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 using namespace CosmicHex::Handheld;
@@ -372,7 +373,9 @@ TEST(GameSoundsTest, ALongSoundEndsWithItsShow) {
     if (skip)
       timeline.skipped();
     timeline.follow(skip ? std::optional(10.0) : std::nullopt, marks, 40, sounds, lasts);
+    const std::size_t atOnce = stops.size(); // (in that frame: a show can stay on after B)
     timeline.follow(std::nullopt, {}, 41, sounds, lasts + 0.1);
+    EXPECT_EQ(stops.size(), atOnce);
     EXPECT_EQ(heard.plays.size(), skip ? 2u : 1u); // (its ending, after)
     EXPECT_EQ(heard.plays.back().tag, skip ? 0u : heard.plays.front().tag);
     if (!stops.empty()) {
@@ -385,6 +388,45 @@ TEST(GameSoundsTest, ALongSoundEndsWithItsShow) {
     EXPECT_EQ(soundsOf(3, skip, SoundMoment::PlanetWater), 0u); // (played out)
     EXPECT_EQ(soundsOf(0.01, skip, SoundMoment::CardFlip), 0u);
   }
+}
+
+// All it has for AudioPadd goes one way, as the app sends it (setSendAll): a
+// sound; the stop, by that sound's tag, as its show's over; a tune; and the
+// music stopped for none
+TEST(GameSoundsTest, AllItSendsGoesOneWay) {
+  namespace Audio = ScratchPadd::Audio;
+  std::vector<Audio::PlaySound> plays;
+  std::vector<Audio::StopTagged> stops;
+  std::vector<std::string> tunes;
+  int musicStopped = 0;
+  GameSounds sounds;
+  sounds.playMusic(Tune::Title);
+  sounds.setSendAll([&](const auto &message) {
+    using Message = std::decay_t<decltype(message)>;
+    if constexpr (std::is_same_v<Message, Audio::PlaySound>) {
+      plays.push_back(message);
+    } else if constexpr (std::is_same_v<Message, Audio::StopTagged>) {
+      stops.push_back(message);
+    } else if constexpr (std::is_same_v<Message, Audio::PlayMidiSequence>) {
+      tunes.push_back(message.name);
+    } else {
+      static_assert(std::is_same_v<Message, Audio::StopMusic>);
+      ++musicStopped;
+    }
+  });
+  EXPECT_EQ(tunes, std::vector<std::string>{"title"}); // (playing already: sent at once)
+  ASSERT_TRUE(sounds.play(SoundMoment::PlanetWater, 0, {.show = ShowKind::Discovery}));
+  ASSERT_EQ(plays.size(), 1u);
+  EXPECT_NE(plays[0].tag, 0u);
+  EXPECT_TRUE(stops.empty());
+  sounds.endShow(ShowKind::Discovery, 0.1);
+  ASSERT_EQ(stops.size(), 1u);
+  EXPECT_EQ(stops[0].tag, plays[0].tag);
+  sounds.playMusic(Tune::Game);
+  EXPECT_EQ(tunes.size(), 2u);
+  EXPECT_EQ(musicStopped, 0);
+  sounds.playMusic(std::nullopt);
+  EXPECT_EQ(musicStopped, 1);
 }
 
 // The check finds a show's sound outside every show of its kind, and a dice
@@ -520,4 +562,9 @@ TEST(GameSoundsTest, QuieterBots) {
   ASSERT_EQ(heard.plays.size(), 3u);
   EXPECT_NEAR(heard.plays[1].settings.volume, heard.plays[0].settings.volume * kQuieterBots, 0.001);
   EXPECT_NEAR(heard.plays[2].settings.volume, heard.plays[0].settings.volume, 0.001);
+  // (a planet's, a figure of notes here, the same)
+  sounds.play(SoundMoment::PlanetWater, 3, {.bot = true});
+  sounds.play(SoundMoment::PlanetWater, 3, {.bot = false});
+  ASSERT_EQ(heard.plays.size(), 5u);
+  EXPECT_NEAR(heard.plays[3].settings.volume, heard.plays[4].settings.volume * kQuieterBots, 0.001);
 }

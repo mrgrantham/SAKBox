@@ -2591,6 +2591,7 @@ TEST(GameShowsTest, TheDiceSoundAsTheyWarp) {
     EXPECT_LT(warps[0].volume, stage.heard(SoundMoment::RollResult)[0].volume);
     stage.framesFor(1);
     EXPECT_EQ(stage.heard(SoundMoment::DiceWarp).size(), 1u);
+    EXPECT_EQ(stage.soundLog.heldBack(SoundMoment::DiceWarp), 0u); // (nor asked for again)
     EXPECT_TRUE(soundsOutOfLine(stage.log, stage.soundLog, kFrame).empty());
   }
 }
