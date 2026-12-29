@@ -397,8 +397,11 @@ private:
     return voice.settings.volume * voice.faded * levels_.master *
            (voice.group == Group::Music ? levels_.music : levels_.sounds);
   }
+  // (0 only for nothing: a sound softer than the hardware's softest is played at
+  // that, not left silent)
   static std::uint8_t hardwareVolume(float volume) {
-    return static_cast<std::uint8_t>(std::clamp(volume, 0.0f, 1.0f) * 127);
+    const auto steps = static_cast<std::uint8_t>(std::clamp(volume, 0.0f, 1.0f) * 127);
+    return volume > 0 ? std::max<std::uint8_t>(steps, 1) : 0;
   }
   static std::uint8_t hardwarePan(float pan) {
     return static_cast<std::uint8_t>(64 + std::clamp(pan, -1.0f, 1.0f) * 63);

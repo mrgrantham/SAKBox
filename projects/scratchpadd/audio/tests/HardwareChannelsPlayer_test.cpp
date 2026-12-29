@@ -119,6 +119,61 @@ TEST(HardwareChannelsPlayerTest, LevelsThatArentNumbersAreRefused) {
   EXPECT_EQ(played.channels.calls().back().sample.volume, 63);
 }
 
+// The hardware has 127 steps of volume, so a very soft sound comes to less than
+// one: it plays at the softest there is, not at nothing, and never louder than
+// one asked for louder. Nothing's still silent: a volume or a level of 0, mute
+TEST(HardwareChannelsPlayerTest, TheSoftestSoundIsStillHeard) {
+  Played played;
+  ASSERT_EQ(played.player.load(aTenthOf("tap")), "");
+  const auto volumeFor = [&](float volume, float pan = 0) {
+    EXPECT_TRUE(played.player
+                    .play(PlaySound{.name = "tap", .settings = {.volume = volume, .pan = pan}}, {},
+                          played.now())
+                    .voice);
+    const SoundChannels::Sample sample = played.channels.played().back().sample;
+    played.player.stopAll();
+    EXPECT_EQ(sample.pan, pan < 0 ? 1 : 64);
+    return static_cast<int>(sample.volume);
+  };
+  EXPECT_EQ(volumeFor(0), 0);
+  EXPECT_EQ(volumeFor(-1), 0);
+  for (const float pan : {0.0f, -1.0f}) {
+    int before = 1;
+    for (const float volume : {0.000001f, 0.004f, 0.0078f, 0.0079f, 0.015f, 0.016f, 0.03f, 1.0f}) {
+      const int now = volumeFor(volume, pan);
+      EXPECT_EQ(now, std::max(1, static_cast<int>(volume * 127))) << volume;
+      EXPECT_GE(now, before) << volume;
+      before = now;
+    }
+  }
+  played.player.setLevels({.sounds = 0.001f});
+  EXPECT_EQ(volumeFor(0.5f), 1);
+  played.player.setLevels({.sounds = 0});
+  EXPECT_EQ(volumeFor(0.5f), 0);
+  played.player.setLevels({.mute = true});
+  EXPECT_EQ(volumeFor(0.5f), 0);
+}
+
+// ...and one that soft, faded out by its tag, still ends in silence: its channel
+// killed, and free for the next
+TEST(HardwareChannelsPlayerTest, TheSoftestSoundStillFadesOut) {
+  Played played;
+  ASSERT_EQ(played.player.load(aTenthOf("ring")), "");
+  ASSERT_TRUE(
+      played.player
+          .play(PlaySound{.name = "ring", .settings = {.volume = 0.01f, .loop = true}, .tag = 7},
+                {}, played.now())
+          .voice);
+  played.player.stopTagged(7, played.now());
+  for (int i = 1; i <= 7; ++i) {
+    EXPECT_EQ(played.channels.busy(0), 0.01 * (i - 1) < HardwareChannelsPlayer::kFadeSeconds);
+    played.at(0.01 * i);
+  }
+  EXPECT_EQ(played.channels.calls().back().kind, Call::Kind::Kill);
+  EXPECT_FALSE(played.channels.busy(0));
+  EXPECT_EQ(played.finished.size(), 1u);
+}
+
 TEST(HardwareChannelsPlayerTest, ASequencePlaysItsNotesAtTheirTimes) {
   Played played;
   auto sequence = std::make_shared<MidiSequence>();

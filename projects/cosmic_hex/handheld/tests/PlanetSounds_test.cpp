@@ -152,6 +152,36 @@ TEST(PlanetSoundsTest, ASoundOrAFewNotes) {
   }
 }
 
+// ...and each is heard on a DS however soft the settings make it: its channel
+// at some volume at every step of Sounds, a bot's with the bots softer too
+TEST(PlanetSoundsTest, OnADsEachIsHeardAtTheSoftestSettings) {
+  const InUse ds(GameSoundSamples::Packs::kMade);
+  Audio::RecordingChannels channels;
+  Audio::HardwareChannelsPlayer player(channels, {});
+  for (const GameSoundSamples::Rendered &sound : GameSoundSamples::all())
+    player.load(Audio::LoadSoundImaAdpcm{
+        .name = std::string(sound.name), .bytes = sound.bytes, .rate = sound.rate});
+  for (std::size_t i = 0; i < kSoundMoments; ++i) {
+    const auto moment = static_cast<SoundMoment>(i);
+    if (moment == SoundMoment::Fanfare)
+      continue; // (a tune)
+    for (int step = 1; step <= SoundLevel::kLoudest; ++step)
+      for (const bool quieterBots : {false, true}) {
+        GameSounds sounds;
+        sounds.setSettings({.sounds = {step}, .quieterBots = quieterBots});
+        sounds.setSend([&](const Audio::PlaySound &play) { player.play(play, {}, {}); });
+        std::vector<SoundMark> marks;
+        addMarks(marks, {.moment = moment});
+        for (const SoundMark &mark : marks) {
+          ASSERT_TRUE(sounds.play(moment, 0, {.pitch = mark.pitch, .bot = true}));
+          EXPECT_GT(channels.played().back().sample.volume, 0)
+              << nameOf(moment) << " at " << step << (quieterBots ? ", bots softer" : "");
+        }
+        player.stopAll();
+      }
+  }
+}
+
 namespace {
 
 // A note as a DS's channel played it: from when until when (till it's cut
