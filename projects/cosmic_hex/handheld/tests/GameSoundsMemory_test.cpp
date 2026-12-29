@@ -40,12 +40,23 @@ using Access = ScratchPadd::PaddTestAccess;
 
 namespace {
 
-// What a DS keeps for the sounds: 1,012 bytes, counted on it by the -bench
-// build in melonDS 1.1 (2026-12-24). To count again, run it and read its
-// first lines, "sounds keep" (in melonDS or on a DS: it's the allocator's
-// own count, so an emulator's is as good):
+// What a DS keeps for the sounds: 1,044 bytes. Counted on it by the -bench
+// build in melonDS 1.1 (2026-12-24) it was 1,012; a voice has grown by 32
+// since, for its tag and its fade (StopTagged). Those 32 are worked out, not
+// counted: a voice's node in its map is 128 bytes by the DS's compiler, where
+// it was 96, and newlib's malloc gives 4 less than the next multiple of 8 past
+// 4 more (so 132, where it was 100). To count again, run it and read its first
+// lines, "sounds keep" (in melonDS or on a DS: it's the allocator's own count,
+// so an emulator's is as good):
 //   bazel run //projects/cosmic_hex/ds:cosmic-hex-ds-bench
-constexpr SoundsMemory::Kept kOnADs{.sounds = 12, .bytes = 1012, .blocks = 13};
+constexpr SoundsMemory::Kept kOnADs{.sounds = 12, .bytes = 1044, .blocks = 13};
+
+#if defined(__APPLE__)
+// ...and what the same count comes to on a Mac. mostHere() allows for any
+// computer's library, so hundreds of bytes more would pass it; past this one,
+// something AudioPadd keeps has grown, and most likely on a DS too
+constexpr std::int64_t kOnAMac = 1696;
+#endif
 
 // ...and so what it keeps for any sounds (as the packer counts it, before
 // there's a game to count: SoundBudget)
@@ -131,6 +142,9 @@ TEST(GameSoundsMemoryTest, TheDsCountIsStillTrue) {
   EXPECT_EQ(here.sounds, kOnADs.sounds) << "count them on a DS again (kOnADs)";
   EXPECT_LE(here.blocks, kOnADs.blocks) << "count them on a DS again (kOnADs)";
   EXPECT_LE(here.bytes, mostHere(kOnADs)) << "count them on a DS again (kOnADs)";
+#if defined(__APPLE__)
+  EXPECT_LE(here.bytes, kOnAMac) << "count them on a DS again (kOnADs), then here (kOnAMac)";
+#endif
   const SoundsMemory::Kept worked = keptOnADs(GameSoundSamples::pack());
   EXPECT_EQ(worked.bytes, kOnADs.bytes) << "SoundBudget's dsKeepsFor";
   EXPECT_EQ(worked.blocks, kOnADs.blocks);

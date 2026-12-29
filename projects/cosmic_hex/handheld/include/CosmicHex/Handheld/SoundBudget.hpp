@@ -27,11 +27,11 @@ inline constexpr std::size_t kMixerKeepsForASound = 256;
 inline constexpr unsigned kDsRate = 12000, kThreeDsRate = 32728, kDesktopRate = 48000;
 
 // What a DS's AudioPadd keeps for its sounds: 76 bytes each, a longer name
-// than fits in a string besides, and 100 for a voice (1,012 for the game's
-// 12, as counted on one: GameSoundsMemory_test)
+// than fits in a string besides, and 132 for a voice (1,044 for the game's
+// 12: GameSoundsMemory_test)
 constexpr std::size_t dsKeepsFor(std::size_t nameLength) {
   return 76 + (nameLength > 15 ? nameLength + 8 : 0);
 }
-inline constexpr std::size_t kDsKeepsForAVoice = 100;
+inline constexpr std::size_t kDsKeepsForAVoice = 132;
 
 } // namespace CosmicHex::Handheld::SoundBudget
